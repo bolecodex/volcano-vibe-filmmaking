@@ -716,8 +716,7 @@ class ChapterSplitter:
         chapters: List[ChapterInfo], 
         raw_content: str,
         input_info: Dict[str, Any],
-        revision_count: int = 0,
-        subdir: Optional[str] = None
+        revision_count: int = 0
     ) -> Dict[str, Any]:
         """
         保存章节到 OutputManager
@@ -727,7 +726,6 @@ class ChapterSplitter:
             raw_content: 原始内容
             input_info: 输入信息
             revision_count: 修订次数
-            subdir: 子目录名称（未使用，保留兼容性）
             
         Returns:
             保存结果
@@ -779,8 +777,7 @@ class ChapterSplitter:
         )
         
         # 获取输出目录
-        project_dir = self.output_manager.get_project_dir()
-        output_dir = project_dir / "phase1_analysis" / "chapters" if project_dir else Path(".")
+        output_dir = self.output_manager.root_dir / "phase1_analysis" / "chapters"
         
         return {
             "output_dir": str(output_dir),
@@ -788,5 +785,4 @@ class ChapterSplitter:
             "files": saved_files,
             "artifact_id": artifact.id,
             "artifact_version": artifact.version,
-            "project_id": self.output_manager.current_project
         }

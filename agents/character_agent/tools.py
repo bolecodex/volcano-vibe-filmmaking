@@ -25,19 +25,26 @@ def create_agent_tools(agent: "CharacterAgent"):
     """
     
     @tool
-    def load_chapters(chapters_dir: str) -> str:
+    def load_chapters(chapters_dir: str = "") -> str:
         """
         加载章节目录
         
+        如果不提供 chapters_dir 参数，将自动从当前项目加载章节。
+        
         Args:
-            chapters_dir: 章节目录路径 (如: "./data/chapters/dog")
+            chapters_dir: 章节目录路径（可选，留空则自动从项目加载）
             
         Returns:
             加载结果信息（JSON格式）
         """
         try:
-            result = agent.extractor.load_chapters_dir(chapters_dir)
-            agent._log(f"📂 已加载章节目录: {chapters_dir}")
+            if chapters_dir:
+                result = agent.extractor.load_chapters_dir(chapters_dir)
+            else:
+                # 自动从项目加载
+                result = agent.extractor.load_chapters_from_project()
+            
+            agent._log(f"📂 已加载章节目录: {result['chapters_dir']}")
             agent._log(f"   共 {result['chapter_count']} 个章节")
             return json.dumps(result, ensure_ascii=False, indent=2)
         except Exception as e:
@@ -484,4 +491,3 @@ def create_agent_tools(agent: "CharacterAgent"):
         collect_appearance_snippets,
         analyze_character_appearance,
     ]
-

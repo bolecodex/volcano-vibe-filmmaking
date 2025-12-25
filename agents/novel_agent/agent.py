@@ -5,7 +5,7 @@
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Union
 
 from agents.llm_config import LLMConfig, get_llm_config, create_llm
 from schemas import OutputManager
@@ -28,21 +28,24 @@ class NovelChapterAgent:
     - 输出整理报告
     
     使用示例:
-        from schemas import OutputManager
+        # 方式1: 使用工作目录（推荐）
+        agent = NovelChapterAgent()  # 使用当前工作目录
+        result = agent.process_quick(novel_content="小说内容...")
         
-        # 创建 OutputManager 并初始化项目
-        output_mgr = OutputManager("./output")
-        output_mgr.create_project("my_novel", source_novel="novel.txt")
+        # 方式2: 指定工作目录
+        agent = NovelChapterAgent(work_dir="/path/to/project")
+        result = agent.process_quick(novel_file="./novel.txt")
         
-        # 创建 Agent
+        # 方式3: 传入已有的 OutputManager
+        output_mgr = OutputManager("/path/to/project")
+        output_mgr.init_project("我的小说")
         agent = NovelChapterAgent(output_manager=output_mgr)
-        result = agent.process_quick("./novel.txt")
     """
     
     def __init__(
         self,
         output_manager: Optional[OutputManager] = None,
-        output_dir: Optional[str] = None,
+        work_dir: Optional[str] = None,
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
         max_revisions: int = 3,
@@ -53,7 +56,7 @@ class NovelChapterAgent:
         
         Args:
             output_manager: 统一输出管理器（可选，优先使用）
-            output_dir: 输出目录路径（可选，当没有 output_manager 时使用）
+            work_dir: 工作目录路径（可选，默认使用当前工作目录）
             model: 模型名称（可选，优先使用 llm_config）
             llm_config: LLM 配置（可选，默认使用全局配置）
             max_revisions: 最大修改次数
@@ -65,16 +68,9 @@ class NovelChapterAgent:
         # 处理输出管理器
         if output_manager:
             self.output_manager = output_manager
-            project_dir = output_manager.get_project_dir()
-            self.output_dir = project_dir if project_dir else Path("./output")
         else:
-            # 从 output_dir 创建默认的 OutputManager
-            base_dir = Path(output_dir) if output_dir else Path("./data/chapters")
-            self.output_manager = OutputManager(str(base_dir))
-            self.output_manager.create_project("novel")
-            self.output_dir = base_dir
-        
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+            # 创建 OutputManager，使用指定目录或当前工作目录
+            self.output_manager = OutputManager(work_dir)
         
         # 创建 LLM
         if llm_config:
@@ -112,7 +108,7 @@ class NovelChapterAgent:
         tools = create_agent_tools(self)
         
         # 配置后端
-        backend = FilesystemBackend(root_dir=str(self.output_dir))
+        backend = FilesystemBackend(root_dir=str(self.output_manager.root_dir))
         
         # 创建 agent
         self.agent = create_deep_agent(
@@ -126,22 +122,40 @@ class NovelChapterAgent:
     # 公共接口
     # ========================================================================
     
-    def process(self, input_source: str, output_subdir: Optional[str] = None) -> Dict[str, Any]:
+    def process(
+        self, 
+        novel_content: Optional[str] = None,
+        novel_file: Optional[str] = None,
+        project_name: str = "novel"
+    ) -> Dict[str, Any]:
         """
         处理小说内容（使用 Agent 模式）
         
         Args:
-            input_source: 输入源（文件路径或纯文本）
-            output_subdir: 输出子目录名称（可选）
+            novel_content: 小说文本内容（与 novel_file 二选一）
+            novel_file: 小说文件路径（与 novel_content 二选一）
+            project_name: 项目名称
             
         Returns:
             处理结果
         """
         from langchain_core.messages import HumanMessage
         
+        # 确定输入源
+        if novel_file:
+            input_source = novel_file
+        elif novel_content:
+            input_source = novel_content[:500] + '...' if len(novel_content) > 500 else novel_content
+        else:
+            raise ValueError("请提供 novel_content 或 novel_file")
+        
         self._log("\n" + "=" * 60)
         self._log("📖 小说章节整理 DeepAgent 启动")
         self._log("=" * 60)
+        
+        # 确保项目已初始化
+        source_novel = novel_file if novel_file else ""
+        self.output_manager.ensure_initialized(project_name, source_novel=source_novel)
         
         # 重置状态
         self.state = SplitState()
@@ -149,7 +163,7 @@ class NovelChapterAgent:
         # 构建任务描述
         task = f"""请帮我整理以下小说内容为规范的章节文件。
 
-输入源: {input_source[:500] + '...' if len(input_source) > 500 else input_source}
+输入源: {input_source}
 
 请按以下步骤操作：
 1. 首先检测输入类型
@@ -157,7 +171,7 @@ class NovelChapterAgent:
 3. 使用正则切割章节
 4. 审核切割结果
 5. 如果有问题，进行修正（合并过短章节、拆分过长章节等）
-6. 保存章节到文件{f'（目录名: {output_subdir}）' if output_subdir else ''}
+6. 保存章节到文件
 7. 生成整理总结报告
 
 请开始处理。"""
@@ -176,13 +190,19 @@ class NovelChapterAgent:
             "agent_response": result
         }
     
-    def process_quick(self, input_source: str, output_subdir: Optional[str] = None) -> Dict[str, Any]:
+    def process_quick(
+        self, 
+        novel_content: Optional[str] = None,
+        novel_file: Optional[str] = None,
+        project_name: str = "novel"
+    ) -> Dict[str, Any]:
         """
         快速处理模式（不使用 Agent 决策，直接执行标准流程）
         
         Args:
-            input_source: 输入源
-            output_subdir: 输出子目录名称
+            novel_content: 小说文本内容（与 novel_file 二选一）
+            novel_file: 小说文件路径（与 novel_content 二选一）
+            project_name: 项目名称
             
         Returns:
             处理结果
@@ -190,6 +210,18 @@ class NovelChapterAgent:
         self._log("\n" + "=" * 60)
         self._log("📖 小说章节整理 - 快速模式")
         self._log("=" * 60)
+        
+        # 确定输入源
+        if novel_file:
+            input_source = novel_file
+        elif novel_content:
+            input_source = novel_content
+        else:
+            raise ValueError("请提供 novel_content 或 novel_file")
+        
+        # 确保项目已初始化
+        source_novel = novel_file if novel_file else ""
+        self.output_manager.ensure_initialized(project_name, source_novel=source_novel)
         
         # 重置状态
         self.state = SplitState()
@@ -252,8 +284,7 @@ class NovelChapterAgent:
                 chapters=self.state.chapters,
                 raw_content=self.state.raw_content,
                 input_info=self.state.input_info,
-                revision_count=self.state.revision_count,
-                subdir=output_subdir
+                revision_count=self.state.revision_count
             )
             self.state.output_dir = save_result["output_dir"]
             self._log(f"   ✅ 已保存到: {save_result['output_dir']}")
@@ -290,25 +321,43 @@ class NovelChapterAgent:
                 "state": self.state.to_dict()
             }
     
-    def stream_process(self, input_source: str, output_subdir: Optional[str] = None):
+    def stream_process(
+        self, 
+        novel_content: Optional[str] = None,
+        novel_file: Optional[str] = None,
+        project_name: str = "novel"
+    ):
         """
         流式处理模式
         
         Args:
-            input_source: 输入源
-            output_subdir: 输出子目录名称
+            novel_content: 小说文本内容
+            novel_file: 小说文件路径
+            project_name: 项目名称
             
         Yields:
             处理过程中的更新
         """
         from langchain_core.messages import HumanMessage
         
+        # 确定输入源
+        if novel_file:
+            input_source = novel_file
+        elif novel_content:
+            input_source = novel_content[:500] + '...' if len(novel_content) > 500 else novel_content
+        else:
+            raise ValueError("请提供 novel_content 或 novel_file")
+        
+        # 确保项目已初始化
+        source_novel = novel_file if novel_file else ""
+        self.output_manager.ensure_initialized(project_name, source_novel=source_novel)
+        
         # 重置状态
         self.state = SplitState()
         
         task = f"""请帮我整理以下小说内容为规范的章节文件。
 
-输入源: {input_source[:500] + '...' if len(input_source) > 500 else input_source}
+输入源: {input_source}
 
 请按以下步骤操作：
 1. 首先检测输入类型
@@ -316,7 +365,7 @@ class NovelChapterAgent:
 3. 使用正则切割章节
 4. 审核切割结果
 5. 如果有问题，进行修正
-6. 保存章节到文件{f'（目录名: {output_subdir}）' if output_subdir else ''}
+6. 保存章节到文件
 7. 生成整理总结报告
 
 请开始处理。"""
@@ -325,4 +374,3 @@ class NovelChapterAgent:
         
         for chunk in self.agent.stream({"messages": messages}, stream_mode="updates"):
             yield chunk
-

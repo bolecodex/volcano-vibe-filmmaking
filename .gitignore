@@ -30,3 +30,6 @@ Thumbs.db
 # *.json
 data/
 
+# Novel project output
+my_novel_project/
+

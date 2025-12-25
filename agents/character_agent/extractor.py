@@ -134,6 +134,23 @@ class CharacterExtractor:
     # 章节加载
     # ========================================================================
     
+    def load_chapters_from_project(self) -> Dict[str, Any]:
+        """
+        从当前项目加载章节目录
+        
+        自动从 OutputManager 管理的项目中获取章节文件。
+            
+        Returns:
+            加载结果信息
+        """
+        # 获取章节目录路径
+        chapters_dir = self.output_manager.root_dir / "phase1_analysis" / "chapters"
+        
+        if not chapters_dir.exists():
+            raise ValueError(f"章节目录不存在: {chapters_dir}，请先使用 NovelChapterAgent 分割章节")
+        
+        return self.load_chapters_dir(str(chapters_dir))
+    
     def load_chapters_dir(self, chapters_dir: str) -> Dict[str, Any]:
         """
         加载章节目录
@@ -153,11 +170,16 @@ class CharacterExtractor:
         if not chapter_files:
             raise ValueError(f"未找到章节文件: {chapters_dir}")
         
-        # 检查 metadata.json
+        # 检查 metadata.json (或 index.json)
         metadata_file = path / "metadata.json"
+        index_file = path / "index.json"
         metadata = None
+        
         if metadata_file.exists():
             with open(metadata_file, 'r', encoding='utf-8') as f:
+                metadata = json.load(f)
+        elif index_file.exists():
+            with open(index_file, 'r', encoding='utf-8') as f:
                 metadata = json.load(f)
         
         self.state.chapters_dir = str(path)
@@ -904,8 +926,7 @@ class CharacterExtractor:
         )
         
         # 获取实际保存路径
-        project_dir = self.output_manager.get_project_dir()
-        save_path = project_dir / artifact.filepath if project_dir else Path(artifact.filepath)
+        save_path = self.output_manager.root_dir / artifact.filepath
         self.state.output_file = str(save_path)
         
         return {
@@ -914,7 +935,6 @@ class CharacterExtractor:
             "relationship_count": len(self.state.relationships),
             "artifact_id": artifact.id,
             "artifact_version": artifact.version,
-            "project_id": self.output_manager.current_project,
         }
     
     # ========================================================================
@@ -1018,4 +1038,3 @@ class CharacterExtractor:
             description=description,
             is_mutual=is_mutual,
         ))
-

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Dict, Any
 
 from agents.llm_config import LLMConfig, get_llm_config, create_llm
-from schemas import OutputManager
+from schemas import OutputManager, ArtifactType
 
 from .models import CharacterState
 from .extractor import CharacterExtractor
@@ -27,63 +27,46 @@ class CharacterAgent:
     - 追踪角色发展
     
     使用示例:
-        from schemas import OutputManager
+        # 方式1: 使用工作目录（推荐）
+        # 工作目录中已经有 NovelChapterAgent 生成的章节
+        agent = CharacterAgent()  # 使用当前工作目录
+        result = agent.process_quick()  # 自动加载章节
         
-        # 创建 OutputManager 并初始化项目
-        output_mgr = OutputManager("./output")
-        output_mgr.create_project("my_novel")
+        # 方式2: 指定工作目录
+        agent = CharacterAgent(work_dir="/path/to/project")
+        result = agent.process_quick()
         
-        # 创建 Agent
+        # 方式3: 传入已有的 OutputManager
+        output_mgr = OutputManager("/path/to/project")
         agent = CharacterAgent(output_manager=output_mgr)
-        result = agent.process_quick("./data/chapters/dog")
     """
     
     def __init__(
         self,
         output_manager: Optional[OutputManager] = None,
-        output_dir: Optional[str] = None,
+        work_dir: Optional[str] = None,
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
-        verbose: bool = True,
-        chapters_dir: Optional[str] = None
+        verbose: bool = True
     ):
         """
         初始化人物提取 Agent
         
         Args:
             output_manager: 统一输出管理器（可选，优先使用）
-            output_dir: 输出目录路径（可选，当没有 output_manager 时使用）
+            work_dir: 工作目录路径（可选，默认使用当前工作目录）
             model: 模型名称（可选，优先使用 llm_config）
             llm_config: LLM 配置（可选，默认使用全局配置）
             verbose: 是否输出详细日志
-            chapters_dir: 章节目录路径（用于自动检测项目）
         """
         self.verbose = verbose
         
         # 处理输出管理器
         if output_manager:
             self.output_manager = output_manager
-            project_dir = output_manager.get_project_dir()
-            self.output_dir = project_dir if project_dir else Path("./output")
         else:
-            # 从 output_dir 创建默认的 OutputManager
-            base_dir = Path(output_dir) if output_dir else Path("./output")
-            self.output_manager = OutputManager(str(base_dir))
-            
-            # 尝试从 chapters_dir 检测已有项目
-            project_name = self._detect_project_from_path(chapters_dir)
-            if project_name:
-                # 使用 load_project 加载已有项目
-                try:
-                    self.output_manager.load_project(project_name)
-                    if self.verbose:
-                        print(f"✅ 使用已有项目: {project_name}")
-                except ValueError:
-                    # 项目不存在，创建新的
-                    self.output_manager.create_project("characters")
-            else:
-                self.output_manager.create_project("characters")
-            self.output_dir = base_dir
+            # 创建 OutputManager，使用指定目录或当前工作目录
+            self.output_manager = OutputManager(work_dir)
         
         # 创建 LLM
         if llm_config:
@@ -106,41 +89,6 @@ class CharacterAgent:
         # 创建 DeepAgent
         self._create_agent()
     
-    def _detect_project_from_path(self, chapters_dir: Optional[str]) -> Optional[str]:
-        """
-        从章节目录路径检测所属项目
-        
-        例如: ./data/chapters/novel_20251225_151935/phase1_analysis/chapters
-        会检测到项目名 novel_20251225_151935
-        
-        Args:
-            chapters_dir: 章节目录路径
-            
-        Returns:
-            项目名称，如果无法检测则返回 None
-        """
-        import re
-        
-        if not chapters_dir:
-            return None
-        
-        path = Path(chapters_dir).resolve()
-        
-        # 向上查找，寻找包含 manifest.json 的项目目录
-        for parent in path.parents:
-            manifest_file = parent / "manifest.json"
-            if manifest_file.exists():
-                # 找到项目目录，返回项目名（目录名）
-                return parent.name
-        
-        # 备选方案：从路径中匹配项目名模式 (如 novel_YYYYMMDD_HHMMSS)
-        path_str = str(path)
-        match = re.search(r'(novel_\d{8}_\d{6}|characters_\d{8}_\d{6})', path_str)
-        if match:
-            return match.group(1)
-        
-        return None
-    
     def _log(self, message: str):
         """输出日志"""
         if self.verbose:
@@ -156,7 +104,7 @@ class CharacterAgent:
         tools = create_agent_tools(self)
         
         # 配置后端
-        backend = FilesystemBackend(root_dir=str(self.output_dir))
+        backend = FilesystemBackend(root_dir=str(self.output_manager.root_dir))
         
         # 创建 agent
         self.agent = create_deep_agent(
@@ -170,12 +118,11 @@ class CharacterAgent:
     # 公共接口
     # ========================================================================
     
-    def process(self, chapters_dir: str) -> Dict[str, Any]:
+    def process(self) -> Dict[str, Any]:
         """
-        处理章节目录，提取角色信息（使用 Agent 模式）
+        处理章节，提取角色信息（使用 Agent 模式）
         
-        Args:
-            chapters_dir: 章节目录路径（如: "./data/chapters/dog"）
+        自动从当前项目加载章节列表。
             
         Returns:
             处理结果
@@ -186,17 +133,22 @@ class CharacterAgent:
         self._log("👤 人物信息提取 DeepAgent 启动")
         self._log("=" * 60)
         
+        # 检查项目是否已初始化
+        if not self.output_manager.is_initialized:
+            return {
+                "success": False,
+                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
+            }
+        
         # 重置状态
         self.extractor.state = CharacterState()
         self.messages = []
         
         # 构建任务描述
-        task = f"""请帮我从以下章节目录中提取角色信息。
-
-章节目录: {chapters_dir}
+        task = """请帮我从当前项目的章节中提取角色信息。
 
 请按以下步骤操作：
-1. 加载章节目录
+1. 加载章节目录（使用 load_chapters 工具，会自动从当前项目加载）
 2. 从所有章节批量提取角色
 3. 查看识别出的角色列表
 4. 对主要角色（出场次数最多的前5-10个）进行深度分析：
@@ -240,12 +192,11 @@ class CharacterAgent:
             "agent_response": result
         }
     
-    def process_quick(self, chapters_dir: str) -> Dict[str, Any]:
+    def process_quick(self) -> Dict[str, Any]:
         """
         快速处理模式（不使用 Agent 决策，直接执行标准流程）
         
-        Args:
-            chapters_dir: 章节目录路径
+        自动从当前项目加载章节列表。
             
         Returns:
             处理结果
@@ -254,14 +205,22 @@ class CharacterAgent:
         self._log("👤 人物信息提取 - 快速模式")
         self._log("=" * 60)
         
+        # 检查项目是否已初始化
+        if not self.output_manager.is_initialized:
+            self._log("❌ 项目未初始化，请先使用 NovelChapterAgent 分割章节")
+            return {
+                "success": False,
+                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
+            }
+        
         # 重置状态
         self.extractor.state = CharacterState()
         self.messages = []
         
         try:
-            # Step 1: 加载章节目录
+            # Step 1: 从项目加载章节目录
             self._log("\n📂 Step 1: 加载章节目录...")
-            load_result = self.extractor.load_chapters_dir(chapters_dir)
+            load_result = self.extractor.load_chapters_from_project()
             self._log(f"   ✅ 已加载 {load_result['chapter_count']} 个章节")
             
             # Step 2: 批量提取角色
@@ -316,28 +275,30 @@ class CharacterAgent:
                 "state": self.extractor.state.to_dict()
             }
     
-    def stream_process(self, chapters_dir: str):
+    def stream_process(self):
         """
         流式处理模式
         
-        Args:
-            chapters_dir: 章节目录路径
+        自动从当前项目加载章节列表。
             
         Yields:
             处理过程中的更新
         """
         from langchain_core.messages import HumanMessage
         
+        # 检查项目是否已初始化
+        if not self.output_manager.is_initialized:
+            yield {"error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"}
+            return
+        
         # 重置状态
         self.extractor.state = CharacterState()
         self.messages = []
         
-        task = f"""请帮我从以下章节目录中提取角色信息。
-
-章节目录: {chapters_dir}
+        task = """请帮我从当前项目的章节中提取角色信息。
 
 请按以下步骤操作：
-1. 加载章节目录
+1. 加载章节目录（使用 load_chapters 工具，会自动从当前项目加载）
 2. 从所有章节批量提取角色
 3. 查看识别出的角色列表
 4. 对主要角色进行详细分析
@@ -370,4 +331,3 @@ class CharacterAgent:
     def get_summary(self) -> dict:
         """获取摘要"""
         return self.extractor.state.get_summary()
-

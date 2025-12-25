@@ -5,11 +5,14 @@
 使用示例:
     from schemas.output_manager import OutputManager, ArtifactType, OutputPhase
     
-    # 初始化管理器
-    output_mgr = OutputManager("./output")
+    # 初始化管理器（使用当前工作目录）
+    output_mgr = OutputManager()
     
-    # 创建项目
-    project_id = output_mgr.create_project("三体改编", source_novel="三体.txt")
+    # 或指定工作目录
+    output_mgr = OutputManager("/path/to/novel_project")
+    
+    # 初始化项目（首次使用）
+    output_mgr.init_project("三体改编", source_novel="三体.txt")
     
     # 保存产出物
     output_mgr.save_artifact(
@@ -95,7 +98,6 @@ class Artifact:
 
 class ProjectManifest(TypedDict):
     """项目清单"""
-    project_id: str
     project_name: str
     created_at: str
     updated_at: str
@@ -109,6 +111,23 @@ class ProjectManifest(TypedDict):
 class OutputManager:
     """
     统一输出管理器
+    
+    工作目录即项目目录，一个小说项目对应一个工作目录。
+    
+    目录结构:
+        ./                          # 工作目录（项目根目录）
+        ├── manifest.json           # 项目清单
+        ├── phase1_analysis/        # 分析阶段输出
+        │   ├── chapters/           # 章节文件
+        │   ├── characters.json
+        │   └── ...
+        ├── phase2_screenplay/      # 剧本阶段输出
+        ├── phase3_visual/          # 视觉阶段输出
+        │   ├── storyboards/
+        │   ├── character_designs/
+        │   └── scene_renders/
+        ├── reviews/                # 审核记录
+        └── state/                  # 状态检查点
     
     负责：
     1. 管理项目输出目录结构
@@ -148,52 +167,64 @@ class OutputManager:
         ArtifactType.SCENE_RENDERS,
     }
     
-    def __init__(self, base_dir: str = "./output"):
+    def __init__(self, work_dir: Optional[str] = None):
         """
         初始化输出管理器
         
         Args:
-            base_dir: 输出根目录，默认为 ./output
+            work_dir: 工作目录，默认为当前工作目录 (os.getcwd())
         """
-        self.base_dir = Path(base_dir)
-        self.base_dir.mkdir(parents=True, exist_ok=True)
-        self._current_project: Optional[str] = None
+        if work_dir:
+            self.root_dir = Path(work_dir).resolve()
+        else:
+            self.root_dir = Path.cwd()
+        
+        self.root_dir.mkdir(parents=True, exist_ok=True)
+    
+    @property
+    def manifest_path(self) -> Path:
+        """清单文件路径"""
+        return self.root_dir / "manifest.json"
+    
+    @property
+    def is_initialized(self) -> bool:
+        """项目是否已初始化"""
+        return self.manifest_path.exists()
     
     # ============ 项目管理 ============
     
-    def create_project(
+    def init_project(
         self, 
         project_name: str, 
         source_novel: str = "",
-        settings: Optional[Dict] = None
-    ) -> str:
+        settings: Optional[Dict] = None,
+        force: bool = False
+    ) -> ProjectManifest:
         """
-        创建新项目
+        初始化项目（在当前工作目录创建项目结构）
         
         Args:
             project_name: 项目名称
             source_novel: 源小说文件路径
             settings: 项目设置
+            force: 强制重新初始化（会覆盖现有清单）
             
         Returns:
-            项目ID
+            项目清单
         """
-        # 生成项目ID
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        safe_name = "".join(c for c in project_name if c.isalnum() or c in '_-')
-        project_id = f"{safe_name}_{timestamp}"
-        
-        project_dir = self.base_dir / project_id
+        if self.is_initialized and not force:
+            print(f"⚠️ 项目已存在，使用 force=True 强制重新初始化")
+            return self.load_manifest()
         
         # 创建目录结构
         directories = [
-            project_dir / OutputPhase.ANALYSIS.value / "chapters",
-            project_dir / OutputPhase.SCREENPLAY.value,
-            project_dir / OutputPhase.VISUAL.value / "storyboards",
-            project_dir / OutputPhase.VISUAL.value / "character_designs",
-            project_dir / OutputPhase.VISUAL.value / "scene_renders",
-            project_dir / OutputPhase.REVIEW.value,
-            project_dir / OutputPhase.STATE.value,
+            self.root_dir / OutputPhase.ANALYSIS.value / "chapters",
+            self.root_dir / OutputPhase.SCREENPLAY.value,
+            self.root_dir / OutputPhase.VISUAL.value / "storyboards",
+            self.root_dir / OutputPhase.VISUAL.value / "character_designs",
+            self.root_dir / OutputPhase.VISUAL.value / "scene_renders",
+            self.root_dir / OutputPhase.REVIEW.value,
+            self.root_dir / OutputPhase.STATE.value,
         ]
         
         for d in directories:
@@ -201,7 +232,6 @@ class OutputManager:
         
         # 创建清单
         manifest: ProjectManifest = {
-            "project_id": project_id,
             "project_name": project_name,
             "created_at": datetime.now().isoformat(),
             "updated_at": datetime.now().isoformat(),
@@ -212,29 +242,24 @@ class OutputManager:
             "settings": settings or {}
         }
         
-        self._save_manifest(project_id, manifest)
-        self._current_project = project_id
+        self._save_manifest(manifest)
         
-        print(f"✅ 项目已创建: {project_id}")
-        print(f"   目录: {project_dir}")
+        print(f"✅ 项目已初始化: {project_name}")
+        print(f"   目录: {self.root_dir}")
         
-        return project_id
+        return manifest
     
-    def load_project(self, project_id: str) -> ProjectManifest:
+    def load_manifest(self) -> ProjectManifest:
         """
-        加载已有项目
+        加载项目清单
         
-        Args:
-            project_id: 项目ID
-            
         Returns:
             项目清单
         """
-        if not (self.base_dir / project_id).exists():
-            raise ValueError(f"项目不存在: {project_id}")
+        if not self.is_initialized:
+            raise ValueError(f"项目未初始化，请先调用 init_project()")
         
-        manifest = self._load_manifest(project_id)
-        self._current_project = project_id
+        manifest = self._load_manifest()
         
         print(f"✅ 已加载项目: {manifest['project_name']}")
         print(f"   当前阶段: {manifest['current_phase']}")
@@ -242,59 +267,20 @@ class OutputManager:
         
         return manifest
     
-    def list_projects(self) -> List[Dict]:
+    def ensure_initialized(self, project_name: str = "unnamed_project", **kwargs) -> ProjectManifest:
         """
-        列出所有项目
-        
-        Returns:
-            项目列表
-        """
-        projects = []
-        for d in self.base_dir.iterdir():
-            if d.is_dir() and (d / "manifest.json").exists():
-                try:
-                    manifest = self._load_manifest(d.name)
-                    projects.append({
-                        "project_id": manifest["project_id"],
-                        "project_name": manifest["project_name"],
-                        "created_at": manifest["created_at"],
-                        "updated_at": manifest["updated_at"],
-                        "current_phase": manifest["current_phase"],
-                        "artifact_count": len(manifest["artifacts"])
-                    })
-                except Exception as e:
-                    print(f"⚠️ 读取项目 {d.name} 失败: {e}")
-        
-        return sorted(projects, key=lambda x: x["created_at"], reverse=True)
-    
-    def delete_project(self, project_id: str, confirm: bool = False) -> bool:
-        """
-        删除项目
+        确保项目已初始化，如果未初始化则自动初始化
         
         Args:
-            project_id: 项目ID
-            confirm: 确认删除
+            project_name: 项目名称（仅在需要初始化时使用）
+            **kwargs: 传递给 init_project 的其他参数
             
         Returns:
-            是否删除成功
+            项目清单
         """
-        if not confirm:
-            print("⚠️ 请设置 confirm=True 确认删除")
-            return False
-        
-        project_dir = self.base_dir / project_id
-        if project_dir.exists():
-            shutil.rmtree(project_dir)
-            if self._current_project == project_id:
-                self._current_project = None
-            print(f"✅ 项目已删除: {project_id}")
-            return True
-        return False
-    
-    @property
-    def current_project(self) -> Optional[str]:
-        """当前项目ID"""
-        return self._current_project
+        if self.is_initialized:
+            return self._load_manifest()
+        return self.init_project(project_name, **kwargs)
     
     # ============ 产出物管理 ============
     
@@ -304,7 +290,6 @@ class OutputManager:
         data: Any,
         agent_name: str,
         metadata: Optional[Dict] = None,
-        project_id: Optional[str] = None,
         filename: Optional[str] = None
     ) -> Artifact:
         """
@@ -315,21 +300,18 @@ class OutputManager:
             data: 数据内容 (dict, list, str)
             agent_name: 产生该数据的 Agent 名称
             metadata: 额外元数据
-            project_id: 项目ID，默认使用当前项目
             filename: 自定义文件名（用于目录类型的产出物）
             
         Returns:
             产出物记录
         """
-        pid = project_id or self._current_project
-        if not pid:
-            raise ValueError("未选择项目。请先调用 create_project 或 load_project")
+        self._ensure_project()
         
         phase = self.ARTIFACT_PHASE_MAP[artifact_type]
-        manifest = self._load_manifest(pid)
+        manifest = self._load_manifest()
         
         # 确定文件路径
-        phase_dir = self.base_dir / pid / phase.value
+        phase_dir = self.root_dir / phase.value
         
         if artifact_type in self.DIRECTORY_ARTIFACTS:
             # 目录类型
@@ -377,7 +359,7 @@ class OutputManager:
             created_at=existing["created_at"] if existing else datetime.now().isoformat(),
             updated_at=datetime.now().isoformat(),
             version=version,
-            filepath=str(filepath.relative_to(self.base_dir / pid)),
+            filepath=str(filepath.relative_to(self.root_dir)),
             file_size=len(content.encode()),
             checksum=checksum,
             metadata={**(metadata or {}), "filename": filename} if filename else metadata
@@ -393,7 +375,7 @@ class OutputManager:
         manifest["artifacts"].append(artifact.to_dict())
         manifest["updated_at"] = datetime.now().isoformat()
         
-        self._save_manifest(pid, manifest)
+        self._save_manifest(manifest)
         
         print(f"💾 已保存: {artifact_type.value} (v{version}) by {agent_name}")
         
@@ -405,8 +387,7 @@ class OutputManager:
         filename: str,
         content: Union[str, bytes],
         agent_name: str,
-        metadata: Optional[Dict] = None,
-        project_id: Optional[str] = None
+        metadata: Optional[Dict] = None
     ) -> str:
         """
         保存文件到产出物目录（用于图片、文本文件等）
@@ -417,7 +398,6 @@ class OutputManager:
             content: 文件内容
             agent_name: Agent 名称
             metadata: 元数据
-            project_id: 项目ID
             
         Returns:
             文件路径
@@ -425,12 +405,10 @@ class OutputManager:
         if artifact_type not in self.DIRECTORY_ARTIFACTS:
             raise ValueError(f"{artifact_type} 不是目录类型的产出物")
         
-        pid = project_id or self._current_project
-        if not pid:
-            raise ValueError("未选择项目")
+        self._ensure_project()
         
         phase = self.ARTIFACT_PHASE_MAP[artifact_type]
-        subdir = self.base_dir / pid / phase.value / artifact_type.value
+        subdir = self.root_dir / phase.value / artifact_type.value
         subdir.mkdir(parents=True, exist_ok=True)
         
         filepath = subdir / filename
@@ -442,22 +420,21 @@ class OutputManager:
             f.write(content)
         
         # 更新索引
-        self._update_directory_index(pid, artifact_type, agent_name, metadata)
+        self._update_directory_index(artifact_type, agent_name, metadata)
         
-        print(f"💾 已保存文件: {filepath.relative_to(self.base_dir)}")
+        print(f"💾 已保存文件: {filepath.relative_to(self.root_dir)}")
         
         return str(filepath)
     
     def _update_directory_index(
         self, 
-        project_id: str, 
         artifact_type: ArtifactType,
         agent_name: str,
         metadata: Optional[Dict] = None
     ):
         """更新目录类型产出物的索引"""
         phase = self.ARTIFACT_PHASE_MAP[artifact_type]
-        subdir = self.base_dir / project_id / phase.value / artifact_type.value
+        subdir = self.root_dir / phase.value / artifact_type.value
         
         # 收集目录中的所有文件
         files = []
@@ -481,14 +458,12 @@ class OutputManager:
             artifact_type=artifact_type,
             data=index_data,
             agent_name=agent_name,
-            metadata=metadata,
-            project_id=project_id
+            metadata=metadata
         )
     
     def load_artifact(
         self,
         artifact_type: ArtifactType,
-        project_id: Optional[str] = None,
         version: Optional[int] = None
     ) -> Optional[Dict]:
         """
@@ -496,17 +471,15 @@ class OutputManager:
         
         Args:
             artifact_type: 产出物类型
-            project_id: 项目ID
             version: 指定版本（默认最新）
             
         Returns:
             包含产出物信息和数据的字典
         """
-        pid = project_id or self._current_project
-        if not pid:
+        if not self.is_initialized:
             return None
         
-        manifest = self._load_manifest(pid)
+        manifest = self._load_manifest()
         
         # 查找产出物记录
         matching = [
@@ -528,7 +501,7 @@ class OutputManager:
         if not artifact_info:
             return None
         
-        filepath = self.base_dir / pid / artifact_info["filepath"]
+        filepath = self.root_dir / artifact_info["filepath"]
         if not filepath.exists():
             return None
         
@@ -552,7 +525,6 @@ class OutputManager:
         self,
         artifact_type: ArtifactType,
         filename: str,
-        project_id: Optional[str] = None,
         binary: bool = False
     ) -> Optional[Union[str, bytes]]:
         """
@@ -561,18 +533,13 @@ class OutputManager:
         Args:
             artifact_type: 产出物类型
             filename: 文件名
-            project_id: 项目ID
             binary: 是否以二进制模式读取
             
         Returns:
             文件内容
         """
-        pid = project_id or self._current_project
-        if not pid:
-            return None
-        
         phase = self.ARTIFACT_PHASE_MAP[artifact_type]
-        filepath = self.base_dir / pid / phase.value / artifact_type.value / filename
+        filepath = self.root_dir / phase.value / artifact_type.value / filename
         
         if not filepath.exists():
             return None
@@ -584,24 +551,21 @@ class OutputManager:
     
     def list_artifacts(
         self,
-        phase: Optional[OutputPhase] = None,
-        project_id: Optional[str] = None
+        phase: Optional[OutputPhase] = None
     ) -> List[Dict]:
         """
         列出产出物
         
         Args:
             phase: 筛选阶段
-            project_id: 项目ID
             
         Returns:
             产出物列表
         """
-        pid = project_id or self._current_project
-        if not pid:
+        if not self.is_initialized:
             return []
         
-        manifest = self._load_manifest(pid)
+        manifest = self._load_manifest()
         artifacts = manifest["artifacts"]
         
         if phase:
@@ -611,14 +575,17 @@ class OutputManager:
     
     def get_artifact_path(
         self,
-        artifact_type: ArtifactType,
-        project_id: Optional[str] = None
+        artifact_type: ArtifactType
     ) -> Optional[Path]:
         """获取产出物文件路径"""
-        result = self.load_artifact(artifact_type, project_id)
+        result = self.load_artifact(artifact_type)
         if result:
             return Path(result["filepath"])
         return None
+    
+    def get_phase_dir(self, phase: OutputPhase) -> Path:
+        """获取阶段目录路径"""
+        return self.root_dir / phase.value
     
     # ============ 审核管理 ============
     
@@ -627,8 +594,7 @@ class OutputManager:
         phase: OutputPhase,
         status: Union[str, ReviewStatus],
         feedback: str,
-        reviewer: str = "human",
-        project_id: Optional[str] = None
+        reviewer: str = "human"
     ) -> Dict:
         """
         保存审核记录
@@ -638,19 +604,16 @@ class OutputManager:
             status: 审核状态
             feedback: 审核反馈
             reviewer: 审核者
-            project_id: 项目ID
             
         Returns:
             审核记录
         """
-        pid = project_id or self._current_project
-        if not pid:
-            raise ValueError("未选择项目")
+        self._ensure_project()
         
         if isinstance(status, ReviewStatus):
             status = status.value
         
-        manifest = self._load_manifest(pid)
+        manifest = self._load_manifest()
         
         # 创建审核记录
         review = {
@@ -667,9 +630,10 @@ class OutputManager:
         
         # 保存审核文件
         review_file = (
-            self.base_dir / pid / "reviews" / 
+            self.root_dir / "reviews" / 
             f"review_{phase.value}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
         )
+        review_file.parent.mkdir(parents=True, exist_ok=True)
         with open(review_file, 'w', encoding='utf-8') as f:
             json.dump(review, f, ensure_ascii=False, indent=2)
         
@@ -688,7 +652,7 @@ class OutputManager:
                 pass
         
         manifest["updated_at"] = datetime.now().isoformat()
-        self._save_manifest(pid, manifest)
+        self._save_manifest(manifest)
         
         status_emoji = {
             "approved": "✅",
@@ -703,15 +667,13 @@ class OutputManager:
     
     def get_review_history(
         self,
-        phase: Optional[OutputPhase] = None,
-        project_id: Optional[str] = None
+        phase: Optional[OutputPhase] = None
     ) -> List[Dict]:
         """获取审核历史"""
-        pid = project_id or self._current_project
-        if not pid:
+        if not self.is_initialized:
             return []
         
-        manifest = self._load_manifest(pid)
+        manifest = self._load_manifest()
         history = manifest["review_history"]
         
         if phase:
@@ -724,8 +686,7 @@ class OutputManager:
     def save_checkpoint(
         self,
         state: Dict,
-        name: Optional[str] = None,
-        project_id: Optional[str] = None
+        name: Optional[str] = None
     ) -> str:
         """
         保存状态检查点
@@ -733,21 +694,19 @@ class OutputManager:
         Args:
             state: 状态数据
             name: 检查点名称
-            project_id: 项目ID
             
         Returns:
             检查点文件路径
         """
-        pid = project_id or self._current_project
-        if not pid:
-            raise ValueError("未选择项目")
+        self._ensure_project()
         
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         name_part = f"_{name}" if name else ""
         checkpoint_file = (
-            self.base_dir / pid / "state" /
+            self.root_dir / "state" /
             f"checkpoint{name_part}_{timestamp}.json"
         )
+        checkpoint_file.parent.mkdir(parents=True, exist_ok=True)
         
         checkpoint_data = {
             "timestamp": datetime.now().isoformat(),
@@ -764,24 +723,21 @@ class OutputManager:
     
     def load_checkpoint(
         self,
-        name: Optional[str] = None,
-        project_id: Optional[str] = None
+        name: Optional[str] = None
     ) -> Optional[Dict]:
         """
         加载检查点
         
         Args:
             name: 检查点名称（None 表示最新）
-            project_id: 项目ID
             
         Returns:
             检查点数据
         """
-        pid = project_id or self._current_project
-        if not pid:
-            return None
+        state_dir = self.root_dir / "state"
         
-        state_dir = self.base_dir / pid / "state"
+        if not state_dir.exists():
+            return None
         
         if name:
             # 查找指定名称的检查点
@@ -803,13 +759,13 @@ class OutputManager:
         
         return data
     
-    def list_checkpoints(self, project_id: Optional[str] = None) -> List[Dict]:
+    def list_checkpoints(self) -> List[Dict]:
         """列出所有检查点"""
-        pid = project_id or self._current_project
-        if not pid:
+        state_dir = self.root_dir / "state"
+        
+        if not state_dir.exists():
             return []
         
-        state_dir = self.base_dir / pid / "state"
         checkpoints = []
         
         for f in state_dir.glob("checkpoint_*.json"):
@@ -830,13 +786,12 @@ class OutputManager:
     
     # ============ 便捷方法 ============
     
-    def get_project_summary(self, project_id: Optional[str] = None) -> Dict:
+    def get_project_summary(self) -> Dict:
         """获取项目摘要"""
-        pid = project_id or self._current_project
-        if not pid:
-            return {}
+        if not self.is_initialized:
+            return {"initialized": False, "root_dir": str(self.root_dir)}
         
-        manifest = self._load_manifest(pid)
+        manifest = self._load_manifest()
         
         # 按阶段统计产出物
         phase_stats = {}
@@ -849,7 +804,8 @@ class OutputManager:
                 }
         
         return {
-            "project_id": manifest["project_id"],
+            "initialized": True,
+            "root_dir": str(self.root_dir),
             "project_name": manifest["project_name"],
             "created_at": manifest["created_at"],
             "updated_at": manifest["updated_at"],
@@ -859,24 +815,17 @@ class OutputManager:
             "phase_stats": phase_stats
         }
     
-    def export_project(
-        self,
-        output_path: str,
-        project_id: Optional[str] = None
-    ) -> str:
+    def export_project(self, output_path: str) -> str:
         """导出项目为压缩包"""
-        pid = project_id or self._current_project
-        if not pid:
-            raise ValueError("未选择项目")
+        self._ensure_project()
         
-        project_dir = self.base_dir / pid
         output_file = Path(output_path)
         
         # 创建压缩包
         shutil.make_archive(
             str(output_file.with_suffix('')),
             'zip',
-            project_dir
+            self.root_dir
         )
         
         final_path = str(output_file.with_suffix('.zip'))
@@ -884,41 +833,57 @@ class OutputManager:
         
         return final_path
     
+    def set_current_phase(self, phase: OutputPhase):
+        """手动设置当前阶段"""
+        self._ensure_project()
+        manifest = self._load_manifest()
+        manifest["current_phase"] = phase.value
+        manifest["updated_at"] = datetime.now().isoformat()
+        self._save_manifest(manifest)
+        print(f"📌 当前阶段已设置为: {phase.value}")
+    
+    def get_current_phase(self) -> Optional[OutputPhase]:
+        """获取当前阶段"""
+        if not self.is_initialized:
+            return None
+        manifest = self._load_manifest()
+        phase_value = manifest.get("current_phase")
+        if phase_value:
+            return OutputPhase(phase_value)
+        return None
+    
     # ============ 私有方法 ============
     
-    def _save_manifest(self, project_id: str, manifest: ProjectManifest):
+    def _ensure_project(self):
+        """确保项目已初始化"""
+        if not self.is_initialized:
+            raise ValueError(f"项目未初始化，请先调用 init_project()")
+    
+    def _save_manifest(self, manifest: ProjectManifest):
         """保存清单文件"""
-        manifest_path = self.base_dir / project_id / "manifest.json"
-        with open(manifest_path, 'w', encoding='utf-8') as f:
+        with open(self.manifest_path, 'w', encoding='utf-8') as f:
             json.dump(manifest, f, ensure_ascii=False, indent=2)
     
-    def _load_manifest(self, project_id: str) -> ProjectManifest:
+    def _load_manifest(self) -> ProjectManifest:
         """加载清单文件"""
-        manifest_path = self.base_dir / project_id / "manifest.json"
-        with open(manifest_path, 'r', encoding='utf-8') as f:
+        with open(self.manifest_path, 'r', encoding='utf-8') as f:
             return json.load(f)
-    
-    def get_project_dir(self, project_id: Optional[str] = None) -> Optional[Path]:
-        """获取项目目录"""
-        pid = project_id or self._current_project
-        return self.base_dir / pid if pid else None
 
 
 # ============ 工具函数 ============
 
-def create_output_manager(base_dir: str = "./output") -> OutputManager:
+def create_output_manager(work_dir: Optional[str] = None) -> OutputManager:
     """创建输出管理器实例"""
-    return OutputManager(base_dir)
+    return OutputManager(work_dir)
 
 
 # 全局单例（可选使用）
 _default_manager: Optional[OutputManager] = None
 
 
-def get_output_manager(base_dir: str = "./output") -> OutputManager:
+def get_output_manager(work_dir: Optional[str] = None) -> OutputManager:
     """获取或创建默认输出管理器"""
     global _default_manager
     if _default_manager is None:
-        _default_manager = OutputManager(base_dir)
+        _default_manager = OutputManager(work_dir)
     return _default_manager
-

@@ -6,6 +6,7 @@
 
 import argparse
 import sys
+from pathlib import Path
 
 
 def main():
@@ -15,28 +16,23 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例用法:
-  # 快速模式（推荐）
-  python -m agents.character_agent ./data/chapters/dog
+  # 快速模式 - 指定项目目录
+  python -m agents.character_agent ./my_novel_project
+  
+  # 快速模式 - 指定章节目录（自动推断项目目录）
+  python -m agents.character_agent ./my_novel_project/phase1_analysis/chapters
   
   # Agent 模式（使用 LLM 智能分析）
-  python -m agents.character_agent ./data/chapters/dog --agent
-  
-  # 指定输出目录
-  python -m agents.character_agent ./data/chapters/dog -o ./output
+  python -m agents.character_agent ./my_novel_project --agent
   
   # 使用特定模型
-  python -m agents.character_agent ./data/chapters/dog --model gpt-4o
+  python -m agents.character_agent ./my_novel_project --model gpt-4o
         """
     )
     
     parser.add_argument(
-        "chapters_dir",
-        help="章节目录路径（如: ./data/chapters/dog）"
-    )
-    parser.add_argument(
-        "-o", "--output",
-        default="./data/chapters",
-        help="输出目录（默认: ./data/chapters）"
+        "work_dir",
+        help="项目目录或章节目录路径"
     )
     parser.add_argument(
         "--agent",
@@ -58,21 +54,31 @@ def main():
     try:
         from .agent import CharacterAgent
         
+        # 解析工作目录
+        # 如果传入的是章节目录 (xxx/phase1_analysis/chapters)，向上推断项目目录
+        work_path = Path(args.work_dir).resolve()
+        
+        if work_path.name == "chapters" and work_path.parent.name == "phase1_analysis":
+            # 传入的是章节目录，向上两级获取项目目录
+            work_dir = str(work_path.parent.parent)
+            print(f"📂 检测到章节目录，推断项目目录: {work_dir}")
+        else:
+            work_dir = str(work_path)
+        
         # 创建 Agent
         agent = CharacterAgent(
-            output_dir=args.output,
+            work_dir=work_dir,
             model=args.model,
-            verbose=not args.quiet,
-            chapters_dir=args.chapters_dir  # 传递章节目录以检测项目
+            verbose=not args.quiet
         )
         
         # 执行处理
         if args.agent:
             print("🤖 启动 Agent 模式...")
-            result = agent.process(args.chapters_dir)
+            result = agent.process()
         else:
             print("⚡ 启动快速模式...")
-            result = agent.process_quick(args.chapters_dir)
+            result = agent.process_quick()
         
         # 输出结果
         if result.get("success"):
