@@ -161,20 +161,18 @@ class NovelChapterAgent:
         self.state = SplitState()
         
         # 构建任务描述
-        task = f"""请帮我整理以下小说内容为规范的章节文件。
+        task = f"""整理小说为章节文件。
 
-输入源: {input_source}
+输入: {input_source}
 
-请按以下步骤操作：
-1. 首先检测输入类型
-2. 加载小说内容
-3. 使用正则切割章节
-4. 审核切割结果
-5. 如果有问题，进行修正（合并过短章节、拆分过长章节等）
-6. 保存章节到文件
-7. 生成整理总结报告
-
-请开始处理。"""
+步骤：
+1. detect_input_type 检测
+2. load_novel_content 加载
+3. split_into_chapters 切割
+4. review_chapters 审核
+5. 修正问题
+6. save_chapters 保存
+7. generate_summary 总结"""
         
         # 调用 Agent
         messages = [HumanMessage(content=task)]
@@ -355,20 +353,11 @@ class NovelChapterAgent:
         # 重置状态
         self.state = SplitState()
         
-        task = f"""请帮我整理以下小说内容为规范的章节文件。
+        task = f"""整理小说为章节文件。
 
-输入源: {input_source}
+输入: {input_source}
 
-请按以下步骤操作：
-1. 首先检测输入类型
-2. 加载小说内容
-3. 使用正则切割章节
-4. 审核切割结果
-5. 如果有问题，进行修正
-6. 保存章节到文件
-7. 生成整理总结报告
-
-请开始处理。"""
+步骤：detect_input_type → load_novel_content → split_into_chapters → review_chapters → 修正 → save_chapters → generate_summary"""
         
         messages = [HumanMessage(content=task)]
         

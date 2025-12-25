@@ -26,6 +26,66 @@ from .models import (
 )
 
 
+# ============================================================================
+# 停用词和过滤规则（严格过滤，减少 LLM 输入）
+# ============================================================================
+
+# 基础停用词列表 - 明显不是角色名的词
+STOP_WORDS = {
+    # 代词
+    "我", "我们", "你", "你们", "他", "她", "它", "他们", "她们",
+    "这", "那", "自己", "大家", "所有人", "众人", "对方", "别人",
+    
+    # 系统标记
+    "OS", "VO", "os", "vo", "旁白", "画外音", "字幕",
+    
+    # 通用称呼（不是具体角色）
+    "医生", "护士", "律师", "老师", "教授", "老板", "经理", "保安",
+    "司机", "中介", "厨师", "服务员", "警察", "军人", "士兵",
+    "老伴", "夫妇", "老人", "年轻人", "小伙子", "姑娘", "女孩", "男孩",
+    
+    # 口语自称
+    "老娘", "老子", "本人", "在下", "小的", "奴家",
+    
+    # 常见误识别词
+    "倒计时", "系统", "画面", "空镜", "闪回", "字幕", "提示音",
+    "狗群", "人群", "众人", "群众", "人们", "试炼者",
+    "故事", "任务", "时间", "声音", "身体", "大脑", "精神",
+    "现在", "然而", "如果", "但是", "因为", "所以", "虽然",
+    "瞬间", "突然", "立刻", "马上", "迅速", "很快", "简直",
+    "仿佛", "好像", "似乎", "可能", "肯定", "一定",
+    "无非", "无视", "无法", "无奈",
+}
+
+# 无效的角色名前缀
+INVALID_PREFIXES = [
+    "是", "在", "有", "不", "没", "很", "太", "最", "就", "也", "都",
+    "的", "了", "着", "过", "和", "与", "对", "向", "从", "到", "把", "被",
+    "这", "那", "其", "某", "每", "各", "另", "别",
+]
+
+# 无效的角色名后缀（句子片段特征）
+INVALID_SUFFIXES = [
+    "的", "了", "着", "过", "地", "得", "们",
+    "说", "道", "喊", "叫", "问", "答", "笑", "哭",
+    "看", "走", "跑", "站", "坐", "躺", "飞", "打",
+    "立刻", "马上", "突然", "正在", "开始", "继续",
+    "紧跟", "转身", "回头", "抬头", "低头",
+    "第一", "一下", "一声", "一眼",
+    "开口", "出声", "大喊", "尖叫", "轻声", "沉声",
+    "勃然大", "哈哈一", "嘿嘿一", "微微一",
+]
+
+# 无效的完整词/短语
+INVALID_WORDS = [
+    "系统", "画面", "空镜", "闪回", "字幕",
+    "狗群", "人群", "众人", "群众",
+    "下一站", "倒计时", "提示音",
+    "灭火器", "引爆器", "计算机",
+    "棋局", "棋盘", "军旗",
+]
+
+
 class CharacterExtractor:
     """人物信息提取器"""
     
@@ -93,13 +153,13 @@ class CharacterExtractor:
         
         # 动作描述中的角色提及: "△角色名xxx"
         self.action_mention_pattern = re.compile(
-            r'[△▲].*?([^\s，。、！？：；""''（）\d]{2,10}?)(?:的|在|把|被|对|向|跟|和|与)',
+            r'[△▲].*?([^\s，。、！？：；""''（）\\d]{2,10}?)(?:的|在|把|被|对|向|跟|和|与)',
             re.MULTILINE
         )
         
         # 名字+动作模式: "大黄看着xxx", "温晴说道"
         self.name_action_pattern = re.compile(
-            r'^([^\s，。、！？：；""''（）△▲\d\n]{2,10}?)'
+            r'^([^\s，。、！？：；""''（）△▲\\d\n]{2,10}?)'
             r'(?:说|道|喊|叫|笑|哭|看|走|跑|站|坐|躺|飞|打|踢|抓|咬|吼|叫)',
         )
         
@@ -129,6 +189,150 @@ class CharacterExtractor:
             '（陈宇）': '人类（重生前）',
             '狗': '狗',
         }
+        
+        # 叙述者（第一人称主角）
+        self.narrator_name: Optional[str] = None
+    
+    # ========================================================================
+    # 第一人称叙述者检测
+    # ========================================================================
+    
+    def detect_narrator(self, content: str) -> Optional[str]:
+        """
+        检测第一人称叙述者（主角）
+        
+        从文本中识别 "我叫xxx" 或 "我是xxx" 等模式
+        
+        Args:
+            content: 章节内容
+            
+        Returns:
+            叙述者名字，如果未找到则返回 None
+        """
+        patterns = [
+            r'我叫([\u4e00-\u9fff]{2,4})',
+            r'我是([\u4e00-\u9fff]{2,4})',
+            r'我的名字(?:是|叫)([\u4e00-\u9fff]{2,4})',
+            r'我，([\u4e00-\u9fff]{2,4})，',
+        ]
+        
+        for pattern in patterns:
+            match = re.search(pattern, content)
+            if match:
+                name = match.group(1)
+                if self._is_valid_speaker(name):
+                    return name
+        
+        return None
+    
+    def extract_from_novel_outline(self, content: str) -> List[Dict[str, Any]]:
+        """
+        从小说大纲/简介中提取角色信息
+        
+        识别格式如：
+        - "刘天铎（主角）：前地产策划师。核心能力是..."
+        - "胡芳（女主）：外科医生。核心能力是..."
+        
+        Args:
+            content: 章节内容（通常是第一章/大纲）
+            
+        Returns:
+            角色信息列表
+        """
+        characters = []
+        
+        # 模式1: "角色名（角色类型）：描述"
+        pattern1 = re.compile(
+            r'([\u4e00-\u9fff]{2,6})(?:（([^）]+)）)?[：:]\s*'
+            r'([^。\n]+(?:。[^。\n]+)*)',
+            re.MULTILINE
+        )
+        
+        for match in pattern1.finditer(content):
+            name = match.group(1).strip()
+            role_hint = match.group(2)
+            description = match.group(3).strip() if match.group(3) else ""
+            
+            if not self._is_valid_speaker(name):
+                continue
+            
+            # 检查描述是否像角色介绍（包含职业、能力等关键词）
+            intro_keywords = ['能力', '性格', '特长', '职业', '身份', '是', '为']
+            if not any(kw in description for kw in intro_keywords):
+                continue
+            
+            char_info = {
+                "name": name,
+                "description": description,
+                "type": None,
+                "title": None,
+            }
+            
+            # 解析角色类型提示
+            if role_hint:
+                role_hint_lower = role_hint.lower()
+                if "主角" in role_hint_lower:
+                    char_info["type"] = "protagonist"
+                elif "女主" in role_hint_lower:
+                    char_info["type"] = "protagonist"
+                elif "配角" in role_hint_lower or "重要配角" in role_hint_lower:
+                    char_info["type"] = "supporting"
+                elif "反派" in role_hint_lower:
+                    char_info["type"] = "antagonist"
+            
+            # 从描述中提取职业/身份
+            title_patterns = [
+                (r'(医生|外科医生)', '医生'),
+                (r'(律师|女律师)', '律师'),
+                (r'(保安|退伍军人)', '保安'),
+                (r'(策划师|地产策划师)', '策划师'),
+                (r'(大学生|女大学生)', '大学生'),
+                (r'(老板|商人)', '商人'),
+                (r'(中介|房产中介)', '中介'),
+            ]
+            for pattern, title in title_patterns:
+                if re.search(pattern, description):
+                    char_info["title"] = title
+                    break
+            
+            characters.append(char_info)
+        
+        return characters
+    
+    def auto_merge_characters(self):
+        """
+        自动合并可能是同一角色的不同称呼
+        
+        规则：
+        1. 姓名简称合并 (如 "刘天铎" 和 "老刘")
+        2. 职业称呼合并 (如 "胡芳" 和 "胡医生")
+        """
+        # 规则1: 姓名简称合并 (如 "刘天铎" 和 "老刘")
+        for char in list(self.state.characters.values()):
+            if len(char.name) >= 2:
+                surname = char.name[0]
+                # 查找 "老X" 或 "小X"
+                for prefix in ["老", "小"]:
+                    alias = prefix + surname
+                    other = self.state.get_character_by_name(alias)
+                    if other and other.id != char.id:
+                        # 合并到名字更长的角色
+                        if len(char.name) > len(other.name):
+                            self.merge_character_names(char.name, alias)
+                        else:
+                            self.merge_character_names(other.name, char.name)
+        
+        # 规则2: 职业称呼合并 (如 "胡芳" 和 "胡医生")
+        title_patterns = ["医生", "律师", "老板", "保安", "中介", "老师"]
+        for char in list(self.state.characters.values()):
+            if len(char.name) >= 2:
+                surname = char.name[0]
+                for title in title_patterns:
+                    alias = surname + title
+                    other = self.state.get_character_by_name(alias)
+                    if other and other.id != char.id:
+                        # 合并到全名
+                        self.merge_character_names(char.name, alias)
     
     # ========================================================================
     # 章节加载
@@ -268,13 +472,9 @@ class CharacterExtractor:
         """
         从小说叙述中提取角色介绍
         
-        识别模式如：
+        识别模式：
         - "我叫刘天铎"
-        - "房产中介张伟"  
-        - "医生胡芳揉着..."
-        - "投行女苏瑶"
-        - "女大学生周晓晓"
-        - "保安老李便大步流星地..."
+        - "医生胡芳" / "保安李大明" 等职业+名字
         
         Args:
             content: 章节内容
@@ -293,28 +493,25 @@ class CharacterExtractor:
                 seen.add(name)
                 characters.append({"name": name, "role": "主角/叙述者"})
         
-        # 模式2: "职业/身份 + 名字" 如 "医生胡芳", "保安老李", "中介张伟"
+        # 模式2: "职业+名字" 如 "医生胡芳", "保安李大明"
+        # 只匹配紧跟职业后的2-4字名字，不匹配后面的动词
         roles = [
-            '医生', '护士', '律师', '老师', '教授', '老板', '经理', '总监',
-            '保安', '司机', '中介', '厨师', '服务员', '警察', '军人',
-            '投行女', '外科医生', '地产策划师', '房产中介',
-            '女大学生', '女律师', '女记者', '女白领',
-            '男大学生', '男律师', '男记者',
-            '小混混', '流氓', '大爷', '大妈', '老人', '年轻人',
+            '医生', '护士', '律师', '老师', '教授', '老板', '经理',
+            '保安', '司机', '中介', '警察', '军人', '商人',
+            '女律师', '女学生', '女生', '男生',
         ]
         
         for role in roles:
-            pattern = re.compile(rf'{role}([\u4e00-\u9fff]{{2,4}})')
+            # 严格匹配：职业+名字，名字后面必须是标点或空格或动词
+            pattern = re.compile(rf'{role}([\u4e00-\u9fff]{{2,4}})(?=[，。、！？：；\s]|$|[说道喊叫笑哭看走跑站坐转])')
             for match in pattern.finditer(content):
                 name = match.group(1)
-                # 移除动词后缀
-                name = re.sub(r'[揉看说道走跑站坐转便就立刻马上突然]+.*$', '', name)
                 if name and len(name) >= 2 and name not in seen and self._is_valid_speaker(name):
                     seen.add(name)
                     characters.append({"name": name, "role": role})
         
-        # 模式3: "老X便..." 或 "老X转身..."
-        pattern3 = re.compile(r'老([\u4e00-\u9fff]{1,2})(?:便|就|立刻|马上|转身|大步)')
+        # 模式3: "老X" 作为独立称呼（后面跟标点或动词）
+        pattern3 = re.compile(r'老([\u4e00-\u9fff])(?=[，。、！？：；\s]|$|[说道喊叫笑哭看走跑站坐转便就])')
         for match in pattern3.finditer(content):
             name = "老" + match.group(1)
             if name not in seen and self._is_valid_speaker(name):
@@ -325,7 +522,13 @@ class CharacterExtractor:
     
     def extract_dialogue_speakers(self, content: str) -> List[Dict[str, Any]]:
         """
-        提取对白及说话者
+        提取对白及说话者 - 增强版
+        
+        支持多种对话格式：
+        1. 剧本格式: "角色名\\n对白"
+        2. 小说格式: 「对白」角色说 或 角色说「对白」
+        3. 引号格式: "对白"角色说 或 角色说："对白"
+        4. OS/VO 格式
         
         Args:
             content: 章节内容
@@ -336,13 +539,12 @@ class CharacterExtractor:
         dialogues = []
         seen_dialogues = set()  # 用于去重
         
-        # 剧本格式对白
+        # 1. 剧本格式对白
         for match in self.dialogue_pattern.finditer(content):
             speaker = match.group(1).strip()
             emotion = match.group(2).strip() if match.group(2) else None
             text = match.group(3).strip()
             
-            # 过滤非人名（如场景描述、系统等）
             if self._is_valid_speaker(speaker):
                 key = (speaker, text[:20])
                 if key not in seen_dialogues:
@@ -354,9 +556,8 @@ class CharacterExtractor:
                         "type": "dialogue"
                     })
         
-        # 小说格式对白: 「xxx」角色说 或 角色说「xxx」
+        # 2. 小说格式对白: 「xxx」角色说 或 角色说「xxx」
         for match in self.novel_dialogue_pattern.finditer(content):
-            # 匹配组: (对白1, 角色1, 角色2, 对白2)
             if match.group(2):  # 「对白」角色说 格式
                 speaker = match.group(2).strip()
                 text = match.group(1).strip()
@@ -377,7 +578,50 @@ class CharacterExtractor:
                         "type": "novel_dialogue"
                     })
         
-        # OS/VO 对白
+        # 3. 增强的引号对话模式
+        # 模式A: "xxx"角色说/道/喊
+        pattern_a = re.compile(
+            r'[""「]([^""」]+)[""」]\s*'
+            r'([\u4e00-\u9fff]{2,6})'
+            r'(?:说|道|喊|叫|问|答|笑|冷笑|怒|大喊|低声|轻声)'
+        )
+        for match in pattern_a.finditer(content):
+            text = match.group(1).strip()
+            speaker = match.group(2).strip()
+            if self._is_valid_speaker(speaker) and text and len(text) > 2:
+                key = (speaker, text[:20])
+                if key not in seen_dialogues:
+                    seen_dialogues.add(key)
+                    dialogues.append({
+                        "speaker": speaker,
+                        "emotion": None,
+                        "text": text,
+                        "type": "quote_dialogue"
+                    })
+        
+        # 模式B: 角色说/道："xxx" 或 角色说/道：「xxx」
+        pattern_b = re.compile(
+            r'([\u4e00-\u9fff]{2,6})'
+            r'(?:说|道|喊|叫|问|答|笑道|冷道|怒道|大喊|低声说|轻声说)'
+            r'[：:]\s*[""「]([^""」]+)[""」]'
+        )
+        for match in pattern_b.finditer(content):
+            speaker = match.group(1).strip()
+            text = match.group(2).strip()
+            if self._is_valid_speaker(speaker) and text and len(text) > 2:
+                key = (speaker, text[:20])
+                if key not in seen_dialogues:
+                    seen_dialogues.add(key)
+                    dialogues.append({
+                        "speaker": speaker,
+                        "emotion": None,
+                        "text": text,
+                        "type": "quote_dialogue"
+                    })
+        
+        # 模式C 已移除 - 太宽松，产生大量误识别
+        
+        # 4. OS/VO 对白
         for match in self.os_vo_pattern.finditer(content):
             speaker = match.group(1).strip()
             emotion = match.group(2).strip() if match.group(2) else None
@@ -397,14 +641,18 @@ class CharacterExtractor:
         return dialogues
     
     def _is_valid_speaker(self, name: str) -> bool:
-        """检查是否是有效的说话者名称"""
+        """检查是否是有效的说话者名称 - 严格版"""
         if not name:
             return False
         
         name = name.strip()
         
-        # 长度限制：中文名一般2-6个字符
-        if len(name) < 2 or len(name) > 10:
+        # 长度限制：中文名一般2-4个字符，最多6个
+        if len(name) < 2 or len(name) > 6:
+            return False
+        
+        # 检查停用词
+        if name in STOP_WORDS:
             return False
         
         # 排除包含标点符号的（说明是句子片段）
@@ -413,47 +661,21 @@ class CharacterExtractor:
             return False
         
         # 排除以特定词开头的（句子片段特征）
-        invalid_prefixes = [
-            '是', '还有', '匆匆', '刚刚', '正在', '一个', '一位',
-            '那个', '这个', '有个', '来了', '走了', '说着', '笑着',
-            '哭着', '看着', '听着', '想着', '做着', '正', '在',
-            '不', '没', '很', '太', '最', '就', '也', '都', '只',
-            '但', '和', '与', '或', '如', '若', '当', '等', '把', '被',
-        ]
-        for prefix in invalid_prefixes:
-            if name.startswith(prefix) and len(name) > len(prefix) + 2:
+        for prefix in INVALID_PREFIXES:
+            if name.startswith(prefix):
                 return False
         
         # 排除以特定词结尾的（句子片段特征）
-        invalid_suffixes = [
-            '的', '了', '着', '过', '地', '得', '们', '吗', '呢', '吧',
-            '啊', '呀', '哦', '哟', '嘛', '喽', '呗', '么',
-        ]
-        for suffix in invalid_suffixes:
-            if name.endswith(suffix) and len(name) > 3:
+        for suffix in INVALID_SUFFIXES:
+            if name.endswith(suffix):
                 return False
         
-        # 排除的词
-        invalid_words = [
-            '系统', '画面', '空镜', '闪回', '闪出', '字幕',
-            '第', '集', '场', '内', '外', '日', '夜',
-            '黎明', '黄昏', '清晨', '傍晚',
-        ]
-        
-        # 排除的标记和集体名词
-        invalid_names = [
-            'OS', 'VO', 'os', 'vo',  # 旁白/画外音标记
-            '狗群', '人群', '众人', '群众',  # 集体名词
-            '妖众', '妖怪们', '狼群', '狗子们',
-            '旁白', '画外音', '字幕',
-            '大家', '所有人', '现场', '站台', '车厢',
-        ]
-        
         # 直接匹配无效名称
-        if name in invalid_names:
+        if name in INVALID_WORDS:
             return False
         
-        for word in invalid_words:
+        # 检查是否包含无效词
+        for word in INVALID_WORDS:
             if word in name:
                 return False
         
@@ -461,15 +683,25 @@ class CharacterExtractor:
         if re.search(r'\d', name):
             return False
         
-        # 检查是否包含引号内容（「xxx」或 "xxx" 形式）
+        # 检查是否包含引号内容
         if re.search(r'[「」""''《》]', name):
             return False
         
         # 检查是否全是动词/形容词（非名字特征）
-        verb_patterns = [
-            r'^[说道喊叫笑哭看走跑站坐躺飞打踢抓咬吼叫]+$',
+        verb_only_pattern = r'^[说道喊叫笑哭看走跑站坐躺飞打踢抓咬吼转回抬低]+$'
+        if re.match(verb_only_pattern, name):
+            return False
+        
+        # 检查是否是常见的句子片段模式
+        fragment_patterns = [
+            r'^.+立刻$', r'^.+马上$', r'^.+突然$', r'^.+正在$',
+            r'^.+开口$', r'^.+转身$', r'^.+紧跟$', r'^.+回头$',
+            r'^.+第一$', r'^.+一下$', r'^.+一声$',
+            r'^.+勃然大$', r'^.+哈哈一$', r'^.+微微一$',
+            r'^.+轻声说$', r'^.+沉声说$', r'^.+大声说$',
+            r'^.+也赶$', r'^.+却鼓起$', r'^.+此刻$',
         ]
-        for pattern in verb_patterns:
+        for pattern in fragment_patterns:
             if re.match(pattern, name):
                 return False
         
@@ -477,7 +709,7 @@ class CharacterExtractor:
     
     def extract_mentioned_names(self, content: str) -> List[str]:
         """
-        从动作描述中提取被提及的角色名
+        从动作描述中提取被提及的角色名（精简版，减少误识别）
         
         Args:
             content: 章节内容
@@ -488,26 +720,13 @@ class CharacterExtractor:
         names = []
         seen = set()
         
-        # 从剧本动作描述提取
+        # 只从剧本动作描述提取（△开头的行）
+        # 禁用 novel_character_mention_pattern，因为误识别太多
         for match in self.action_mention_pattern.finditer(content):
             name = match.group(1).strip()
             if self._is_valid_speaker(name) and name not in seen:
                 seen.add(name)
                 names.append(name)
-        
-        # 从小说叙述中提取
-        for match in self.novel_character_mention_pattern.finditer(content):
-            # 检查三个捕获组
-            for i in range(1, 4):
-                name = match.group(i)
-                if name:
-                    name = name.strip()
-                    # 处理 老X 的情况
-                    if i == 2 and len(name) <= 2:
-                        name = "老" + name
-                    if self._is_valid_speaker(name) and name not in seen:
-                        seen.add(name)
-                        names.append(name)
         
         return names
     
@@ -780,12 +999,44 @@ class CharacterExtractor:
         if not chapters:
             return {"error": "没有章节可处理"}
         
+        # 1. 先从第一章检测叙述者和大纲信息
+        if chapters:
+            first_chapter_content = chapters[0][1]
+            
+            # 检测第一人称叙述者
+            narrator = self.detect_narrator(first_chapter_content)
+            if narrator:
+                self.narrator_name = narrator
+            
+            # 从大纲提取角色信息
+            outline_chars = self.extract_from_novel_outline(first_chapter_content)
+            for char_info in outline_chars:
+                name = char_info["name"]
+                name, char_id, species = self.process_character_name(name)
+                
+                char = self.state.get_character_by_name(name)
+                if not char:
+                    char = Character(id=char_id, name=name)
+                    self.state.add_character(char)
+                
+                # 设置从大纲获取的信息
+                if char_info.get("type"):
+                    try:
+                        char.character_type = CharacterType(char_info["type"])
+                    except ValueError:
+                        pass
+                if char_info.get("title"):
+                    char.title = char_info["title"]
+                if char_info.get("description"):
+                    char.background = char_info["description"][:200]  # 截取前200字
+        
+        # 2. 遍历所有章节提取角色
         results = []
         for index, content in chapters:
             result = self.extract_from_chapter(index, content)
             results.append(result)
         
-        # 分类角色
+        # 3. 分类角色
         self._classify_characters()
         
         return {
@@ -793,6 +1044,7 @@ class CharacterExtractor:
             "total_characters": len(self.state.characters),
             "total_dialogues": self.state.total_dialogues,
             "chapter_results": results,
+            "narrator": self.narrator_name,
         }
     
     def _classify_characters(self):
@@ -800,7 +1052,17 @@ class CharacterExtractor:
         if not self.state.characters:
             return
         
-        # 按出场次数排序
+        # 1. 首先检测叙述者（第一人称主角）
+        if self.narrator_name:
+            narrator_char = self.state.get_character_by_name(self.narrator_name)
+            if narrator_char:
+                narrator_char.character_type = CharacterType.PROTAGONIST
+                narrator_char.add_alias("我")
+        
+        # 2. 自动合并角色
+        self.auto_merge_characters()
+        
+        # 3. 按出场次数排序
         chars_by_appearance = sorted(
             self.state.characters.values(),
             key=lambda c: (c.appearance_count, c.dialogue_count),
@@ -808,11 +1070,18 @@ class CharacterExtractor:
         )
         
         total = len(chars_by_appearance)
+        protagonist_count = 0
         
         for i, char in enumerate(chars_by_appearance):
-            if i < 2:  # 前2个是主角
+            # 跳过已经被标记为主角的叙述者
+            if char.character_type == CharacterType.PROTAGONIST:
+                protagonist_count += 1
+                continue
+            
+            if protagonist_count < 2 and i < 3:  # 前3个中选2个主角
                 char.character_type = CharacterType.PROTAGONIST
-            elif i < 5:  # 3-5 是重要配角
+                protagonist_count += 1
+            elif i < 6:  # 3-6 是重要配角
                 char.character_type = CharacterType.SUPPORTING
             elif char.appearance_count >= 5:  # 出场5次以上是配角
                 char.character_type = CharacterType.SUPPORTING

@@ -1,0 +1,139 @@
+/Users/x013/Desktop/project/novel_split/venv/lib/python3.14/site-packages/langchain_core/_api/deprecation.py:26: UserWarning: Core Pydantic V1 functionality isn't compatible with Python 3.14 or greater.
+  from pydantic.v1.fields import FieldInfo as FieldInfoV1
+============================================================
+📖 开始处理小说
+============================================================
+🤖 使用模型: deepseek/deepseek-v3.2-exp
+🔗 API地址: https://openrouter.ai/api/v1
+
+🔹 Step 1: 初始化项目并分割章节
+
+============================================================
+📖 小说章节整理 - 快速模式
+============================================================
+✅ 项目已初始化: 我的小说
+   目录: /Users/x013/Desktop/project/novel_split/my_novel_project
+
+📂 Step 1: 检测输入类型...
+   ✅ 输入类型: single_txt
+
+📂 Step 2: 加载内容...
+   ✅ 已加载 66,246 字符
+
+✂️ Step 3: 切割章节...
+   ✅ 切割为 14 个章节
+
+🔍 Step 4: 审核切割结果...
+   ✅ 审核通过
+
+💾 Step 6: 保存章节...
+💾 已保存: chapters (v1) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_000.txt
+💾 已保存: chapters (v2) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_001.txt
+💾 已保存: chapters (v3) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_002.txt
+💾 已保存: chapters (v4) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_003.txt
+💾 已保存: chapters (v5) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_004.txt
+💾 已保存: chapters (v6) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_005.txt
+💾 已保存: chapters (v7) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_006.txt
+💾 已保存: chapters (v8) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_007.txt
+💾 已保存: chapters (v9) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_008.txt
+💾 已保存: chapters (v10) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_009.txt
+💾 已保存: chapters (v11) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_010.txt
+💾 已保存: chapters (v12) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_011.txt
+💾 已保存: chapters (v13) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_012.txt
+💾 已保存: chapters (v14) by novel_agent
+💾 已保存文件: phase1_analysis/chapters/chapter_013.txt
+💾 已保存: chapters_metadata (v1) by novel_agent
+   ✅ 已保存到: /Users/x013/Desktop/project/novel_split/my_novel_project/phase1_analysis/chapters
+   📁 共 15 个文件
+
+📊 整理总结:
+   • 总字符数: 66,246
+   • 章节数量: 14
+   • 修改次数: 0
+   • 输出目录: /Users/x013/Desktop/project/novel_split/my_novel_project/phase1_analysis/chapters
+
+📑 章节列表:
+     0. 前言/大纲                                    (1,830 字)
+     1. 第一章：深渊降临。                                (1,450 字)
+     2. 第二章：饕餮之宴。                                (5,045 字)
+     3. 第三章：贪婪迷宫。                                (6,202 字)
+     4. 第四章色欲长廊。                                 (5,813 字)
+     5. 第五章愤怒角斗场。                                (4,164 字)
+     6. 第六章妒火天梯。                                 (6,359 字)
+     7. 第七章懒惰沼泽。                                 (6,985 字)
+     8. 第八章躺平的代价是死亡。                             (3,561 字)
+     9. 第九章傲慢丛林（上）                               (3,947 字)
+   ... 还有 4 章
+
+============================================================
+✅ 章节整理完成!
+============================================================
+
+✅ 章节分割完成!
+   输出目录: /Users/x013/Desktop/project/novel_split/my_novel_project/phase1_analysis/chapters
+
+============================================================
+
+🔹 Step 2: 提取角色信息
+
+============================================================
+👤 人物信息提取 - 快速模式
+============================================================
+
+📂 Step 1: 加载章节目录...
+   ✅ 已加载 14 个章节
+
+🔍 Step 2: 批量提取角色...
+   ✅ 发现 334 个角色
+   ✅ 提取 72 条对白
+
+🔗 Step 3: 分析角色关系...
+   ✅ 发现 118 个关系
+
+💾 Step 4: 保存结果...
+💾 已保存: characters (v1) by character_agent
+   ✅ 已保存到: /Users/x013/Desktop/project/novel_split/my_novel_project/phase1_analysis/characters.json
+
+📊 提取摘要:
+   • 总角色数: 334
+   • 总关系数: 118
+   • 处理章节: 14
+   • 对白总数: 72
+
+👥 主要角色:
+   • 倒计时 (protagonist): 出场7次, 对白0条
+   • 胡芳 (protagonist): 出场6次, 对白0条
+   • 老李 (supporting): 出场5次, 对白0条
+   • 张伟 (supporting): 出场5次, 对白0条
+   • 我们 (supporting): 出场4次, 对白0条
+   • 转身 (mentioned): 出场4次, 对白0条
+   • 刘天铎 (mentioned): 出场3次, 对白0条
+   • 刘欣 (mentioned): 出场3次, 对白0条
+   • 周晓晓 (mentioned): 出场3次, 对白0条
+   • 的声音 (mentioned): 出场3次, 对白0条
+
+============================================================
+✅ 角色提取完成!
+============================================================
+
+✅ 角色提取完成!
+   总角色数: 334
+   总关系数: 118
+   输出文件: /Users/x013/Desktop/project/novel_split/my_novel_project/phase1_analysis/characters.json
+
+============================================================
+🎉 处理完成!
+============================================================
