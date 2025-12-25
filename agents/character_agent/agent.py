@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional, Dict, Any
 
 from agents.llm_config import LLMConfig, get_llm_config, create_llm
+from schemas import OutputManager
 
 from .models import CharacterState
 from .extractor import CharacterExtractor
@@ -26,15 +27,21 @@ class CharacterAgent:
     - 追踪角色发展
     
     使用示例:
-        agent = CharacterAgent()
-        result = agent.process("./data/chapters/dog")
-        # 或快速模式
+        from schemas import OutputManager
+        
+        # 创建 OutputManager 并初始化项目
+        output_mgr = OutputManager("./output")
+        output_mgr.create_project("my_novel")
+        
+        # 创建 Agent
+        agent = CharacterAgent(output_manager=output_mgr)
         result = agent.process_quick("./data/chapters/dog")
     """
     
     def __init__(
         self,
-        output_dir: str = "./data/chapters",
+        output_manager: Optional[OutputManager] = None,
+        output_dir: Optional[str] = None,
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
         verbose: bool = True
@@ -43,13 +50,25 @@ class CharacterAgent:
         初始化人物提取 Agent
         
         Args:
-            output_dir: 输出目录
+            output_manager: 统一输出管理器（可选，优先使用）
+            output_dir: 输出目录路径（可选，当没有 output_manager 时使用）
             model: 模型名称（可选，优先使用 llm_config）
             llm_config: LLM 配置（可选，默认使用全局配置）
             verbose: 是否输出详细日志
         """
-        self.output_dir = Path(output_dir)
         self.verbose = verbose
+        
+        # 处理输出管理器
+        if output_manager:
+            self.output_manager = output_manager
+            project_dir = output_manager.get_project_dir()
+            self.output_dir = project_dir if project_dir else Path("./output")
+        else:
+            # 从 output_dir 创建默认的 OutputManager
+            base_dir = Path(output_dir) if output_dir else Path("./output")
+            self.output_manager = OutputManager(str(base_dir))
+            self.output_manager.create_project("characters")
+            self.output_dir = base_dir
         
         # 创建 LLM
         if llm_config:
@@ -64,7 +83,7 @@ class CharacterAgent:
             self.llm = create_llm()
         
         # 创建提取器
-        self.extractor = CharacterExtractor(output_dir=output_dir)
+        self.extractor = CharacterExtractor(output_manager=self.output_manager)
         
         # 消息日志
         self.messages: list = []

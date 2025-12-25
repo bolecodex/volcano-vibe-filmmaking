@@ -17,6 +17,8 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, List, Dict, Any, Tuple
 
+from schemas import OutputManager, ArtifactType
+
 from .models import InputType, ChapterStatus, ChapterInfo, SplitState
 
 
@@ -51,15 +53,14 @@ class ChapterSplitter:
         (r'^序章|^楔子|^引子|^尾声|^后记|^番外', "特殊章节"),         # 特殊章节
     ]
     
-    def __init__(self, output_dir: str = "./data/chapters"):
+    def __init__(self, output_manager: OutputManager):
         """
         初始化切割器
         
         Args:
-            output_dir: 输出目录
+            output_manager: 统一输出管理器（必需）
         """
-        self.output_dir = Path(output_dir)
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.output_manager = output_manager
         self.state = SplitState()
         # 记录检测到的模式
         self._detected_pattern = None
@@ -719,46 +720,19 @@ class ChapterSplitter:
         subdir: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        保存章节到文件
+        保存章节到 OutputManager
         
         Args:
             chapters: 章节列表
             raw_content: 原始内容
             input_info: 输入信息
             revision_count: 修订次数
-            subdir: 子目录名称
+            subdir: 子目录名称（未使用，保留兼容性）
             
         Returns:
             保存结果
         """
-        if subdir:
-            output_path = self.output_dir / subdir
-        else:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_path = self.output_dir / f"split_{timestamp}"
-        
-        output_path.mkdir(parents=True, exist_ok=True)
-        
-        saved_files = []
-        
-        for chapter in chapters:
-            filename = f"chapter_{chapter.index:03d}.txt"
-            filepath = output_path / filename
-            
-            file_content = f"# {chapter.title}\n\n{chapter.content}"
-            
-            with open(filepath, 'w', encoding='utf-8') as f:
-                f.write(file_content)
-            
-            saved_files.append({
-                "filename": filename,
-                "title": chapter.title,
-                "char_count": chapter.char_count
-            })
-            
-            chapter.status = ChapterStatus.FINALIZED
-        
-        # 保存元数据
+        # 构建元数据
         metadata = {
             "created_at": datetime.now().isoformat(),
             "input_info": input_info,
@@ -770,14 +744,49 @@ class ChapterSplitter:
             "chapters": [ch.to_dict() for ch in chapters]
         }
         
-        metadata_path = output_path / "metadata.json"
-        with open(metadata_path, 'w', encoding='utf-8') as f:
-            json.dump(metadata, f, ensure_ascii=False, indent=2)
+        saved_files = []
         
-        saved_files.append({"filename": "metadata.json", "title": "元数据", "char_count": 0})
+        # 保存每个章节文件
+        for chapter in chapters:
+            filename = f"chapter_{chapter.index:03d}.txt"
+            file_content = f"# {chapter.title}\n\n{chapter.content}"
+            
+            filepath = self.output_manager.save_file(
+                artifact_type=ArtifactType.CHAPTERS,
+                filename=filename,
+                content=file_content,
+                agent_name="novel_agent"
+            )
+            
+            saved_files.append({
+                "filename": filename,
+                "title": chapter.title,
+                "char_count": chapter.char_count,
+                "filepath": filepath
+            })
+            
+            chapter.status = ChapterStatus.FINALIZED
+        
+        # 保存章节元数据
+        artifact = self.output_manager.save_artifact(
+            artifact_type=ArtifactType.CHAPTERS_METADATA,
+            data=metadata,
+            agent_name="novel_agent",
+            metadata={
+                "chapter_count": len(chapters),
+                "total_chars": metadata["total_chars"],
+            }
+        )
+        
+        # 获取输出目录
+        project_dir = self.output_manager.get_project_dir()
+        output_dir = project_dir / "phase1_analysis" / "chapters" if project_dir else Path(".")
         
         return {
-            "output_dir": str(output_path),
-            "total_files": len(saved_files),
-            "files": saved_files
+            "output_dir": str(output_dir),
+            "total_files": len(saved_files) + 1,
+            "files": saved_files,
+            "artifact_id": artifact.id,
+            "artifact_version": artifact.version,
+            "project_id": self.output_manager.current_project
         }

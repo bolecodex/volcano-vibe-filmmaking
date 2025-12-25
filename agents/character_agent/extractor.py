@@ -15,6 +15,8 @@ from typing import List, Dict, Any, Optional, Tuple
 from collections import defaultdict
 from datetime import datetime
 
+from schemas import OutputManager, ArtifactType
+
 from .models import (
     Character,
     Relationship,
@@ -27,14 +29,14 @@ from .models import (
 class CharacterExtractor:
     """人物信息提取器"""
     
-    def __init__(self, output_dir: str = "./data/chapters"):
+    def __init__(self, output_manager: OutputManager):
         """
         初始化提取器
         
         Args:
-            output_dir: 输出目录
+            output_manager: 统一输出管理器（必需）
         """
-        self.output_dir = Path(output_dir)
+        self.output_manager = output_manager
         self.state = CharacterState()
         
         # 编译正则表达式
@@ -651,26 +653,13 @@ class CharacterExtractor:
     # 输出保存
     # ========================================================================
     
-    def save_results(self, output_path: Optional[str] = None) -> Dict[str, Any]:
+    def save_results(self) -> Dict[str, Any]:
         """
-        保存提取结果
-        
-        Args:
-            output_path: 输出路径（可选）
+        保存提取结果到 OutputManager
             
         Returns:
             保存结果信息
         """
-        if output_path:
-            save_path = Path(output_path)
-        elif self.state.chapters_dir:
-            save_path = Path(self.state.chapters_dir) / "analysis" / "characters.json"
-        else:
-            save_path = self.output_dir / "characters.json"
-        
-        # 确保目录存在
-        save_path.parent.mkdir(parents=True, exist_ok=True)
-        
         # 构建输出数据
         output_data = {
             "created_at": datetime.now().isoformat(),
@@ -692,15 +681,30 @@ class CharacterExtractor:
             "name_mentions": self.state.name_mentions,
         }
         
-        with open(save_path, 'w', encoding='utf-8') as f:
-            json.dump(output_data, f, ensure_ascii=False, indent=2)
+        # 使用 OutputManager 保存
+        artifact = self.output_manager.save_artifact(
+            artifact_type=ArtifactType.CHARACTERS,
+            data=output_data,
+            agent_name="character_agent",
+            metadata={
+                "source": self.state.chapters_dir,
+                "character_count": len(self.state.characters),
+                "relationship_count": len(self.state.relationships),
+            }
+        )
         
+        # 获取实际保存路径
+        project_dir = self.output_manager.get_project_dir()
+        save_path = project_dir / artifact.filepath if project_dir else Path(artifact.filepath)
         self.state.output_file = str(save_path)
         
         return {
             "output_file": str(save_path),
             "character_count": len(self.state.characters),
             "relationship_count": len(self.state.relationships),
+            "artifact_id": artifact.id,
+            "artifact_version": artifact.version,
+            "project_id": self.output_manager.current_project,
         }
     
     # ========================================================================

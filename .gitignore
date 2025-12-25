@@ -28,4 +28,5 @@ Thumbs.db
 # Uncomment if needed
 # data/traces/
 # *.json
+data/
 

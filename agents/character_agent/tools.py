@@ -326,17 +326,16 @@ def create_agent_tools(agent: "CharacterAgent"):
         return json.dumps(summary, ensure_ascii=False, indent=2)
     
     @tool
-    def save_results(output_path: str = "") -> str:
+    def save_results() -> str:
         """
         保存提取结果到文件
         
-        Args:
-            output_path: 输出路径（可选，默认保存到 analysis/characters.json）
+        保存到 OutputManager 管理的项目目录中。
             
         Returns:
             保存结果信息（JSON格式）
         """
-        result = agent.extractor.save_results(output_path if output_path else None)
+        result = agent.extractor.save_results()
         agent._log(f"💾 保存结果到: {result['output_file']}")
         
         return json.dumps(result, ensure_ascii=False, indent=2)

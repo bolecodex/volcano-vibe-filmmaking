@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional, Dict, Any
 
 from agents.llm_config import LLMConfig, get_llm_config, create_llm
+from schemas import OutputManager
 
 from .models import SplitState
 from .splitter import ChapterSplitter
@@ -27,15 +28,21 @@ class NovelChapterAgent:
     - 输出整理报告
     
     使用示例:
-        agent = NovelChapterAgent(output_dir="./data/chapters/output")
-        result = agent.process("./novel.txt")
-        # 或
-        result = agent.process("这是小说的纯文本内容...")
+        from schemas import OutputManager
+        
+        # 创建 OutputManager 并初始化项目
+        output_mgr = OutputManager("./output")
+        output_mgr.create_project("my_novel", source_novel="novel.txt")
+        
+        # 创建 Agent
+        agent = NovelChapterAgent(output_manager=output_mgr)
+        result = agent.process_quick("./novel.txt")
     """
     
     def __init__(
         self,
-        output_dir: str = "./data/chapters",
+        output_manager: Optional[OutputManager] = None,
+        output_dir: Optional[str] = None,
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
         max_revisions: int = 3,
@@ -45,16 +52,29 @@ class NovelChapterAgent:
         初始化小说章节整理 Agent
         
         Args:
-            output_dir: 输出目录
+            output_manager: 统一输出管理器（可选，优先使用）
+            output_dir: 输出目录路径（可选，当没有 output_manager 时使用）
             model: 模型名称（可选，优先使用 llm_config）
             llm_config: LLM 配置（可选，默认使用全局配置）
             max_revisions: 最大修改次数
             verbose: 是否输出详细日志
         """
-        self.output_dir = Path(output_dir)
-        self.output_dir.mkdir(parents=True, exist_ok=True)
         self.max_revisions = max_revisions
         self.verbose = verbose
+        
+        # 处理输出管理器
+        if output_manager:
+            self.output_manager = output_manager
+            project_dir = output_manager.get_project_dir()
+            self.output_dir = project_dir if project_dir else Path("./output")
+        else:
+            # 从 output_dir 创建默认的 OutputManager
+            base_dir = Path(output_dir) if output_dir else Path("./data/chapters")
+            self.output_manager = OutputManager(str(base_dir))
+            self.output_manager.create_project("novel")
+            self.output_dir = base_dir
+        
+        self.output_dir.mkdir(parents=True, exist_ok=True)
         
         # 创建 LLM
         if llm_config:
@@ -69,7 +89,7 @@ class NovelChapterAgent:
             self.llm = create_llm()
         
         # 创建切割器
-        self.splitter = ChapterSplitter(output_dir=output_dir)
+        self.splitter = ChapterSplitter(output_manager=self.output_manager)
         
         # 切割状态
         self.state = SplitState()
