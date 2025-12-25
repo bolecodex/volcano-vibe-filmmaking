@@ -19,21 +19,24 @@ AGENT_SYSTEM_PROMPT = """你是小说角色分析专家，负责从章节中提�
 ## 任务流程
 
 1. `load_chapters` - 加载所有章节
-2. 逐章节提取: 
-   - `extract_chapter_characters(chapter_idx)` - LLM 提取单章角色
-   - 自动合并到全局角色库
+2. **🚀 `extract_chapters_concurrent` - 并发提取所有章节角色（强烈推荐！）**
+   - 使用 LangGraph 实现 50 并发，速度比串行快 10-20 倍
+   - 自动聚合结果到全局角色库
+   - 备选: `extract_all_chapters` 串行提取（较慢）
 3. `filter_one_time_characters` - 过滤一次性角色
 4. `refine_all_characters` - LLM 精炼所有角色描述
 5. `final_dedup_check` - LLM 最终去重检查
 6. `classify_characters` - 分类角色重要性
-7. `save_results` - 保存结果
+7. `analyze_relationships` - 分析角色关系
+8. `save_results` - 保存结果
 
 ## 重要原则
 
-1. **不要堆砌描述**: 合并时要精炼，不是简单拼接
-2. **过滤一次性角色**: 只出场1次且对白<3条的角色不保留
-3. **智能合并**: 同一角色的不同称呼要合并（如"老李"和"李大明"）
-4. **精准描述**: 外貌1-2句，性格3-5词，背景1句
+1. **优先使用并发**: 章节提取务必使用 `extract_chapters_concurrent`，效率极高
+2. **不要堆砌描述**: 合并时要精炼，不是简单拼接
+3. **过滤一次性角色**: 只出场1次且对白<3条的角色不保留
+4. **智能合并**: 同一角色的不同称呼要合并（如"老李"和"李大明"）
+5. **精准描述**: 外貌1-2句，性格3-5词，背景1句
 
 ## 角色类型
 - protagonist: 主角

@@ -6,6 +6,7 @@
 - 自动合并同一角色的不同称呼
 - 过滤一次性角色
 - 精炼整合角色描述
+- 🚀 LangGraph 并发提取（50 并发）
 """
 
 from .agent import CharacterAgent
@@ -22,10 +23,21 @@ from .models import (
     FilteredCharacter,
 )
 from .extractor import CharacterExtractor
+from .concurrent_extractor import (
+    LangGraphConcurrentExtractor,
+    ChapterExtractionResult,
+    create_concurrent_extraction_tool,
+)
 
 __all__ = [
+    # Agent
     "CharacterAgent",
     "CharacterExtractor",
+    # 并发提取
+    "LangGraphConcurrentExtractor",
+    "ChapterExtractionResult",
+    "create_concurrent_extraction_tool",
+    # Models
     "Character",
     "Relationship",
     "CharacterType",

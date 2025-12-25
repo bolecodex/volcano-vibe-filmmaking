@@ -562,15 +562,20 @@ def create_agent_tools(agent: "CharacterAgent"):
         
         return json.dumps(result, ensure_ascii=False, indent=2)
     
+    # 创建并发提取工具
+    from .concurrent_extractor import create_concurrent_extraction_tool
+    extract_chapters_concurrent = create_concurrent_extraction_tool(agent)
+    
     # 返回所有工具
     return [
         # Phase 1: 加载
         load_chapters,
         get_chapter_count,
         
-        # Phase 2: 提取
+        # Phase 2: 提取（包含并发版本）
         extract_chapter_characters,
         extract_all_chapters,
+        extract_chapters_concurrent,  # 🚀 LangGraph 并发提取（推荐）
         
         # Phase 3: 过滤
         filter_one_time_characters,
