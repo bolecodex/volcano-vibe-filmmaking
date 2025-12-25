@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>《规则怪谈之：七宗原罪的深渊试炼场》叙事分析仪表板</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .card {
+            margin-bottom: 1rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .chapter-card {
+            transition: transform 0.2s;
+        }
+        .chapter-card:hover {
+            transform: translateY(-2px);
+        }
+        .tension-badge {
+            font-size: 0.8em;
+            padding: 0.2em 0.5em;
+        }
+        .character-tag {
+            display: inline-block;
+            margin: 0.1rem;
+            padding: 0.2rem 0.4rem;
+            background-color: #e9ecef;
+            border-radius: 0.25rem;
+            font-size: 0.8em;
+        }
+        .timeline-event {
+            border-left: 3px solid #007bff;
+            padding-left: 1rem;
+            margin-bottom: 1rem;
+        }
+        .storyline-badge {
+            font-size: 0.75em;
+        }
+        .arc-positive {
+            color: #28a745;
+        }
+        .arc-negative {
+            color: #dc3545;
+        }
+        .conflict-resolved {
+            text-decoration: line-through;
+            opacity: 0.6;
+        }
+        .nav-pills .nav-link.active {
+            background-color: #007bff;
+        }
+        .section-header {
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .stats-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-book"></i> 《规则怪谈之：七宗原罪的深渊试炼场》叙事分析
+            </a>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <!-- 概览统计 -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h5 class="card-title"><i class="fas fa-file-alt"></i> 总章节数</h5>
+                        <h2>14</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h5 class="card-title"><i class="fas fa-users"></i> 已处理章节</h5>
+                        <h2>14</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h5 class="card-title"><i class="fas fa-layer-group"></i> 分组数量</h5>
+                        <h2>2</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stats-card">
+                    <div class="card-body text-center">
+                        <h5 class="card-title"><i class="fas fa-chart-line"></i> 平均紧张度</h5>
+                        <h2>9.0</h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 导航标签页 -->
+        <ul class="nav nav-pills mb-4" id="analysisTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="chapters-tab" data-bs-toggle="pill" data-bs-target="#chapters" type="button" role="tab">
+                    <i class="fas fa-list-ol"></i> 章节分析
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="groups-tab" data-bs-toggle="pill" data-bs-target="#groups" type="button" role="tab">
+                    <i class="fas fa-layer-group"></i> 分组分析
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="structure-tab" data-bs-toggle="pill" data-bs-target="#structure" type="button" role="tab">
+                    <i class="fas fa-sitemap"></i> 叙事结构
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="characters-tab" data-bs-toggle="pill" data-bs-target="#characters" type="button" role="tab">
+                    <i class="fas fa-users"></i> 角色分析
+                </button>
+            </li>
+        </ul>
+
+        <!-- 标签页内容 -->
+        <div class="tab-content" id="analysisTabsContent">
+            <!-- 章节分析 -->
+            <div class="tab-pane fade show active" id="chapters" role="tabpanel">
+                <h2 class="section-header"><i class="fas fa-list-ol"></i> 章节详细分析</h2>
+                <div class="row">
+                    <!-- 第0章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-primary text-white">
+                                <h5 class="mb-0">第0章：作品前言大纲</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>本章节为《规则怪谈之：七宗原罪的深渊试炼场》的前言大纲，涵盖作品全维度核心信息...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">压抑紧绷</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <div class="mb-2">
+                                    <strong>出场人物：</strong>
+                                    <span class="character-tag">刘天铎</span>
+                                    <span class="character-tag">胡芳</span>
+                                    <span class="character-tag">李大明</span>
+                                    <span class="character-tag">周晓晓</span>
+                                    <span class="character-tag">星际文明联盟</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 介绍作品核心设定与四大核心卖点</li>
+                                    <li>• 讲述地铁站乘客被迫参与七宗罪试炼的故事梗概</li>
+                                    <li>• 梳理主要角色的能力、性格与成长弧光</li>
+                                    <li>• 展示第一卷九章的闯关流程与最终悬念</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第1章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-success text-white">
+                                <h5 class="mb-0">第1章：深渊降临</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>刚失业的地产策划师刘天铎在地铁站内发呆，旁观房产中介张伟被保安老李驱赶的日常小插曲...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-dark">惊悚、紧张</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <div class="mb-2">
+                                    <strong>出场人物：</strong>
+                                    <span class="character-tag">刘天铎</span>
+                                    <span class="character-tag">张伟</span>
+                                    <span class="character-tag">老李</span>
+                                    <span class="character-tag">王德发</span>
+                                    <span class="character-tag">胡芳</span>
+                                    <span class="character-tag">苏瑶</span>
+                                    <span class="character-tag">周晓晓</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 地铁站内各色人物的日常人生短暂交汇</li>
+                                    <li>• 突发异变，星际观测者宣告启动地球文明考核</li>
+                                    <li>• 反抗的小混混被直接抹杀，确立考核规则</li>
+                                    <li>• 刘天铎安抚众人，胡芳急救抽搐的女大学生</li>
+                                </ul>
+                                <div class="alert alert-warning small">
+                                    <strong>悬念：</strong>预示着即将开启的饕餮之宴试炼
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第2章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-warning text-dark">
+                                <h5 class="mb-0">第2章：饕餮之宴</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>本章开启系统首次试炼，13名幸存者需在90秒内争抢列车车厢的10个座位...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">紧张压抑</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 13人限时争抢10个车厢座位，3人被系统抹杀</li>
+                                    <li>• 开启「饕餮之宴」考验，幸存者需吃下厌恶食物</li>
+                                    <li>• 主角发现规则漏洞，众人交换食物全员通关</li>
+                                    <li>• 幸存者选择初始道具，系统预告后续考验</li>
+                                </ul>
+                                <div class="alert alert-info small">
+                                    <strong>转折点：</strong>团队协作首次展现威力
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第3章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-info text-white">
+                                <h5 class="mb-0">第3章：贪婪迷宫</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>在死亡试炼的第二站开启前，刘天铎组织幸存试炼者自我介绍特长与弱点...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">紧张压抑</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 刘天铎组织试炼者自我介绍凝聚团队，苏瑶公开反对</li>
+                                    <li>• 超市内王德发抢夺刘欣手镯被电晕，寒潮降临众人依靠钱大爷军帐篷死里逃生</li>
+                                    <li>• 重力规则突变众人被迫丢弃财物，张伟用万能钥匙打开玻璃门助全员脱险</li>
+                                    <li>• 价值清算刘欣物品清零被抹杀，钱大爷夫妇的《卫国日记》获评价值最高</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第4章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-primary text-white">
+                                <h5 class="mb-0">第4章：色欲长廊</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>经历饕餮盛宴站后，众人在列车置物柜挑选作战装备...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">紧张、悲凉</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <div class="mb-2">
+                                    <strong>出场人物：</strong>
+                                    <span class="character-tag">刘天铎</span>
+                                    <span class="character-tag">胡芳</span>
+                                    <span class="character-tag">苏瑶</span>
+                                    <span class="character-tag">老李</span>
+                                    <span class="character-tag">王德发</span>
+                                    <span class="character-tag">张伟</span>
+                                    <span class="character-tag">周晓晓</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 众人挑选适配自身需求的作战装备</li>
+                                    <li>• 全员进入色欲长廊陷入专属欲望幻象</li>
+                                    <li>• 刘天铎与胡芳组队识破幻象通关</li>
+                                    <li>• 营救队友，钱氏夫妇自愿留下被抹杀</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第5章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-success text-white">
+                                <h5 class="mb-0">第5章：愤怒角斗场</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>经历前三站试炼后，七名幸存者在列车车厢内充满猜忌戒备...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">肃杀压抑</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 系统公布愤怒角斗场规则，挑拨自相残杀</li>
+                                    <li>• 七人进入独立角斗场，直面愤怒心魔</li>
+                                    <li>• 主角、胡芳等六人放下愤怒通关</li>
+                                    <li>• 张伟被愤怒吞噬，被系统抹杀</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第6章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-warning text-dark">
+                                <h5 class="mb-0">第6章：妒火天梯</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>愤怒试炼的幸存者们在系统指引下前往米其林级别的餐车饱餐...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">压抑、剑拔弩张</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 餐车问答游戏，苏瑶成为最不受欢迎者</li>
+                                    <li>• 众人抵达妒火天梯，系统公布残酷规则</li>
+                                    <li>• 攀登过程中发布掠夺任务引发内斗</li>
+                                    <li>• 刘天铎设伏困住苏瑶，众人协作通关</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第7章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-info text-white">
+                                <h5 class="mb-0">第7章：懒惰沼泽</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>天梯试炼后五名幸存者刘天铎、胡芳、老李、王德发、周晓晓在地铁车厢休整...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">压抑、猜忌</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 幸存者被迫公开人生最羞耻秘密换取物资</li>
+                                    <li>• 众人进入懒惰沼泽试炼，被分配不擅长的任务</li>
+                                    <li>• 发现反向指导规则漏洞结成联盟</li>
+                                    <li>• 系统触发隐藏规则，联盟土崩瓦解</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第8章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-primary text-white">
+                                <h5 class="mb-0">第8章</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>本章讲述了系统试炼的最终阶段，初始积分榜上周晓晓与刘天铎并列第三...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">紧张、猜忌</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 系统公布最终阶段全新规则颠覆生存逻辑</li>
+                                    <li>• 苏瑶附身胡芳破坏团队计划引发混乱</li>
+                                    <li>• 刘天铎砸毁设备使周晓晓成为积分末位</li>
+                                    <li>• 周晓晓选择抹杀王德发</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第9章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-success text-white">
+                                <h5 class="mb-0">第9章：傲慢丛林（上）</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>完成上一轮试炼后，幸存四人返回冰冷的金属列车车厢...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">压抑紧绷</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 胡芳点破高等文明的傲慢并提出反抗</li>
+                                    <li>• 系统投放四人过往的傲慢片段击碎自尊</li>
+                                    <li>• 系统公布最终试炼与人类集体抹杀危机</li>
+                                    <li>• 四人选择适配各自定位的道具</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第10章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-warning text-dark">
+                                <h5 class="mb-0">第10章：傲慢丛林（中）</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>本章讲述主角四人小队进入充满诡异危险的傲慢丛林开启系统试炼...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">紧张悲壮</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 小队进入丛林遭遇甲壳豹袭击并击退</li>
+                                    <li>• 广场惊魂关卡化解争执成功找出恐怖分子</li>
+                                    <li>• 感同身受关卡胡芳破局通关</li>
+                                    <li>• 周晓晓舍身炸毁堡垒机器人壮烈牺牲</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第11章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-info text-white">
+                                <h5 class="mb-0">第11章：傲慢丛林（下）</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>主角、胡芳与李大明抵达第四关卡"故人的凝视"，遭遇伪装成活下来的周晓晓的苏瑶...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">紧张压抑</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 三人识破苏瑶伪装的卧底身份</li>
+                                    <li>• 系统开启最终试炼并回收所有道具装备</li>
+                                    <li>• 钱老被要挟从放水转为全力对战主角</li>
+                                    <li>• 胡芳失明状态下推理找到异常物品</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第12章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-primary text-white">
+                                <h5 class="mb-0">第12章：幸存者</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>本章讲述了地球人在系统试炼中的三场对决与最终加试...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">紧张压抑</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 刘天铎识破苏瑶伪装，军棋死局反败为胜</li>
+                                    <li>• 胡芳凭借细节判断赢得盲选对决</li>
+                                    <li>• 李大明被承诺动摇放弃抵抗遭抹杀</li>
+                                    <li>• 刘天铎抓住系统规则漏洞申请自定义对决方式</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 第13章 -->
+                    <div class="col-md-6 col-lg-4">
+                        <div class="chapter-card card h-100">
+                            <div class="card-header bg-success text-white">
+                                <h5 class="mb-0">第13章：人类的本性</h5>
+                            </div>
+                            <div class="card-body">
+                                <p class="card-text"><strong>概要：</strong>刘天铎与胡芳在系统生存试炼中，被要求在十分钟内商定对决方式...</p>
+                                <div class="mb-2">
+                                    <strong>情感基调：</strong><span class="badge bg-secondary">紧张压抑</span>
+                                    <strong>紧张度：</strong><span class="badge bg-danger tension-badge">9</span>
+                                </div>
+                                <strong>关键事件：</strong>
+                                <ul class="list-unstyled small">
+                                    <li>• 刘天铎与胡芳商定"代价转移"对决方式</li>
+                                    <li>• 两轮互害对决游走在死亡边缘</li>
+                                    <li>• 刘天铎利用逻辑悖论引发系统规则冲突终止对决</li>
+                                    <li>• 系统给出最终试炼选择留下结局悬念</li>
+                                </ul>
+                                <div class="alert alert-success small">
+                                    <strong>结局：</strong>刘天铎与胡芳成功存活，面临继续试炼或抹除记忆回归现实的选择
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 分组分析 -->
+            <div class="tab-pane fade" id="groups" role="tabpanel">
+                <h2 class="section-header"><i class="fas fa-layer-group"></i> 章节分组分析</h2>
+
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-primary text-white">
+                                <h5>第一组 (章节 0-9)</h5>
+                                <small>七宗罪试炼前六轮 + 傲慢试炼铺垫</small>
+                            </div>
+                            <div class="card-body">
+                                <h6>故事线：</h6>
+                                <div class="mb-3">
+                                    <span class="badge bg-primary storyline-badge">主线</span>
+                                    <strong>七宗罪试炼主线：</strong>从被迫卷入星际文明的七宗罪试炼，依次完成前六轮关卡，最终进入傲慢丛林试炼阶段
+                                </div>
+                                <div class="mb-3">
+                                    <span class="badge bg-success storyline-badge">成长线</span>
+                                    <strong>人性成长与蜕变线：</strong>幸存者从各自为战、互相猜忌，在多次试炼的生死考验中逐渐放下隔阂，开始主动协作求生
+                                </div>
+                                <div class="mb-3">
+                                    <span class="badge bg-danger storyline-badge">其他线</span>
+                                    <strong>卧底破坏线：</strong>苏瑶作为星际文明卧底不断挑拨团队信任，在妒火天梯试炼中彻底暴露
+                                </div>
+
+                                <h6>关键情节节点：</h6>
+                                <ul>
+                                    <li><strong>激励事件：</strong>星际观测者降临地铁站 (第1章)</li>
+                                    <li><strong>第一情节点：</strong>刘天铎发现饕餮之宴规则漏洞 (第2章)</li>
+                                    <li><strong>中点：</strong>刘天铎与胡芳组队识破色欲长廊幻象 (第4章)</li>
+                                    <li><strong>第二情节点：</strong>苏瑶卧底身份揭晓被抹杀 (第6章)</li>
+                                    <li><strong>转折点：</strong>胡芳点破星际文明的傲慢本质 (第9章)</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-success text-white">
+                                <h5>第二组 (章节 10-13)</h5>
+                                <small>傲慢丛林最终试炼 + 结局</small>
+                            </div>
+                            <div class="card-body">
+                                <h6>故事线：</h6>
+                                <div class="mb-3">
+                                    <span class="badge bg-primary storyline-badge">主线</span>
+                                    <strong>傲慢丛林试炼主线：</strong>从小队进入丛林闯关，经历多轮关卡损失队友，最终突破系统强制对决存活，面临最终抉择
+                                </div>
+                                <div class="mb-3">
+                                    <span class="badge bg-success storyline-badge">成长线</span>
+                                    <strong>团队成长线：</strong>从成员间经验与理性的傲慢争执，到共同克服关卡破除傲慢实现协作，再到痛失队友后并肩对抗系统
+                                </div>
+
+                                <h6>冲突分析：</h6>
+                                <ul>
+                                    <li><strong>人物vs环境：</strong>小队 vs 傲慢丛林试炼 <span class="badge bg-success">已解决</span></li>
+                                    <li><strong>人物vs人物：</strong>主角 vs 李大明 (经验vs理性) <span class="badge bg-success">已解决</span></li>
+                                    <li><strong>人物vs反派：</strong>主角/胡芳 vs 苏瑶 <span class="badge bg-success">已解决</span></li>
+                                    <li><strong>人物vs系统：</strong>主角/胡芳 vs 试炼系统 <span class="badge bg-warning">未解决</span></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 叙事结构 -->
+            <div class="tab-pane fade" id="structure" role="tabpanel">
+                <h2 class="section-header"><i class="fas fa-sitemap"></i> 叙事结构分析</h2>
+
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-header bg-primary text-white">
+                                <h5>第一幕：铺垫 (第1-3章)</h5>
+                            </div>
+                            <div class="card-body">
+                                <p>从星际观测者降临地铁站开启七宗罪试炼切入，铺垫了G-731文明的深渊试炼核心设定...</p>
+                                <strong>关键事件：</strong>
+                                <ul>
+                                    <li>• 星际观测者降临地铁站，抹杀反抗的小混混</li>
+                                    <li>• 刘天铎发现饕餮之宴规则漏洞带领全员通关</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-header bg-warning text-dark">
+                                <h5>第二幕：对抗 (第4-9章)</h5>
+                            </div>
+                            <div class="card-body">
+                                <p>本幕围绕后续四轮七宗罪试炼展开，团队从各自为战转向主动协作...</p>
+                                <strong>关键事件：</strong>
+                                <ul>
+                                    <li>• 刘天铎与胡芳组队识破色欲长廊幻象，主动返回营救队友</li>
+                                    <li>• 苏瑶卧底身份揭晓被抹杀，系统预告其后续回归</li>
+                                    <li>• 胡芳点破星际文明的傲慢本质，众人决定团结反抗</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-header bg-success text-white">
+                                <h5>第三幕：解决 (第10-14章)</h5>
+                            </div>
+                            <div class="card-body">
+                                <p>本幕聚焦傲慢丛林最终试炼，小队先后遭遇变异生物袭击、痛失队友...</p>
+                                <strong>关键事件：</strong>
+                                <ul>
+                                    <li>• 小队进入傲慢丛林遭遇甲壳豹袭击，周晓晓舍身牺牲</li>
+                                    <li>• 刘天铎利用逻辑悖论引发系统规则冲突，二人成功存活</li>
+                                    <li>• 二人面临继续试炼或抹除记忆回归现实的两难抉择</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row mt-4">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-info text-white">
+                                <h5>故事线分析</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <span class="badge bg-primary">主线</span>
+                                    <strong>星际七宗罪试炼反抗主线</strong>
+                                    <p>普通人类被迫卷入编号G-731的星际文明联盟发起的七宗罪试炼...</p>
+                                </div>
+                                <div class="mb-3">
+                                    <span class="badge bg-success">成长线</span>
+                                    <strong>人性蜕变与团队协作成长线</strong>
+                                    <p>幸存者从最初互相猜忌、各自为战，在试炼的生死考验中放下隔阂...</p>
+                                </div>
+                                <div class="mb-3">
+                                    <span class="badge bg-warning">悬疑线</span>
+                                    <strong>苏瑶卧底破坏阴谋线</strong>
+                                    <p>苏瑶作为星际文明安插的卧底潜伏团队，不断挑拨成员信任...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-secondary text-white">
+                                <h5>关键情节节点</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="timeline-event">
+                                    <strong>激励事件：</strong>星际观测者降临地铁站，抹杀反抗的小混混，正式宣布开启地球文明七宗罪试炼
+                                </div>
+                                <div class="timeline-event">
+                                    <strong>第一情节点：</strong>刘天铎发现饕餮之宴的规则漏洞，带领众人交换厌恶食物全员通关
+                                </div>
+                                <div class="timeline-event">
+                                    <strong>中点：</strong>刘天铎与胡芳组队识破色欲长廊幻象，主动返回营救其余队友
+                                </div>
+                                <div class="timeline-event">
+                                    <strong>第二情节点：</strong>苏瑶卧底身份揭晓被抹杀，系统预告其后续回归
+                                </div>
+                                <div class="timeline-event">
+                                    <strong>高潮：</strong>刘天铎利用判定自己为失败者的逻辑悖论，引发系统底层规则冲突，强制终止对决
+                                </div>
+                                <div class="timeline-event">
+                                    <strong>结局：</strong>刘天铎与胡芳成为最终幸存者，面临继续试炼或抹除记忆回归现实的两难抉择
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 角色分析 -->
+            <div class="tab-pane fade" id="characters" role="tabpanel">
+                <h2 class="section-header"><i class="fas fa-users"></i> 角色成长弧分析</h2>
+
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-primary text-white">
+                                <h5><i class="fas fa-male"></i> 刘天铎 (主角)</h5>
+                                <small class="arc-positive">积极成长弧</small>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <strong>初始状态：</strong>失意颓废的失业策划师，被动求生，对处境充满茫然无措
+                                </div>
+                                <div class="mb-3">
+                                    <strong>最终状态：</strong>冷静睿智的团队领袖，主动带领众人反抗考核，能够精准把握规则漏洞引导团队通关
+                                </div>
+                                <strong>关键转折点：</strong>
+                                <ul>
+                                    <li>• 主动安抚恐慌的众人建立领导力</li>
+                                    <li>• 发现饕餮之宴规则漏洞带领全员通关</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-info text-white">
+                                <h5><i class="fas fa-female"></i> 胡芳</h5>
+                                <small class="arc-positive">积极成长弧</small>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <strong>初始状态：</strong>专注本职的冷漠外科医生，仅作为团队的战力输出队员，缺乏全局思维
+                                </div>
+                                <div class="mb-3">
+                                    <strong>最终状态：</strong>团队的协作支持者与反抗倡议者，能够跳出惯性思维破局，成为与主角并肩设计对决规则的核心成员
+                                </div>
+                                <strong>关键转折点：</strong>
+                                <ul>
+                                    <li>• 急救周晓晓建立团队共情</li>
+                                    <li>• 多次配合刘天铎完成试炼协作</li>
+                                    <li>• 感同身受关卡成功破局</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-success text-white">
+                                <h5><i class="fas fa-female"></i> 周晓晓</h5>
+                                <small class="arc-positive">积极成长弧</small>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <strong>初始状态：</strong>胆小恐慌的女大学生，被动等待队友拯救，不敢承担团队责任
+                                </div>
+                                <div class="mb-3">
+                                    <strong>最终状态：</strong>能够直面残酷抉择的幸存者，主动承担团队责任，拥有了为团队正义放弃他人的决断力
+                                </div>
+                                <strong>关键转折点：</strong>
+                                <ul>
+                                    <li>• 多次在试炼中被队友拯救建立生存信念</li>
+                                    <li>• 选择抹杀自私避战的王德发</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-danger text-white">
+                                <h5><i class="fas fa-female"></i> 苏瑶</h5>
+                                <small class="arc-negative">消极成长弧</small>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <strong>初始状态：</strong>伪装成利己冷漠的投行女，隐藏卧底身份暗中破坏团队
+                                </div>
+                                <div class="mb-3">
+                                    <strong>最终状态：</strong>彻底暴露星际文明卧底身份，主动公开挑拨团队信任，激化内部矛盾
+                                </div>
+                                <strong>关键转折点：</strong>
+                                <ul>
+                                    <li>• 发布掠夺任务激化团队矛盾</li>
+                                    <li>• 彻底放弃伪装公开破坏团队协作</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-warning text-dark">
+                                <h5><i class="fas fa-male"></i> 李大明</h5>
+                                <small class="arc-negative">消极成长弧</small>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <strong>初始状态：</strong>迷信个人作战经验，轻视理性分析，排斥团队协作
+                                </div>
+                                <div class="mb-3">
+                                    <strong>最终状态：</strong>放弃底线接受复活诱惑，违背团队原则被系统抹杀
+                                </div>
+                                <strong>关键转折点：</strong>
+                                <ul>
+                                    <li>• 广场惊魂关卡与主角磨合建立团队信任</li>
+                                    <li>• 被王德发的复活和金钱承诺动摇底线</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 添加一些交互功能
+        document.addEventListener('DOMContentLoaded', function() {
+            // 章节卡片悬停效果
+            const chapterCards = document.querySelectorAll('.chapter-card');
+            chapterCards.forEach(card => {
+                card.addEventListener('mouseenter', function() {
+                    this.style.transform = 'translateY(-5px)';
+                });
+                card.addEventListener('mouseleave', function() {
+                    this.style.transform = 'translateY(0)';
+                });
+            });
+
+            // 平滑滚动到顶部
+            const scrollToTopBtn = document.createElement('button');
+            scrollToTopBtn.innerHTML = '<i class="fas fa-arrow-up"></i>';
+            scrollToTopBtn.className = 'btn btn-primary position-fixed';
+            scrollToTopBtn.style.cssText = 'bottom: 20px; right: 20px; display: none; z-index: 1000;';
+            document.body.appendChild(scrollToTopBtn);
+
+            window.addEventListener('scroll', function() {
+                if (window.pageYOffset > 300) {
+                    scrollToTopBtn.style.display = 'block';
+                } else {
+                    scrollToTopBtn.style.display = 'none';
+                }
+            });
+
+            scrollToTopBtn.addEventListener('click', function() {
+                window.scrollTo({top: 0, behavior: 'smooth'});
+            });
+        });
+    </script>
+</body>
+</html>

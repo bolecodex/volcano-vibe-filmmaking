@@ -70,11 +70,14 @@
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 2.2 数据流向图
+### 2.2 数据流向图（分层处理策略）
+
+由于LLM的token限制（如Claude 200K、GPT-4 128K），不能直接输入全部章节原文。
+采用**分层压缩 + 分批处理 + 渐进合成**的策略：
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                              数据流向 (Data Flow)                             │
+│                     数据流向 - 分层处理策略 (Hierarchical Processing)         │
 └──────────────────────────────────────────────────────────────────────────────┘
 
                     ┌─────────────────┐
@@ -82,38 +85,72 @@
                     │  (Workflow State)│
                     └────────┬────────┘
                              │
-            ┌────────────────┼────────────────┐
-            ▼                ▼                ▼
-    ┌───────────────┐ ┌───────────────┐ ┌───────────────┐
-    │   chapters    │ │  characters   │ │ novel_content │
-    │   章节数据     │ │   人物数据     │ │   原文内容     │
-    └───────┬───────┘ └───────┬───────┘ └───────┬───────┘
-            │                 │                 │
-            └────────────────┬┴─────────────────┘
-                             │
-                             ▼
-                   ┌─────────────────────┐
-                   │   叙事结构Agent      │
-                   │  (Narrative Agent)  │
-                   └──────────┬──────────┘
+     ┌───────────────────────┼───────────────────────┐
+     ▼                       ▼                       ▼
+┌──────────────┐     ┌──────────────┐     ┌────────────────────┐
+│  chapters[]  │     │ characters[] │     │   chapter_files/   │
+│  章节元数据   │     │   人物数据    │     │   原文文件(按需读)  │
+│ (标题/摘要)  │     │              │     │                    │
+└──────┬───────┘     └──────┬───────┘     └─────────┬──────────┘
+       │                    │                       │
+       │    ╔═══════════════╧═══════════════╗      │
+       │    ║  Token限制处理策略             ║      │
+       │    ╚═══════════════╤═══════════════╝      │
+       │                    │                       │
+       ▼                    ▼                       ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    第一层：章节级分析 (Per-Chapter)              │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │  并行处理每个章节（单章节 < 8K tokens 可直接分析）        │   │
+│  │                                                          │   │
+│  │   Ch.1 ──► 章节摘要 + 关键事件 + 情感曲线                │   │
+│  │   Ch.2 ──► 章节摘要 + 关键事件 + 情感曲线                │   │
+│  │   ...                                                    │   │
+│  │   Ch.N ──► 章节摘要 + 关键事件 + 情感曲线                │   │
+│  │                                                          │   │
+│  │  输入: 单章原文 (约 3K-8K tokens)                        │   │
+│  │  输出: ChapterAnalysis (约 500-1K tokens)                │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
                               │
-         ┌────────────────────┼────────────────────┐
-         ▼                    ▼                    ▼
-┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-│  1. 幕结构分析   │  │  2. 故事线追踪   │  │  3. 节奏分析    │
-│  (Act Analysis) │  │ (Storyline Track)│  │ (Pacing Analysis)│
-│                 │  │                  │  │                  │
-│ 输入: 全部章节  │  │ 输入: 人物+章节  │  │ 输入: 情节点    │
-│ 输出: acts[]    │  │ 输出: storylines │  │ 输出: pacing    │
-└────────┬────────┘  └────────┬─────────┘  └────────┬────────┘
-         │                    │                     │
-         └────────────────────┼─────────────────────┘
+                              ▼ (压缩后的章节分析结果)
+┌─────────────────────────────────────────────────────────────────┐
+│                   第二层：分组分析 (Batch Analysis)              │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │  将章节分组（每组5-10章），分析组内叙事结构              │   │
+│  │                                                          │   │
+│  │   组1 (Ch.1-5)  ──► 局部幕结构 + 故事线片段              │   │
+│  │   组2 (Ch.6-10) ──► 局部幕结构 + 故事线片段              │   │
+│  │   组3 (Ch.11-15)──► 局部幕结构 + 故事线片段              │   │
+│  │                                                          │   │
+│  │  输入: 5-10个章节的摘要+事件 (约 5K-10K tokens)          │   │
+│  │  输出: BatchNarrativeAnalysis (约 2K tokens)             │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
                               │
-                              ▼
-                   ┌─────────────────────┐
-                   │    结果聚合与校验    │
-                   │  (Merge & Validate) │
-                   └──────────┬──────────┘
+                              ▼ (分组分析结果)
+┌─────────────────────────────────────────────────────────────────┐
+│                   第三层：全局合成 (Global Synthesis)            │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │  合成所有分组结果，生成完整叙事结构                       │   │
+│  │                                                          │   │
+│  │   输入:                                                  │   │
+│  │   ├── 所有章节摘要列表 (压缩后)                         │   │
+│  │   ├── 分组分析结果                                      │   │
+│  │   ├── 人物列表 + 关系图                                 │   │
+│  │   └── 全书字数/章节数等元数据                           │   │
+│  │                                                          │   │
+│  │   处理:                                                  │   │
+│  │   ├── 1. 确定全局幕结构 (acts)                          │   │
+│  │   ├── 2. 连接故事线片段 (storylines)                    │   │
+│  │   ├── 3. 标记情节节点 (plot_points)                     │   │
+│  │   ├── 4. 分析人物弧光 (character_arcs)                  │   │
+│  │   └── 5. 构建时间线 (timeline)                          │   │
+│  │                                                          │   │
+│  │   输入: 约 15K-30K tokens (可控)                        │   │
+│  │   输出: NarrativeStructure                              │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
                    ┌─────────────────────┐
@@ -126,6 +163,93 @@
                    │   保存到文件系统     │
                    │  narrative.json     │
                    └─────────────────────┘
+```
+
+### 2.3 Token预算分配
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          Token 预算管理                                      │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  假设: 50章小说，每章平均5000字 (约7500 tokens)                             │
+│  总原文: 250,000字 ≈ 375,000 tokens (远超任何模型限制)                      │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  第一层压缩: 章节摘要化                                              │   │
+│  │                                                                      │   │
+│  │  原文 7500 tokens/章 ──► 摘要 800 tokens/章 (压缩比 ~10:1)          │   │
+│  │  50章 × 800 = 40,000 tokens (仍然较大)                              │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  第二层压缩: 分组分析                                                │   │
+│  │                                                                      │   │
+│  │  每组10章: 10 × 800 = 8,000 tokens 输入 ──► 2,000 tokens 输出       │   │
+│  │  5组 × 2,000 = 10,000 tokens                                        │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  第三层合成: 全局分析                                                │   │
+│  │                                                                      │   │
+│  │  输入:                                                               │   │
+│  │  ├── 章节标题列表: ~1,000 tokens                                    │   │
+│  │  ├── 分组分析结果: ~10,000 tokens                                   │   │
+│  │  ├── 人物列表摘要: ~3,000 tokens                                    │   │
+│  │  ├── 系统提示词:   ~2,000 tokens                                    │   │
+│  │  └── 预留输出:     ~4,000 tokens                                    │   │
+│  │  ────────────────────────────────                                   │   │
+│  │  总计: ~20,000 tokens (完全可控)                                    │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 2.4 按需读取原文策略
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        按需读取原文 (On-Demand Reading)                      │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  场景: 分析过程中需要验证/深入分析某个具体片段                               │
+│                                                                             │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │                                                                      │   │
+│  │  Agent 判断                 工具调用                   返回结果      │   │
+│  │      │                         │                         │          │   │
+│  │      ▼                         ▼                         ▼          │   │
+│  │  "第5章可能是                read_chapter_               "完整的    │   │
+│  │   第一转折点,               content(                    第5章内容   │   │
+│  │   需要验证"                 chapter_id=5)               ..."        │   │
+│  │                                                                      │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  工具定义:                                                                  │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │  @tool                                                               │   │
+│  │  def read_chapter_content(chapter_id: int) -> str:                  │   │
+│  │      """按需读取指定章节的完整内容"""                                 │   │
+│  │      filepath = f"chapters/chapter_{chapter_id:03d}.txt"            │   │
+│  │      return read_file(filepath)                                      │   │
+│  │                                                                      │   │
+│  │  @tool                                                               │   │
+│  │  def read_chapter_segment(                                          │   │
+│  │      chapter_id: int,                                               │   │
+│  │      start_percent: int,                                            │   │
+│  │      end_percent: int                                               │   │
+│  │  ) -> str:                                                          │   │
+│  │      """读取章节的指定片段（按百分比）"""                             │   │
+│  │      ...                                                             │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  使用场景:                                                                  │
+│  ├── 验证情节节点: 确认某章是否为转折点                                    │
+│  ├── 提取关键对话: 获取角色的重要台词                                      │
+│  ├── 分析情感高潮: 深入分析高潮场景                                        │
+│  └── 解决歧义: 当摘要信息不足时读取原文                                    │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -454,75 +578,222 @@ class NarrativeStructure(BaseModel):
 
 ## 5. 工具定义
 
+### 5.1 第一层：章节级分析工具
+
 ```python
 from langchain.tools import tool
+from typing import List, Optional
+import os
 
 
 @tool
-def analyze_act_structure(chapters: List[dict]) -> dict:
+def read_chapter_content(chapter_id: int, output_dir: str = "./output/chapters") -> str:
     """
-    分析小说的幕结构（三幕式）
+    按需读取指定章节的完整内容
     
     Args:
-        chapters: 章节列表，包含标题和内容摘要
+        chapter_id: 章节编号
+        output_dir: 章节文件目录
+        
+    Returns:
+        章节完整内容
+        
+    Token消耗: 约 3K-8K tokens (根据章节长度)
+    """
+    filepath = os.path.join(output_dir, f"chapter_{chapter_id:03d}.txt")
+    with open(filepath, 'r', encoding='utf-8') as f:
+        return f.read()
+
+
+@tool
+def read_chapter_segment(
+    chapter_id: int,
+    start_percent: int = 0,
+    end_percent: int = 100,
+    output_dir: str = "./output/chapters"
+) -> str:
+    """
+    读取章节的指定片段（按百分比范围）
+    用于只需要部分内容时节省token
+    
+    Args:
+        chapter_id: 章节编号
+        start_percent: 起始位置百分比 (0-100)
+        end_percent: 结束位置百分比 (0-100)
+        output_dir: 章节文件目录
+        
+    Returns:
+        章节指定范围的内容
+        
+    Token消耗: 可控，根据选择的范围
+    """
+    content = read_chapter_content(chapter_id, output_dir)
+    total_len = len(content)
+    start_pos = int(total_len * start_percent / 100)
+    end_pos = int(total_len * end_percent / 100)
+    return content[start_pos:end_pos]
+
+
+@tool
+def analyze_single_chapter(chapter_content: str, chapter_id: int) -> dict:
+    """
+    分析单个章节，生成压缩后的章节摘要
+    这是第一层分析的核心工具
+    
+    Args:
+        chapter_content: 章节完整内容
+        chapter_id: 章节编号
+        
+    Returns:
+        {
+            "chapter_id": int,
+            "summary": str,           # 300-500字摘要
+            "key_events": List[str],  # 关键事件列表
+            "characters_present": List[str],  # 出场人物
+            "emotional_tone": str,    # 情感基调
+            "tension_level": int,     # 紧张度 1-10
+            "time_markers": List[str], # 时间标记
+            "location": str,          # 主要场景
+            "cliffhanger": bool       # 是否有悬念
+        }
+        
+    Token消耗: 
+        输入: ~7K tokens (单章原文)
+        输出: ~800 tokens (压缩后)
+        压缩比: ~10:1
+    """
+    pass  # 由LLM执行分析
+
+
+@tool
+def batch_analyze_chapters(chapter_ids: List[int], output_dir: str = "./output/chapters") -> List[dict]:
+    """
+    批量分析多个章节（并行处理）
+    
+    Args:
+        chapter_ids: 要分析的章节ID列表
+        output_dir: 章节文件目录
+        
+    Returns:
+        各章节的分析结果列表
+        
+    实现: 使用 LangGraph 的 Send API 并行处理
+    """
+    pass
+
+
+# ============ 第二层：分组分析工具 ============
+
+
+@tool
+def analyze_chapter_group(
+    chapter_analyses: List[dict],
+    group_id: int,
+    characters: List[dict]
+) -> dict:
+    """
+    分析一组章节的叙事结构（第二层分析）
+    
+    Args:
+        chapter_analyses: 该组内各章节的分析结果（来自第一层）
+        group_id: 组编号
+        characters: 人物列表
+        
+    Returns:
+        {
+            "group_id": int,
+            "chapter_range": [start, end],
+            "group_summary": str,
+            "local_act_guess": str,      # 猜测属于哪一幕
+            "storyline_segments": [...], # 故事线片段
+            "key_plot_points": [...],    # 可能的情节节点
+            "character_development": [...], # 人物发展
+            "tension_curve": [...]       # 紧张度曲线
+        }
+        
+    Token消耗:
+        输入: ~8K tokens (10章摘要)
+        输出: ~2K tokens
+    """
+    pass
+
+
+# ============ 第三层：全局合成工具 ============
+
+
+@tool
+def synthesize_act_structure(
+    group_analyses: List[dict],
+    total_chapters: int
+) -> dict:
+    """
+    合成全局幕结构
+    基于分组分析结果确定三幕边界
+    
+    Args:
+        group_analyses: 所有分组的分析结果
+        total_chapters: 总章节数
         
     Returns:
         幕结构分析结果，包含每幕的范围和特征
-    """
-    pass
-
-
-@tool
-def identify_plot_points(chapters: List[dict]) -> dict:
-    """
-    识别关键情节节点
-    
-    Args:
-        chapters: 章节列表
         
-    Returns:
-        情节节点列表，标记激励事件、转折点、高潮等
+    Token消耗: ~5K tokens 输入
     """
     pass
 
 
 @tool
-def extract_conflicts(chapters: List[dict], characters: List[dict]) -> dict:
+def synthesize_storylines(
+    group_analyses: List[dict],
+    characters: List[dict]
+) -> dict:
     """
-    提取故事中的冲突
+    合成完整故事线
+    连接各组的故事线片段
     
     Args:
-        chapters: 章节列表
+        group_analyses: 所有分组的分析结果
         characters: 人物列表
         
     Returns:
-        冲突列表，包含类型、双方、状态
+        {
+            "main_storyline": {...},
+            "sub_storylines": [...]
+        }
     """
     pass
 
 
 @tool
-def trace_storylines(chapters: List[dict], characters: List[dict]) -> dict:
+def synthesize_plot_points(
+    group_analyses: List[dict],
+    act_structure: dict
+) -> List[dict]:
     """
-    追踪主线和支线故事
+    合成关键情节节点
+    基于幕结构和分组分析确定节点位置
     
     Args:
-        chapters: 章节列表
-        characters: 人物列表
+        group_analyses: 分组分析结果
+        act_structure: 幕结构
         
     Returns:
-        故事线列表，区分主线和支线
+        情节节点列表
     """
     pass
 
 
 @tool
-def analyze_character_arcs(chapters: List[dict], characters: List[dict]) -> dict:
+def analyze_character_arcs(
+    group_analyses: List[dict],
+    characters: List[dict]
+) -> List[dict]:
     """
-    分析人物弧光（成长/变化轨迹）
+    分析人物弧光
+    追踪主要角色在全书中的变化
     
     Args:
-        chapters: 章节列表
+        group_analyses: 分组分析结果（包含character_development）
         characters: 主要人物列表
         
     Returns:
@@ -532,12 +803,13 @@ def analyze_character_arcs(chapters: List[dict], characters: List[dict]) -> dict
 
 
 @tool
-def build_timeline(chapters: List[dict]) -> dict:
+def build_timeline(group_analyses: List[dict]) -> List[dict]:
     """
     构建故事时间线
+    整合各组的时间标记
     
     Args:
-        chapters: 章节列表
+        group_analyses: 分组分析结果
         
     Returns:
         按时间顺序排列的事件列表
@@ -545,34 +817,78 @@ def build_timeline(chapters: List[dict]) -> dict:
     pass
 
 
-@tool
-def detect_pov_structure(chapters: List[dict]) -> dict:
+@tool 
+def detect_pov_structure(chapter_analyses: List[dict]) -> dict:
     """
     检测叙事视角结构
+    分析全书的视角使用模式
     
     Args:
-        chapters: 章节列表（包含内容）
+        chapter_analyses: 章节分析结果
         
     Returns:
-        视角类型和视角人物
+        {
+            "pov_type": str,  # first_person/third_limited/third_omniscient/multiple
+            "pov_characters": List[str],  # 视角人物
+            "pov_changes": List[dict]  # 视角切换点
+        }
+    """
+    pass
+
+
+# ============ 验证与深入分析工具 ============
+
+
+@tool
+def verify_plot_point(
+    chapter_id: int,
+    expected_point_type: str,
+    context: str
+) -> dict:
+    """
+    验证某章节是否确实是特定情节节点
+    需要时读取原文进行深入分析
+    
+    Args:
+        chapter_id: 待验证的章节
+        expected_point_type: 预期的节点类型
+        context: 为什么认为这是该节点
+        
+    Returns:
+        {
+            "confirmed": bool,
+            "confidence": float,
+            "evidence": str,
+            "adjusted_type": Optional[str]
+        }
+        
+    Token消耗: 按需读取单章原文 (~7K tokens)
     """
     pass
 
 
 @tool
 def merge_narrative_analysis(
-    plot_analysis: dict,
-    storyline_analysis: dict
+    act_structure: dict,
+    storylines: dict,
+    plot_points: List[dict],
+    character_arcs: List[dict],
+    timeline: List[dict],
+    pov_structure: dict
 ) -> dict:
     """
-    合并情节分析和故事线分析结果
+    合并所有分析结果，生成最终的叙事结构
     
     Args:
-        plot_analysis: 情节分析结果
-        storyline_analysis: 故事线分析结果
+        act_structure: 幕结构
+        storylines: 故事线
+        plot_points: 情节节点
+        character_arcs: 人物弧光
+        timeline: 时间线
+        pov_structure: 视角结构
         
     Returns:
-        完整的叙事结构
+        完整的 NarrativeStructure
     """
     pass
 ```
@@ -692,37 +1008,266 @@ narrative_agent:
     NEXT PHASE
 ```
 
-### 7.2 节点实现
+### 7.2 节点实现（分层处理版本）
 
 ```python
+from langgraph.constants import Send
+from typing import List
+import math
+
+
 def analyze_narrative_node(state: NovelToAnimeState) -> dict:
     """
-    叙事结构分析节点
-    合并情节分析和故事线分析
+    叙事结构分析节点 - 入口
+    启动分层分析流程
     """
-    from agents.analysis.narrative_agent import NarrativeAgent
-    
-    # 获取前置数据
     chapters = state.get("chapters", [])
+    
+    # 确定分组策略
+    total_chapters = len(chapters)
+    chapters_per_group = 10  # 每组10章
+    num_groups = math.ceil(total_chapters / chapters_per_group)
+    
+    return {
+        "narrative_analysis_config": {
+            "total_chapters": total_chapters,
+            "chapters_per_group": chapters_per_group,
+            "num_groups": num_groups
+        },
+        "messages": [{
+            "role": "system",
+            "content": f"开始叙事分析：{total_chapters}章将分{num_groups}组处理"
+        }]
+    }
+
+
+# ============ 第一层：并行分析各章节 ============
+
+def dispatch_chapter_analysis(state: NovelToAnimeState):
+    """
+    使用 Send API 并行分发章节分析任务
+    """
+    chapters = state.get("chapters", [])
+    
+    # 为每个章节创建一个子任务
+    return [
+        Send("analyze_single_chapter_node", {
+            "chapter_id": ch["index"],
+            "chapter_title": ch["title"],
+            "chapter_file": ch.get("filepath")
+        })
+        for ch in chapters
+    ]
+
+
+def analyze_single_chapter_node(state: dict) -> dict:
+    """
+    分析单个章节（并行执行）
+    
+    输入: 单章原文 (~7K tokens)
+    输出: 章节摘要 (~800 tokens)
+    """
+    from tools.narrative_tools import read_chapter_content, analyze_single_chapter
+    
+    chapter_id = state["chapter_id"]
+    
+    # 读取章节内容
+    content = read_chapter_content(chapter_id)
+    
+    # LLM分析，生成压缩摘要
+    analysis = analyze_single_chapter(content, chapter_id)
+    
+    return {"chapter_analysis": analysis}
+
+
+def collect_chapter_analyses(state: NovelToAnimeState) -> dict:
+    """
+    收集所有章节的分析结果
+    """
+    # LangGraph 会自动聚合并行任务的结果
+    chapter_analyses = state.get("chapter_analyses", [])
+    
+    return {
+        "chapter_analyses": sorted(chapter_analyses, key=lambda x: x["chapter_id"]),
+        "messages": [{
+            "role": "system", 
+            "content": f"第一层完成：已分析 {len(chapter_analyses)} 个章节"
+        }]
+    }
+
+
+# ============ 第二层：分组分析 ============
+
+def dispatch_group_analysis(state: NovelToAnimeState):
+    """
+    分发分组分析任务
+    """
+    chapter_analyses = state.get("chapter_analyses", [])
+    config = state.get("narrative_analysis_config", {})
     characters = state.get("characters", [])
     
-    # 创建Agent并执行分析
-    agent = NarrativeAgent()
-    result = agent.analyze(
-        chapters=chapters,
+    chapters_per_group = config.get("chapters_per_group", 10)
+    
+    # 分组
+    groups = []
+    for i in range(0, len(chapter_analyses), chapters_per_group):
+        group = chapter_analyses[i:i + chapters_per_group]
+        groups.append({
+            "group_id": len(groups),
+            "chapter_analyses": group,
+            "characters": characters
+        })
+    
+    return [
+        Send("analyze_group_node", group_data)
+        for group_data in groups
+    ]
+
+
+def analyze_group_node(state: dict) -> dict:
+    """
+    分析一组章节（并行执行）
+    
+    输入: ~8K tokens (10章摘要)
+    输出: ~2K tokens (组分析)
+    """
+    from tools.narrative_tools import analyze_chapter_group
+    
+    result = analyze_chapter_group(
+        chapter_analyses=state["chapter_analyses"],
+        group_id=state["group_id"],
+        characters=state["characters"]
+    )
+    
+    return {"group_analysis": result}
+
+
+def collect_group_analyses(state: NovelToAnimeState) -> dict:
+    """
+    收集所有分组的分析结果
+    """
+    group_analyses = state.get("group_analyses", [])
+    
+    return {
+        "group_analyses": sorted(group_analyses, key=lambda x: x["group_id"]),
+        "messages": [{
+            "role": "system",
+            "content": f"第二层完成：已分析 {len(group_analyses)} 个分组"
+        }]
+    }
+
+
+# ============ 第三层：全局合成 ============
+
+def synthesize_narrative_node(state: NovelToAnimeState) -> dict:
+    """
+    全局合成节点
+    整合所有分组结果，生成最终叙事结构
+    
+    输入: ~15K-20K tokens (可控)
+    输出: NarrativeStructure
+    """
+    from tools.narrative_tools import (
+        synthesize_act_structure,
+        synthesize_storylines,
+        synthesize_plot_points,
+        analyze_character_arcs,
+        build_timeline,
+        detect_pov_structure,
+        merge_narrative_analysis
+    )
+    
+    group_analyses = state.get("group_analyses", [])
+    chapter_analyses = state.get("chapter_analyses", [])
+    characters = state.get("characters", [])
+    config = state.get("narrative_analysis_config", {})
+    
+    # 1. 合成幕结构
+    act_structure = synthesize_act_structure(
+        group_analyses=group_analyses,
+        total_chapters=config["total_chapters"]
+    )
+    
+    # 2. 合成故事线
+    storylines = synthesize_storylines(
+        group_analyses=group_analyses,
         characters=characters
     )
     
+    # 3. 合成情节节点
+    plot_points = synthesize_plot_points(
+        group_analyses=group_analyses,
+        act_structure=act_structure
+    )
+    
+    # 4. 分析人物弧光
+    character_arcs = analyze_character_arcs(
+        group_analyses=group_analyses,
+        characters=characters
+    )
+    
+    # 5. 构建时间线
+    timeline = build_timeline(group_analyses)
+    
+    # 6. 检测视角结构
+    pov_structure = detect_pov_structure(chapter_analyses)
+    
+    # 7. 合并最终结果
+    narrative_structure = merge_narrative_analysis(
+        act_structure=act_structure,
+        storylines=storylines,
+        plot_points=plot_points,
+        character_arcs=character_arcs,
+        timeline=timeline,
+        pov_structure=pov_structure
+    )
+    
     return {
-        "narrative_structure": result.model_dump(),
+        "narrative_structure": narrative_structure,
         "messages": [{
             "role": "system",
-            "content": f"叙事结构分析完成：识别 {len(result.acts)} 幕结构，"
-                      f"{len(result.plot_points)} 个情节节点，"
-                      f"{len(result.sub_storylines) + 1} 条故事线，"
-                      f"{len(result.character_arcs)} 个人物弧光"
+            "content": f"叙事结构分析完成：识别 {len(act_structure['acts'])} 幕结构，"
+                      f"{len(plot_points)} 个情节节点，"
+                      f"{len(storylines.get('sub_storylines', [])) + 1} 条故事线，"
+                      f"{len(character_arcs)} 个人物弧光"
         }]
     }
+```
+
+### 7.3 完整子图定义
+
+```python
+from langgraph.graph import StateGraph
+
+def create_narrative_subgraph():
+    """
+    创建叙事分析子图
+    实现三层分析流程
+    """
+    graph = StateGraph(NarrativeAnalysisState)
+    
+    # 第一层：章节级分析（并行）
+    graph.add_node("start_analysis", analyze_narrative_node)
+    graph.add_node("analyze_chapter", analyze_single_chapter_node)
+    graph.add_node("collect_chapters", collect_chapter_analyses)
+    
+    # 第二层：分组分析（并行）
+    graph.add_node("analyze_group", analyze_group_node)
+    graph.add_node("collect_groups", collect_group_analyses)
+    
+    # 第三层：全局合成
+    graph.add_node("synthesize", synthesize_narrative_node)
+    
+    # 边定义
+    graph.add_edge(START, "start_analysis")
+    graph.add_conditional_edges("start_analysis", dispatch_chapter_analysis)
+    graph.add_edge("analyze_chapter", "collect_chapters")
+    graph.add_conditional_edges("collect_chapters", dispatch_group_analysis)
+    graph.add_edge("analyze_group", "collect_groups")
+    graph.add_edge("collect_groups", "synthesize")
+    graph.add_edge("synthesize", END)
+    
+    return graph.compile()
 ```
 
 ---

@@ -42,6 +42,28 @@ from .character_agent import (
     CharacterState,
 )
 
+# Narrative Agent (叙事结构分析)
+from .narrative_agent import (
+    NarrativeAgent,
+    NarrativeExtractor,
+    NarrativeState,
+    NarrativeStructure,
+    ChapterAnalysis,
+    BatchNarrativeAnalysis,
+    ActType,
+    Act,
+    ConflictType,
+    Conflict,
+    PlotPointType,
+    PlotPoint,
+    StorylineType,
+    Storyline,
+    ArcType,
+    CharacterArc,
+    TimelineEvent,
+    POVStructure,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -75,5 +97,24 @@ __all__ = [
     'CharacterType',
     'RelationType',
     'CharacterState',
+    # Narrative Agent
+    'NarrativeAgent',
+    'NarrativeExtractor',
+    'NarrativeState',
+    'NarrativeStructure',
+    'ChapterAnalysis',
+    'BatchNarrativeAnalysis',
+    'ActType',
+    'Act',
+    'ConflictType',
+    'Conflict',
+    'PlotPointType',
+    'PlotPoint',
+    'StorylineType',
+    'Storyline',
+    'ArcType',
+    'CharacterArc',
+    'TimelineEvent',
+    'POVStructure',
 ]
 
