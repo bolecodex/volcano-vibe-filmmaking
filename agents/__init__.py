@@ -31,6 +31,17 @@ from .novel_agent import (
     SplitState,
 )
 
+# Character Agent (人物提取)
+from .character_agent import (
+    CharacterAgent,
+    CharacterExtractor,
+    Character,
+    Relationship,
+    CharacterType,
+    RelationType,
+    CharacterState,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -56,5 +67,13 @@ __all__ = [
     'ChapterStatus',
     'ChapterInfo',
     'SplitState',
+    # Character Agent
+    'CharacterAgent',
+    'CharacterExtractor',
+    'Character',
+    'Relationship',
+    'CharacterType',
+    'RelationType',
+    'CharacterState',
 ]
 

@@ -1,0 +1,720 @@
+"""
+🔍 人物提取器
+
+核心提取逻辑：
+- 从章节内容中识别角色
+- 解析对白和说话者
+- 提取角色属性
+- 分析角色关系
+"""
+
+import re
+import json
+from pathlib import Path
+from typing import List, Dict, Any, Optional, Tuple
+from collections import defaultdict
+from datetime import datetime
+
+from .models import (
+    Character,
+    Relationship,
+    CharacterType,
+    RelationType,
+    CharacterState
+)
+
+
+class CharacterExtractor:
+    """人物信息提取器"""
+    
+    def __init__(self, output_dir: str = "./data/chapters"):
+        """
+        初始化提取器
+        
+        Args:
+            output_dir: 输出目录
+        """
+        self.output_dir = Path(output_dir)
+        self.state = CharacterState()
+        
+        # 编译正则表达式
+        self._compile_patterns()
+    
+    def _compile_patterns(self):
+        """编译提取用的正则表达式"""
+        # 场景行模式: "人物：角色1、角色2、角色3"
+        self.scene_characters_pattern = re.compile(
+            r'^人物[：:]\s*(.+)$',
+            re.MULTILINE
+        )
+        
+        # 对白模式: "角色名\n(语气)\n对白内容" 或 "角色名\n对白内容"
+        self.dialogue_pattern = re.compile(
+            r'^([^\n（(△▲\d]{1,20})\n'  # 角色名（不含特殊符号，最长20字）
+            r'(?:[\（(]([^）)]+)[\）)]\n)?'  # 可选的语气/情绪标注
+            r'([^\n]+)',  # 对白内容
+            re.MULTILINE
+        )
+        
+        # OS/VO 对白模式
+        self.os_vo_pattern = re.compile(
+            r'^([^\n]{1,20})\n'
+            r'(?:OS|VO|os|vo)\s*(?:[\（(]([^）)]+)[\）)])?\n?'
+            r'([^\n]+)',
+            re.MULTILINE
+        )
+        
+        # 动作描述中的角色提及: "△角色名xxx"
+        self.action_mention_pattern = re.compile(
+            r'[△▲].*?([^\s，。、！？：；""''（）\d]{2,10}?)(?:的|在|把|被|对|向|跟|和|与)',
+            re.MULTILINE
+        )
+        
+        # 名字+动作模式: "大黄看着xxx", "温晴说道"
+        self.name_action_pattern = re.compile(
+            r'^([^\s，。、！？：；""''（）△▲\d\n]{2,10}?)'
+            r'(?:说|道|喊|叫|笑|哭|看|走|跑|站|坐|躺|飞|打|踢|抓|咬|吼|叫)',
+        )
+        
+        # 特殊角色标记
+        self.special_markers = {
+            '（狗）': '狗',
+            '（陈宇）': '人类（重生前）',
+            '狗': '狗',
+        }
+    
+    # ========================================================================
+    # 章节加载
+    # ========================================================================
+    
+    def load_chapters_dir(self, chapters_dir: str) -> Dict[str, Any]:
+        """
+        加载章节目录
+        
+        Args:
+            chapters_dir: 章节目录路径
+            
+        Returns:
+            加载结果信息
+        """
+        path = Path(chapters_dir)
+        if not path.exists():
+            raise ValueError(f"目录不存在: {chapters_dir}")
+        
+        # 查找所有章节文件
+        chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            raise ValueError(f"未找到章节文件: {chapters_dir}")
+        
+        # 检查 metadata.json
+        metadata_file = path / "metadata.json"
+        metadata = None
+        if metadata_file.exists():
+            with open(metadata_file, 'r', encoding='utf-8') as f:
+                metadata = json.load(f)
+        
+        self.state.chapters_dir = str(path)
+        self.state.chapter_count = len(chapter_files)
+        
+        return {
+            "chapters_dir": str(path),
+            "chapter_count": len(chapter_files),
+            "has_metadata": metadata is not None,
+            "metadata_chapters": len(metadata.get("chapters", [])) if metadata else 0,
+        }
+    
+    def read_chapter(self, chapter_index: int) -> Optional[str]:
+        """
+        读取单个章节内容
+        
+        Args:
+            chapter_index: 章节索引
+            
+        Returns:
+            章节内容
+        """
+        if not self.state.chapters_dir:
+            return None
+        
+        chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.txt"
+        if not chapter_file.exists():
+            return None
+        
+        with open(chapter_file, 'r', encoding='utf-8') as f:
+            return f.read()
+    
+    def read_all_chapters(self) -> List[Tuple[int, str]]:
+        """
+        读取所有章节
+        
+        Returns:
+            (章节索引, 章节内容) 列表
+        """
+        if not self.state.chapters_dir:
+            return []
+        
+        chapters = []
+        path = Path(self.state.chapters_dir)
+        
+        for chapter_file in sorted(path.glob("chapter_*.txt")):
+            # 从文件名提取索引
+            match = re.search(r'chapter_(\d+)\.txt', chapter_file.name)
+            if match:
+                index = int(match.group(1))
+                with open(chapter_file, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                chapters.append((index, content))
+        
+        return chapters
+    
+    # ========================================================================
+    # 人物识别
+    # ========================================================================
+    
+    def extract_characters_from_scene_line(self, content: str) -> List[str]:
+        """
+        从场景"人物:"行提取角色名
+        
+        Args:
+            content: 章节内容
+            
+        Returns:
+            角色名列表
+        """
+        characters = []
+        
+        for match in self.scene_characters_pattern.finditer(content):
+            chars_str = match.group(1)
+            # 分割角色名（支持顿号、逗号、空格）
+            names = re.split(r'[、，,\s]+', chars_str)
+            for name in names:
+                name = name.strip()
+                # 过滤空名和通用词
+                if name and len(name) >= 2 and name not in ['其他', '若干', '等']:
+                    characters.append(name)
+        
+        return characters
+    
+    def extract_dialogue_speakers(self, content: str) -> List[Dict[str, Any]]:
+        """
+        提取对白及说话者
+        
+        Args:
+            content: 章节内容
+            
+        Returns:
+            对白信息列表
+        """
+        dialogues = []
+        
+        # 标准对白
+        for match in self.dialogue_pattern.finditer(content):
+            speaker = match.group(1).strip()
+            emotion = match.group(2).strip() if match.group(2) else None
+            text = match.group(3).strip()
+            
+            # 过滤非人名（如场景描述、系统等）
+            if self._is_valid_speaker(speaker):
+                dialogues.append({
+                    "speaker": speaker,
+                    "emotion": emotion,
+                    "text": text,
+                    "type": "dialogue"
+                })
+        
+        # OS/VO 对白
+        for match in self.os_vo_pattern.finditer(content):
+            speaker = match.group(1).strip()
+            emotion = match.group(2).strip() if match.group(2) else None
+            text = match.group(3).strip()
+            
+            if self._is_valid_speaker(speaker):
+                dialogues.append({
+                    "speaker": speaker,
+                    "emotion": emotion,
+                    "text": text,
+                    "type": "os_vo"
+                })
+        
+        return dialogues
+    
+    def _is_valid_speaker(self, name: str) -> bool:
+        """检查是否是有效的说话者名称"""
+        # 排除的词
+        invalid_words = [
+            '系统', '画面', '空镜', '闪回', '闪出', '字幕',
+            '第', '集', '场', '内', '外', '日', '夜',
+            '黎明', '黄昏', '清晨', '傍晚',
+        ]
+        
+        # 排除的标记和集体名词
+        invalid_names = [
+            'OS', 'VO', 'os', 'vo',  # 旁白/画外音标记
+            '狗群', '人群', '众人', '群众',  # 集体名词
+            '妖众', '妖怪们', '狼群', '狗子们',
+            '旁白', '画外音', '字幕',
+        ]
+        
+        if not name or len(name) < 2:
+            return False
+        
+        # 直接匹配无效名称
+        if name in invalid_names:
+            return False
+        
+        for word in invalid_words:
+            if word in name:
+                return False
+        
+        # 检查是否包含数字（场景编号）
+        if re.search(r'\d', name):
+            return False
+        
+        return True
+    
+    def extract_mentioned_names(self, content: str) -> List[str]:
+        """
+        从动作描述中提取被提及的角色名
+        
+        Args:
+            content: 章节内容
+            
+        Returns:
+            角色名列表
+        """
+        names = []
+        
+        # 从动作描述提取
+        for match in self.action_mention_pattern.finditer(content):
+            name = match.group(1).strip()
+            if self._is_valid_speaker(name):
+                names.append(name)
+        
+        return names
+    
+    # ========================================================================
+    # 角色处理
+    # ========================================================================
+    
+    def process_character_name(self, raw_name: str) -> Tuple[str, str, Optional[str]]:
+        """
+        处理角色名，提取别名和种族信息
+        
+        如: "大黄（狗）" -> ("大黄", "da_huang", "狗")
+            "陈宇（大黄）" -> ("陈宇", "chen_yu", None) + alias "大黄"
+        
+        Args:
+            raw_name: 原始角色名
+            
+        Returns:
+            (名称, ID, 种族)
+        """
+        species = None
+        
+        # 提取括号中的信息
+        bracket_match = re.search(r'[\（(]([^）)]+)[\）)]', raw_name)
+        if bracket_match:
+            bracket_content = bracket_match.group(1)
+            # 检查是否是种族标记
+            if bracket_content in ['狗', '人', '妖', '妖怪']:
+                species = bracket_content
+            raw_name = re.sub(r'[\（(][^）)]+[\）)]', '', raw_name).strip()
+        
+        # 生成 ID
+        char_id = self._generate_id(raw_name)
+        
+        return raw_name, char_id, species
+    
+    def _generate_id(self, name: str) -> str:
+        """生成角色ID"""
+        # 简单的拼音化处理（实际项目可用 pypinyin）
+        # 这里用简单的映射
+        id_str = name.lower().replace(' ', '_')
+        # 移除特殊字符
+        id_str = re.sub(r'[^\w\u4e00-\u9fff]', '', id_str)
+        return id_str if id_str else f"char_{hash(name) % 10000}"
+    
+    def merge_character_names(self, name1: str, name2: str) -> bool:
+        """
+        合并两个角色名（如果它们是同一角色的不同称呼）
+        
+        Args:
+            name1: 主名称
+            name2: 别名
+            
+        Returns:
+            是否成功合并
+        """
+        char1 = self.state.get_character_by_name(name1)
+        char2 = self.state.get_character_by_name(name2)
+        
+        if char1 and char2 and char1.id != char2.id:
+            # 合并到出场次数更多的角色
+            if char1.appearance_count >= char2.appearance_count:
+                main_char, other_char = char1, char2
+            else:
+                main_char, other_char = char2, char1
+            
+            # 合并别名
+            main_char.add_alias(other_char.name)
+            for alias in other_char.aliases:
+                main_char.add_alias(alias)
+            
+            # 合并出场
+            for ch in other_char.appearance_chapters:
+                main_char.add_appearance(ch)
+            
+            # 合并对白
+            main_char.dialogue_count += other_char.dialogue_count
+            main_char.key_dialogues.extend(other_char.key_dialogues)
+            
+            # 删除旧角色
+            del self.state.characters[other_char.id]
+            
+            return True
+        elif char1:
+            char1.add_alias(name2)
+            return True
+        
+        return False
+    
+    # ========================================================================
+    # 完整提取流程
+    # ========================================================================
+    
+    def extract_from_chapter(self, chapter_index: int, content: str) -> Dict[str, Any]:
+        """
+        从单个章节提取角色信息
+        
+        Args:
+            chapter_index: 章节索引
+            content: 章节内容
+            
+        Returns:
+            提取结果
+        """
+        result = {
+            "chapter_index": chapter_index,
+            "characters_found": [],
+            "dialogues_count": 0,
+        }
+        
+        # 1. 从场景行提取
+        scene_chars = self.extract_characters_from_scene_line(content)
+        for raw_name in scene_chars:
+            name, char_id, species = self.process_character_name(raw_name)
+            
+            char = self.state.get_character_by_name(name)
+            if not char:
+                char = Character(id=char_id, name=name)
+                if species:
+                    char.species = species
+                self.state.add_character(char)
+                result["characters_found"].append(name)
+            
+            char.add_appearance(chapter_index)
+            self.state.name_mentions[name] = self.state.name_mentions.get(name, 0) + 1
+        
+        # 2. 从对白提取
+        dialogues = self.extract_dialogue_speakers(content)
+        for dlg in dialogues:
+            speaker = dlg["speaker"]
+            name, char_id, species = self.process_character_name(speaker)
+            
+            char = self.state.get_character_by_name(name)
+            if not char:
+                char = Character(id=char_id, name=name)
+                if species:
+                    char.species = species
+                self.state.add_character(char)
+                result["characters_found"].append(name)
+            
+            char.add_appearance(chapter_index)
+            char.add_dialogue(dlg["text"], chapter_index, dlg.get("emotion", ""))
+            
+            self.state.name_mentions[name] = self.state.name_mentions.get(name, 0) + 1
+            self.state.total_dialogues += 1
+            result["dialogues_count"] += 1
+        
+        # 3. 从动作描述提取
+        mentioned = self.extract_mentioned_names(content)
+        for name in mentioned:
+            char = self.state.get_character_by_name(name)
+            if char:
+                char.add_appearance(chapter_index)
+                self.state.name_mentions[name] = self.state.name_mentions.get(name, 0) + 1
+        
+        self.state.processed_chapters += 1
+        
+        return result
+    
+    def extract_all(self) -> Dict[str, Any]:
+        """
+        从所有章节提取角色信息
+        
+        Returns:
+            提取结果摘要
+        """
+        chapters = self.read_all_chapters()
+        if not chapters:
+            return {"error": "没有章节可处理"}
+        
+        results = []
+        for index, content in chapters:
+            result = self.extract_from_chapter(index, content)
+            results.append(result)
+        
+        # 分类角色
+        self._classify_characters()
+        
+        return {
+            "processed_chapters": len(chapters),
+            "total_characters": len(self.state.characters),
+            "total_dialogues": self.state.total_dialogues,
+            "chapter_results": results,
+        }
+    
+    def _classify_characters(self):
+        """根据出场次数和对白数量分类角色"""
+        if not self.state.characters:
+            return
+        
+        # 按出场次数排序
+        chars_by_appearance = sorted(
+            self.state.characters.values(),
+            key=lambda c: (c.appearance_count, c.dialogue_count),
+            reverse=True
+        )
+        
+        total = len(chars_by_appearance)
+        
+        for i, char in enumerate(chars_by_appearance):
+            if i < 2:  # 前2个是主角
+                char.character_type = CharacterType.PROTAGONIST
+            elif i < 5:  # 3-5 是重要配角
+                char.character_type = CharacterType.SUPPORTING
+            elif char.appearance_count >= 5:  # 出场5次以上是配角
+                char.character_type = CharacterType.SUPPORTING
+            elif char.dialogue_count > 0:  # 有对白是次要角色
+                char.character_type = CharacterType.MINOR
+            else:  # 仅被提及
+                char.character_type = CharacterType.MENTIONED
+    
+    # ========================================================================
+    # 关系分析
+    # ========================================================================
+    
+    def analyze_relationships_from_content(self, content: str, chapter_index: int):
+        """
+        从内容分析角色关系
+        
+        Args:
+            content: 章节内容
+            chapter_index: 章节索引
+        """
+        # 关系关键词
+        relation_patterns = {
+            RelationType.LOVER: [r'喜欢', r'爱', r'心上人', r'白月光', r'暗恋'],
+            RelationType.ENEMY: [r'仇', r'杀', r'恨', r'敌', r'打'],
+            RelationType.MASTER: [r'师尊', r'师父', r'师傅'],
+            RelationType.DISCIPLE: [r'弟子', r'徒弟', r'徒儿'],
+            RelationType.FAMILY: [r'父', r'母', r'兄', r'弟', r'姐', r'妹', r'儿', r'女'],
+            RelationType.ALLY: [r'盟', r'友', r'帮'],
+        }
+        
+        # 获取所有角色名
+        all_names = []
+        for char in self.state.characters.values():
+            all_names.append(char.name)
+            all_names.extend(char.aliases)
+        
+        # 简单的共现分析
+        # 在同一场景出现的角色可能有关系
+        scene_chars = self.extract_characters_from_scene_line(content)
+        
+        # 分析对白中的关系提及
+        for line in content.split('\n'):
+            for rel_type, patterns in relation_patterns.items():
+                for pattern in patterns:
+                    if re.search(pattern, line):
+                        # 查找这行涉及的角色
+                        involved = []
+                        for name in all_names:
+                            if name in line:
+                                char = self.state.get_character_by_name(name)
+                                if char:
+                                    involved.append(char)
+                        
+                        # 如果涉及两个角色，创建关系
+                        if len(involved) >= 2:
+                            self.state.add_relationship(Relationship(
+                                from_character=involved[0].id,
+                                to_character=involved[1].id,
+                                relation_type=rel_type,
+                                start_chapter=chapter_index,
+                            ))
+    
+    def analyze_all_relationships(self):
+        """分析所有章节中的关系"""
+        chapters = self.read_all_chapters()
+        for index, content in chapters:
+            self.analyze_relationships_from_content(content, index)
+    
+    # ========================================================================
+    # 输出保存
+    # ========================================================================
+    
+    def save_results(self, output_path: Optional[str] = None) -> Dict[str, Any]:
+        """
+        保存提取结果
+        
+        Args:
+            output_path: 输出路径（可选）
+            
+        Returns:
+            保存结果信息
+        """
+        if output_path:
+            save_path = Path(output_path)
+        elif self.state.chapters_dir:
+            save_path = Path(self.state.chapters_dir) / "analysis" / "characters.json"
+        else:
+            save_path = self.output_dir / "characters.json"
+        
+        # 确保目录存在
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        
+        # 构建输出数据
+        output_data = {
+            "created_at": datetime.now().isoformat(),
+            "source": self.state.chapters_dir,
+            "summary": self.state.get_summary(),
+            "main_characters": [
+                char.to_dict() for char in self.state.characters.values()
+                if char.character_type in [CharacterType.PROTAGONIST, CharacterType.DEUTERAGONIST]
+            ],
+            "supporting_characters": [
+                char.to_dict() for char in self.state.characters.values()
+                if char.character_type == CharacterType.SUPPORTING
+            ],
+            "minor_characters": [
+                char.to_dict() for char in self.state.characters.values()
+                if char.character_type in [CharacterType.MINOR, CharacterType.MENTIONED]
+            ],
+            "relationships": [rel.to_dict() for rel in self.state.relationships],
+            "name_mentions": self.state.name_mentions,
+        }
+        
+        with open(save_path, 'w', encoding='utf-8') as f:
+            json.dump(output_data, f, ensure_ascii=False, indent=2)
+        
+        self.state.output_file = str(save_path)
+        
+        return {
+            "output_file": str(save_path),
+            "character_count": len(self.state.characters),
+            "relationship_count": len(self.state.relationships),
+        }
+    
+    # ========================================================================
+    # LLM 辅助分析接口
+    # ========================================================================
+    
+    def get_analysis_context(self) -> str:
+        """获取用于 LLM 分析的上下文"""
+        chars_info = []
+        for char in sorted(
+            self.state.characters.values(),
+            key=lambda c: c.appearance_count,
+            reverse=True
+        )[:20]:
+            info = f"- {char.name}"
+            if char.aliases:
+                info += f" (别名: {', '.join(char.aliases)})"
+            info += f": 出场{char.appearance_count}次, 对白{char.dialogue_count}条"
+            if char.species:
+                info += f", 种族:{char.species}"
+            chars_info.append(info)
+        
+        return "\n".join(chars_info)
+    
+    def update_character_from_llm(self, char_id: str, updates: Dict[str, Any]):
+        """
+        使用 LLM 分析结果更新角色信息
+        
+        Args:
+            char_id: 角色ID
+            updates: 更新内容
+        """
+        char = self.state.characters.get(char_id)
+        if not char:
+            return
+        
+        # 更新各字段
+        if "gender" in updates:
+            char.gender = updates["gender"]
+        if "species" in updates:
+            char.species = updates["species"]
+        if "affiliation" in updates:
+            char.affiliation = updates["affiliation"]
+        if "title" in updates:
+            char.title = updates["title"]
+        if "appearance" in updates:
+            char.appearance = updates["appearance"]
+        if "personality" in updates:
+            if isinstance(updates["personality"], list):
+                char.personality = updates["personality"]
+            else:
+                char.personality = [updates["personality"]]
+        if "abilities" in updates:
+            if isinstance(updates["abilities"], list):
+                char.abilities = updates["abilities"]
+            else:
+                char.abilities = [updates["abilities"]]
+        if "background" in updates:
+            char.background = updates["background"]
+        if "character_arc" in updates:
+            char.character_arc = updates["character_arc"]
+        if "character_type" in updates:
+            try:
+                char.character_type = CharacterType(updates["character_type"])
+            except ValueError:
+                pass
+    
+    def add_relationship_from_llm(
+        self,
+        from_name: str,
+        to_name: str,
+        relation_type: str,
+        description: str = "",
+        is_mutual: bool = False
+    ):
+        """
+        从 LLM 分析添加关系
+        
+        Args:
+            from_name: 关系发起者
+            to_name: 关系对象
+            relation_type: 关系类型
+            description: 关系描述
+            is_mutual: 是否双向
+        """
+        from_char = self.state.get_character_by_name(from_name)
+        to_char = self.state.get_character_by_name(to_name)
+        
+        if not from_char or not to_char:
+            return
+        
+        try:
+            rel_type = RelationType(relation_type)
+        except ValueError:
+            rel_type = RelationType.ACQUAINTANCE
+        
+        self.state.add_relationship(Relationship(
+            from_character=from_char.id,
+            to_character=to_char.id,
+            relation_type=rel_type,
+            description=description,
+            is_mutual=is_mutual,
+        ))
+
