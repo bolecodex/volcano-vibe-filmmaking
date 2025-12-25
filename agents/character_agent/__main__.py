@@ -62,7 +62,8 @@ def main():
         agent = CharacterAgent(
             output_dir=args.output,
             model=args.model,
-            verbose=not args.quiet
+            verbose=not args.quiet,
+            chapters_dir=args.chapters_dir  # 传递章节目录以检测项目
         )
         
         # 执行处理

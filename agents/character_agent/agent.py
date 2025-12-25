@@ -44,7 +44,8 @@ class CharacterAgent:
         output_dir: Optional[str] = None,
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
-        verbose: bool = True
+        verbose: bool = True,
+        chapters_dir: Optional[str] = None
     ):
         """
         初始化人物提取 Agent
@@ -55,6 +56,7 @@ class CharacterAgent:
             model: 模型名称（可选，优先使用 llm_config）
             llm_config: LLM 配置（可选，默认使用全局配置）
             verbose: 是否输出详细日志
+            chapters_dir: 章节目录路径（用于自动检测项目）
         """
         self.verbose = verbose
         
@@ -67,7 +69,20 @@ class CharacterAgent:
             # 从 output_dir 创建默认的 OutputManager
             base_dir = Path(output_dir) if output_dir else Path("./output")
             self.output_manager = OutputManager(str(base_dir))
-            self.output_manager.create_project("characters")
+            
+            # 尝试从 chapters_dir 检测已有项目
+            project_name = self._detect_project_from_path(chapters_dir)
+            if project_name:
+                # 使用 load_project 加载已有项目
+                try:
+                    self.output_manager.load_project(project_name)
+                    if self.verbose:
+                        print(f"✅ 使用已有项目: {project_name}")
+                except ValueError:
+                    # 项目不存在，创建新的
+                    self.output_manager.create_project("characters")
+            else:
+                self.output_manager.create_project("characters")
             self.output_dir = base_dir
         
         # 创建 LLM
@@ -90,6 +105,41 @@ class CharacterAgent:
         
         # 创建 DeepAgent
         self._create_agent()
+    
+    def _detect_project_from_path(self, chapters_dir: Optional[str]) -> Optional[str]:
+        """
+        从章节目录路径检测所属项目
+        
+        例如: ./data/chapters/novel_20251225_151935/phase1_analysis/chapters
+        会检测到项目名 novel_20251225_151935
+        
+        Args:
+            chapters_dir: 章节目录路径
+            
+        Returns:
+            项目名称，如果无法检测则返回 None
+        """
+        import re
+        
+        if not chapters_dir:
+            return None
+        
+        path = Path(chapters_dir).resolve()
+        
+        # 向上查找，寻找包含 manifest.json 的项目目录
+        for parent in path.parents:
+            manifest_file = parent / "manifest.json"
+            if manifest_file.exists():
+                # 找到项目目录，返回项目名（目录名）
+                return parent.name
+        
+        # 备选方案：从路径中匹配项目名模式 (如 novel_YYYYMMDD_HHMMSS)
+        path_str = str(path)
+        match = re.search(r'(novel_\d{8}_\d{6}|characters_\d{8}_\d{6})', path_str)
+        if match:
+            return match.group(1)
+        
+        return None
     
     def _log(self, message: str):
         """输出日志"""

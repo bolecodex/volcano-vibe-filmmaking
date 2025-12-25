@@ -64,11 +64,22 @@ class CharacterExtractor:
             '威武', '雄壮', '健壮', '瘦弱', '高大', '矮小',
         ]
         
-        # 对白模式: "角色名\n(语气)\n对白内容" 或 "角色名\n对白内容"
+        # 对白模式（剧本格式）: "角色名\n(语气)\n对白内容" 或 "角色名\n对白内容"
+        # 角色名要求：2-6个中文字符，不含标点
         self.dialogue_pattern = re.compile(
-            r'^([^\n（(△▲\d]{1,20})\n'  # 角色名（不含特殊符号，最长20字）
+            r'^([\u4e00-\u9fff]{2,6})\n'  # 角色名（2-6个中文字符）
             r'(?:[\（(]([^）)]+)[\）)]\n)?'  # 可选的语气/情绪标注
             r'([^\n]+)',  # 对白内容
+            re.MULTILINE
+        )
+        
+        # 小说对白模式: 「对白」xxx说/道, 或 xxx说/道：「对白」
+        self.novel_dialogue_pattern = re.compile(
+            r'(?:'
+            r'[「"](.*?)[」"].*?([\u4e00-\u9fff]{2,6})(?:说|道|喊|叫|问|答|笑道|冷道|怒道|大喊|低声)'
+            r'|'
+            r'([\u4e00-\u9fff]{2,6})(?:说|道|喊|叫|问|答|笑道|冷道|怒道|大喊|低声)[：:]*[「"]([^」"]+)[」"]'
+            r')',
             re.MULTILINE
         )
         
@@ -90,6 +101,26 @@ class CharacterExtractor:
         self.name_action_pattern = re.compile(
             r'^([^\s，。、！？：；""''（）△▲\d\n]{2,10}?)'
             r'(?:说|道|喊|叫|笑|哭|看|走|跑|站|坐|躺|飞|打|踢|抓|咬|吼|叫)',
+        )
+        
+        # 小说角色提及模式: 
+        # "职业/称谓+名字+动作" 如 "医生胡芳揉着...", "保安老李转身..."
+        # "名字+在..." 如 "张伟立刻赔着笑跑开"
+        self.novel_character_mention_pattern = re.compile(
+            r'(?:'
+            # 职业/称谓 + 名字
+            r'(?:医生|护士|律师|老师|教授|老板|经理|保安|司机|'
+            r'中介|女生|男生|大爷|大妈|先生|女士|小姐|'
+            r'投行女|外科医生|地产策划师|女大学生|女律师)'
+            r'([\u4e00-\u9fff]{2,4})'
+            r'|'
+            # 老X/小X + 动作
+            r'(?:老|小)([\u4e00-\u9fff]{1,2})(?:便|就|立刻|马上|转身|大步)'
+            r'|'
+            # 名字(2-3字) + 动作
+            r'([\u4e00-\u9fff]{2,3})(?:立刻|马上|便|就|突然|正在|开始|继续)'
+            r')',
+            re.MULTILINE
         )
         
         # 特殊角色标记
@@ -211,6 +242,65 @@ class CharacterExtractor:
         
         return characters
     
+    def extract_characters_from_novel_intro(self, content: str) -> List[Dict[str, str]]:
+        """
+        从小说叙述中提取角色介绍
+        
+        识别模式如：
+        - "我叫刘天铎"
+        - "房产中介张伟"  
+        - "医生胡芳揉着..."
+        - "投行女苏瑶"
+        - "女大学生周晓晓"
+        - "保安老李便大步流星地..."
+        
+        Args:
+            content: 章节内容
+            
+        Returns:
+            [{"name": 名字, "role": 职业/身份}, ...]
+        """
+        characters = []
+        seen = set()
+        
+        # 模式1: "我叫XXX" 或 "我是XXX"
+        pattern1 = re.compile(r'我叫([\u4e00-\u9fff]{2,4})|我是([\u4e00-\u9fff]{2,4})')
+        for match in pattern1.finditer(content):
+            name = match.group(1) or match.group(2)
+            if name and name not in seen and self._is_valid_speaker(name):
+                seen.add(name)
+                characters.append({"name": name, "role": "主角/叙述者"})
+        
+        # 模式2: "职业/身份 + 名字" 如 "医生胡芳", "保安老李", "中介张伟"
+        roles = [
+            '医生', '护士', '律师', '老师', '教授', '老板', '经理', '总监',
+            '保安', '司机', '中介', '厨师', '服务员', '警察', '军人',
+            '投行女', '外科医生', '地产策划师', '房产中介',
+            '女大学生', '女律师', '女记者', '女白领',
+            '男大学生', '男律师', '男记者',
+            '小混混', '流氓', '大爷', '大妈', '老人', '年轻人',
+        ]
+        
+        for role in roles:
+            pattern = re.compile(rf'{role}([\u4e00-\u9fff]{{2,4}})')
+            for match in pattern.finditer(content):
+                name = match.group(1)
+                # 移除动词后缀
+                name = re.sub(r'[揉看说道走跑站坐转便就立刻马上突然]+.*$', '', name)
+                if name and len(name) >= 2 and name not in seen and self._is_valid_speaker(name):
+                    seen.add(name)
+                    characters.append({"name": name, "role": role})
+        
+        # 模式3: "老X便..." 或 "老X转身..."
+        pattern3 = re.compile(r'老([\u4e00-\u9fff]{1,2})(?:便|就|立刻|马上|转身|大步)')
+        for match in pattern3.finditer(content):
+            name = "老" + match.group(1)
+            if name not in seen and self._is_valid_speaker(name):
+                seen.add(name)
+                characters.append({"name": name, "role": "未知"})
+        
+        return characters
+    
     def extract_dialogue_speakers(self, content: str) -> List[Dict[str, Any]]:
         """
         提取对白及说话者
@@ -222,8 +312,9 @@ class CharacterExtractor:
             对白信息列表
         """
         dialogues = []
+        seen_dialogues = set()  # 用于去重
         
-        # 标准对白
+        # 剧本格式对白
         for match in self.dialogue_pattern.finditer(content):
             speaker = match.group(1).strip()
             emotion = match.group(2).strip() if match.group(2) else None
@@ -231,12 +322,38 @@ class CharacterExtractor:
             
             # 过滤非人名（如场景描述、系统等）
             if self._is_valid_speaker(speaker):
-                dialogues.append({
-                    "speaker": speaker,
-                    "emotion": emotion,
-                    "text": text,
-                    "type": "dialogue"
-                })
+                key = (speaker, text[:20])
+                if key not in seen_dialogues:
+                    seen_dialogues.add(key)
+                    dialogues.append({
+                        "speaker": speaker,
+                        "emotion": emotion,
+                        "text": text,
+                        "type": "dialogue"
+                    })
+        
+        # 小说格式对白: 「xxx」角色说 或 角色说「xxx」
+        for match in self.novel_dialogue_pattern.finditer(content):
+            # 匹配组: (对白1, 角色1, 角色2, 对白2)
+            if match.group(2):  # 「对白」角色说 格式
+                speaker = match.group(2).strip()
+                text = match.group(1).strip()
+            elif match.group(3):  # 角色说「对白」格式
+                speaker = match.group(3).strip()
+                text = match.group(4).strip()
+            else:
+                continue
+            
+            if self._is_valid_speaker(speaker) and text:
+                key = (speaker, text[:20])
+                if key not in seen_dialogues:
+                    seen_dialogues.add(key)
+                    dialogues.append({
+                        "speaker": speaker,
+                        "emotion": None,
+                        "text": text,
+                        "type": "novel_dialogue"
+                    })
         
         # OS/VO 对白
         for match in self.os_vo_pattern.finditer(content):
@@ -245,17 +362,55 @@ class CharacterExtractor:
             text = match.group(3).strip()
             
             if self._is_valid_speaker(speaker):
-                dialogues.append({
-                    "speaker": speaker,
-                    "emotion": emotion,
-                    "text": text,
-                    "type": "os_vo"
-                })
+                key = (speaker, text[:20])
+                if key not in seen_dialogues:
+                    seen_dialogues.add(key)
+                    dialogues.append({
+                        "speaker": speaker,
+                        "emotion": emotion,
+                        "text": text,
+                        "type": "os_vo"
+                    })
         
         return dialogues
     
     def _is_valid_speaker(self, name: str) -> bool:
         """检查是否是有效的说话者名称"""
+        if not name:
+            return False
+        
+        name = name.strip()
+        
+        # 长度限制：中文名一般2-6个字符
+        if len(name) < 2 or len(name) > 10:
+            return False
+        
+        # 排除包含标点符号的（说明是句子片段）
+        punctuation_chars = '，。、！？：；""''「」【】（）()《》〈〉…—·'
+        if any(char in name for char in punctuation_chars):
+            return False
+        
+        # 排除以特定词开头的（句子片段特征）
+        invalid_prefixes = [
+            '是', '还有', '匆匆', '刚刚', '正在', '一个', '一位',
+            '那个', '这个', '有个', '来了', '走了', '说着', '笑着',
+            '哭着', '看着', '听着', '想着', '做着', '正', '在',
+            '不', '没', '很', '太', '最', '就', '也', '都', '只',
+            '但', '和', '与', '或', '如', '若', '当', '等', '把', '被',
+        ]
+        for prefix in invalid_prefixes:
+            if name.startswith(prefix) and len(name) > len(prefix) + 2:
+                return False
+        
+        # 排除以特定词结尾的（句子片段特征）
+        invalid_suffixes = [
+            '的', '了', '着', '过', '地', '得', '们', '吗', '呢', '吧',
+            '啊', '呀', '哦', '哟', '嘛', '喽', '呗', '么',
+        ]
+        for suffix in invalid_suffixes:
+            if name.endswith(suffix) and len(name) > 3:
+                return False
+        
         # 排除的词
         invalid_words = [
             '系统', '画面', '空镜', '闪回', '闪出', '字幕',
@@ -269,10 +424,8 @@ class CharacterExtractor:
             '狗群', '人群', '众人', '群众',  # 集体名词
             '妖众', '妖怪们', '狼群', '狗子们',
             '旁白', '画外音', '字幕',
+            '大家', '所有人', '现场', '站台', '车厢',
         ]
-        
-        if not name or len(name) < 2:
-            return False
         
         # 直接匹配无效名称
         if name in invalid_names:
@@ -285,6 +438,18 @@ class CharacterExtractor:
         # 检查是否包含数字（场景编号）
         if re.search(r'\d', name):
             return False
+        
+        # 检查是否包含引号内容（「xxx」或 "xxx" 形式）
+        if re.search(r'[「」""''《》]', name):
+            return False
+        
+        # 检查是否全是动词/形容词（非名字特征）
+        verb_patterns = [
+            r'^[说道喊叫笑哭看走跑站坐躺飞打踢抓咬吼叫]+$',
+        ]
+        for pattern in verb_patterns:
+            if re.match(pattern, name):
+                return False
         
         return True
     
@@ -299,12 +464,28 @@ class CharacterExtractor:
             角色名列表
         """
         names = []
+        seen = set()
         
-        # 从动作描述提取
+        # 从剧本动作描述提取
         for match in self.action_mention_pattern.finditer(content):
             name = match.group(1).strip()
-            if self._is_valid_speaker(name):
+            if self._is_valid_speaker(name) and name not in seen:
+                seen.add(name)
                 names.append(name)
+        
+        # 从小说叙述中提取
+        for match in self.novel_character_mention_pattern.finditer(content):
+            # 检查三个捕获组
+            for i in range(1, 4):
+                name = match.group(i)
+                if name:
+                    name = name.strip()
+                    # 处理 老X 的情况
+                    if i == 2 and len(name) <= 2:
+                        name = "老" + name
+                    if self._is_valid_speaker(name) and name not in seen:
+                        seen.add(name)
+                        names.append(name)
         
         return names
     
@@ -488,7 +669,7 @@ class CharacterExtractor:
             "dialogues_count": 0,
         }
         
-        # 1. 从场景行提取
+        # 1. 从场景行提取（剧本格式）
         scene_chars = self.extract_characters_from_scene_line(content)
         for raw_name in scene_chars:
             name, char_id, species = self.process_character_name(raw_name)
@@ -504,7 +685,28 @@ class CharacterExtractor:
             char.add_appearance(chapter_index)
             self.state.name_mentions[name] = self.state.name_mentions.get(name, 0) + 1
         
-        # 2. 从对白提取
+        # 2. 从小说角色介绍提取（小说格式）
+        novel_chars = self.extract_characters_from_novel_intro(content)
+        for char_info in novel_chars:
+            name = char_info["name"]
+            role = char_info["role"]
+            
+            name, char_id, species = self.process_character_name(name)
+            
+            char = self.state.get_character_by_name(name)
+            if not char:
+                char = Character(id=char_id, name=name)
+                if species:
+                    char.species = species
+                if role and role != "未知":
+                    char.title = role
+                self.state.add_character(char)
+                result["characters_found"].append(name)
+            
+            char.add_appearance(chapter_index)
+            self.state.name_mentions[name] = self.state.name_mentions.get(name, 0) + 1
+        
+        # 3. 从对白提取
         dialogues = self.extract_dialogue_speakers(content)
         for dlg in dialogues:
             speaker = dlg["speaker"]
@@ -525,13 +727,21 @@ class CharacterExtractor:
             self.state.total_dialogues += 1
             result["dialogues_count"] += 1
         
-        # 3. 从动作描述提取
+        # 4. 从动作描述提取
         mentioned = self.extract_mentioned_names(content)
         for name in mentioned:
             char = self.state.get_character_by_name(name)
-            if char:
-                char.add_appearance(chapter_index)
-                self.state.name_mentions[name] = self.state.name_mentions.get(name, 0) + 1
+            if not char:
+                # 如果是新角色，也添加（但优先级较低）
+                name, char_id, species = self.process_character_name(name)
+                char = Character(id=char_id, name=name)
+                if species:
+                    char.species = species
+                self.state.add_character(char)
+                result["characters_found"].append(name)
+            
+            char.add_appearance(chapter_index)
+            self.state.name_mentions[name] = self.state.name_mentions.get(name, 0) + 1
         
         self.state.processed_chapters += 1
         
