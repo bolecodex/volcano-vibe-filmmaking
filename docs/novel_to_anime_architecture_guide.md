@@ -84,8 +84,7 @@
 │ • 输入处理Agent     │   │ • 剧本编剧Agent     │   │ • 分镜设计Agent     │
 │ • 章节切割Agent     │   │ • 对白优化Agent     │   │ • 角色设计Agent     │
 │ • 人物提取Agent     │   │ • 场景描述Agent     │   │ • 场景绘制Agent     │
-│ • 情节分析Agent     │   │ • 节奏控制Agent     │   │ • 动态生成Agent     │
-│ • 故事线分析Agent   │   │                     │   │                     │
+│ • 叙事结构Agent     │   │ • 节奏控制Agent     │   │ • 动态生成Agent     │
 │ • 世界观构建Agent   │   │                     │   │                     │
 └─────────────────────┘   └─────────────────────┘   └─────────────────────┘
           │                           │                           │
@@ -144,7 +143,7 @@
 Director Agent
     ├── task("chapter_analysis", input) → Chapter Agent
     ├── task("character_extraction", input) → Character Agent
-    └── task("plot_analysis", input) → Plot Agent
+    └── task("narrative_analysis", input) → Narrative Agent
 ```
 
 **适用场景**: 独立任务、上下文隔离
@@ -280,7 +279,7 @@ novel_to_anime/
 │   │   ├── input_agent.py           # 输入处理
 │   │   ├── chapter_agent.py         # 章节切割
 │   │   ├── character_agent.py       # 人物提取
-│   │   ├── plot_agent.py            # 情节分析
+│   │   ├── narrative_agent.py       # 叙事结构(情节+故事线)
 │   │   └── worldbuilding_agent.py   # 世界观构建
 │   │
 │   ├── screenplay/                  # 阶段二: 剧本Agent
@@ -396,7 +395,7 @@ class NovelToAnimeState(TypedDict):
     # ========== 阶段一: 分析结果 ==========
     chapters: List[Dict]                 # 章节列表
     characters: List[Dict]               # 角色列表
-    plot_structure: Dict                 # 情节结构
+    narrative_structure: Dict            # 叙事结构（情节+故事线）
     worldbuilding: Dict                  # 世界观设定
     analysis_report: Dict                # 分析报告
     
@@ -1352,7 +1351,7 @@ from langgraph.types import interrupt, Command
 
 from schemas.state import NovelToAnimeState, WorkflowPhase
 from agents.analysis import (
-    input_agent, chapter_agent, character_agent, plot_agent
+    input_agent, chapter_agent, character_agent, narrative_agent
 )
 from agents.screenplay import script_agent, dialogue_agent, pacing_agent
 from agents.visual import storyboard_agent, character_design_agent
@@ -1376,7 +1375,7 @@ def create_main_workflow():
     # 阶段一：分析
     workflow.add_node("analyze_chapters", analyze_chapters_node)
     workflow.add_node("extract_characters", extract_characters_node)
-    workflow.add_node("analyze_plot", analyze_plot_node)
+    workflow.add_node("analyze_narrative", analyze_narrative_node)
     workflow.add_node("review_analysis", review_analysis_node)
     
     # 阶段二：剧本
@@ -1395,8 +1394,8 @@ def create_main_workflow():
     workflow.add_edge(START, "process_input")
     workflow.add_edge("process_input", "analyze_chapters")
     workflow.add_edge("analyze_chapters", "extract_characters")
-    workflow.add_edge("extract_characters", "analyze_plot")
-    workflow.add_edge("analyze_plot", "review_analysis")
+    workflow.add_edge("extract_characters", "analyze_narrative")
+    workflow.add_edge("analyze_narrative", "review_analysis")
     
     # 分析审核后的条件路由
     workflow.add_conditional_edges(
@@ -1496,18 +1495,26 @@ def extract_characters_node(state: NovelToAnimeState) -> dict:
     }
 
 
-def analyze_plot_node(state: NovelToAnimeState) -> dict:
-    """情节分析"""
-    plot_structure = {
+def analyze_narrative_node(state: NovelToAnimeState) -> dict:
+    """叙事结构分析（合并情节分析+故事线分析）"""
+    narrative_structure = {
+        # 情节分析部分
         "acts": [],
         "conflicts": [],
+        "plot_points": [],
         "climax": None,
-        "resolution": None
+        "resolution": None,
+        # 故事线分析部分
+        "main_storyline": None,
+        "sub_storylines": [],
+        "character_arcs": [],
+        "timeline": [],
+        "pov_structure": "single"  # single/multiple
     }
     
     return {
-        "plot_structure": plot_structure,
-        "messages": [{"role": "system", "content": "情节结构分析完成"}]
+        "narrative_structure": narrative_structure,
+        "messages": [{"role": "system", "content": "叙事结构分析完成（情节+故事线）"}]
     }
 
 
@@ -1520,7 +1527,7 @@ def review_analysis_node(state: NovelToAnimeState) -> dict:
         "phase": "文本分析",
         "chapters_count": len(state.get("chapters", [])),
         "characters_count": len(state.get("characters", [])),
-        "plot_summary": state.get("plot_structure", {})
+        "narrative_summary": state.get("narrative_structure", {})
     }
     
     # 🔴 关键：暂停并等待用户输入
