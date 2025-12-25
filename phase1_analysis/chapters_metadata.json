@@ -1,0 +1,34 @@
+{
+  "created_at": "2025-12-25T16:23:35.433269",
+  "input_info": {
+    "type": "single_txt",
+    "path": "/Users/m007/codes/novel_split/test_novels/mixed_formats/mixed_chapters.txt",
+    "filename": "mixed_chapters.txt",
+    "size": 1443,
+    "extension": ".txt",
+    "loaded_chars": 795
+  },
+  "total_chars": 795,
+  "chapter_count": 2,
+  "revision_count": 2,
+  "detected_pattern": "^第\\d+章",
+  "detected_pattern_name": "阿拉伯数字章",
+  "chapters": [
+    {
+      "index": 0,
+      "title": "前言/大纲",
+      "char_count": 431,
+      "content_preview": "第一章 校园生活\n\n林晓是大学一年级的新生，他来自一个小县城。第一天开学，他就遇到了麻烦。他的行李太多，自己搬不动。正好有个女生帮他，小薇成了他的好朋友。\n\nChapter 1 University ...",
+      "status": "modified",
+      "issues": []
+    },
+    {
+      "index": 1,
+      "title": "第2章 爱情的萌芽",
+      "char_count": 361,
+      "content_preview": "第2章 爱情的萌芽\n\n林晓开始反思自己的未来。他喜欢编程，也对文学感兴趣。也许他可以成为技术作家。小薇的理想是成为作家，他们互相鼓励。\n\nChapter 2 Love Blooms\n\nXiao beg...",
+      "status": "reviewed",
+      "issues": []
+    }
+  ]
+}
