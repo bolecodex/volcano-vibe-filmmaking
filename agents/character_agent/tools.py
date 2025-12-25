@@ -95,17 +95,22 @@ def create_agent_tools(agent: "CharacterAgent"):
         return json.dumps(result, ensure_ascii=False, indent=2)
     
     @tool
-    def extract_all_chapters() -> str:
+    def extract_all_chapters(max_concurrency: int = 50) -> str:
         """
-        从所有章节提取角色（批量处理）
+        从所有章节并发提取角色（批量处理）
         
-        遍历所有章节，逐个调用 LLM 提取角色信息，
-        并自动合并到全局角色库。
+        使用 ThreadPoolExecutor 并发调用 LLM 提取角色信息，
+        并自动合并到全局角色库。比串行快 10-20 倍。
+        
+        Args:
+            max_concurrency: 最大并发数（默认 50，建议不超过 100）
         
         Returns:
             提取结果摘要（JSON格式）
         """
-        agent._log("🔄 开始批量提取所有章节...")
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        
+        agent._log(f"🚀 开始并发提取所有章节 (并发数: {max_concurrency})...")
         
         chapters = agent.extractor.read_all_chapters()
         if not chapters:
@@ -115,20 +120,40 @@ def create_agent_tools(agent: "CharacterAgent"):
             "total_chapters": len(chapters),
             "processed": 0,
             "failed": 0,
-            "total_characters": 0
+            "total_characters": 0,
+            "mode": "concurrent"
         }
         
-        for index, content in chapters:
+        def extract_single(chapter_data):
+            """提取单个章节"""
+            index, content = chapter_data
             result = agent.extractor.extract_chapter_characters(index, content)
-            if "error" not in result:
-                results["processed"] += 1
-                agent._log(f"   章节 {index}: {result['characters_found']} 角色")
-            else:
-                results["failed"] += 1
+            return index, result
+        
+        # 并发执行
+        with ThreadPoolExecutor(max_workers=max_concurrency) as executor:
+            future_to_chapter = {
+                executor.submit(extract_single, (index, content)): index
+                for index, content in chapters
+            }
+            
+            for future in as_completed(future_to_chapter):
+                chapter_index = future_to_chapter[future]
+                try:
+                    index, result = future.result()
+                    if "error" not in result:
+                        results["processed"] += 1
+                        agent._log(f"   ✅ 章节 {index}: {result['characters_found']} 角色")
+                    else:
+                        results["failed"] += 1
+                        agent._log(f"   ❌ 章节 {index}: {result.get('error', '未知错误')}")
+                except Exception as e:
+                    results["failed"] += 1
+                    agent._log(f"   ❌ 章节 {chapter_index}: 执行异常 {str(e)}")
         
         results["total_characters"] = len(agent.extractor.state.characters)
         
-        agent._log(f"✅ 批量提取完成: {results['processed']}/{results['total_chapters']} 章节, "
+        agent._log(f"\n✅ 并发提取完成: {results['processed']}/{results['total_chapters']} 章节, "
                   f"共 {results['total_characters']} 个角色")
         
         return json.dumps(results, ensure_ascii=False, indent=2)

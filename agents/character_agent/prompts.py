@@ -19,10 +19,10 @@ AGENT_SYSTEM_PROMPT = """你是小说角色分析专家，负责从章节中提�
 ## 任务流程
 
 1. `load_chapters` - 加载所有章节
-2. **🚀 `extract_chapters_concurrent` - 并发提取所有章节角色（强烈推荐！）**
-   - 使用 LangGraph 实现 50 并发，速度比串行快 10-20 倍
+2. **🚀 `extract_all_chapters` - 并发提取所有章节角色（推荐！）**
+   - 使用 ThreadPoolExecutor 实现 50 并发，速度快
    - 自动聚合结果到全局角色库
-   - 备选: `extract_all_chapters` 串行提取（较慢）
+   - 备选: `extract_chapters_concurrent` (LangGraph 并发)
 3. `filter_one_time_characters` - 过滤一次性角色
 4. `refine_all_characters` - LLM 精炼所有角色描述
 5. `final_dedup_check` - LLM 最终去重检查
