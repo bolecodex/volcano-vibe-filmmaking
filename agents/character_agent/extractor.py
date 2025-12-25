@@ -48,6 +48,20 @@ class CharacterExtractor:
             re.MULTILINE
         )
         
+        # 外貌描述关键词
+        self.appearance_keywords = [
+            # 通用
+            '身材', '体型', '身高', '脸', '眼', '眉', '嘴', '鼻', '耳',
+            '头发', '发型', '长发', '短发', '黑发', '白发', '金发',
+            '穿着', '服饰', '衣服', '袍', '裙', '甲',
+            # 动物特征
+            '毛', '毛发', '毛色', '皮毛', '爪', '尾巴', '耳朵',
+            '金黄', '黑色', '白色', '灰色', '棕色',
+            # 气质
+            '美丽', '俊', '帅', '漂亮', '英俊', '妖艳', '清秀',
+            '威武', '雄壮', '健壮', '瘦弱', '高大', '矮小',
+        ]
+        
         # 对白模式: "角色名\n(语气)\n对白内容" 或 "角色名\n对白内容"
         self.dialogue_pattern = re.compile(
             r'^([^\n（(△▲\d]{1,20})\n'  # 角色名（不含特殊符号，最长20字）
@@ -291,6 +305,79 @@ class CharacterExtractor:
                 names.append(name)
         
         return names
+    
+    def extract_appearance_snippets(self, content: str, character_name: str) -> List[str]:
+        """
+        从章节内容中提取角色的外貌描述片段
+        
+        Args:
+            content: 章节内容
+            character_name: 角色名
+            
+        Returns:
+            外貌描述片段列表
+        """
+        snippets = []
+        
+        # 获取角色的所有名称（包括别名）
+        char = self.state.get_character_by_name(character_name)
+        names_to_search = [character_name]
+        if char and char.aliases:
+            names_to_search.extend(char.aliases)
+        
+        # 按行分析
+        lines = content.split('\n')
+        for i, line in enumerate(lines):
+            # 检查是否包含角色名
+            has_name = any(name in line for name in names_to_search)
+            if not has_name:
+                continue
+            
+            # 检查是否包含外貌关键词
+            has_appearance_keyword = any(kw in line for kw in self.appearance_keywords)
+            if not has_appearance_keyword:
+                continue
+            
+            # 清理并保存片段
+            snippet = line.strip()
+            # 移除动作描述符号
+            snippet = re.sub(r'^[△▲]\s*', '', snippet)
+            
+            if snippet and len(snippet) > 5:
+                snippets.append(snippet)
+        
+        return snippets
+    
+    def collect_all_appearance_snippets(self, character_name: str) -> Dict[str, Any]:
+        """
+        从所有章节收集角色的外貌描述片段
+        
+        Args:
+            character_name: 角色名
+            
+        Returns:
+            {
+                "character": 角色名,
+                "snippets": [(章节索引, 片段内容), ...],
+                "total_count": 片段总数
+            }
+        """
+        all_snippets = []
+        chapters = self.read_all_chapters()
+        
+        for index, content in chapters:
+            snippets = self.extract_appearance_snippets(content, character_name)
+            for snippet in snippets:
+                all_snippets.append({
+                    "chapter": index,
+                    "text": snippet
+                })
+        
+        return {
+            "character": character_name,
+            "snippets": all_snippets,
+            "total_count": len(all_snippets)
+        }
     
     # ========================================================================
     # 角色处理

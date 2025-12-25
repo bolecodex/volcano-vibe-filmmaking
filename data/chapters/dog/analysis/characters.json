@@ -1,27 +1,29 @@
 {
-  "created_at": "2025-12-25T14:19:26.456144",
+  "created_at": "2025-12-25T14:47:10.164758",
   "source": "data/chapters/dog",
   "summary": {
-    "total_characters": 265,
+    "total_characters": 261,
     "characters_by_type": {
-      "minor": 227,
-      "supporting": 25,
-      "protagonist": 2,
-      "mentioned": 11
+      "minor": 226,
+      "antagonist": 1,
+      "protagonist": 1,
+      "supporting": 21,
+      "mentioned": 11,
+      "deuteragonist": 1
     },
-    "total_relationships": 106,
+    "total_relationships": 100,
     "processed_chapters": 59,
-    "total_dialogues": 1120,
+    "total_dialogues": 1087,
     "top_characters": [
       {
         "name": "大黄",
         "type": "protagonist",
-        "appearances": 51,
-        "dialogues": 193
+        "appearances": 56,
+        "dialogues": 249
       },
       {
         "name": "温晴",
-        "type": "protagonist",
+        "type": "deuteragonist",
         "appearances": 40,
         "dialogues": 127
       },
@@ -38,12 +40,6 @@
         "dialogues": 25
       },
       {
-        "name": "陈宇",
-        "type": "supporting",
-        "appearances": 27,
-        "dialogues": 56
-      },
-      {
         "name": "郎嘤嘤",
         "type": "supporting",
         "appearances": 22,
@@ -56,22 +52,28 @@
         "dialogues": 40
       },
       {
-        "name": "OS",
-        "type": "supporting",
-        "appearances": 13,
-        "dialogues": 18
-      },
-      {
         "name": "灭绝师太",
         "type": "supporting",
         "appearances": 13,
         "dialogues": 40
       },
       {
-        "name": "狗群",
+        "name": "狼妖长老",
         "type": "supporting",
         "appearances": 11,
-        "dialogues": 6
+        "dialogues": 14
+      },
+      {
+        "name": "土狗A",
+        "type": "supporting",
+        "appearances": 10,
+        "dialogues": 13
+      },
+      {
+        "name": "卫青青",
+        "type": "supporting",
+        "appearances": 10,
+        "dialogues": 32
       }
     ]
   },
@@ -79,19 +81,32 @@
     {
       "id": "大黄",
       "name": "大黄",
-      "aliases": [],
+      "aliases": [
+        "陈宇"
+      ],
       "type": "protagonist",
-      "gender": null,
+      "gender": "公",
       "species": "狗",
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
+      "affiliation": "太虚门",
+      "title": "太虚天骄",
+      "appearance": "金黄色毛发的大型土狗，体格健壮，眼神锐利而聪慧，奔跑时身姿矫健",
+      "personality": [
+        "勇敢",
+        "忠诚",
+        "机智",
+        "重情重义"
+      ],
+      "abilities": [
+        "吞噬",
+        "化形",
+        "语言",
+        "附属",
+        "移形换位"
+      ],
+      "background": "原为太虚门天骄弟子陈宇，被情敌杨天授杀害后重生为土狗大黄",
       "first_appearance": 1,
-      "last_appearance": 55,
-      "appearance_count": 51,
+      "last_appearance": 58,
+      "appearance_count": 56,
       "appearance_chapters": [
         1,
         2,
@@ -143,9 +158,14 @@
         51,
         52,
         53,
-        55
+        55,
+        43,
+        54,
+        56,
+        57,
+        58
       ],
-      "dialogue_count": 193,
+      "dialogue_count": 249,
       "key_dialogues": [
         {
           "text": "现在还不行，我得为它们负责。",
@@ -198,7 +218,7 @@
           "context": null
         }
       ],
-      "character_arc": null,
+      "character_arc": "从被杀害的人类弟子重生为狗，在修炼中逐渐觉醒吞噬、化形等异能，带领狗群抵御妖魔，最终恢复人形与温晴重逢",
       "design_prompt": null,
       "design_notes": null
     },
@@ -206,15 +226,22 @@
       "id": "温晴",
       "name": "温晴",
       "aliases": [],
-      "type": "protagonist",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
+      "type": "deuteragonist",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": "太虚门",
+      "title": "太虚门女弟子",
+      "appearance": "身姿窈窕，容貌清丽，气质清冷，常穿青色道袍，手持长剑",
+      "personality": [
+        "温柔",
+        "善良",
+        "坚韧",
+        "深情"
+      ],
+      "abilities": [
+        "修炼太虚门功法，剑法高超"
+      ],
+      "background": "太虚门女弟子，与陈宇相恋，陈宇被杀后伤心欲绝，后发现大黄就是陈宇",
       "first_appearance": 2,
       "last_appearance": 58,
       "appearance_count": 40,
@@ -313,210 +340,31 @@
           "context": "不满"
         }
       ],
-      "character_arc": null,
+      "character_arc": "从天真少女经历爱人被杀的悲痛，逐渐成长为坚强的修行者，最终与重生的爱人团聚",
       "design_prompt": null,
       "design_notes": null
     }
   ],
   "supporting_characters": [
     {
-      "id": "陈宇",
-      "name": "陈宇",
-      "aliases": [],
-      "type": "supporting",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
-      "first_appearance": 1,
-      "last_appearance": 58,
-      "appearance_count": 27,
-      "appearance_chapters": [
-        1,
-        11,
-        12,
-        19,
-        24,
-        26,
-        27,
-        28,
-        29,
-        30,
-        31,
-        37,
-        38,
-        43,
-        44,
-        45,
-        46,
-        47,
-        49,
-        50,
-        51,
-        53,
-        54,
-        55,
-        56,
-        57,
-        58
-      ],
-      "dialogue_count": 56,
-      "key_dialogues": [
-        {
-          "text": "禀师尊，那日在妖兽谷，为了一颗血灵芝，杨师兄从背后偷袭，将我捅亖，重生后我就成了狗。",
-          "chapter": 27,
-          "context": "阴鸷"
-        },
-        {
-          "text": "杨师叔，没关系的，我已经惩罚过他了。",
-          "chapter": 27,
-          "context": null
-        },
-        {
-          "text": "你怎么可以跟狗一般见识呢，还没狗董事。",
-          "chapter": 30,
-          "context": null
-        },
-        {
-          "text": "等等，到底怎么回事啊？我想不通。",
-          "chapter": 30,
-          "context": null
-        },
-        {
-          "text": "原来是这个变态，该不会是要削我吧。",
-          "chapter": 31,
-          "context": null
-        },
-        {
-          "text": "糟糕，头发丝上有空间法则禁锢，丹田也被封住了，亖定了。",
-          "chapter": 37,
-          "context": null
-        },
-        {
-          "text": "温师妹，不是这样的，听我解释。",
-          "chapter": 38,
-          "context": "慌张"
-        },
-        {
-          "text": "你把我禁锢，又封我丹田，我怎么反抗？",
-          "chapter": 38,
-          "context": null
-        },
-        {
-          "text": "且不说她不是她，上哪里找生魂，谁又愿意？",
-          "chapter": 46,
-          "context": null
-        },
-        {
-          "text": "这家伙肯定有办法，刺激一下她。",
-          "chapter": 46,
-          "context": null
-        }
-      ],
-      "character_arc": null,
-      "design_prompt": null,
-      "design_notes": null
-    },
-    {
-      "id": "杨天授",
-      "name": "杨天授",
-      "aliases": [],
-      "type": "supporting",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
-      "first_appearance": 1,
-      "last_appearance": 35,
-      "appearance_count": 8,
-      "appearance_chapters": [
-        1,
-        8,
-        9,
-        10,
-        11,
-        12,
-        13,
-        35
-      ],
-      "dialogue_count": 29,
-      "key_dialogues": [
-        {
-          "text": "恭喜陈师弟，你是天骄弟子，师尊一定会为你高兴的。师弟小心……",
-          "chapter": 1,
-          "context": "笑转惊慌"
-        },
-        {
-          "text": "你安心地去吧，血灵芝拿来，我会代替你成为新的天骄。",
-          "chapter": 1,
-          "context": "阴险冷笑"
-        },
-        {
-          "text": "怎么，我在温师妹眼里连条狗都不如么？",
-          "chapter": 8,
-          "context": "不爽"
-        },
-        {
-          "text": "我堂堂太虚门大师兄在师妹眼里原来这么不堪。",
-          "chapter": 8,
-          "context": null
-        },
-        {
-          "text": "哦，你师尊灭绝师太，怕是回不来了，你还不赶紧重新找个靠山！",
-          "chapter": 8,
-          "context": "轻蔑"
-        },
-        {
-          "text": "你师尊不在了，我即将是太虚门新的天骄，金丹期修为，我可以成为你的靠山。",
-          "chapter": 8,
-          "context": "得意"
-        },
-        {
-          "text": "陈师弟，怕是早就亖在妖兽谷了，你还想着个亖人。",
-          "chapter": 8,
-          "context": null
-        },
-        {
-          "text": "没错，是我杀了他，所有我取代了他。",
-          "chapter": 8,
-          "context": "得意"
-        },
-        {
-          "text": "谁会信你？况且，这里只有我们两个，我金丹期修为，你逃不出我的手掌心，嘿嘿。",
-          "chapter": 8,
-          "context": null
-        },
-        {
-          "text": "师妹这么貌美，现在又无依靠，你说我想干什么？",
-          "chapter": 8,
-          "context": "阴笑"
-        }
-      ],
-      "character_arc": null,
-      "design_prompt": null,
-      "design_notes": null
-    },
-    {
       "id": "大黑",
       "name": "大黑",
       "aliases": [],
       "type": "supporting",
-      "gender": null,
+      "gender": "公",
       "species": "狗",
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
+      "affiliation": "狗群",
+      "title": "狗群老大",
+      "appearance": "纯黑色毛发的大型土狗，体型壮硕，眼神威严，是狗群中的强者",
+      "personality": [
+        "沉稳",
+        "仗义",
+        "有领导力"
+      ],
+      "abilities": [
+        "勇猛善战，忠诚护主"
+      ],
+      "background": "原本是狗群中的普通成员，被大黄的实力和智慧折服，成为其得力助手",
       "first_appearance": 1,
       "last_appearance": 58,
       "appearance_count": 32,
@@ -607,7 +455,7 @@
           "context": null
         }
       ],
-      "character_arc": null,
+      "character_arc": "从普通土狗成长为狗群领袖，跟随大黄抵御妖魔，成为可靠的伙伴",
       "design_prompt": null,
       "design_notes": null
     },
@@ -616,14 +464,20 @@
       "name": "花花",
       "aliases": [],
       "type": "supporting",
-      "gender": null,
+      "gender": "母",
       "species": "狗",
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
+      "affiliation": "狗群",
+      "title": "狗群成员",
+      "appearance": "花色毛发的中型土狗，模样娇俏，眼神灵动，性格活泼",
+      "personality": [
+        "活泼",
+        "俏皮",
+        "忠诚"
+      ],
+      "abilities": [
+        "嗅觉灵敏，善于侦查"
+      ],
+      "background": "狗群中的雌性成员，与大黄、大黑关系亲密，是大黄的忠实追随者",
       "first_appearance": 1,
       "last_appearance": 55,
       "appearance_count": 31,
@@ -713,7 +567,7 @@
           "context": null
         }
       ],
-      "character_arc": null,
+      "character_arc": "从普通土狗成长为狗群中的重要成员，跟随大黄经历各种冒险",
       "design_prompt": null,
       "design_notes": null
     },
@@ -745,53 +599,6 @@
       ],
       "dialogue_count": 0,
       "key_dialogues": [],
-      "character_arc": null,
-      "design_prompt": null,
-      "design_notes": null
-    },
-    {
-      "id": "vo",
-      "name": "VO",
-      "aliases": [],
-      "type": "supporting",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
-      "first_appearance": 1,
-      "last_appearance": 48,
-      "appearance_count": 7,
-      "appearance_chapters": [
-        1,
-        22,
-        34,
-        37,
-        39,
-        41,
-        48
-      ],
-      "dialogue_count": 8,
-      "key_dialogues": [
-        {
-          "text": "杨天授，你个小人，我要杀了你，杀了你，杀呀……",
-          "chapter": 1,
-          "context": "愤恨"
-        },
-        {
-          "text": "陈师弟变成狗了，在哪里？",
-          "chapter": 39,
-          "context": null
-        },
-        {
-          "text": "你这丫头，不打声招呼，带着女婿跑这里来躲清静了。",
-          "chapter": 48,
-          "context": null
-        }
-      ],
       "character_arc": null,
       "design_prompt": null,
       "design_notes": null
@@ -996,94 +803,6 @@
       "design_notes": null
     },
     {
-      "id": "os",
-      "name": "OS",
-      "aliases": [],
-      "type": "supporting",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
-      "first_appearance": 2,
-      "last_appearance": 58,
-      "appearance_count": 13,
-      "appearance_chapters": [
-        2,
-        10,
-        20,
-        26,
-        31,
-        44,
-        45,
-        46,
-        47,
-        50,
-        51,
-        57,
-        58
-      ],
-      "dialogue_count": 18,
-      "key_dialogues": [
-        {
-          "text": "虽然不是很懂眼前这个是什么东西，但我好像又能修炼了。",
-          "chapter": 2,
-          "context": null
-        },
-        {
-          "text": "就差一点啊，还好我反应快。",
-          "chapter": 20,
-          "context": null
-        },
-        {
-          "text": "留得清山在，不怕没柴烧。",
-          "chapter": 20,
-          "context": null
-        },
-        {
-          "text": "如果直接说是杨天授杀了我，谁知道杨师叔会不会护犊心切杀人灭口，人心难测，小心为秒。",
-          "chapter": 26,
-          "context": null
-        },
-        {
-          "text": "哼，妖女，我这样算是报了你“一炮之恩”了。",
-          "chapter": 26,
-          "context": null
-        },
-        {
-          "text": "虽然，我喜欢的是温师妹，但让其他美女因我而亖，我还是做不到的。",
-          "chapter": 26,
-          "context": null
-        },
-        {
-          "text": "原来是这个变态，该不会是要削我吧。",
-          "chapter": 31,
-          "context": null
-        },
-        {
-          "text": "这家伙肯定有办法，刺激一下她。",
-          "chapter": 46,
-          "context": null
-        },
-        {
-          "text": "若是如此，她就是我，我还是我，稳赚。",
-          "chapter": 47,
-          "context": null
-        },
-        {
-          "text": "看来我牛逼大发了，几乎无敌。",
-          "chapter": 50,
-          "context": null
-        }
-      ],
-      "character_arc": null,
-      "design_prompt": null,
-      "design_notes": null
-    },
-    {
       "id": "char_0",
       "name": "",
       "aliases": [],
@@ -1193,14 +912,20 @@
       "name": "灭绝师太",
       "aliases": [],
       "type": "supporting",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
+      "gender": "女",
+      "species": "人类",
+      "affiliation": "太虚门",
+      "title": "太虚门长老",
+      "appearance": "身穿黑色道袍，面容严肃，眼神锐利，手持拂尘，气质威严",
+      "personality": [
+        "严厉",
+        "正直",
+        "护短"
+      ],
+      "abilities": [
+        "太虚门高阶功法，修为深厚"
+      ],
+      "background": "太虚门的长老，对弟子要求严格，但内心善良，保护门派和弟子",
       "first_appearance": 13,
       "last_appearance": 54,
       "appearance_count": 13,
@@ -1272,7 +997,7 @@
           "context": null
         }
       ],
-      "character_arc": null,
+      "character_arc": "从对妖魔的仇恨逐渐转变为理解与包容，接受了大黄的特殊身份",
       "design_prompt": null,
       "design_notes": null
     },
@@ -1443,64 +1168,24 @@
       "design_notes": null
     },
     {
-      "id": "狗群",
-      "name": "狗群",
-      "aliases": [],
-      "type": "supporting",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
-      "first_appearance": 15,
-      "last_appearance": 58,
-      "appearance_count": 11,
-      "appearance_chapters": [
-        15,
-        17,
-        20,
-        48,
-        49,
-        50,
-        51,
-        52,
-        53,
-        57,
-        58
-      ],
-      "dialogue_count": 6,
-      "key_dialogues": [
-        {
-          "text": "我们一定会努力修行的；",
-          "chapter": 17,
-          "context": null
-        },
-        {
-          "text": "我们一定要给大王报仇；",
-          "chapter": 20,
-          "context": null
-        }
-      ],
-      "character_arc": null,
-      "design_prompt": null,
-      "design_notes": null
-    },
-    {
       "id": "郎嗷嗷",
       "name": "郎嗷嗷",
       "aliases": [],
       "type": "supporting",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
+      "gender": "公",
+      "species": "狼妖",
+      "affiliation": "狼妖族",
+      "title": "狼妖王子",
+      "appearance": "化为人形时是英俊的少年，狼形时是黑色毛发的狼妖，体格健壮",
+      "personality": [
+        "勇猛",
+        "冲动",
+        "忠诚"
+      ],
+      "abilities": [
+        "狼妖异能，力量强大"
+      ],
+      "background": "狼妖族的王子，郎嘤嘤的哥哥，最初与大黄为敌，后被其折服",
       "first_appearance": 16,
       "last_appearance": 58,
       "appearance_count": 14,
@@ -1573,7 +1258,7 @@
           "context": null
         }
       ],
-      "character_arc": null,
+      "character_arc": "从敌视人类的狼妖王子成长为与人类和平共处的妖族强者",
       "design_prompt": null,
       "design_notes": null
     },
@@ -1582,14 +1267,20 @@
       "name": "郎嘤嘤",
       "aliases": [],
       "type": "supporting",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
+      "gender": "母",
+      "species": "狼妖",
+      "affiliation": "狼妖族",
+      "title": "狼妖公主",
+      "appearance": "化为人形时是娇俏可人的少女，狼形时是银灰色毛发的狼妖，眼神狡黠",
+      "personality": [
+        "傲娇",
+        "聪明",
+        "有点小任性"
+      ],
+      "abilities": [
+        "狼妖异能，擅长速度和嗅觉"
+      ],
+      "background": "狼妖族的公主，被大黄的魅力吸引，成为其盟友",
       "first_appearance": 16,
       "last_appearance": 47,
       "appearance_count": 22,
@@ -1670,7 +1361,7 @@
           "context": null
         }
       ],
-      "character_arc": null,
+      "character_arc": "从娇纵的公主逐渐成长为有担当的妖族领袖，与人类建立友好关系",
       "design_prompt": null,
       "design_notes": null
     },
@@ -2069,6 +1760,38 @@
           "context": null
         }
       ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "狗群",
+      "name": "狗群",
+      "aliases": [],
+      "type": "supporting",
+      "gender": null,
+      "species": null,
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "first_appearance": 48,
+      "last_appearance": 58,
+      "appearance_count": 8,
+      "appearance_chapters": [
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        57,
+        58
+      ],
+      "dialogue_count": 0,
+      "key_dialogues": [],
       "character_arc": null,
       "design_prompt": null,
       "design_notes": null
@@ -4748,31 +4471,6 @@
     {
       "id": "原来大家想的都一样啊",
       "name": "原来大家想的都一样啊。",
-      "aliases": [],
-      "type": "minor",
-      "gender": null,
-      "species": null,
-      "affiliation": null,
-      "title": null,
-      "appearance": null,
-      "personality": [],
-      "abilities": [],
-      "background": null,
-      "first_appearance": 20,
-      "last_appearance": 20,
-      "appearance_count": 1,
-      "appearance_chapters": [
-        20
-      ],
-      "dialogue_count": 1,
-      "key_dialogues": [],
-      "character_arc": null,
-      "design_prompt": null,
-      "design_notes": null
-    },
-    {
-      "id": "狗子们",
-      "name": "狗子们",
       "aliases": [],
       "type": "minor",
       "gender": null,
@@ -9024,99 +8722,149 @@
   ],
   "relationships": [
     {
-      "from": "陈宇",
-      "to": "大黄",
+      "from": "大黄",
+      "to": "温晴",
       "type": "lover",
-      "description": null,
-      "is_mutual": false,
+      "description": "大黄（陈宇）与温晴是恋人，经历重重磨难最终重逢",
+      "is_mutual": true,
       "strength": 1,
-      "start_chapter": 0,
+      "start_chapter": null,
       "change_events": []
     },
     {
-      "from": "陈宇",
-      "to": "大黄",
-      "type": "enemy",
-      "description": null,
-      "is_mutual": false,
+      "from": "大黄",
+      "to": "大黑",
+      "type": "friend",
+      "description": "大黄与大黑是并肩作战的伙伴，大黑是大黄的得力助手",
+      "is_mutual": true,
       "strength": 1,
-      "start_chapter": 0,
+      "start_chapter": null,
       "change_events": []
     },
     {
-      "from": "陈宇",
-      "to": "大黄",
-      "type": "master",
-      "description": null,
-      "is_mutual": false,
+      "from": "大黄",
+      "to": "花花",
+      "type": "friend",
+      "description": "大黄与花花是亲密的伙伴，花花是大黄的忠实追随者",
+      "is_mutual": true,
       "strength": 1,
-      "start_chapter": 0,
+      "start_chapter": null,
       "change_events": []
     },
     {
-      "from": "陈宇",
-      "to": "大黄",
-      "type": "disciple",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 0,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "大黄",
-      "type": "family",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 0,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "大黄",
+      "from": "大黄",
+      "to": "郎嘤嘤",
       "type": "ally",
-      "description": null,
-      "is_mutual": false,
+      "description": "大黄与郎嘤嘤是盟友，郎嘤嘤被大黄的魅力吸引，帮助大黄对抗妖魔",
+      "is_mutual": true,
       "strength": 1,
-      "start_chapter": 0,
+      "start_chapter": null,
       "change_events": []
     },
     {
-      "from": "陈宇",
-      "to": "温晴",
-      "type": "lover",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 0,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "温晴",
-      "type": "disciple",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 0,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "温晴",
-      "type": "family",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 0,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
+      "from": "大黄",
       "to": "杨天授",
       "type": "enemy",
+      "description": "杨天授是杀害陈宇的凶手，两人是仇敌",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "温晴",
+      "to": "杨天授",
+      "type": "enemy",
+      "description": "杨天授杀害了温晴的爱人陈宇，两人是仇敌",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "大黄",
+      "to": "大黄",
+      "type": "lover",
+      "description": null,
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": 0,
+      "change_events": []
+    },
+    {
+      "from": "大黄",
+      "to": "大黄",
+      "type": "enemy",
+      "description": null,
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": 0,
+      "change_events": []
+    },
+    {
+      "from": "大黄",
+      "to": "大黄",
+      "type": "master",
+      "description": null,
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": 0,
+      "change_events": []
+    },
+    {
+      "from": "大黄",
+      "to": "大黄",
+      "type": "disciple",
+      "description": null,
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": 0,
+      "change_events": []
+    },
+    {
+      "from": "大黄",
+      "to": "大黄",
+      "type": "family",
+      "description": null,
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": 0,
+      "change_events": []
+    },
+    {
+      "from": "大黄",
+      "to": "大黄",
+      "type": "ally",
+      "description": null,
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": 0,
+      "change_events": []
+    },
+    {
+      "from": "大黄",
+      "to": "温晴",
+      "type": "disciple",
+      "description": null,
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": 0,
+      "change_events": []
+    },
+    {
+      "from": "大黄",
+      "to": "温晴",
+      "type": "family",
+      "description": null,
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": 0,
+      "change_events": []
+    },
+    {
+      "from": "杨天授",
+      "to": "大黄",
+      "type": "enemy",
       "description": null,
       "is_mutual": false,
       "strength": 1,
@@ -9254,8 +9002,8 @@
       "change_events": []
     },
     {
-      "from": "vo",
-      "to": "女声vo",
+      "from": "女声vo",
+      "to": "char_0",
       "type": "family",
       "description": null,
       "is_mutual": false,
@@ -9344,36 +9092,6 @@
       "change_events": []
     },
     {
-      "from": "大黄",
-      "to": "温晴",
-      "type": "disciple",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 6,
-      "change_events": []
-    },
-    {
-      "from": "大黄",
-      "to": "温晴",
-      "type": "family",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 6,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "char_0",
-      "type": "family",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 6,
-      "change_events": []
-    },
-    {
       "from": "温晴",
       "to": "char_0",
       "type": "lover",
@@ -9434,29 +9152,9 @@
       "change_events": []
     },
     {
-      "from": "陈宇",
-      "to": "char_0",
-      "type": "enemy",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 7,
-      "change_events": []
-    },
-    {
       "from": "char_0",
       "to": "灭绝师太",
       "type": "master",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 8,
-      "change_events": []
-    },
-    {
-      "from": "杨天授",
-      "to": "大黄",
-      "type": "enemy",
       "description": null,
       "is_mutual": false,
       "strength": 1,
@@ -9514,7 +9212,7 @@
       "change_events": []
     },
     {
-      "from": "陈宇",
+      "from": "大黄",
       "to": "温晴",
       "type": "ally",
       "description": null,
@@ -9664,26 +9362,6 @@
       "change_events": []
     },
     {
-      "from": "陈宇",
-      "to": "char_0",
-      "type": "master",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 27,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "char_0",
-      "type": "disciple",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 27,
-      "change_events": []
-    },
-    {
       "from": "char_0",
       "to": "快去打亖丫的",
       "type": "enemy",
@@ -9721,16 +9399,6 @@
       "is_mutual": false,
       "strength": 1,
       "start_chapter": 28,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "花花",
-      "type": "ally",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 31,
       "change_events": []
     },
     {
@@ -9851,26 +9519,6 @@
       "is_mutual": false,
       "strength": 1,
       "start_chapter": 35,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "char_0",
-      "type": "lover",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 36,
-      "change_events": []
-    },
-    {
-      "from": "陈宇",
-      "to": "温晴",
-      "type": "enemy",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 38,
       "change_events": []
     },
     {
@@ -10014,16 +9662,6 @@
       "change_events": []
     },
     {
-      "from": "陈宇",
-      "to": "大黑",
-      "type": "enemy",
-      "description": null,
-      "is_mutual": false,
-      "strength": 1,
-      "start_chapter": 48,
-      "change_events": []
-    },
-    {
       "from": "char_0",
       "to": "亲爱的你怎么对你父王那么冷淡",
       "type": "lover",
@@ -10055,7 +9693,7 @@
     },
     {
       "from": "char_0",
-      "to": "狗子们",
+      "to": "牛头妖魔",
       "type": "lover",
       "description": null,
       "is_mutual": false,
@@ -10074,7 +9712,7 @@
       "change_events": []
     },
     {
-      "from": "陈宇",
+      "from": "大黄",
       "to": "char_0",
       "type": "ally",
       "description": null,
@@ -10098,7 +9736,6 @@
     "花花": 62,
     "土狗若干": 8,
     "人物：陈宇、杨天授": 1,
-    "VO": 8,
     "怎么……": 1,
     "我怎么是狗了？": 1,
     "土狗A": 16,
@@ -10112,7 +9749,6 @@
     "修士：大黄": 10,
     "修为：未入门": 2,
     "功法：无": 1,
-    "OS": 18,
     "": 8,
     "人物：大黄、温晴": 3,
     "我不饿，你个蠢女人，我吃奶奶……": 1,
@@ -10169,7 +9805,6 @@
     "其他土狗若干": 2,
     "人物：大黄、大黑、花花、其他土狗若干": 2,
     "我去了，我都当王了还吃屎。": 1,
-    "狗群": 16,
     "怎么办啊；": 1,
     "快逃吧；": 1,
     "好可怕。": 1,
@@ -10200,7 +9835,6 @@
     "好歹，没当出头鸟。": 1,
     "狗子C": 2,
     "原来大家想的都一样啊。": 1,
-    "狗子们": 1,
     "感谢女王的造化之恩；": 1,
     "狗子B": 1,
     "得赶紧跑，不然很快就会被霍霍成渣渣。": 1,
@@ -10314,6 +9948,7 @@
     "若是如此……": 1,
     "我该怎么做？": 1,
     "师兄也好，夫君也罢，你喜欢就好。": 1,
+    "狗群": 9,
     "【半年后】": 1,
     "狼妖": 3,
     "老妖长老": 1,

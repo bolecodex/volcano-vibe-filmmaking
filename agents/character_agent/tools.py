@@ -407,6 +407,64 @@ def create_agent_tools(agent: "CharacterAgent"):
         except ValueError:
             return f"无效的角色类型: {char_type}"
     
+    @tool
+    def collect_appearance_snippets(character_name: str) -> str:
+        """
+        收集角色在所有章节中的外貌描述片段
+        
+        从所有章节中自动提取包含该角色的外貌/视觉描述片段，
+        用于帮助生成完整的外貌描述。
+        
+        Args:
+            character_name: 角色名称
+            
+        Returns:
+            外貌描述片段列表（JSON格式）
+            包含每个片段的章节来源和内容
+        """
+        result = agent.extractor.collect_all_appearance_snippets(character_name)
+        
+        if result["total_count"] == 0:
+            return f"未找到 {character_name} 的外貌描述片段"
+        
+        agent._log(f"🔍 收集到 {character_name} 的 {result['total_count']} 个外貌描述片段")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def analyze_character_appearance(character_name: str) -> str:
+        """
+        深度分析角色外貌，从所有章节收集并整合外貌描述
+        
+        这是一个综合工具，会：
+        1. 收集所有章节中该角色的外貌描述片段
+        2. 返回可用于生成完整外貌描述的原始素材
+        
+        Args:
+            character_name: 角色名称
+            
+        Returns:
+            角色外貌分析结果，包含所有收集到的片段和建议
+        """
+        # 收集外貌片段
+        snippets_result = agent.extractor.collect_all_appearance_snippets(character_name)
+        
+        # 获取角色信息
+        char = agent.extractor.state.get_character_by_name(character_name)
+        
+        analysis = {
+            "character": character_name,
+            "current_appearance": char.appearance if char else None,
+            "species": char.species if char else None,
+            "collected_snippets": snippets_result["snippets"],
+            "snippet_count": snippets_result["total_count"],
+            "suggestion": "请基于以上片段，综合生成一段完整的外貌描述，然后调用 update_character 更新 appearance_desc 字段"
+        }
+        
+        agent._log(f"📊 分析 {character_name} 外貌: 收集到 {snippets_result['total_count']} 个描述片段")
+        
+        return json.dumps(analysis, ensure_ascii=False, indent=2)
+    
     # 返回所有工具
     return [
         load_chapters,
@@ -424,5 +482,7 @@ def create_agent_tools(agent: "CharacterAgent"):
         get_context_for_analysis,
         read_chapter_content,
         set_character_type,
+        collect_appearance_snippets,
+        analyze_character_appearance,
     ]
 

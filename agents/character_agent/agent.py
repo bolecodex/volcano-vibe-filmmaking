@@ -130,12 +130,30 @@ class CharacterAgent:
 1. 加载章节目录
 2. 从所有章节批量提取角色
 3. 查看识别出的角色列表
-4. 对主要角色（出场次数多的）进行详细分析：
-   - 补充性别、种族、所属势力等信息
-   - 设置角色类型（主角/配角/反派）
-   - 检查是否需要合并别名
-5. 分析角色关系，添加重要的关系
-6. 保存提取结果
+4. 对主要角色（出场次数最多的前5-10个）进行深度分析：
+   
+   【重要】外貌描述收集：
+   - 使用 `analyze_character_appearance` 从所有章节收集外貌描述片段
+   - 基于收集到的片段综合生成完整外貌描述
+   
+   使用 `update_character` 补充完整信息：
+   - gender: 性别
+   - species: 种族
+   - affiliation: 所属势力
+   - title: 头衔
+   - appearance_desc: 【必填】外貌描述（基于收集的片段综合）
+   - personality: 性格特点
+   - abilities: 能力技能
+   - background: 【必填】背景故事
+   - character_arc: 【必填】角色发展弧线
+
+5. 设置角色类型（主角/配角/反派），检查是否需要合并别名
+6. 分析角色关系，添加重要的关系
+7. 保存提取结果
+
+⚠️ 注意：
+- 必须对主角和重要配角使用 `analyze_character_appearance` 收集外貌信息！
+- appearance_desc、background、character_arc 必须填写！
 
 请开始处理。"""
         
