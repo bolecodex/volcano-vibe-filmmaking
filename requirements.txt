@@ -1,5 +1,5 @@
-langchain>=0.3.0
-deepagents>=0.1.0
-langgraph>=0.2.0
-python-dotenv>=1.0.0
-
+# Python 3.11+ required
+langchain>=1.2.0
+langgraph>=1.0.5
+deepagents>=0.3.1
+python-dotenv>=1.2.1
