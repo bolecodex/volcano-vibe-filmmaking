@@ -1,7 +1,11 @@
 """
-🤖 CharacterAgent 主类
+🤖 CharacterAgent 主类 (LLM 驱动版)
 
-人物信息提取 DeepAgent 的核心实现
+人物信息提取 DeepAgent 的核心实现:
+- 使用 LLM 从章节中智能提取角色
+- 自动合并同一角色的不同称呼
+- 过滤一次性角色
+- 精炼整合角色描述
 """
 
 from pathlib import Path
@@ -18,27 +22,30 @@ from .prompts import AGENT_SYSTEM_PROMPT
 
 class CharacterAgent:
     """
-    人物信息提取 DeepAgent
+    人物信息提取 DeepAgent (LLM 驱动版)
     
-    使用 DeepAgent 的能力来智能提取和分析角色信息：
-    - 从章节内容识别角色
-    - 提取角色属性（姓名、性别、种族等）
-    - 分析角色关系
-    - 追踪角色发展
+    核心变化:
+    - 使用 LLM 提取角色（而非正则表达式）
+    - 智能合并同一角色的不同称呼
+    - 过滤一次性角色（只保留重要角色）
+    - LLM 精炼描述（不是简单堆砌）
+    
+    工作流程:
+    1. 加载章节
+    2. 逐章节 LLM 提取角色
+    3. 过滤一次性角色
+    4. LLM 精炼角色描述
+    5. 最终去重检查
+    6. 分类与保存
     
     使用示例:
-        # 方式1: 使用工作目录（推荐）
-        # 工作目录中已经有 NovelChapterAgent 生成的章节
-        agent = CharacterAgent()  # 使用当前工作目录
-        result = agent.process_quick()  # 自动加载章节
-        
-        # 方式2: 指定工作目录
+        # 方式1: 快速模式（推荐）
         agent = CharacterAgent(work_dir="/path/to/project")
         result = agent.process_quick()
         
-        # 方式3: 传入已有的 OutputManager
-        output_mgr = OutputManager("/path/to/project")
-        agent = CharacterAgent(output_manager=output_mgr)
+        # 方式2: Agent 模式（使用 DeepAgent 自动决策）
+        agent = CharacterAgent(work_dir="/path/to/project")
+        result = agent.process()
     """
     
     def __init__(
@@ -65,7 +72,6 @@ class CharacterAgent:
         if output_manager:
             self.output_manager = output_manager
         else:
-            # 创建 OutputManager，使用指定目录或当前工作目录
             self.output_manager = OutputManager(work_dir)
         
         # 创建 LLM
@@ -80,8 +86,9 @@ class CharacterAgent:
         else:
             self.llm = create_llm()
         
-        # 创建提取器
+        # 创建提取器并设置 LLM
         self.extractor = CharacterExtractor(output_manager=self.output_manager)
+        self.extractor.set_llm(self.llm)
         
         # 消息日志
         self.messages: list = []
@@ -122,7 +129,7 @@ class CharacterAgent:
         """
         处理章节，提取角色信息（使用 Agent 模式）
         
-        自动从当前项目加载章节列表。
+        DeepAgent 会自动决策调用哪些工具。
             
         Returns:
             处理结果
@@ -130,7 +137,7 @@ class CharacterAgent:
         from langchain_core.messages import HumanMessage
         
         self._log("\n" + "=" * 60)
-        self._log("👤 人物信息提取 DeepAgent 启动")
+        self._log("👤 人物信息提取 DeepAgent 启动 (LLM 驱动)")
         self._log("=" * 60)
         
         # 检查项目是否已初始化
@@ -147,16 +154,15 @@ class CharacterAgent:
         # 构建任务描述
         task = """从章节中提取角色信息。
 
-步骤：
+执行步骤:
 1. load_chapters 加载章节
-2. extract_all_characters 批量提取
-3. list_characters 查看结果
-4. 对前5-10个主要角色：
-   - analyze_character_appearance 收集外貌
-   - update_character 补充: gender, species, appearance_desc(必填), background(必填), character_arc(必填)
-5. set_character_type 设置类型，merge_characters 合并别名
-6. analyze_relationships 分析关系
-7. save_results 保存
+2. extract_all_chapters 逐章节 LLM 提取角色
+3. filter_one_time_characters 过滤一次性角色
+4. refine_all_characters LLM 精炼所有角色描述
+5. final_dedup_check 最终去重检查
+6. classify_characters 角色分类
+7. analyze_relationships 分析关系
+8. save_results 保存结果
 
 开始处理。"""
         
@@ -178,13 +184,21 @@ class CharacterAgent:
         """
         快速处理模式（不使用 Agent 决策，直接执行标准流程）
         
-        自动从当前项目加载章节列表。
+        执行流程:
+        1. 加载章节
+        2. 逐章节 LLM 提取角色
+        3. 过滤一次性角色
+        4. LLM 精炼角色描述
+        5. 最终去重检查
+        6. 角色分类
+        7. 关系分析
+        8. 保存结果
             
         Returns:
             处理结果
         """
         self._log("\n" + "=" * 60)
-        self._log("👤 人物信息提取 - 快速模式")
+        self._log("👤 人物信息提取 - 快速模式 (LLM 驱动)")
         self._log("=" * 60)
         
         # 检查项目是否已初始化
@@ -200,31 +214,58 @@ class CharacterAgent:
         self.messages = []
         
         try:
-            # Step 1: 从项目加载章节目录
-            self._log("\n📂 Step 1: 加载章节目录...")
+            # Step 1: 加载章节
+            self._log("\n📂 Step 1: 加载章节...")
             load_result = self.extractor.load_chapters_from_project()
             self._log(f"   ✅ 已加载 {load_result['chapter_count']} 个章节")
             
-            # Step 2: 批量提取角色
-            self._log("\n🔍 Step 2: 批量提取角色...")
-            extract_result = self.extractor.extract_all()
-            self._log(f"   ✅ 发现 {extract_result['total_characters']} 个角色")
-            self._log(f"   ✅ 提取 {extract_result['total_dialogues']} 条对白")
+            # Step 2: 逐章节 LLM 提取
+            self._log("\n🔍 Step 2: 逐章节 LLM 提取角色...")
+            chapters = self.extractor.read_all_chapters()
             
-            # Step 3: 使用 LLM 清洗角色列表
-            self._log("\n🧹 Step 3: 使用 LLM 清洗角色列表...")
-            cleaned_count = self._llm_clean_characters()
-            self._log(f"   ✅ 清洗后剩余 {len(self.extractor.state.characters)} 个有效角色")
-            if cleaned_count > 0:
-                self._log(f"   🗑️ 移除了 {cleaned_count} 个无效角色")
+            for index, content in chapters:
+                result = self.extractor.extract_chapter_characters(index, content)
+                if "error" not in result:
+                    self._log(f"   章节 {index}: {result['characters_found']} 角色 "
+                             f"(新增 {result['new_characters']}, 合并 {result['merged_characters']})")
+                else:
+                    self._log(f"   章节 {index}: ❌ {result['error']}")
             
-            # Step 4: 分析关系
-            self._log("\n🔗 Step 4: 分析角色关系...")
-            self.extractor.analyze_all_relationships()
-            self._log(f"   ✅ 发现 {len(self.extractor.state.relationships)} 个关系")
+            self._log(f"   ✅ 共发现 {len(self.extractor.state.characters)} 个角色")
             
-            # Step 5: 保存结果
-            self._log("\n💾 Step 5: 保存结果...")
+            # Step 3: 过滤一次性角色
+            self._log("\n🗑️ Step 3: 过滤一次性角色...")
+            filter_result = self.extractor.filter_one_time_characters()
+            self._log(f"   ✅ 过滤 {filter_result['filtered_count']} 个一次性角色")
+            self._log(f"   ✅ 保留 {filter_result['after_count']} 个角色")
+            
+            # Step 4: LLM 精炼描述
+            self._log("\n✨ Step 4: LLM 精炼角色描述...")
+            refine_result = self.extractor.refine_all_characters()
+            self._log(f"   ✅ 精炼 {refine_result['refined']} 个角色")
+            if refine_result['errors'] > 0:
+                self._log(f"   ⚠️ {refine_result['errors']} 个失败")
+            
+            # Step 5: 最终去重检查
+            self._log("\n🔍 Step 5: 最终去重检查...")
+            dedup_result = self.extractor.final_dedup_check()
+            if dedup_result.get('duplicates_found', 0) > 0:
+                self._log(f"   ✅ 合并 {dedup_result['duplicates_found']} 对重复角色")
+            else:
+                self._log("   ✅ 未发现重复")
+            
+            # Step 6: 角色分类
+            self._log("\n🏷️ Step 6: 角色分类...")
+            classify_result = self.extractor.classify_characters()
+            self._log(f"   ✅ 分类 {classify_result.get('classified_count', 0)} 个角色")
+            
+            # Step 7: 关系分析
+            self._log("\n🔗 Step 7: 关系分析...")
+            rel_result = self.extractor.analyze_relationships()
+            self._log(f"   ✅ 发现 {rel_result.get('relationships_found', 0)} 个关系")
+            
+            # Step 8: 保存结果
+            self._log("\n💾 Step 8: 保存结果...")
             save_result = self.extractor.save_results()
             self._log(f"   ✅ 已保存到: {save_result['output_file']}")
             
@@ -235,13 +276,15 @@ class CharacterAgent:
             self._log(f"   • 总角色数: {summary['total_characters']}")
             self._log(f"   • 总关系数: {summary['total_relationships']}")
             self._log(f"   • 处理章节: {summary['processed_chapters']}")
-            self._log(f"   • 对白总数: {summary['total_dialogues']}")
+            self._log(f"   • 过滤角色: {summary['filtered_one_time']}")
+            self._log(f"   • 合并次数: {summary['merge_count']}")
             
             if summary['top_characters']:
                 self._log("\n👥 主要角色:")
                 for char in summary['top_characters'][:10]:
-                    self._log(f"   • {char['name']} ({char['type']}): "
-                             f"出场{char['appearances']}次, 对白{char['dialogues']}条")
+                    refined_mark = "✓" if char['is_refined'] else "○"
+                    self._log(f"   {refined_mark} {char['name']} ({char['type']}): "
+                             f"出场{char['appearances']}章, 对白{char['dialogues']}条")
             
             self._log("\n" + "=" * 60)
             self._log("✅ 角色提取完成!")
@@ -264,120 +307,10 @@ class CharacterAgent:
                 "state": self.extractor.state.to_dict()
             }
     
-    def _llm_clean_characters(self) -> int:
-        """
-        使用 LLM 清洗角色列表，移除误识别的非角色词
-        
-        Returns:
-            移除的角色数量
-        """
-        from langchain_core.messages import HumanMessage, SystemMessage
-        import json
-        
-        # 获取所有角色信息
-        all_chars = list(self.extractor.state.characters.values())
-        if not all_chars:
-            return 0
-        
-        # 构建角色列表（包含名字和别名）
-        char_info_list = []
-        for char in all_chars:
-            info = {"name": char.name, "aliases": char.aliases}
-            char_info_list.append(info)
-        
-        # 构建提示词 - 只返回有效角色名，节省 token
-        system_prompt = """你是小说角色识别专家。从候选列表中筛选出真正的角色名。
-
-## 有效角色名：
-- 人名（刘天铎、胡芳、张伟、王德发、苏瑶、周晓晓、钱铁成、刘欣）
-- 称呼（老李、钱大爷、李大明、李大叔）
-
-## 排除：
-- 含动词短语（张伟立刻、胡芳紧跟、钱大爷开口）
-- 句子片段（芳却鼓起勇气、对着虚空高）
-- 通用词（医生、保安、老伴、夫妇、老娘、老子）
-
-只返回有效角色名的 JSON 数组，如：["刘天铎", "胡芳", "老李"]"""
-
-        # 分批处理
-        batch_size = 50  # 增大批次，减少调用次数
-        all_valid_names = set()
-        
-        for i in range(0, len(char_info_list), batch_size):
-            batch = char_info_list[i:i + batch_size]
-            # 只提取名字列表，简化输入
-            names_in_batch = []
-            for item in batch:
-                names_in_batch.append(item["name"])
-                names_in_batch.extend(item["aliases"])
-            
-            user_prompt = f"筛选有效角色名：{json.dumps(names_in_batch, ensure_ascii=False)}"
-            
-            try:
-                messages = [
-                    SystemMessage(content=system_prompt),
-                    HumanMessage(content=user_prompt)
-                ]
-                
-                response = self.llm.invoke(messages)
-                content = response.content.strip()
-                
-                # 解析 JSON 数组
-                if "```json" in content:
-                    content = content.split("```json")[1].split("```")[0].strip()
-                elif "```" in content:
-                    content = content.split("```")[1].split("```")[0].strip()
-                
-                # 找到 JSON 数组
-                start_idx = content.find("[")
-                end_idx = content.rfind("]") + 1
-                if start_idx >= 0 and end_idx > start_idx:
-                    content = content[start_idx:end_idx]
-                    result = json.loads(content)
-                    if isinstance(result, list):
-                        all_valid_names.update(result)
-                        
-            except Exception as e:
-                self._log(f"   ⚠️ LLM 清洗批次 {i//batch_size + 1} 失败: {str(e)}")
-                continue
-        
-        # 清洗角色
-        removed_count = 0
-        chars_to_remove = []
-        
-        for char_id, char in list(self.extractor.state.characters.items()):
-            # 检查角色名是否有效
-            if char.name not in all_valid_names:
-                chars_to_remove.append(char_id)
-                continue
-            
-            # 清洗别名 - 只保留在有效名单中的
-            valid_aliases = [alias for alias in char.aliases if alias in all_valid_names]
-            char.aliases = valid_aliases
-        
-        # 移除无效角色
-        for char_id in chars_to_remove:
-            del self.extractor.state.characters[char_id]
-            removed_count += 1
-        
-        # 清洗关系（移除涉及无效角色的关系）
-        valid_char_ids = set(self.extractor.state.characters.keys())
-        self.extractor.state.relationships = [
-            rel for rel in self.extractor.state.relationships
-            if rel.from_character in valid_char_ids and rel.to_character in valid_char_ids
-        ]
-        
-        # 重新分类角色
-        self.extractor._classify_characters()
-        
-        return removed_count
-    
     def stream_process(self):
         """
         流式处理模式
         
-        自动从当前项目加载章节列表。
-            
         Yields:
             处理过程中的更新
         """
@@ -392,18 +325,61 @@ class CharacterAgent:
         self.extractor.state = CharacterState()
         self.messages = []
         
-        task = """从章节提取角色信息：
+        task = """从章节提取角色信息:
 1. load_chapters 加载
-2. extract_all_characters 提取
-3. list_characters 查看
-4. 分析主要角色
-5. analyze_relationships 关系
-6. save_results 保存"""
+2. extract_all_chapters 逐章节提取
+3. filter_one_time_characters 过滤
+4. refine_all_characters 精炼
+5. final_dedup_check 去重
+6. classify_characters 分类
+7. save_results 保存"""
         
         messages = [HumanMessage(content=task)]
         
         for chunk in self.agent.stream({"messages": messages}, stream_mode="updates"):
             yield chunk
+    
+    # ========================================================================
+    # 单步处理接口
+    # ========================================================================
+    
+    def step_load_chapters(self) -> Dict[str, Any]:
+        """Step 1: 加载章节"""
+        try:
+            result = self.extractor.load_chapters_from_project()
+            return {"success": True, **result}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    
+    def step_extract_chapter(self, chapter_index: int) -> Dict[str, Any]:
+        """Step 2: 提取单个章节"""
+        result = self.extractor.extract_chapter_characters(chapter_index)
+        return {"success": "error" not in result, **result}
+    
+    def step_filter(self, min_appearances: int = 2, min_dialogues: int = 3) -> Dict[str, Any]:
+        """Step 3: 过滤一次性角色"""
+        result = self.extractor.filter_one_time_characters(min_appearances, min_dialogues)
+        return {"success": True, **result}
+    
+    def step_refine_all(self) -> Dict[str, Any]:
+        """Step 4: 精炼所有角色"""
+        result = self.extractor.refine_all_characters()
+        return {"success": True, **result}
+    
+    def step_dedup(self) -> Dict[str, Any]:
+        """Step 5: 最终去重"""
+        result = self.extractor.final_dedup_check()
+        return {"success": True, **result}
+    
+    def step_classify(self) -> Dict[str, Any]:
+        """Step 6: 角色分类"""
+        result = self.extractor.classify_characters()
+        return {"success": "error" not in result, **result}
+    
+    def step_save(self) -> Dict[str, Any]:
+        """Step 7: 保存结果"""
+        result = self.extractor.save_results()
+        return {"success": True, **result}
     
     # ========================================================================
     # 便捷方法
@@ -424,3 +400,11 @@ class CharacterAgent:
     def get_summary(self) -> dict:
         """获取摘要"""
         return self.extractor.state.get_summary()
+    
+    def get_filtered_characters(self) -> list:
+        """获取被过滤的角色列表"""
+        return self.extractor.state.filtered_characters
+    
+    def get_merge_logs(self) -> list:
+        """获取合并日志"""
+        return self.extractor.state.merge_logs

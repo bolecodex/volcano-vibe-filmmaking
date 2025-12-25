@@ -1,7 +1,14 @@
 """
-🔧 Agent 工具定义
+🔧 Agent 工具定义 (LLM 驱动版)
 
-定义 CharacterAgent 使用的所有工具函数
+定义 CharacterAgent 使用的所有工具函数:
+- 章节加载
+- LLM 角色提取
+- 角色合并判断
+- 过滤一次性角色
+- 描述精炼
+- 最终去重
+- 分类与保存
 """
 
 import json
@@ -24,26 +31,22 @@ def create_agent_tools(agent: "CharacterAgent"):
         工具列表
     """
     
+    # ========================================================================
+    # Phase 1: 章节加载
+    # ========================================================================
+    
     @tool
-    def load_chapters(chapters_dir: str = "") -> str:
+    def load_chapters() -> str:
         """
         加载章节目录
         
-        如果不提供 chapters_dir 参数，将自动从当前项目加载章节。
+        自动从当前项目加载所有章节文件。
         
-        Args:
-            chapters_dir: 章节目录路径（可选，留空则自动从项目加载）
-            
         Returns:
             加载结果信息（JSON格式）
         """
         try:
-            if chapters_dir:
-                result = agent.extractor.load_chapters_dir(chapters_dir)
-            else:
-                # 自动从项目加载
-                result = agent.extractor.load_chapters_from_project()
-            
+            result = agent.extractor.load_chapters_from_project()
             agent._log(f"📂 已加载章节目录: {result['chapters_dir']}")
             agent._log(f"   共 {result['chapter_count']} 个章节")
             return json.dumps(result, ensure_ascii=False, indent=2)
@@ -51,9 +54,29 @@ def create_agent_tools(agent: "CharacterAgent"):
             return f"错误: {str(e)}"
     
     @tool
-    def extract_characters_from_chapter(chapter_index: int) -> str:
+    def get_chapter_count() -> str:
         """
-        从单个章节提取角色信息
+        获取章节总数
+        
+        Returns:
+            章节数量信息
+        """
+        return json.dumps({
+            "chapter_count": agent.extractor.state.chapter_count,
+            "processed_chapters": agent.extractor.state.processed_chapters
+        }, ensure_ascii=False)
+    
+    # ========================================================================
+    # Phase 2: LLM 角色提取
+    # ========================================================================
+    
+    @tool
+    def extract_chapter_characters(chapter_index: int) -> str:
+        """
+        使用 LLM 从单个章节提取角色
+        
+        这是核心提取工具，会调用 LLM 分析章节内容，
+        识别所有出场角色并提取其信息。
         
         Args:
             chapter_index: 章节索引（从0开始）
@@ -61,47 +84,283 @@ def create_agent_tools(agent: "CharacterAgent"):
         Returns:
             提取结果（JSON格式）
         """
-        content = agent.extractor.read_chapter(chapter_index)
-        if not content:
-            return f"错误: 无法读取章节 {chapter_index}"
+        result = agent.extractor.extract_chapter_characters(chapter_index)
         
-        result = agent.extractor.extract_from_chapter(chapter_index, content)
-        agent._log(f"✅ 处理章节 {chapter_index}: 发现 {len(result['characters_found'])} 个角色")
+        if "error" in result:
+            agent._log(f"❌ 章节 {chapter_index} 提取失败: {result['error']}")
+        else:
+            agent._log(f"✅ 章节 {chapter_index}: 发现 {result['characters_found']} 个角色, "
+                      f"新增 {result['new_characters']}, 合并 {result['merged_characters']}")
         
         return json.dumps(result, ensure_ascii=False, indent=2)
     
     @tool
-    def extract_all_characters() -> str:
+    def extract_all_chapters() -> str:
         """
-        从所有章节提取角色信息
+        从所有章节提取角色（批量处理）
         
-        这是主要的提取工具，会遍历所有章节进行角色识别。
+        遍历所有章节，逐个调用 LLM 提取角色信息，
+        并自动合并到全局角色库。
         
         Returns:
             提取结果摘要（JSON格式）
         """
-        result = agent.extractor.extract_all()
+        agent._log("🔄 开始批量提取所有章节...")
         
-        if "error" in result:
-            return f"错误: {result['error']}"
+        chapters = agent.extractor.read_all_chapters()
+        if not chapters:
+            return json.dumps({"error": "没有章节可处理"}, ensure_ascii=False)
         
-        agent._log(f"✅ 批量提取完成:")
-        agent._log(f"   处理章节: {result['processed_chapters']}")
-        agent._log(f"   发现角色: {result['total_characters']}")
-        agent._log(f"   对白总数: {result['total_dialogues']}")
-        
-        # 返回简化的结果（避免太长）
-        summary = {
-            "processed_chapters": result["processed_chapters"],
-            "total_characters": result["total_characters"],
-            "total_dialogues": result["total_dialogues"],
+        results = {
+            "total_chapters": len(chapters),
+            "processed": 0,
+            "failed": 0,
+            "total_characters": 0
         }
-        return json.dumps(summary, ensure_ascii=False, indent=2)
+        
+        for index, content in chapters:
+            result = agent.extractor.extract_chapter_characters(index, content)
+            if "error" not in result:
+                results["processed"] += 1
+                agent._log(f"   章节 {index}: {result['characters_found']} 角色")
+            else:
+                results["failed"] += 1
+        
+        results["total_characters"] = len(agent.extractor.state.characters)
+        
+        agent._log(f"✅ 批量提取完成: {results['processed']}/{results['total_chapters']} 章节, "
+                  f"共 {results['total_characters']} 个角色")
+        
+        return json.dumps(results, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # Phase 3: 过滤一次性角色
+    # ========================================================================
+    
+    @tool
+    def filter_one_time_characters(min_appearances: int = 2, min_dialogues: int = 3) -> str:
+        """
+        过滤一次性角色
+        
+        移除只出场1次且对白少于3条的角色。
+        这些角色通常是路人或不重要的配角。
+        
+        Args:
+            min_appearances: 最小出场章节数（默认2）
+            min_dialogues: 最小对白数量（默认3）
+            
+        Returns:
+            过滤结果（JSON格式）
+        """
+        result = agent.extractor.filter_one_time_characters(min_appearances, min_dialogues)
+        
+        agent._log(f"🗑️ 过滤一次性角色:")
+        agent._log(f"   过滤前: {result['before_count']} 个角色")
+        agent._log(f"   过滤后: {result['after_count']} 个角色")
+        agent._log(f"   移除: {result['filtered_count']} 个")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # Phase 4: 描述精炼
+    # ========================================================================
+    
+    @tool
+    def refine_character(name_or_id: str) -> str:
+        """
+        使用 LLM 精炼单个角色的描述
+        
+        整合该角色在各章节的描述片段，
+        生成简洁精准的角色档案。
+        
+        Args:
+            name_or_id: 角色名称或ID
+            
+        Returns:
+            精炼结果（JSON格式）
+        """
+        char = agent.extractor.state.characters.get(name_or_id)
+        if not char:
+            char = agent.extractor.state.get_character_by_name(name_or_id)
+        
+        if not char:
+            return f"错误: 未找到角色 {name_or_id}"
+        
+        result = agent.extractor.refine_character(char)
+        
+        if result["status"] == "refined":
+            agent._log(f"✨ 精炼角色 {char.name} 完成")
+        else:
+            agent._log(f"⚠️ 精炼角色 {char.name}: {result['status']}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def refine_all_characters() -> str:
+        """
+        精炼所有角色的描述（批量处理）
+        
+        对所有未精炼的角色调用 LLM 进行描述精炼。
+        这是生成精准角色档案的关键步骤。
+        
+        Returns:
+            精炼结果摘要（JSON格式）
+        """
+        agent._log("✨ 开始精炼所有角色描述...")
+        
+        result = agent.extractor.refine_all_characters()
+        
+        agent._log(f"✅ 精炼完成:")
+        agent._log(f"   成功: {result['refined']} 个")
+        agent._log(f"   跳过: {result['skipped']} 个")
+        agent._log(f"   失败: {result['errors']} 个")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # Phase 5: 去重与合并
+    # ========================================================================
+    
+    @tool
+    def check_same_character(name_a: str, name_b: str) -> str:
+        """
+        使用 LLM 判断两个角色是否是同一人
+        
+        当发现可能是同一人的不同称呼时使用。
+        例如: "老李" 和 "李大明"
+        
+        Args:
+            name_a: 第一个角色名
+            name_b: 第二个角色名
+            
+        Returns:
+            判断结果（JSON格式）
+        """
+        char_a = agent.extractor.state.get_character_by_name(name_a)
+        char_b = agent.extractor.state.get_character_by_name(name_b)
+        
+        if not char_a:
+            return f"错误: 未找到角色 {name_a}"
+        if not char_b:
+            return f"错误: 未找到角色 {name_b}"
+        
+        result = agent.extractor.check_same_character_llm(char_a, char_b)
+        
+        agent._log(f"🔍 判断 {name_a} vs {name_b}: "
+                  f"{'是同一人' if result['same_person'] else '不是同一人'}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def merge_characters(keep_name: str, remove_name: str) -> str:
+        """
+        合并两个角色
+        
+        将 remove_name 角色合并到 keep_name 角色，
+        remove_name 会成为 keep_name 的别名。
+        
+        Args:
+            keep_name: 保留的主名称
+            remove_name: 要合并的角色名（会成为别名）
+            
+        Returns:
+            合并结果
+        """
+        keep_char = agent.extractor.state.get_character_by_name(keep_name)
+        remove_char = agent.extractor.state.get_character_by_name(remove_name)
+        
+        if not keep_char:
+            return f"错误: 未找到角色 {keep_name}"
+        if not remove_char:
+            return f"错误: 未找到角色 {remove_name}"
+        if keep_char.id == remove_char.id:
+            return f"错误: 这是同一个角色"
+        
+        agent.extractor._merge_characters(keep_char, remove_char)
+        agent.extractor.state.add_merge_log(remove_name, keep_name, "手动合并")
+        
+        agent._log(f"🔗 合并角色: {remove_name} -> {keep_name}")
+        
+        return f"成功将 '{remove_name}' 合并到 '{keep_name}'"
+    
+    @tool
+    def final_dedup_check() -> str:
+        """
+        最终去重检查
+        
+        使用 LLM 检查是否有遗漏的重复角色，
+        并自动执行合并。
+        
+        Returns:
+            去重结果（JSON格式）
+        """
+        agent._log("🔍 执行最终去重检查...")
+        
+        result = agent.extractor.final_dedup_check()
+        
+        if result.get("duplicates_found", 0) > 0:
+            agent._log(f"✅ 发现并合并 {result['duplicates_found']} 对重复角色")
+        else:
+            agent._log("✅ 未发现重复角色")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # Phase 6: 分类与关系
+    # ========================================================================
+    
+    @tool
+    def classify_characters() -> str:
+        """
+        对角色进行分类
+        
+        使用 LLM 根据出场次数和剧情重要性，
+        将角色分为主角、配角、次要角色等。
+        
+        Returns:
+            分类结果（JSON格式）
+        """
+        agent._log("🏷️ 开始角色分类...")
+        
+        result = agent.extractor.classify_characters()
+        
+        if "error" not in result:
+            agent._log(f"✅ 分类完成: {result['classified_count']} 个角色")
+        else:
+            agent._log(f"❌ 分类失败: {result['error']}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def analyze_relationships() -> str:
+        """
+        分析角色关系
+        
+        使用 LLM 分析角色之间的关系，
+        如家人、朋友、敌人、师徒等。
+        
+        Returns:
+            关系分析结果（JSON格式）
+        """
+        agent._log("🔗 开始分析角色关系...")
+        
+        result = agent.extractor.analyze_relationships()
+        
+        if "error" not in result:
+            agent._log(f"✅ 发现 {result['relationships_found']} 个关系")
+        else:
+            agent._log(f"❌ 关系分析失败: {result['error']}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # 查询工具
+    # ========================================================================
     
     @tool
     def list_characters(sort_by: str = "appearance") -> str:
         """
-        列出所有已识别的角色
+        列出所有角色
         
         Args:
             sort_by: 排序方式 - "appearance"(出场次数), "dialogue"(对白数), "name"(名称)
@@ -120,12 +379,13 @@ def create_agent_tools(agent: "CharacterAgent"):
         
         result = [
             {
-                "id": c.id,
                 "name": c.name,
                 "aliases": c.aliases,
                 "type": c.character_type.value,
                 "appearances": c.appearance_count,
                 "dialogues": c.dialogue_count,
+                "is_refined": c.is_refined,
+                "gender": c.gender,
                 "species": c.species,
             }
             for c in chars
@@ -154,34 +414,41 @@ def create_agent_tools(agent: "CharacterAgent"):
         return json.dumps(char.to_dict(), ensure_ascii=False, indent=2)
     
     @tool
+    def get_extraction_summary() -> str:
+        """
+        获取提取摘要
+        
+        Returns:
+            摘要信息（JSON格式）
+        """
+        summary = agent.extractor.state.get_summary()
+        return json.dumps(summary, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # 手动更新工具
+    # ========================================================================
+    
+    @tool
     def update_character(
         name_or_id: str,
         gender: str = "",
         species: str = "",
-        affiliation: str = "",
-        title: str = "",
-        appearance_desc: str = "",
+        appearance: str = "",
         personality: str = "",
-        abilities: str = "",
-        character_type: str = "",
-        character_arc: str = "",
-        background: str = ""
+        background: str = "",
+        character_type: str = ""
     ) -> str:
         """
-        更新角色信息
+        手动更新角色信息
         
         Args:
             name_or_id: 角色名称或ID
-            gender: 性别（如: "男", "女", "公", "母"）
-            species: 种族（如: "人类", "狗", "狼妖"）
-            affiliation: 所属势力（如: "太虚门", "狼妖族"）
-            title: 头衔（如: "掌门", "大长老"）
-            appearance_desc: 外貌描述（如: "一条金色的大型犬，毛发光滑"）
-            personality: 性格特点（逗号分隔，如: "勇敢,忠诚,机智"）
-            abilities: 能力技能（逗号分隔，如: "吞噬,化形,语言"）
-            character_type: 角色类型 (protagonist/antagonist/supporting/minor)
-            character_arc: 角色发展弧线描述（如: "从普通狗成长为修仙狗王"）
-            background: 背景故事（如: "原为太虚门弟子陈宇，被杀后重生为狗"）
+            gender: 性别
+            species: 种族
+            appearance: 外貌描述
+            personality: 性格特点（逗号分隔）
+            background: 背景故事
+            character_type: 角色类型 (protagonist/supporting/minor)
             
         Returns:
             更新结果
@@ -193,54 +460,33 @@ def create_agent_tools(agent: "CharacterAgent"):
         if not char:
             return f"未找到角色: {name_or_id}"
         
-        updates = {}
+        updated = []
         if gender:
-            updates["gender"] = gender
+            char.gender = gender
+            updated.append("gender")
         if species:
-            updates["species"] = species
-        if affiliation:
-            updates["affiliation"] = affiliation
-        if title:
-            updates["title"] = title
-        if appearance_desc:
-            updates["appearance"] = appearance_desc
+            char.species = species
+            updated.append("species")
+        if appearance:
+            char.appearance = appearance
+            updated.append("appearance")
         if personality:
-            updates["personality"] = [p.strip() for p in personality.split(",")]
-        if abilities:
-            updates["abilities"] = [a.strip() for a in abilities.split(",")]
-        if character_type:
-            updates["character_type"] = character_type
-        if character_arc:
-            updates["character_arc"] = character_arc
+            char.personality = [p.strip() for p in personality.split(",")]
+            updated.append("personality")
         if background:
-            updates["background"] = background
+            char.background = background
+            updated.append("background")
+        if character_type:
+            try:
+                from .models import CharacterType
+                char.character_type = CharacterType(character_type)
+                updated.append("character_type")
+            except ValueError:
+                pass
         
-        agent.extractor.update_character_from_llm(char.id, updates)
-        agent._log(f"✏️ 更新角色 {char.name}: {list(updates.keys())}")
+        agent._log(f"✏️ 更新角色 {char.name}: {updated}")
         
-        return f"已更新角色 {char.name}: {list(updates.keys())}"
-    
-    @tool
-    def merge_characters(primary_name: str, alias_name: str) -> str:
-        """
-        合并两个角色（当同一角色有不同称呼时使用）
-        
-        例如: "大黄" 和 "陈宇" 是同一角色
-        
-        Args:
-            primary_name: 主要名称（合并后使用的名称）
-            alias_name: 别名（会合并到主角色）
-            
-        Returns:
-            合并结果
-        """
-        success = agent.extractor.merge_character_names(primary_name, alias_name)
-        
-        if success:
-            agent._log(f"🔗 合并角色: {alias_name} -> {primary_name}")
-            return f"成功将 '{alias_name}' 合并到 '{primary_name}'"
-        else:
-            return f"合并失败: 请检查角色名称是否正确"
+        return f"已更新角色 {char.name}: {updated}"
     
     @tool
     def add_character_alias(name_or_id: str, alias: str) -> str:
@@ -266,228 +512,94 @@ def create_agent_tools(agent: "CharacterAgent"):
         
         return f"已为 '{char.name}' 添加别名: '{alias}'"
     
-    @tool
-    def analyze_relationships() -> str:
-        """
-        分析角色之间的关系
-        
-        基于文本共现和关键词分析角色关系。
-        
-        Returns:
-            关系分析结果（JSON格式）
-        """
-        agent.extractor.analyze_all_relationships()
-        
-        relationships = agent.extractor.state.relationships
-        agent._log(f"🔍 分析完成，发现 {len(relationships)} 个关系")
-        
-        result = [rel.to_dict() for rel in relationships]
-        return json.dumps(result, ensure_ascii=False, indent=2)
-    
-    @tool
-    def add_relationship(
-        from_name: str,
-        to_name: str,
-        relation_type: str,
-        description: str = "",
-        is_mutual: bool = False
-    ) -> str:
-        """
-        添加角色关系
-        
-        Args:
-            from_name: 关系发起者名称
-            to_name: 关系对象名称
-            relation_type: 关系类型，可选值:
-                - lover (恋人)
-                - spouse (配偶)
-                - family (家人)
-                - friend (朋友)
-                - ally (盟友)
-                - master (师父)
-                - disciple (徒弟)
-                - enemy (仇敌)
-                - rival (对手)
-            description: 关系描述
-            is_mutual: 是否双向关系
-            
-        Returns:
-            添加结果
-        """
-        agent.extractor.add_relationship_from_llm(
-            from_name, to_name, relation_type, description, is_mutual
-        )
-        agent._log(f"🔗 添加关系: {from_name} --[{relation_type}]--> {to_name}")
-        
-        return f"已添加关系: {from_name} --[{relation_type}]--> {to_name}"
-    
-    @tool
-    def get_extraction_summary() -> str:
-        """
-        获取提取摘要信息
-        
-        Returns:
-            摘要信息（JSON格式）
-        """
-        summary = agent.extractor.state.get_summary()
-        return json.dumps(summary, ensure_ascii=False, indent=2)
+    # ========================================================================
+    # 保存工具
+    # ========================================================================
     
     @tool
     def save_results() -> str:
         """
         保存提取结果到文件
         
-        保存到 OutputManager 管理的项目目录中。
-            
         Returns:
             保存结果信息（JSON格式）
         """
         result = agent.extractor.save_results()
         agent._log(f"💾 保存结果到: {result['output_file']}")
+        agent._log(f"   角色数: {result['character_count']}")
+        agent._log(f"   关系数: {result['relationship_count']}")
         
         return json.dumps(result, ensure_ascii=False, indent=2)
     
-    @tool
-    def get_context_for_analysis() -> str:
-        """
-        获取用于 LLM 深度分析的上下文
-        
-        返回已识别角色的摘要信息，方便后续进行角色分析。
-        
-        Returns:
-            角色摘要信息
-        """
-        return agent.extractor.get_analysis_context()
+    # ========================================================================
+    # 完整流程工具
+    # ========================================================================
     
     @tool
-    def read_chapter_content(chapter_index: int, max_length: int = 2000) -> str:
+    def run_full_extraction() -> str:
         """
-        读取章节内容（用于分析）
+        执行完整的提取流程
         
-        Args:
-            chapter_index: 章节索引
-            max_length: 最大返回长度
-            
+        自动执行以下步骤:
+        1. 逐章节 LLM 提取角色
+        2. 过滤一次性角色
+        3. 精炼角色描述
+        4. 最终去重检查
+        5. 角色分类
+        
         Returns:
-            章节内容
+            完整提取结果（JSON格式）
         """
-        content = agent.extractor.read_chapter(chapter_index)
-        if not content:
-            return f"无法读取章节 {chapter_index}"
+        agent._log("\n" + "=" * 60)
+        agent._log("🚀 开始完整角色提取流程")
+        agent._log("=" * 60)
         
-        if len(content) > max_length:
-            return content[:max_length] + f"\n\n... (共 {len(content)} 字符，已截断)"
+        result = agent.extractor.extract_all()
         
-        return content
-    
-    @tool
-    def set_character_type(name_or_id: str, char_type: str) -> str:
-        """
-        设置角色类型
-        
-        Args:
-            name_or_id: 角色名称或ID
-            char_type: 角色类型，可选:
-                - protagonist (主角)
-                - deuteragonist (第二主角)
-                - antagonist (反派)
-                - supporting (配角)
-                - minor (次要角色)
-                
-        Returns:
-            操作结果
-        """
-        from .models import CharacterType
-        
-        char = agent.extractor.state.characters.get(name_or_id)
-        if not char:
-            char = agent.extractor.state.get_character_by_name(name_or_id)
-        
-        if not char:
-            return f"未找到角色: {name_or_id}"
-        
-        try:
-            char.character_type = CharacterType(char_type)
-            agent._log(f"🏷️ 设置 {char.name} 类型为: {char_type}")
-            return f"已设置 '{char.name}' 为 {char_type}"
-        except ValueError:
-            return f"无效的角色类型: {char_type}"
-    
-    @tool
-    def collect_appearance_snippets(character_name: str) -> str:
-        """
-        收集角色在所有章节中的外貌描述片段
-        
-        从所有章节中自动提取包含该角色的外貌/视觉描述片段，
-        用于帮助生成完整的外貌描述。
-        
-        Args:
-            character_name: 角色名称
-            
-        Returns:
-            外貌描述片段列表（JSON格式）
-            包含每个片段的章节来源和内容
-        """
-        result = agent.extractor.collect_all_appearance_snippets(character_name)
-        
-        if result["total_count"] == 0:
-            return f"未找到 {character_name} 的外貌描述片段"
-        
-        agent._log(f"🔍 收集到 {character_name} 的 {result['total_count']} 个外貌描述片段")
+        agent._log("\n" + "=" * 60)
+        agent._log("✅ 完整提取流程结束")
+        agent._log("=" * 60)
         
         return json.dumps(result, ensure_ascii=False, indent=2)
-    
-    @tool
-    def analyze_character_appearance(character_name: str) -> str:
-        """
-        深度分析角色外貌，从所有章节收集并整合外貌描述
-        
-        这是一个综合工具，会：
-        1. 收集所有章节中该角色的外貌描述片段
-        2. 返回可用于生成完整外貌描述的原始素材
-        
-        Args:
-            character_name: 角色名称
-            
-        Returns:
-            角色外貌分析结果，包含所有收集到的片段和建议
-        """
-        # 收集外貌片段
-        snippets_result = agent.extractor.collect_all_appearance_snippets(character_name)
-        
-        # 获取角色信息
-        char = agent.extractor.state.get_character_by_name(character_name)
-        
-        analysis = {
-            "character": character_name,
-            "current_appearance": char.appearance if char else None,
-            "species": char.species if char else None,
-            "collected_snippets": snippets_result["snippets"],
-            "snippet_count": snippets_result["total_count"],
-            "suggestion": "请基于以上片段，综合生成一段完整的外貌描述，然后调用 update_character 更新 appearance_desc 字段"
-        }
-        
-        agent._log(f"📊 分析 {character_name} 外貌: 收集到 {snippets_result['total_count']} 个描述片段")
-        
-        return json.dumps(analysis, ensure_ascii=False, indent=2)
     
     # 返回所有工具
     return [
+        # Phase 1: 加载
         load_chapters,
-        extract_characters_from_chapter,
-        extract_all_characters,
+        get_chapter_count,
+        
+        # Phase 2: 提取
+        extract_chapter_characters,
+        extract_all_chapters,
+        
+        # Phase 3: 过滤
+        filter_one_time_characters,
+        
+        # Phase 4: 精炼
+        refine_character,
+        refine_all_characters,
+        
+        # Phase 5: 去重合并
+        check_same_character,
+        merge_characters,
+        final_dedup_check,
+        
+        # Phase 6: 分类关系
+        classify_characters,
+        analyze_relationships,
+        
+        # 查询
         list_characters,
         get_character_detail,
-        update_character,
-        merge_characters,
-        add_character_alias,
-        analyze_relationships,
-        add_relationship,
         get_extraction_summary,
+        
+        # 手动更新
+        update_character,
+        add_character_alias,
+        
+        # 保存
         save_results,
-        get_context_for_analysis,
-        read_chapter_content,
-        set_character_type,
-        collect_appearance_snippets,
-        analyze_character_appearance,
+        
+        # 完整流程
+        run_full_extraction,
     ]
