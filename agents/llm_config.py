@@ -78,7 +78,7 @@ class LLMConfig:
     api_key: Optional[str] = None
     base_url: Optional[str] = None
     temperature: float = 0.7
-    max_tokens: Optional[int] = None
+    max_tokens: Optional[int] = 60000
     extra_params: dict = field(default_factory=dict)
     
     # 默认模型配置

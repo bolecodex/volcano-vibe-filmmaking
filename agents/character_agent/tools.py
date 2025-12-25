@@ -95,22 +95,25 @@ def create_agent_tools(agent: "CharacterAgent"):
         return json.dumps(result, ensure_ascii=False, indent=2)
     
     @tool
-    def extract_all_chapters(max_concurrency: int = 50) -> str:
+    def extract_all_chapters(max_concurrency: int = 50, max_retries: int = 3) -> str:
         """
-        从所有章节并发提取角色（批量处理）
+        从所有章节并发提取角色（批量处理，带重试）
         
         使用 ThreadPoolExecutor 并发调用 LLM 提取角色信息，
         并自动合并到全局角色库。比串行快 10-20 倍。
+        失败的章节会自动重试。
         
         Args:
             max_concurrency: 最大并发数（默认 50，建议不超过 100）
+            max_retries: 失败重试次数（默认 3）
         
         Returns:
             提取结果摘要（JSON格式）
         """
         from concurrent.futures import ThreadPoolExecutor, as_completed
+        import time
         
-        agent._log(f"🚀 开始并发提取所有章节 (并发数: {max_concurrency})...")
+        agent._log(f"🚀 开始并发提取所有章节 (并发数: {max_concurrency}, 重试: {max_retries}次)...")
         
         chapters = agent.extractor.read_all_chapters()
         if not chapters:
@@ -120,41 +123,71 @@ def create_agent_tools(agent: "CharacterAgent"):
             "total_chapters": len(chapters),
             "processed": 0,
             "failed": 0,
+            "retried": 0,
             "total_characters": 0,
-            "mode": "concurrent"
+            "mode": "concurrent",
+            "failed_chapters": []
         }
         
-        def extract_single(chapter_data):
-            """提取单个章节"""
+        def extract_single_with_retry(chapter_data, retries_left):
+            """提取单个章节（带重试）"""
             index, content = chapter_data
-            result = agent.extractor.extract_chapter_characters(index, content)
-            return index, result
+            last_error = None
+            
+            for attempt in range(retries_left + 1):
+                try:
+                    result = agent.extractor.extract_chapter_characters(index, content)
+                    if "error" not in result:
+                        return index, result, attempt > 0  # 返回是否是重试成功
+                    last_error = result.get("error", "未知错误")
+                    
+                    if attempt < retries_left:
+                        time.sleep(1)  # 重试前等待1秒
+                        
+                except Exception as e:
+                    last_error = str(e)
+                    if attempt < retries_left:
+                        time.sleep(1)
+            
+            return index, {"error": last_error, "chapter_index": index}, False
         
         # 并发执行
+        chapters_dict = {idx: content for idx, content in chapters}
+        
         with ThreadPoolExecutor(max_workers=max_concurrency) as executor:
             future_to_chapter = {
-                executor.submit(extract_single, (index, content)): index
+                executor.submit(extract_single_with_retry, (index, content), max_retries): index
                 for index, content in chapters
             }
             
             for future in as_completed(future_to_chapter):
                 chapter_index = future_to_chapter[future]
                 try:
-                    index, result = future.result()
+                    index, result, was_retry = future.result()
                     if "error" not in result:
                         results["processed"] += 1
-                        agent._log(f"   ✅ 章节 {index}: {result['characters_found']} 角色")
+                        if was_retry:
+                            results["retried"] += 1
+                            agent._log(f"   ✅ 章节 {index}: {result['characters_found']} 角色 (重试成功)")
+                        else:
+                            agent._log(f"   ✅ 章节 {index}: {result['characters_found']} 角色")
                     else:
                         results["failed"] += 1
-                        agent._log(f"   ❌ 章节 {index}: {result.get('error', '未知错误')}")
+                        results["failed_chapters"].append(index)
+                        agent._log(f"   ❌ 章节 {index}: {result.get('error', '未知错误')} (已重试{max_retries}次)")
                 except Exception as e:
                     results["failed"] += 1
+                    results["failed_chapters"].append(chapter_index)
                     agent._log(f"   ❌ 章节 {chapter_index}: 执行异常 {str(e)}")
         
         results["total_characters"] = len(agent.extractor.state.characters)
         
-        agent._log(f"\n✅ 并发提取完成: {results['processed']}/{results['total_chapters']} 章节, "
-                  f"共 {results['total_characters']} 个角色")
+        agent._log(f"\n✅ 并发提取完成: {results['processed']}/{results['total_chapters']} 章节")
+        agent._log(f"   成功: {results['processed']}, 重试成功: {results['retried']}, 失败: {results['failed']}")
+        agent._log(f"   共 {results['total_characters']} 个角色")
+        
+        if results["failed_chapters"]:
+            agent._log(f"   失败章节: {results['failed_chapters']}")
         
         return json.dumps(results, ensure_ascii=False, indent=2)
     

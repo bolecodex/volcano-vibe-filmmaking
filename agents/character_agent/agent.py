@@ -11,6 +11,8 @@
 from pathlib import Path
 from typing import Optional, Dict, Any
 
+from langsmith import traceable
+
 from agents.llm_config import LLMConfig, get_llm_config, create_llm
 from schemas import OutputManager, ArtifactType
 
@@ -39,11 +41,6 @@ class CharacterAgent:
     6. 分类与保存
     
     使用示例:
-        # 方式1: 快速模式（推荐）
-        agent = CharacterAgent(work_dir="/path/to/project")
-        result = agent.process_quick()
-        
-        # 方式2: Agent 模式（使用 DeepAgent 自动决策）
         agent = CharacterAgent(work_dir="/path/to/project")
         result = agent.process()
     """
@@ -125,6 +122,7 @@ class CharacterAgent:
     # 公共接口
     # ========================================================================
     
+    @traceable(name="CharacterAgent.process", run_type="chain")
     def process(self) -> Dict[str, Any]:
         """
         处理章节，提取角色信息（使用 Agent 模式）
@@ -180,133 +178,6 @@ class CharacterAgent:
             "agent_response": result
         }
     
-    def process_quick(self) -> Dict[str, Any]:
-        """
-        快速处理模式（不使用 Agent 决策，直接执行标准流程）
-        
-        执行流程:
-        1. 加载章节
-        2. 逐章节 LLM 提取角色
-        3. 过滤一次性角色
-        4. LLM 精炼角色描述
-        5. 最终去重检查
-        6. 角色分类
-        7. 关系分析
-        8. 保存结果
-            
-        Returns:
-            处理结果
-        """
-        self._log("\n" + "=" * 60)
-        self._log("👤 人物信息提取 - 快速模式 (LLM 驱动)")
-        self._log("=" * 60)
-        
-        # 检查项目是否已初始化
-        if not self.output_manager.is_initialized:
-            self._log("❌ 项目未初始化，请先使用 NovelChapterAgent 分割章节")
-            return {
-                "success": False,
-                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
-            }
-        
-        # 重置状态
-        self.extractor.state = CharacterState()
-        self.messages = []
-        
-        try:
-            # Step 1: 加载章节
-            self._log("\n📂 Step 1: 加载章节...")
-            load_result = self.extractor.load_chapters_from_project()
-            self._log(f"   ✅ 已加载 {load_result['chapter_count']} 个章节")
-            
-            # Step 2: 逐章节 LLM 提取
-            self._log("\n🔍 Step 2: 逐章节 LLM 提取角色...")
-            chapters = self.extractor.read_all_chapters()
-            
-            for index, content in chapters:
-                result = self.extractor.extract_chapter_characters(index, content)
-                if "error" not in result:
-                    self._log(f"   章节 {index}: {result['characters_found']} 角色 "
-                             f"(新增 {result['new_characters']}, 合并 {result['merged_characters']})")
-                else:
-                    self._log(f"   章节 {index}: ❌ {result['error']}")
-            
-            self._log(f"   ✅ 共发现 {len(self.extractor.state.characters)} 个角色")
-            
-            # Step 3: 过滤一次性角色
-            self._log("\n🗑️ Step 3: 过滤一次性角色...")
-            filter_result = self.extractor.filter_one_time_characters()
-            self._log(f"   ✅ 过滤 {filter_result['filtered_count']} 个一次性角色")
-            self._log(f"   ✅ 保留 {filter_result['after_count']} 个角色")
-            
-            # Step 4: LLM 精炼描述
-            self._log("\n✨ Step 4: LLM 精炼角色描述...")
-            refine_result = self.extractor.refine_all_characters()
-            self._log(f"   ✅ 精炼 {refine_result['refined']} 个角色")
-            if refine_result['errors'] > 0:
-                self._log(f"   ⚠️ {refine_result['errors']} 个失败")
-            
-            # Step 5: 最终去重检查
-            self._log("\n🔍 Step 5: 最终去重检查...")
-            dedup_result = self.extractor.final_dedup_check()
-            if dedup_result.get('duplicates_found', 0) > 0:
-                self._log(f"   ✅ 合并 {dedup_result['duplicates_found']} 对重复角色")
-            else:
-                self._log("   ✅ 未发现重复")
-            
-            # Step 6: 角色分类
-            self._log("\n🏷️ Step 6: 角色分类...")
-            classify_result = self.extractor.classify_characters()
-            self._log(f"   ✅ 分类 {classify_result.get('classified_count', 0)} 个角色")
-            
-            # Step 7: 关系分析
-            self._log("\n🔗 Step 7: 关系分析...")
-            rel_result = self.extractor.analyze_relationships()
-            self._log(f"   ✅ 发现 {rel_result.get('relationships_found', 0)} 个关系")
-            
-            # Step 8: 保存结果
-            self._log("\n💾 Step 8: 保存结果...")
-            save_result = self.extractor.save_results()
-            self._log(f"   ✅ 已保存到: {save_result['output_file']}")
-            
-            # 生成摘要
-            summary = self.extractor.state.get_summary()
-            
-            self._log("\n📊 提取摘要:")
-            self._log(f"   • 总角色数: {summary['total_characters']}")
-            self._log(f"   • 总关系数: {summary['total_relationships']}")
-            self._log(f"   • 处理章节: {summary['processed_chapters']}")
-            self._log(f"   • 过滤角色: {summary['filtered_one_time']}")
-            self._log(f"   • 合并次数: {summary['merge_count']}")
-            
-            if summary['top_characters']:
-                self._log("\n👥 主要角色:")
-                for char in summary['top_characters'][:10]:
-                    refined_mark = "✓" if char['is_refined'] else "○"
-                    self._log(f"   {refined_mark} {char['name']} ({char['type']}): "
-                             f"出场{char['appearances']}章, 对白{char['dialogues']}条")
-            
-            self._log("\n" + "=" * 60)
-            self._log("✅ 角色提取完成!")
-            self._log("=" * 60)
-            
-            return {
-                "success": True,
-                "summary": summary,
-                "output_file": save_result['output_file'],
-                "state": self.extractor.state.to_dict()
-            }
-            
-        except Exception as e:
-            self._log(f"\n❌ 处理失败: {str(e)}")
-            import traceback
-            traceback.print_exc()
-            return {
-                "success": False,
-                "error": str(e),
-                "state": self.extractor.state.to_dict()
-            }
-    
     def stream_process(self):
         """
         流式处理模式
@@ -338,48 +209,6 @@ class CharacterAgent:
         
         for chunk in self.agent.stream({"messages": messages}, stream_mode="updates"):
             yield chunk
-    
-    # ========================================================================
-    # 单步处理接口
-    # ========================================================================
-    
-    def step_load_chapters(self) -> Dict[str, Any]:
-        """Step 1: 加载章节"""
-        try:
-            result = self.extractor.load_chapters_from_project()
-            return {"success": True, **result}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
-    
-    def step_extract_chapter(self, chapter_index: int) -> Dict[str, Any]:
-        """Step 2: 提取单个章节"""
-        result = self.extractor.extract_chapter_characters(chapter_index)
-        return {"success": "error" not in result, **result}
-    
-    def step_filter(self, min_appearances: int = 2, min_dialogues: int = 3) -> Dict[str, Any]:
-        """Step 3: 过滤一次性角色"""
-        result = self.extractor.filter_one_time_characters(min_appearances, min_dialogues)
-        return {"success": True, **result}
-    
-    def step_refine_all(self) -> Dict[str, Any]:
-        """Step 4: 精炼所有角色"""
-        result = self.extractor.refine_all_characters()
-        return {"success": True, **result}
-    
-    def step_dedup(self) -> Dict[str, Any]:
-        """Step 5: 最终去重"""
-        result = self.extractor.final_dedup_check()
-        return {"success": True, **result}
-    
-    def step_classify(self) -> Dict[str, Any]:
-        """Step 6: 角色分类"""
-        result = self.extractor.classify_characters()
-        return {"success": "error" not in result, **result}
-    
-    def step_save(self) -> Dict[str, Any]:
-        """Step 7: 保存结果"""
-        result = self.extractor.save_results()
-        return {"success": True, **result}
     
     # ========================================================================
     # 便捷方法

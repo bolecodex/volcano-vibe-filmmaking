@@ -16,14 +16,11 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例用法:
-  # 快速模式 - 指定项目目录
+  # 指定项目目录
   python -m agents.character_agent ./my_novel_project
   
-  # 快速模式 - 指定章节目录（自动推断项目目录）
+  # 指定章节目录（自动推断项目目录）
   python -m agents.character_agent ./my_novel_project/phase1_analysis/chapters
-  
-  # Agent 模式（使用 LLM 智能分析）
-  python -m agents.character_agent ./my_novel_project --agent
   
   # 使用特定模型
   python -m agents.character_agent ./my_novel_project --model gpt-4o
@@ -33,11 +30,6 @@ def main():
     parser.add_argument(
         "work_dir",
         help="项目目录或章节目录路径"
-    )
-    parser.add_argument(
-        "--agent",
-        action="store_true",
-        help="使用 Agent 模式（LLM 智能分析）"
     )
     parser.add_argument(
         "--model",
@@ -73,20 +65,15 @@ def main():
         )
         
         # 执行处理
-        if args.agent:
-            print("🤖 启动 Agent 模式...")
-            result = agent.process()
-        else:
-            print("⚡ 启动快速模式...")
-            result = agent.process_quick()
+        print("🤖 启动 Agent 模式...")
+        result = agent.process()
         
         # 输出结果
         if result.get("success"):
             print("\n✅ 处理成功!")
-            if "output_file" in result:
-                print(f"📁 输出文件: {result['output_file']}")
-            if "summary" in result:
-                summary = result["summary"]
+            state = result.get("state", {})
+            summary = state.get("summary", {})
+            if summary:
                 print(f"👥 角色数量: {summary.get('total_characters', 0)}")
                 print(f"🔗 关系数量: {summary.get('total_relationships', 0)}")
             return 0

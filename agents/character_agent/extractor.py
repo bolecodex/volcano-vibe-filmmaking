@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 from datetime import datetime
 
+from langsmith import traceable
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from schemas import OutputManager, ArtifactType
@@ -157,6 +158,7 @@ class CharacterExtractor:
     # LLM 调用辅助
     # ========================================================================
     
+    @traceable(name="CharacterExtractor._call_llm", run_type="llm")
     def _call_llm(self, prompt: str, system_prompt: str = None) -> str:
         """调用 LLM 并返回响应文本"""
         self._ensure_llm()
@@ -169,30 +171,66 @@ class CharacterExtractor:
         response = self.llm.invoke(messages)
         return response.content
     
-    def _parse_json_response(self, response: str) -> Any:
-        """解析 LLM 返回的 JSON"""
+    def _parse_json_response(self, response) -> Any:
+        """解析 LLM 返回的 JSON（健壮版本）"""
+        # 处理 None 或空响应
+        if response is None:
+            return []
+        
+        # 如果已经是列表或字典，直接返回
+        if isinstance(response, (list, dict)):
+            return response
+        
+        # 确保是字符串
+        if not isinstance(response, str):
+            try:
+                response = str(response)
+            except Exception:
+                return []
+        
         content = response.strip()
+        if not content:
+            return []
         
         # 提取 JSON 块
-        if "```json" in content:
-            content = content.split("```json")[1].split("```")[0].strip()
-        elif "```" in content:
-            content = content.split("```")[1].split("```")[0].strip()
-        
-        # 尝试找到 JSON 数组或对象
-        start_bracket = content.find('[')
-        start_brace = content.find('{')
-        
-        if start_bracket >= 0 and (start_brace < 0 or start_bracket < start_brace):
-            # JSON 数组
-            end = content.rfind(']') + 1
-            content = content[start_bracket:end]
-        elif start_brace >= 0:
-            # JSON 对象
-            end = content.rfind('}') + 1
-            content = content[start_brace:end]
-        
-        return json.loads(content)
+        try:
+            if "```json" in content:
+                parts = content.split("```json")
+                if len(parts) > 1:
+                    content = parts[1].split("```")[0].strip()
+            elif "```" in content:
+                parts = content.split("```")
+                if len(parts) > 1:
+                    content = parts[1].split("```")[0].strip()
+            
+            # 尝试找到 JSON 数组或对象
+            start_bracket = content.find('[')
+            start_brace = content.find('{')
+            
+            if start_bracket >= 0 and (start_brace < 0 or start_bracket < start_brace):
+                # JSON 数组
+                end = content.rfind(']') + 1
+                if end > start_bracket:
+                    content = content[start_bracket:end]
+            elif start_brace >= 0:
+                # JSON 对象
+                end = content.rfind('}') + 1
+                if end > start_brace:
+                    content = content[start_brace:end]
+            
+            result = json.loads(content)
+            return result if result is not None else []
+            
+        except (json.JSONDecodeError, IndexError, ValueError) as e:
+            # 尝试修复常见的 JSON 错误
+            try:
+                # 尝试去除尾部逗号
+                import re
+                fixed = re.sub(r',(\s*[}\]])', r'\1', content)
+                result = json.loads(fixed)
+                return result if result is not None else []
+            except Exception:
+                raise ValueError(f"JSON 解析失败: {str(e)}, 内容: {content[:200]}...")
     
     def _truncate_content(self, content: str, max_chars: int = 8000) -> str:
         """截断内容到指定长度"""
@@ -207,6 +245,7 @@ class CharacterExtractor:
     # Phase 2: LLM 章节角色提取
     # ========================================================================
     
+    @traceable(name="extract_chapter", run_type="chain")
     def extract_chapter_characters(self, chapter_index: int, content: str = None) -> Dict[str, Any]:
         """
         使用 LLM 从单个章节提取角色
@@ -427,6 +466,7 @@ class CharacterExtractor:
         # 这里简化处理，只用规则判断
         return False
     
+    @traceable(name="check_same_character", run_type="chain")
     def check_same_character_llm(
         self, 
         char_a: Character, 
@@ -508,6 +548,7 @@ class CharacterExtractor:
     # Phase 4: LLM 精炼角色描述
     # ========================================================================
     
+    @traceable(name="refine_character", run_type="chain")
     def refine_character(self, character: Character) -> Dict[str, Any]:
         """
         使用 LLM 精炼单个角色的描述
@@ -578,6 +619,7 @@ class CharacterExtractor:
                 "error": str(e)
             }
     
+    @traceable(name="refine_all_characters", run_type="chain")
     def refine_all_characters(self) -> Dict[str, Any]:
         """
         精炼所有未精炼的角色
@@ -608,6 +650,7 @@ class CharacterExtractor:
     # Phase 5: 最终去重检查
     # ========================================================================
     
+    @traceable(name="final_dedup_check", run_type="chain")
     def final_dedup_check(self) -> Dict[str, Any]:
         """
         使用 LLM 进行最终去重检查
@@ -711,6 +754,7 @@ class CharacterExtractor:
     # Phase 6: 角色分类
     # ========================================================================
     
+    @traceable(name="classify_characters", run_type="chain")
     def classify_characters(self) -> Dict[str, Any]:
         """
         使用 LLM 对角色进行分类
@@ -769,6 +813,7 @@ class CharacterExtractor:
     # 关系分析
     # ========================================================================
     
+    @traceable(name="analyze_relationships", run_type="chain")
     def analyze_relationships(self) -> Dict[str, Any]:
         """
         分析角色关系
