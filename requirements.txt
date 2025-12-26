@@ -1,5 +1,20 @@
 # Python 3.11+ required
+
+# AI/Agent 框架
 langchain>=1.2.0
 langgraph>=1.0.5
 deepagents>=0.3.1
 python-dotenv>=1.2.1
+
+# FastAPI 后端服务
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.6
+sse-starlette>=2.0.0
+pydantic>=2.5.0
+
+# 异步支持
+aiofiles>=23.2.1
+
+# 工具库
+orjson>=3.9.12

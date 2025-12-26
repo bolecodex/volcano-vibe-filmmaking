@@ -1,0 +1,167 @@
+"""
+Novel-to-Anime FastAPI 后端服务
+
+启动方式:
+    python -m backend.server
+    
+    或使用 uvicorn:
+    uvicorn backend.server:app --reload --port 8765
+"""
+import os
+import sys
+from pathlib import Path
+from datetime import datetime
+from contextlib import asynccontextmanager
+
+# 确保父目录在路径中
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from backend.api import api_router
+from backend.models.schemas import HealthResponse
+
+
+# ============ 生命周期管理 ============
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用生命周期管理"""
+    # 启动时
+    print("🚀 Novel-to-Anime Backend 启动中...")
+    print(f"   工作目录: {os.getcwd()}")
+    print(f"   Python 版本: {sys.version}")
+    
+    yield
+    
+    # 关闭时
+    print("👋 Novel-to-Anime Backend 关闭")
+
+
+# ============ 创建应用 ============
+
+app = FastAPI(
+    title="Novel-to-Anime API",
+    description="""
+## 小说影视化智能助手 API
+
+将小说转化为动漫剧本的后端服务。
+
+### 功能模块
+
+- **项目管理**: 创建、打开、管理小说项目
+- **工作流控制**: 启动、暂停、停止处理流程
+- **实时推送**: SSE 进度流、日志流
+- **审核交互**: 人工审核节点
+
+### 通信方式
+
+- REST API: `/api/*` - 标准请求/响应
+- SSE: `/stream/*` - 服务端推送
+- WebSocket: `/ws/*` - 双向通信 (待实现)
+    """,
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json"
+)
+
+# ============ 中间件配置 ============
+
+# CORS 配置（允许 Electron 应用访问）
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Electron 应用
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# 请求日志中间件
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """记录请求日志"""
+    start_time = datetime.now()
+    
+    response = await call_next(request)
+    
+    duration = (datetime.now() - start_time).total_seconds() * 1000
+    print(f"[{request.method}] {request.url.path} - {response.status_code} ({duration:.1f}ms)")
+    
+    return response
+
+
+# ============ 路由注册 ============
+
+# 健康检查
+@app.get("/api/health", response_model=HealthResponse, tags=["系统"])
+async def health_check():
+    """
+    健康检查接口
+    
+    用于验证服务是否正常运行
+    """
+    return HealthResponse(
+        status="ok",
+        timestamp=datetime.now().isoformat(),
+        version="1.0.0",
+        python_backend=True
+    )
+
+
+# 注册 API 路由
+app.include_router(api_router, prefix="/api")
+
+
+# ============ 异常处理 ============
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """全局异常处理"""
+    print(f"❌ 错误: {exc}")
+    return JSONResponse(
+        status_code=500,
+        content={
+            "success": False,
+            "message": str(exc),
+            "detail": "服务器内部错误"
+        }
+    )
+
+
+# ============ 启动入口 ============
+
+def main():
+    """主入口函数"""
+    import uvicorn
+    
+    port = int(os.environ.get("PORT", 8765))
+    host = os.environ.get("HOST", "127.0.0.1")
+    reload = os.environ.get("RELOAD", "false").lower() == "true"
+    
+    print(f"""
+╔══════════════════════════════════════════════════════════════╗
+║           Novel-to-Anime Backend Server                      ║
+╠══════════════════════════════════════════════════════════════╣
+║  地址: http://{host}:{port}                                   
+║  文档: http://{host}:{port}/docs                              
+║  健康: http://{host}:{port}/api/health                        
+╚══════════════════════════════════════════════════════════════╝
+    """)
+    
+    uvicorn.run(
+        "backend.server:app",
+        host=host,
+        port=port,
+        reload=reload,
+        log_level="info"
+    )
+
+
+if __name__ == "__main__":
+    main()
+
