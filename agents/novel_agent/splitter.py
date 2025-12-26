@@ -238,46 +238,36 @@ class ChapterSplitter:
     
     def is_outline_format(self, content: str, pattern: str) -> bool:
         """
-        检测是否为大纲格式
+        检测是否为纯大纲格式（整个文档都是大纲）
         
-        大纲特征：
-        1. 章节标记间距过小（<150字符）
-        2. 大量列表符号（-、•、*）
-        3. 标题后紧跟冒号和描述
+        注意：此方法现在更保守，只有当绝大多数章节标记都是大纲项时才返回True
+        混合格式（大纲+正文）会在 find_chapter_markers 中逐个过滤
         
         Args:
             content: 小说内容
             pattern: 章节正则模式
             
         Returns:
-            是否为大纲格式
+            是否为纯大纲格式
         """
         markers = list(re.finditer(pattern, content, re.MULTILINE))
         if len(markers) < 2:
             return False
         
-        # 特征1: 章节标记间距过小
+        # 计算每个章节标记的间距
         positions = [m.start() for m in markers]
         gaps = [positions[i+1] - positions[i] for i in range(len(positions)-1)]
+        
+        # 统计正常间距的章节数量（间距 > 500 字符视为正文章节）
+        normal_gaps = sum(1 for g in gaps if g > 500)
+        
+        # 如果有超过30%的章节间距正常，说明不是纯大纲，而是混合格式
+        if normal_gaps >= len(gaps) * 0.3:
+            return False
+        
+        # 只有当平均间距极小且几乎没有正常章节时，才判定为纯大纲
         avg_gap = sum(gaps) / len(gaps)
-        if avg_gap < self.OUTLINE_MIN_GAP:
-            return True
-        
-        # 特征2: 大量列表符号
-        list_markers = len(re.findall(r'^[\-•\*]\s', content, re.MULTILINE))
-        if list_markers > len(markers) * self.OUTLINE_LIST_RATIO:
-            return True
-        
-        # 特征3: 多数标题后紧跟冒号
-        colon_titles = 0
-        for m in markers:
-            line_end = content.find('\n', m.end())
-            if line_end == -1:
-                line_end = len(content)
-            line = content[m.start():line_end]
-            if '：' in line or ':' in line:
-                colon_titles += 1
-        if colon_titles > len(markers) * 0.5:
+        if avg_gap < self.OUTLINE_MIN_GAP and normal_gaps < 2:
             return True
         
         return False
@@ -347,7 +337,9 @@ class ChapterSplitter:
         self._is_outline = False
         
         markers = []
-        for match in re.finditer(pattern, content, re.MULTILINE):
+        all_matches = list(re.finditer(pattern, content, re.MULTILINE))
+        
+        for idx, match in enumerate(all_matches):
             # 获取完整行作为标题
             line_start = content.rfind('\n', 0, match.start()) + 1
             line_end = content.find('\n', match.end())
@@ -356,21 +348,37 @@ class ChapterSplitter:
             
             full_line = content[line_start:line_end].strip()
             
-            # 过滤大纲项（通常大纲项后面紧跟着冒号和描述）
+            # 判断是否为大纲项
             is_outline = False
+            
+            # 特征1: 标题后紧跟冒号和长描述（大纲特征）
             if '：' in full_line or ':' in full_line:
                 colon_pos = max(full_line.find('：'), full_line.find(':'))
                 after_colon = full_line[colon_pos+1:].strip()
-                # 大纲描述通常较长
+                # 大纲描述通常较长且包含标点
                 if len(after_colon) > 20 and ('，' in after_colon or '。' in after_colon):
                     is_outline = True
             
-            # 检查下一行是否紧跟另一个章节标记（大纲特征）
-            next_150 = content[match.end():match.end()+150]
-            if re.search(pattern, next_150, re.MULTILINE):
-                next_match = re.search(pattern, next_150, re.MULTILINE)
-                if next_match and next_match.start() < 50:  # 间距小于50字符
+            # 特征2: 与下一个章节标记间距过小（<300字符）
+            if idx + 1 < len(all_matches):
+                next_pos = all_matches[idx + 1].start()
+                gap = next_pos - match.start()
+                if gap < 300:  # 间距小于300字符，很可能是大纲
                     is_outline = True
+            
+            # 特征3: 检查该章节标记后的内容是否像正文
+            # 正文特征：有对话（「」）、有段落分隔、内容较长
+            chapter_end = all_matches[idx + 1].start() if idx + 1 < len(all_matches) else len(content)
+            chapter_content = content[match.end():chapter_end]
+            
+            # 如果章节内容包含对话或段落，说明是正文而非大纲
+            has_dialogue = '「' in chapter_content or '」' in chapter_content or '"' in chapter_content
+            has_paragraphs = '\n\n' in chapter_content or chapter_content.count('\n') > 5
+            content_length = len(chapter_content.strip())
+            
+            # 正文章节的特征：内容长度>500 且 (有对话 或 有多段落)
+            if content_length > 500 and (has_dialogue or has_paragraphs):
+                is_outline = False  # 覆盖之前的判断，这是正文
             
             if not is_outline:
                 markers.append({
