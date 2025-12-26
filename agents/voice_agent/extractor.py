@@ -1,0 +1,811 @@
+"""
+🔍 配音描述词提取器
+
+核心提取/生成逻辑：
+- 加载剧本和角色信息
+- 生成角色声线档案
+- 提取台词
+- 生成表演参数
+- 组装配音描述词
+"""
+
+import re
+import json
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+from datetime import datetime
+
+from langsmith import traceable
+
+from schemas import OutputManager, ArtifactType
+
+from .models import (
+    VoiceProfile,
+    PerformanceParams,
+    DialogueClip,
+    VoiceScript,
+    VoiceState,
+)
+from .prompts import (
+    VOICE_PROFILE_PROMPT,
+    PERFORMANCE_PARAMS_PROMPT,
+    DIALOGUE_EXTRACT_PROMPT,
+    BATCH_VOICE_PROFILE_PROMPT,
+    BATCH_PERFORMANCE_PROMPT,
+    DEFAULT_NOTICE,
+)
+
+
+class VoiceExtractor:
+    """配音描述词提取器"""
+    
+    def __init__(self, output_manager: OutputManager, llm: Any = None):
+        """
+        初始化提取器
+        
+        Args:
+            output_manager: 统一输出管理器
+            llm: LLM 实例
+        """
+        self.output_manager = output_manager
+        self.llm = llm
+        self.state = VoiceState()
+    
+    def set_llm(self, llm: Any):
+        """设置 LLM 实例"""
+        self.llm = llm
+    
+    def _ensure_llm(self):
+        """确保 LLM 已设置"""
+        if self.llm is None:
+            raise ValueError("LLM 未设置，请先调用 set_llm()")
+    
+    # ========================================================================
+    # LLM 调用辅助
+    # ========================================================================
+    
+    @traceable(name="VoiceExtractor._call_llm", run_type="llm")
+    def _call_llm(self, prompt: str, system_prompt: str = None) -> str:
+        """调用 LLM"""
+        self._ensure_llm()
+        
+        from langchain_core.messages import HumanMessage, SystemMessage
+        
+        messages = []
+        if system_prompt:
+            messages.append(SystemMessage(content=system_prompt))
+        messages.append(HumanMessage(content=prompt))
+        
+        response = self.llm.invoke(messages)
+        return response.content
+    
+    def _parse_json_response(self, response: str) -> Any:
+        """解析 LLM 返回的 JSON"""
+        if response is None:
+            return []
+        
+        if isinstance(response, (list, dict)):
+            return response
+        
+        content = str(response).strip()
+        if not content:
+            return []
+        
+        try:
+            # 提取 JSON 块
+            if "```json" in content:
+                content = content.split("```json")[1].split("```")[0].strip()
+            elif "```" in content:
+                content = content.split("```")[1].split("```")[0].strip()
+            
+            # 找到 JSON 数组或对象
+            start_bracket = content.find('[')
+            start_brace = content.find('{')
+            
+            if start_bracket >= 0 and (start_brace < 0 or start_bracket < start_brace):
+                end = content.rfind(']') + 1
+                if end > start_bracket:
+                    content = content[start_bracket:end]
+            elif start_brace >= 0:
+                end = content.rfind('}') + 1
+                if end > start_brace:
+                    content = content[start_brace:end]
+            
+            return json.loads(content)
+            
+        except (json.JSONDecodeError, IndexError, ValueError) as e:
+            # 尝试修复常见错误
+            try:
+                fixed = re.sub(r',(\s*[}\]])', r'\1', content)
+                return json.loads(fixed)
+            except Exception:
+                raise ValueError(f"JSON 解析失败: {str(e)}")
+    
+    def _truncate_content(self, content: str, max_chars: int = 8000) -> str:
+        """截断内容"""
+        if len(content) <= max_chars:
+            return content
+        half = max_chars // 2
+        return content[:half] + "\n\n... [内容过长已截断] ...\n\n" + content[-half:]
+    
+    # ========================================================================
+    # 加载功能
+    # ========================================================================
+    
+    def load_screenplay(self, screenplay_path: str) -> Dict[str, Any]:
+        """
+        加载剧本文件
+        
+        Args:
+            screenplay_path: 剧本文件路径
+            
+        Returns:
+            加载结果
+        """
+        path = Path(screenplay_path)
+        if not path.exists():
+            # 尝试在项目目录下查找
+            project_path = self.output_manager.root_dir / screenplay_path
+            if project_path.exists():
+                path = project_path
+            else:
+                raise ValueError(f"剧本文件不存在: {screenplay_path}")
+        
+        with open(path, 'r', encoding='utf-8') as f:
+            content = f.read()
+        
+        self.state.screenplay_path = str(path)
+        self.state.screenplay_content = content
+        
+        return {
+            "path": str(path),
+            "char_count": len(content),
+            "line_count": len(content.split('\n')),
+        }
+    
+    def load_screenplay_from_project(self) -> Dict[str, Any]:
+        """从项目中自动查找并加载剧本"""
+        # 查找可能的剧本文件
+        possible_names = [
+            "剧本.md", "screenplay.md", "script.md",
+            "分镜.md", "storyboard.md",
+        ]
+        
+        for name in possible_names:
+            path = self.output_manager.root_dir / name
+            if path.exists():
+                return self.load_screenplay(str(path))
+        
+        # 查找 phase2_analysis 目录
+        phase2_dir = self.output_manager.root_dir / "phase2_analysis"
+        if phase2_dir.exists():
+            for f in phase2_dir.glob("*.md"):
+                if "剧本" in f.name or "screenplay" in f.name.lower():
+                    return self.load_screenplay(str(f))
+        
+        raise ValueError("未找到剧本文件")
+
+    def load_character_info(self) -> Dict[str, Any]:
+        """
+        加载角色信息（从 characters.json）
+        
+        Returns:
+            角色信息
+        """
+        # 查找 characters.json
+        possible_paths = [
+            self.output_manager.root_dir / "phase1_analysis" / "characters.json",
+            self.output_manager.root_dir / "characters.json",
+        ]
+        
+        for path in possible_paths:
+            if path.exists():
+                with open(path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                return {
+                    "path": str(path),
+                    "characters": data,
+                }
+        
+        return {"path": None, "characters": {}}
+    
+    def load_voice_profiles(self, profiles_path: str = None) -> Dict[str, Any]:
+        """
+        加载角色声线档案
+        
+        Args:
+            profiles_path: 声线档案文件路径（可选）
+            
+        Returns:
+            加载结果
+        """
+        if profiles_path:
+            path = Path(profiles_path)
+        else:
+            # 默认路径
+            path = self.output_manager.root_dir / "配音角色.md"
+        
+        if not path.exists():
+            return {"path": None, "profiles_count": 0}
+        
+        with open(path, 'r', encoding='utf-8') as f:
+            content = f.read()
+        
+        # 解析 Markdown 格式的声线档案
+        profiles = self._parse_voice_profiles_md(content)
+        
+        for profile in profiles:
+            self.state.add_voice_profile(profile)
+        
+        return {
+            "path": str(path),
+            "profiles_count": len(profiles),
+            "characters": list(self.state.voice_profiles.keys()),
+        }
+    
+    def _parse_voice_profiles_md(self, content: str) -> List[VoiceProfile]:
+        """解析 Markdown 格式的声线档案"""
+        profiles = []
+        
+        # 按 ### 分割
+        sections = re.split(r'###\s*【角色声线档案】', content)
+        
+        for section in sections[1:]:  # 跳过第一个空段
+            profile_data = {}
+            
+            # 提取各字段
+            patterns = {
+                "character_name": r'\*\*角色名\*\*[：:]\s*(.+)',
+                "gender_age": r'\*\*性别/年龄\*\*[：:]\s*(.+)',
+                "pitch_range": r'\*\*音域\*\*[：:]\s*(.+)',
+                "resonance": r'\*\*共鸣位置\*\*[：:]\s*(.+)',
+                "timbre": r'\*\*音色质感\*\*[：:]\s*(.+)',
+                "vocal_state": r'\*\*声带状态\*\*[：:]\s*(.+)',
+                "breathiness": r'\*\*气声比例\*\*[：:]\s*(.+)',
+                "articulation": r'\*\*咬字风格\*\*[：:]\s*(.+)',
+                "character_aura": r'\*\*角色气质\*\*[：:]\s*(.+)',
+                "speech_style": r'\*\*口吻类型\*\*[：:]\s*(.+)',
+                "forbidden": r'\*\*禁忌项\*\*[：:]\s*(.+)',
+            }
+            
+            for key, pattern in patterns.items():
+                match = re.search(pattern, section)
+                if match:
+                    profile_data[key] = match.group(1).strip()
+            
+            if profile_data.get("character_name"):
+                # 解析性别/年龄
+                gender_age = profile_data.get("gender_age", "")
+                parts = gender_age.split("，")
+                gender = parts[0] if parts else ""
+                age = parts[1] if len(parts) > 1 else ""
+                
+                # 解析禁忌项
+                forbidden_str = profile_data.get("forbidden", "")
+                forbidden = [f.strip() for f in forbidden_str.split("、") if f.strip() and f.strip() != "无"]
+                
+                profiles.append(VoiceProfile(
+                    character_name=profile_data["character_name"],
+                    gender=gender,
+                    age=age,
+                    pitch_range=profile_data.get("pitch_range", ""),
+                    resonance=profile_data.get("resonance", ""),
+                    timbre=profile_data.get("timbre", ""),
+                    vocal_state=profile_data.get("vocal_state", ""),
+                    breathiness=profile_data.get("breathiness", ""),
+                    articulation=profile_data.get("articulation", ""),
+                    character_aura=profile_data.get("character_aura", ""),
+                    speech_style=profile_data.get("speech_style", ""),
+                    forbidden=forbidden,
+                ))
+        
+        return profiles
+    
+    def load_style_anchor(self, style_path: str = None) -> Dict[str, Any]:
+        """
+        加载整体风格
+        
+        Args:
+            style_path: 风格文件路径（可选）
+            
+        Returns:
+            加载结果
+        """
+        if style_path:
+            path = Path(style_path)
+        else:
+            # 默认路径
+            possible_paths = [
+                self.output_manager.root_dir / "整体风格.md",
+                self.output_manager.root_dir / "rule" / "整体风格规则.md",
+            ]
+            path = None
+            for p in possible_paths:
+                if p.exists():
+                    path = p
+                    break
+        
+        if not path or not path.exists():
+            return {"path": None, "style": ""}
+        
+        with open(path, 'r', encoding='utf-8') as f:
+            content = f.read()
+        
+        # 提取"风格："后面的内容
+        match = re.search(r'风格[：:]\s*(.+?)(?:\n|$)', content)
+        if match:
+            self.state.style_anchor = match.group(1).strip()
+        else:
+            # 如果没有明确的"风格："，取第一行非空内容
+            for line in content.split('\n'):
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    self.state.style_anchor = line
+                    break
+        
+        return {
+            "path": str(path),
+            "style": self.state.style_anchor,
+        }
+    
+    # ========================================================================
+    # 角色声线档案生成
+    # ========================================================================
+    
+    @traceable(name="generate_voice_profile", run_type="chain")
+    def generate_voice_profile(
+        self,
+        character_name: str,
+        gender: str = "",
+        age: str = "",
+        personality: str = "",
+        background: str = "",
+        dialogue_samples: str = "",
+    ) -> Dict[str, Any]:
+        """
+        生成单个角色的声线档案
+        
+        Args:
+            character_name: 角色名
+            gender: 性别
+            age: 年龄
+            personality: 性格特点
+            background: 背景描述
+            dialogue_samples: 台词示例
+            
+        Returns:
+            生成结果
+        """
+        prompt = VOICE_PROFILE_PROMPT.format(
+            character_name=character_name,
+            gender=gender or "未知",
+            age=age or "未知",
+            personality=personality or "未知",
+            background=background or "未知",
+            dialogue_samples=dialogue_samples or "无",
+        )
+        
+        try:
+            response = self._call_llm(prompt)
+            profile_data = self._parse_json_response(response)
+            
+            profile = VoiceProfile.from_dict(profile_data)
+            self.state.add_voice_profile(profile)
+            
+            return {
+                "status": "success",
+                "profile": profile.to_dict(),
+            }
+            
+        except Exception as e:
+            self.state.errors.append(f"生成 {character_name} 声线档案失败: {str(e)}")
+            return {"status": "error", "error": str(e)}
+
+    @traceable(name="generate_all_voice_profiles", run_type="chain")
+    def generate_all_voice_profiles(self, character_info: Dict = None) -> Dict[str, Any]:
+        """
+        批量生成所有角色的声线档案
+        
+        Args:
+            character_info: 角色信息（可选）
+            
+        Returns:
+            生成结果
+        """
+        if not self.state.screenplay_content:
+            return {"error": "请先加载剧本"}
+        
+        # 准备角色信息
+        char_info_str = ""
+        if character_info:
+            char_info_str = json.dumps(character_info, ensure_ascii=False, indent=2)
+        
+        # 截断剧本内容
+        screenplay = self._truncate_content(self.state.screenplay_content, 6000)
+        
+        prompt = BATCH_VOICE_PROFILE_PROMPT.format(
+            screenplay_content=screenplay,
+            character_info=char_info_str or "无",
+        )
+        
+        try:
+            response = self._call_llm(prompt)
+            profiles_data = self._parse_json_response(response)
+            
+            if not isinstance(profiles_data, list):
+                profiles_data = [profiles_data]
+            
+            generated = 0
+            for data in profiles_data:
+                if data.get("character_name"):
+                    profile = VoiceProfile.from_dict(data)
+                    self.state.add_voice_profile(profile)
+                    generated += 1
+            
+            return {
+                "status": "success",
+                "generated_count": generated,
+                "characters": list(self.state.voice_profiles.keys()),
+            }
+            
+        except Exception as e:
+            self.state.errors.append(f"批量生成声线档案失败: {str(e)}")
+            return {"status": "error", "error": str(e)}
+    
+    # ========================================================================
+    # 台词提取
+    # ========================================================================
+    
+    @traceable(name="extract_dialogues", run_type="chain")
+    def extract_dialogues(self) -> Dict[str, Any]:
+        """
+        从剧本中提取所有台词
+        
+        Returns:
+            提取结果
+        """
+        if not self.state.screenplay_content:
+            return {"error": "请先加载剧本"}
+        
+        # 截断剧本内容
+        screenplay = self._truncate_content(self.state.screenplay_content, 8000)
+        
+        prompt = DIALOGUE_EXTRACT_PROMPT.format(screenplay_content=screenplay)
+        
+        try:
+            response = self._call_llm(prompt)
+            dialogues_data = self._parse_json_response(response)
+            
+            if not isinstance(dialogues_data, list):
+                dialogues_data = [dialogues_data]
+            
+            self.state.dialogues = []
+            for data in dialogues_data:
+                if data.get("dialogue_text"):
+                    dialogue = DialogueClip.from_dict(data)
+                    self.state.add_dialogue(dialogue)
+            
+            return {
+                "status": "success",
+                "dialogue_count": len(self.state.dialogues),
+                "characters": list(set(d.character_name for d in self.state.dialogues)),
+            }
+            
+        except Exception as e:
+            self.state.errors.append(f"提取台词失败: {str(e)}")
+            return {"status": "error", "error": str(e)}
+    
+    # ========================================================================
+    # 表演参数生成
+    # ========================================================================
+    
+    @traceable(name="generate_performance_params", run_type="chain")
+    def generate_performance_params(self, dialogue: DialogueClip) -> Dict[str, Any]:
+        """
+        为单条台词生成表演参数
+        
+        Args:
+            dialogue: 台词片段
+            
+        Returns:
+            生成结果
+        """
+        prompt = PERFORMANCE_PARAMS_PROMPT.format(
+            character_name=dialogue.character_name,
+            scene_desc=dialogue.scene_desc,
+            context=dialogue.context or "无",
+            bracket_hint=dialogue.bracket_hint or "无",
+            dialogue_text=dialogue.dialogue_text,
+        )
+        
+        try:
+            response = self._call_llm(prompt)
+            params_data = self._parse_json_response(response)
+            
+            params = PerformanceParams.from_dict(params_data)
+            
+            return {
+                "status": "success",
+                "params": params.to_dict(),
+            }
+            
+        except Exception as e:
+            # 返回默认参数
+            return {
+                "status": "default",
+                "params": PerformanceParams(
+                    emotion="平静",
+                    speed="中等",
+                    intonation="平稳",
+                    breath="平稳轻柔",
+                    volume="正常",
+                    emphasis="无明显重音",
+                ).to_dict(),
+            }
+    
+    @traceable(name="generate_all_voice_scripts", run_type="chain")
+    def generate_all_voice_scripts(self) -> Dict[str, Any]:
+        """
+        批量生成所有配音描述词
+        
+        Returns:
+            生成结果
+        """
+        if not self.state.dialogues:
+            return {"error": "请先提取台词"}
+        
+        if not self.state.voice_profiles:
+            return {"error": "请先生成角色声线档案"}
+        
+        self.state.voice_scripts = []
+        generated = 0
+        errors = 0
+        
+        for dialogue in self.state.dialogues:
+            # 获取角色声线
+            profile = self.state.get_voice_profile(dialogue.character_name)
+            if not profile:
+                # 尝试模糊匹配
+                for name, p in self.state.voice_profiles.items():
+                    if name in dialogue.character_name or dialogue.character_name in name:
+                        profile = p
+                        break
+            
+            if not profile:
+                self.state.errors.append(f"未找到角色 {dialogue.character_name} 的声线档案")
+                errors += 1
+                continue
+            
+            # 生成表演参数
+            result = self.generate_performance_params(dialogue)
+            params = PerformanceParams.from_dict(result["params"])
+            
+            # 组装配音描述词
+            script = VoiceScript(
+                clip=dialogue,
+                style=self.state.style_anchor,
+                notice=DEFAULT_NOTICE,
+                voice_profile_str=profile.to_inline_str(),
+                performance=params,
+            )
+            
+            self.state.add_voice_script(script)
+            generated += 1
+        
+        return {
+            "status": "success",
+            "generated_count": generated,
+            "error_count": errors,
+            "total_clips": len(self.state.dialogues),
+        }
+
+    # ========================================================================
+    # 保存功能
+    # ========================================================================
+    
+    def save_voice_profiles(self, output_path: str = None) -> Dict[str, Any]:
+        """
+        保存角色声线档案到 Markdown 文件
+        
+        Args:
+            output_path: 输出路径（可选）
+            
+        Returns:
+            保存结果
+        """
+        if not self.state.voice_profiles:
+            return {"error": "没有声线档案可保存"}
+        
+        if output_path:
+            path = Path(output_path)
+        else:
+            path = self.output_manager.root_dir / "配音角色.md"
+        
+        # 生成 Markdown 内容
+        lines = ["# 配音角色声线档案\n"]
+        lines.append(f"生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        lines.append(f"角色数量：{len(self.state.voice_profiles)}\n")
+        lines.append("---\n")
+        
+        for profile in self.state.voice_profiles.values():
+            lines.append(profile.to_markdown())
+            lines.append("\n---\n")
+        
+        content = "\n".join(lines)
+        
+        # 确保目录存在
+        path.parent.mkdir(parents=True, exist_ok=True)
+        
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(content)
+        
+        self.state.output_file = str(path)
+        
+        return {
+            "output_file": str(path),
+            "profiles_count": len(self.state.voice_profiles),
+        }
+    
+    def save_voice_scripts(self, output_path: str = None) -> Dict[str, Any]:
+        """
+        保存配音描述词到 Markdown 文件
+        
+        Args:
+            output_path: 输出路径（可选）
+            
+        Returns:
+            保存结果
+        """
+        if not self.state.voice_scripts:
+            return {"error": "没有配音描述词可保存"}
+        
+        if output_path:
+            path = Path(output_path)
+        else:
+            path = self.output_manager.root_dir / "配音角色台词描述词.md"
+        
+        # 生成 Markdown 内容
+        lines = ["# 配音角色台词描述词\n"]
+        lines.append(f"生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        lines.append(f"台词数量：{len(self.state.voice_scripts)}\n")
+        
+        if self.state.style_anchor:
+            lines.append(f"\n**全局风格**：{self.state.style_anchor}\n")
+        
+        lines.append("\n---\n")
+        
+        for script in self.state.voice_scripts:
+            lines.append(script.to_markdown())
+            lines.append("\n")
+        
+        content = "\n".join(lines)
+        
+        # 确保目录存在
+        path.parent.mkdir(parents=True, exist_ok=True)
+        
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(content)
+        
+        self.state.output_file = str(path)
+        
+        return {
+            "output_file": str(path),
+            "scripts_count": len(self.state.voice_scripts),
+        }
+    
+    def save_results_json(self) -> Dict[str, Any]:
+        """
+        保存结果到 JSON 文件（用于程序化处理）
+        
+        Returns:
+            保存结果
+        """
+        output_data = {
+            "created_at": datetime.now().isoformat(),
+            "screenplay_path": self.state.screenplay_path,
+            "style_anchor": self.state.style_anchor,
+            "summary": self.state.get_summary(),
+            "voice_profiles": {
+                name: profile.to_dict()
+                for name, profile in self.state.voice_profiles.items()
+            },
+            "voice_scripts": [s.to_dict() for s in self.state.voice_scripts],
+        }
+        
+        artifact = self.output_manager.save_artifact(
+            artifact_type=ArtifactType.VOICE_SCRIPTS,
+            data=output_data,
+            agent_name="voice_agent",
+            metadata={
+                "screenplay_path": self.state.screenplay_path,
+                "profiles_count": len(self.state.voice_profiles),
+                "scripts_count": len(self.state.voice_scripts),
+            }
+        )
+        
+        save_path = self.output_manager.root_dir / artifact.filepath
+        
+        return {
+            "output_file": str(save_path),
+            "artifact_id": artifact.id,
+            "profiles_count": len(self.state.voice_profiles),
+            "scripts_count": len(self.state.voice_scripts),
+        }
+    
+    # ========================================================================
+    # 完整流程
+    # ========================================================================
+    
+    def process_scene_a(self, screenplay_path: str = None) -> Dict[str, Any]:
+        """
+        场景A：生成配音角色（完整流程）
+        
+        Args:
+            screenplay_path: 剧本路径（可选）
+            
+        Returns:
+            处理结果
+        """
+        results = {}
+        
+        # 1. 加载剧本
+        if screenplay_path:
+            results["load_screenplay"] = self.load_screenplay(screenplay_path)
+        else:
+            results["load_screenplay"] = self.load_screenplay_from_project()
+        
+        # 2. 加载角色信息
+        results["load_character_info"] = self.load_character_info()
+        
+        # 3. 生成声线档案
+        char_info = results["load_character_info"].get("characters")
+        results["generate_profiles"] = self.generate_all_voice_profiles(char_info)
+        
+        # 4. 保存
+        results["save"] = self.save_voice_profiles()
+        
+        return results
+    
+    def process_scene_b(
+        self,
+        screenplay_path: str = None,
+        profiles_path: str = None,
+    ) -> Dict[str, Any]:
+        """
+        场景B：生成配音台词描述词（完整流程）
+        
+        Args:
+            screenplay_path: 剧本路径（可选）
+            profiles_path: 声线档案路径（可选）
+            
+        Returns:
+            处理结果
+        """
+        results = {}
+        
+        # 1. 加载剧本
+        if screenplay_path:
+            results["load_screenplay"] = self.load_screenplay(screenplay_path)
+        else:
+            results["load_screenplay"] = self.load_screenplay_from_project()
+        
+        # 2. 加载声线档案
+        results["load_profiles"] = self.load_voice_profiles(profiles_path)
+        
+        if not self.state.voice_profiles:
+            return {"error": "未找到角色声线档案，请先执行场景A生成配音角色"}
+        
+        # 3. 加载整体风格
+        results["load_style"] = self.load_style_anchor()
+        
+        # 4. 提取台词
+        results["extract_dialogues"] = self.extract_dialogues()
+        
+        # 5. 生成配音描述词
+        results["generate_scripts"] = self.generate_all_voice_scripts()
+        
+        # 6. 保存
+        results["save_md"] = self.save_voice_scripts()
+        results["save_json"] = self.save_results_json()
+        
+        return results

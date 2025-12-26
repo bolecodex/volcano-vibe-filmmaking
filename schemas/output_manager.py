@@ -63,6 +63,10 @@ class ArtifactType(Enum):
     EPISODE_STRUCTURE = "episode_structure"
     SCREENPLAY_REPORT = "screenplay_report"
     
+    # Phase 2.5 - 配音阶段
+    VOICE_PROFILES = "voice_profiles"
+    VOICE_SCRIPTS = "voice_scripts"
+    
     # Phase 3 - 视觉阶段
     STORYBOARDS = "storyboards"
     CHARACTER_DESIGNS = "character_designs"
@@ -154,6 +158,9 @@ class OutputManager:
         ArtifactType.DIALOGUES: OutputPhase.SCREENPLAY,
         ArtifactType.EPISODE_STRUCTURE: OutputPhase.SCREENPLAY,
         ArtifactType.SCREENPLAY_REPORT: OutputPhase.SCREENPLAY,
+        # Phase 2.5 - 配音
+        ArtifactType.VOICE_PROFILES: OutputPhase.SCREENPLAY,
+        ArtifactType.VOICE_SCRIPTS: OutputPhase.SCREENPLAY,
         # Phase 3
         ArtifactType.STORYBOARDS: OutputPhase.VISUAL,
         ArtifactType.CHARACTER_DESIGNS: OutputPhase.VISUAL,
