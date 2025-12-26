@@ -205,16 +205,13 @@ class ProjectService:
                 "project": None
             }
         
-        # 检查是否已有其他项目打开（项目隔离）
+        # 检查是否已有其他项目打开
         if self._current_project_path is not None:
-            if self._current_project_path.resolve() != project_path.resolve():
-                return {
-                    "success": False,
-                    "message": f"已有项目打开: {self._current_project_path}。请先关闭当前项目再打开新项目。",
-                    "project": None
-                }
-            # 如果是同一个项目，直接返回当前状态
-            return self._get_current_project_status()
+            if self._current_project_path.resolve() == project_path.resolve():
+                # 如果是同一个项目，直接返回当前状态
+                return self._get_current_project_status()
+            # 如果是不同项目，自动关闭当前项目
+            self.close_project()
         
         # 设置当前工作目录和当前项目路径
         os.chdir(str(project_path.resolve()))
@@ -260,19 +257,13 @@ class ProjectService:
         """
         project_path = Path(path).resolve()
         
-        # 检查是否已有其他项目打开（项目隔离）
+        # 检查是否已有其他项目打开
         if self._current_project_path is not None:
-            if self._current_project_path.resolve() != project_path.resolve():
-                return {
-                    "success": False,
-                    "message": f"已有项目打开: {self._current_project_path}。请先关闭当前项目再打开新项目。",
-                    "project": None,
-                    "is_empty": False,
-                    "has_data": False,
-                    "current_project_path": str(self._current_project_path)
-                }
-            # 如果是同一个项目，直接返回当前状态
-            return self._get_current_project_status()
+            if self._current_project_path.resolve() == project_path.resolve():
+                # 如果是同一个项目，直接返回当前状态
+                return self._get_current_project_status()
+            # 如果是不同项目，自动关闭当前项目
+            self.close_project()
         
         # 检查目录是否存在
         if not project_path.exists():

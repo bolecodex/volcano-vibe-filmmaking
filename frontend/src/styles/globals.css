@@ -16,6 +16,16 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Electron 窗口拖拽区域 */
+.window-drag-region {
+  -webkit-app-region: drag;
+}
+
+/* 拖拽区域内的可交互元素 */
+.window-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 #root {
   width: 100%;
   height: 100vh;

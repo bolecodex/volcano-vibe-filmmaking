@@ -106,46 +106,48 @@ class AgentRunner:
         })
         
         try:
-            from agents.novel_agent import ChapterSplitter
+            from agents.novel_agent import NovelChapterAgent
             
             # 获取源小说路径
             source_path = self._get_source_novel_path()
             if not source_path:
                 raise ValueError("未找到源小说文件")
             
-            # 创建切割器
-            splitter = ChapterSplitter(self.output_manager)
-            
-            # 加载内容
-            content, load_info = splitter.load_content(str(source_path))
-            
-            # 切割章节
-            chapters = splitter.split_chapters(content)
-            
-            # 审核
-            review_result = splitter.review_chapters(chapters, content)
-            
-            # 保存
-            save_result = splitter.save_chapters(
-                chapters=chapters,
-                raw_content=content,
-                input_info=load_info,
-                revision_count=0
+            # 创建 NovelChapterAgent
+            agent = NovelChapterAgent(
+                output_manager=self.output_manager,
+                llm_config=None,  # 使用全局 LLM 配置
+                verbose=False  # 后端模式不需要详细日志输出
             )
+            
+            # 使用 agent 的 process 方法进行切割（Agent 模式）
+            result = agent.process(
+                novel_file=str(source_path),
+                project_name=self.project_path.name
+            )
+            
+            if not result.get("success"):
+                raise ValueError(result.get("error", "章节切割失败"))
+            
+            # 从 agent 状态中获取结果
+            state = result.get("state", {})
+            output = state  # process 方法的输出结构不同
+            
+            chapter_count = len(state.get("chapters", []))
             
             self._report_progress({
                 "type": "progress",
                 "phase": "analysis",
                 "step": "splitting",
-                "message": f"章节切割完成，共 {len(chapters)} 章",
+                "message": f"章节切割完成，共 {chapter_count} 章",
                 "progress": 20
             })
             
             return {
                 "success": True,
-                "chapter_count": len(chapters),
-                "output_dir": save_result.get("output_dir"),
-                "review": review_result
+                "chapter_count": chapter_count,
+                "output_dir": output.get("output_dir"),
+                "review": state.get("review_result")
             }
             
         except Exception as e:

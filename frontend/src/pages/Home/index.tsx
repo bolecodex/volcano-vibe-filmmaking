@@ -61,8 +61,11 @@ export default function HomePage() {
 
   return (
     <div className="h-full flex flex-col bg-bg-primary">
+      {/* 头部拖拽区域 */}
+      <div className="h-10 window-drag-region flex-shrink-0" />
+      
       {/* 头部 Logo */}
-      <div className="pt-12 pb-8 px-12">
+      <div className="pt-4 pb-8 px-12">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center">
             <span className="text-2xl">📖✨</span>

@@ -37,3 +37,32 @@ export interface SplitChaptersResponse {
   error?: string;
 }
 
+// ============ 章节相关类型 ============
+
+export interface ChapterInfo {
+  index: number;
+  title: string;
+  char_count: number;
+  content_preview?: string;
+  status?: string;
+  issues?: string[];
+}
+
+export interface ChaptersListResponse {
+  success: boolean;
+  message: string;
+  total_count: number;
+  total_chars: number;
+  detected_pattern?: string;
+  detected_pattern_name?: string;
+  chapters: ChapterInfo[];
+}
+
+export interface ChapterDetailResponse {
+  success: boolean;
+  message: string;
+  chapter?: ChapterInfo;
+  content?: string;
+  file_path?: string;
+}
+

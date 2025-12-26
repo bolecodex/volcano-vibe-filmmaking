@@ -117,6 +117,38 @@ class SplitChaptersResponse(BaseModel):
     error: Optional[str] = None
 
 
+# ============ 章节相关 ============
+
+class ChapterInfo(BaseModel):
+    """章节基本信息"""
+    index: int = Field(..., description="章节索引（从0开始）")
+    title: str = Field(..., description="章节标题")
+    char_count: int = Field(..., description="字符数")
+    content_preview: Optional[str] = Field(None, description="内容预览")
+    status: Optional[str] = Field(None, description="状态")
+    issues: Optional[List[str]] = Field(default_factory=list, description="问题列表")
+
+
+class ChaptersListResponse(BaseModel):
+    """章节列表响应"""
+    success: bool
+    message: str
+    total_count: int = Field(0, description="总章节数")
+    total_chars: int = Field(0, description="总字符数")
+    detected_pattern: Optional[str] = Field(None, description="检测到的章节模式")
+    detected_pattern_name: Optional[str] = Field(None, description="章节模式名称")
+    chapters: List[ChapterInfo] = Field(default_factory=list, description="章节列表")
+
+
+class ChapterDetailResponse(BaseModel):
+    """章节详情响应"""
+    success: bool
+    message: str
+    chapter: Optional[ChapterInfo] = None
+    content: Optional[str] = Field(None, description="章节完整内容")
+    file_path: Optional[str] = Field(None, description="文件路径")
+
+
 # ============ 工作流相关 ============
 
 class WorkflowConfig(BaseModel):

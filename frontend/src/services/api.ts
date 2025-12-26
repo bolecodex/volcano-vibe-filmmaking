@@ -1,5 +1,11 @@
 import axios, { AxiosInstance } from 'axios';
-import type { ProjectResponse, ProjectStatus, RecentProjectsResponse } from '@/types/project';
+import type { 
+  ProjectResponse, 
+  ProjectStatus, 
+  RecentProjectsResponse,
+  ChaptersListResponse,
+  ChapterDetailResponse
+} from '@/types/project';
 
 const API_BASE = 'http://127.0.0.1:8765';
 
@@ -84,7 +90,37 @@ class ApiService {
    * 切割章节
    */
   async splitChapters() {
-    const { data } = await this.client.post('/projects/split-chapters');
+    const { data } = await this.client.post('/projects/split-chapters', null, {
+      timeout: 800000, // 800秒超时，章节切割可能耗时较长
+    });
+    return data;
+  }
+
+  /**
+   * 重新切割章节
+   */
+  async resplitChapters() {
+    const { data } = await this.client.post('/projects/resplit-chapters', null, {
+      timeout: 800000, // 800秒超时，章节切割可能耗时较长
+    });
+    return data;
+  }
+
+  // ========== 章节管理 ==========
+
+  /**
+   * 获取章节列表
+   */
+  async getChaptersList() {
+    const { data } = await this.client.get<ChaptersListResponse>('/projects/chapters');
+    return data;
+  }
+
+  /**
+   * 获取章节内容
+   */
+  async getChapterContent(chapterIndex: number) {
+    const { data } = await this.client.get<ChapterDetailResponse>(`/projects/chapters/${chapterIndex}`);
     return data;
   }
 }

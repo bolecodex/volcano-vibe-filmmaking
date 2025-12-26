@@ -227,12 +227,9 @@ def create_agent_tools(agent: "NovelChapterAgent"):
         return f"已重新排序 {len(agent.state.chapters)} 个章节"
     
     @tool
-    def save_chapters(subdir: str = "") -> str:
+    def save_chapters() -> str:
         """
         保存章节到文件
-        
-        Args:
-            subdir: 子目录名称（可选，留空使用时间戳）
             
         Returns:
             保存结果
@@ -244,8 +241,7 @@ def create_agent_tools(agent: "NovelChapterAgent"):
             chapters=agent.state.chapters,
             raw_content=agent.state.raw_content,
             input_info=agent.state.input_info,
-            revision_count=agent.state.revision_count,
-            subdir=subdir if subdir else None
+            revision_count=agent.state.revision_count
         )
         agent.state.output_dir = result["output_dir"]
         return json.dumps(result, ensure_ascii=False, indent=2)
