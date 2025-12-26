@@ -19,25 +19,6 @@ class ProjectPhase(str, Enum):
     COMPLETE = "complete"
 
 
-class WorkflowStatus(str, Enum):
-    """工作流状态"""
-    IDLE = "idle"
-    LOADING = "loading"
-    RUNNING = "running"
-    PAUSED = "paused"
-    REVIEW = "review"
-    COMPLETED = "completed"
-    ERROR = "error"
-
-
-class ReviewAction(str, Enum):
-    """审核动作"""
-    APPROVE = "approve"
-    REVISE = "revise"
-    EDIT = "edit"
-    REJECT = "reject"
-
-
 # ============ 健康检查 ============
 
 class HealthResponse(BaseModel):
@@ -149,106 +130,6 @@ class ChapterDetailResponse(BaseModel):
     file_path: Optional[str] = Field(None, description="文件路径")
 
 
-# ============ 工作流相关 ============
-
-class WorkflowConfig(BaseModel):
-    """工作流配置"""
-    llm_provider: str = Field("openrouter", description="LLM 提供商")
-    llm_model: str = Field("deepseek/deepseek-chat", description="LLM 模型")
-    skip_phases: List[str] = Field(default_factory=list, description="跳过的阶段")
-    enable_review: bool = Field(True, description="是否启用人工审核")
-    
-    # 分析阶段配置
-    extract_characters: bool = Field(True, description="是否提取角色")
-    extract_worldbuilding: bool = Field(True, description="是否提取世界观")
-    extract_narrative: bool = Field(True, description="是否提取叙事结构")
-    
-    # 剧本阶段配置
-    target_episode_count: Optional[int] = Field(12, description="目标集数")
-    episode_duration: int = Field(24, description="每集时长（分钟）")
-    adaptation_style: str = Field("standard", description="改编风格 (standard/compressed/expanded)")
-
-
-class WorkflowStartResponse(BaseModel):
-    """启动工作流响应"""
-    success: bool
-    message: str
-    workflow_id: Optional[str] = None
-    status: WorkflowStatus = WorkflowStatus.IDLE
-
-
-class WorkflowStatusResponse(BaseModel):
-    """工作流状态响应"""
-    status: WorkflowStatus
-    phase: Optional[str] = None
-    progress: int = 0
-    message: str = ""
-    current_step: Optional[str] = None
-    error: Optional[str] = None
-
-
-# ============ SSE 事件 ============
-
-class ProgressEvent(BaseModel):
-    """进度事件"""
-    type: str = "progress"
-    phase: str
-    progress: int
-    message: str
-    current_item: Optional[int] = None
-    total_items: Optional[int] = None
-    item_name: Optional[str] = None
-
-
-class PhaseCompleteEvent(BaseModel):
-    """阶段完成事件"""
-    type: str = "phase_complete"
-    phase: str
-    result_summary: Dict[str, Any]
-    duration: float  # 秒
-
-
-class WorkflowCompleteEvent(BaseModel):
-    """工作流完成事件"""
-    type: str = "complete"
-    message: str
-    outputs: Dict[str, str]
-    total_duration: float  # 秒
-
-
-class ErrorEvent(BaseModel):
-    """错误事件"""
-    type: str = "error"
-    code: str
-    message: str
-    recoverable: bool = False
-    details: Optional[Dict] = None
-
-
-# ============ 审核相关 ============
-
-class ReviewRequest(BaseModel):
-    """审核请求（服务端发送）"""
-    review_id: str
-    phase: str
-    data: Dict[str, Any]
-    message: str
-    options: List[str] = ["approve", "revise", "edit", "reject"]
-
-
-class ReviewSubmit(BaseModel):
-    """审核提交（客户端发送）"""
-    action: ReviewAction
-    feedback: Optional[str] = None
-    edited_data: Optional[Dict] = None
-
-
-class ReviewResponse(BaseModel):
-    """审核响应"""
-    success: bool
-    message: str
-
-
 # ============ 设置相关 ============
 
 class Settings(BaseModel):
@@ -266,4 +147,3 @@ class SettingsResponse(BaseModel):
     """设置响应"""
     success: bool
     settings: Settings
-

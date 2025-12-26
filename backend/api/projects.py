@@ -1,8 +1,7 @@
 """
 项目管理 API
 """
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Query, BackgroundTasks, Path as PathParam
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Query, Path as PathParam
 from typing import Optional
 from pathlib import Path
 
@@ -14,16 +13,11 @@ from ..models.schemas import (
     RecentProjectsResponse,
     UploadResponse,
     SplitChaptersResponse,
-    WorkflowConfig,
-    WorkflowStartResponse,
-    ReviewSubmit,
-    ReviewResponse,
     ChapterInfo,
     ChaptersListResponse,
     ChapterDetailResponse
 )
 from ..services.project_service import get_project_service
-from ..services.workflow_service import get_workflow_service
 from ..services.agent_runner import AgentRunner
 
 router = APIRouter()
@@ -308,110 +302,6 @@ async def resplit_chapters():
     return await _run_chapter_splitting(is_resplit=True)
 
 
-@router.post("/start", response_model=WorkflowStartResponse, summary="启动工作流")
-async def start_workflow(
-    config: WorkflowConfig,
-    background_tasks: BackgroundTasks
-):
-    """
-    启动当前项目的工作流处理（项目隔离：只能操作当前打开的项目）
-    
-    - **config**: 工作流配置
-    
-    启动后通过 SSE 接收进度更新
-    """
-    service = get_project_service()
-    current_project = service.get_current_project()
-    
-    if current_project is None:
-        raise HTTPException(status_code=400, detail="没有打开的项目，请先打开项目")
-    
-    project_path = current_project["project_path"]
-    
-    # 验证项目状态
-    status = service.check_project_status(project_path)
-    
-    if not status["exists"]:
-        raise HTTPException(status_code=404, detail="项目不存在")
-    
-    if not status["has_manifest"]:
-        raise HTTPException(status_code=400, detail="无效的项目目录")
-    
-    if not status["has_source"]:
-        raise HTTPException(status_code=400, detail="请先上传小说文件")
-    
-    # 启动工作流
-    workflow_service = get_workflow_service()
-    result = await workflow_service.start_workflow(project_path, config.model_dump())
-    
-    if not result["success"]:
-        raise HTTPException(status_code=400, detail=result["message"])
-    
-    # 在后台运行工作流
-    background_tasks.add_task(
-        workflow_service.run_workflow,
-        project_path,
-        config.model_dump()
-    )
-    
-    return WorkflowStartResponse(
-        success=True,
-        message=result["message"],
-        workflow_id=result.get("workflow_id"),
-        status=result.get("status", "idle")
-    )
-
-
-@router.post("/stop", summary="停止工作流")
-async def stop_workflow():
-    """
-    停止当前项目的工作流（项目隔离：只能操作当前打开的项目）
-    """
-    service = get_project_service()
-    current_project = service.get_current_project()
-    
-    if current_project is None:
-        raise HTTPException(status_code=400, detail="没有打开的项目，请先打开项目")
-    
-    project_path = current_project["project_path"]
-    
-    workflow_service = get_workflow_service()
-    result = await workflow_service.stop_workflow(project_path)
-    
-    return result
-
-
-@router.post("/review", response_model=ReviewResponse, summary="提交审核")
-async def submit_review(data: ReviewSubmit):
-    """
-    提交当前项目的审核结果（项目隔离：只能操作当前打开的项目）
-    
-    - **action**: 审核动作 (approve/revise/edit/reject)
-    - **feedback**: 反馈内容
-    - **edited_data**: 编辑后的数据
-    """
-    service = get_project_service()
-    current_project = service.get_current_project()
-    
-    if current_project is None:
-        raise HTTPException(status_code=400, detail="没有打开的项目，请先打开项目")
-    
-    project_path = current_project["project_path"]
-    
-    workflow_service = get_workflow_service()
-    result = await workflow_service.submit_review(
-        project_path,
-        action=data.action.value,
-        feedback=data.feedback,
-        edited_data=data.edited_data
-    )
-    
-    return ReviewResponse(
-        success=result["success"],
-        message=result["message"]
-    )
-
-
 # ============ 章节相关接口 ============
 
 @router.get("/chapters", response_model=ChaptersListResponse, summary="获取章节列表")
@@ -584,4 +474,3 @@ async def get_project(project_path: str):
         project=ProjectInfo(**result["project"]) if result.get("project") else None,
         project_path=result.get("project_path")
     )
-
