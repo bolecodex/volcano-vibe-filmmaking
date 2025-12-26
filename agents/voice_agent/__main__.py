@@ -73,6 +73,19 @@ def main():
     )
     
     parser.add_argument(
+        "--concurrent",
+        action="store_true",
+        help="使用并发模式（更快但消耗更多API配额）"
+    )
+    
+    parser.add_argument(
+        "--max-dialogues",
+        type=int,
+        default=100,
+        help="最大处理台词数（默认100，避免超时）"
+    )
+    
+    parser.add_argument(
         "--quiet",
         action="store_true",
         help="静默模式，不输出日志"
@@ -98,7 +111,12 @@ def main():
     if task == "scene_a":
         result = agent.process_scene_a(args.screenplay)
     else:
-        result = agent.process_scene_b(args.screenplay, args.profiles)
+        result = agent.process_scene_b(
+            args.screenplay, 
+            args.profiles,
+            concurrent=args.concurrent,
+            max_dialogues=args.max_dialogues,
+        )
     
     # 输出结果
     if not args.quiet:

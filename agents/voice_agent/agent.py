@@ -164,6 +164,8 @@ class VoiceAgent:
         self,
         screenplay_path: str = None,
         profiles_path: str = None,
+        concurrent: bool = False,
+        max_dialogues: int = 100,
     ) -> Dict[str, Any]:
         """
         场景B：生成配音台词描述词（快速模式）
@@ -171,12 +173,15 @@ class VoiceAgent:
         Args:
             screenplay_path: 剧本路径（可选）
             profiles_path: 声线档案路径（可选）
+            concurrent: 是否使用并发模式（更快但消耗更多API）
+            max_dialogues: 最大处理台词数（默认100，避免超时）
             
         Returns:
             处理结果
         """
         self._log("\n" + "=" * 60)
         self._log("🎙️ 配音 Agent - 场景B：生成配音台词描述词")
+        self._log(f"   模式: {'并发' if concurrent else '串行'}, 最大台词数: {max_dialogues}")
         self._log("=" * 60)
         
         # 重置状态（保留声线档案）
@@ -186,7 +191,12 @@ class VoiceAgent:
         self.messages = []
         
         try:
-            result = self.extractor.process_scene_b(screenplay_path, profiles_path)
+            result = self.extractor.process_scene_b(
+                screenplay_path, 
+                profiles_path,
+                concurrent=concurrent,
+                max_dialogues=max_dialogues,
+            )
             
             self._log("\n" + "=" * 60)
             self._log("✅ 场景B完成")

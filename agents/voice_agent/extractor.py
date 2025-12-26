@@ -7,6 +7,11 @@
 - 提取台词
 - 生成表演参数
 - 组装配音描述词
+
+优化特性：
+- 批量处理：一次LLM调用处理多条台词
+- 分段处理：长剧本自动分段
+- 并发支持：可选的并发LLM调用
 """
 
 import re
@@ -14,6 +19,7 @@ import json
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from langsmith import traceable
 
@@ -457,20 +463,72 @@ class VoiceExtractor:
     # ========================================================================
     
     @traceable(name="extract_dialogues", run_type="chain")
-    def extract_dialogues(self) -> Dict[str, Any]:
+    def extract_dialogues(self, max_dialogues: int = 100) -> Dict[str, Any]:
         """
-        从剧本中提取所有台词
+        从剧本中提取台词（优化版：分段处理长剧本）
         
+        Args:
+            max_dialogues: 最大提取台词数，默认100条（避免处理过多）
+            
         Returns:
             提取结果
         """
         if not self.state.screenplay_content:
             return {"error": "请先加载剧本"}
         
-        # 截断剧本内容
-        screenplay = self._truncate_content(self.state.screenplay_content, 8000)
+        content = self.state.screenplay_content
+        self.state.dialogues = []
         
-        prompt = DIALOGUE_EXTRACT_PROMPT.format(screenplay_content=screenplay)
+        # 如果内容较短，直接处理
+        if len(content) <= 10000:
+            self._extract_dialogues_from_chunk(content, 0)
+        else:
+            # 分段处理长剧本（按集/章节分割）
+            chunks = self._split_screenplay_into_chunks(content)
+            clip_offset = 0
+            
+            for chunk in chunks:
+                if len(self.state.dialogues) >= max_dialogues:
+                    break
+                extracted = self._extract_dialogues_from_chunk(chunk, clip_offset)
+                clip_offset += extracted
+        
+        return {
+            "status": "success",
+            "dialogue_count": len(self.state.dialogues),
+            "characters": list(set(d.character_name for d in self.state.dialogues)),
+        }
+    
+    def _split_screenplay_into_chunks(self, content: str, max_chunk_size: int = 8000) -> List[str]:
+        """将剧本按集/章节分割成多个块"""
+        # 尝试按"第X集"分割
+        chunks = re.split(r'\n(?=第[一二三四五六七八九十\d]+集)', content)
+        
+        # 如果分割后块太大，进一步分割
+        result = []
+        for chunk in chunks:
+            if len(chunk) <= max_chunk_size:
+                if chunk.strip():
+                    result.append(chunk)
+            else:
+                # 按场景分割
+                scenes = re.split(r'\n(?=\d+-\d+\s)', chunk)
+                current = ""
+                for scene in scenes:
+                    if len(current) + len(scene) <= max_chunk_size:
+                        current += scene
+                    else:
+                        if current.strip():
+                            result.append(current)
+                        current = scene
+                if current.strip():
+                    result.append(current)
+        
+        return result if result else [content[:max_chunk_size]]
+    
+    def _extract_dialogues_from_chunk(self, chunk: str, clip_offset: int) -> int:
+        """从单个块中提取台词"""
+        prompt = DIALOGUE_EXTRACT_PROMPT.format(screenplay_content=chunk)
         
         try:
             response = self._call_llm(prompt)
@@ -479,21 +537,19 @@ class VoiceExtractor:
             if not isinstance(dialogues_data, list):
                 dialogues_data = [dialogues_data]
             
-            self.state.dialogues = []
+            extracted = 0
             for data in dialogues_data:
                 if data.get("dialogue_text"):
+                    data["clip_index"] = clip_offset + extracted + 1
                     dialogue = DialogueClip.from_dict(data)
                     self.state.add_dialogue(dialogue)
+                    extracted += 1
             
-            return {
-                "status": "success",
-                "dialogue_count": len(self.state.dialogues),
-                "characters": list(set(d.character_name for d in self.state.dialogues)),
-            }
+            return extracted
             
         except Exception as e:
             self.state.errors.append(f"提取台词失败: {str(e)}")
-            return {"status": "error", "error": str(e)}
+            return 0
     
     # ========================================================================
     # 表演参数生成
@@ -544,10 +600,13 @@ class VoiceExtractor:
             }
     
     @traceable(name="generate_all_voice_scripts", run_type="chain")
-    def generate_all_voice_scripts(self) -> Dict[str, Any]:
+    def generate_all_voice_scripts(self, batch_size: int = 20) -> Dict[str, Any]:
         """
-        批量生成所有配音描述词
+        批量生成所有配音描述词（优化版：批量处理 + 并发）
         
+        Args:
+            batch_size: 每批处理的台词数量，默认20条
+            
         Returns:
             生成结果
         """
@@ -561,8 +620,9 @@ class VoiceExtractor:
         generated = 0
         errors = 0
         
+        # 预处理：为每条台词匹配声线档案
+        dialogues_with_profiles = []
         for dialogue in self.state.dialogues:
-            # 获取角色声线
             profile = self.state.get_voice_profile(dialogue.character_name)
             if not profile:
                 # 尝试模糊匹配
@@ -576,11 +636,187 @@ class VoiceExtractor:
                 errors += 1
                 continue
             
-            # 生成表演参数
-            result = self.generate_performance_params(dialogue)
-            params = PerformanceParams.from_dict(result["params"])
+            dialogues_with_profiles.append((dialogue, profile))
+        
+        # 分批处理
+        total_batches = (len(dialogues_with_profiles) + batch_size - 1) // batch_size
+        
+        for batch_idx in range(total_batches):
+            start = batch_idx * batch_size
+            end = min(start + batch_size, len(dialogues_with_profiles))
+            batch = dialogues_with_profiles[start:end]
+            
+            # 批量生成表演参数
+            batch_params = self._generate_batch_performance_params(batch)
             
             # 组装配音描述词
+            for i, (dialogue, profile) in enumerate(batch):
+                params = batch_params.get(i, PerformanceParams(
+                    emotion="平静", speed="中等", intonation="平稳",
+                    breath="平稳轻柔", volume="正常", emphasis="无明显重音"
+                ))
+                
+                script = VoiceScript(
+                    clip=dialogue,
+                    style=self.state.style_anchor,
+                    notice=DEFAULT_NOTICE,
+                    voice_profile_str=profile.to_inline_str(),
+                    performance=params,
+                )
+                
+                self.state.add_voice_script(script)
+                generated += 1
+        
+        return {
+            "status": "success",
+            "generated_count": generated,
+            "error_count": errors,
+            "total_clips": len(self.state.dialogues),
+            "batches_processed": total_batches,
+        }
+    
+    def _generate_batch_performance_params(
+        self, 
+        batch: List[tuple]
+    ) -> Dict[int, PerformanceParams]:
+        """
+        批量生成表演参数（一次LLM调用处理多条台词）
+        
+        Args:
+            batch: [(dialogue, profile), ...] 列表
+            
+        Returns:
+            {index: PerformanceParams} 字典
+        """
+        # 构建批量prompt
+        dialogues_text = []
+        for i, (dialogue, profile) in enumerate(batch):
+            dialogues_text.append(f"""
+【台词{i+1}】
+- 角色：{dialogue.character_name}
+- 场景：{dialogue.scene_desc}
+- 上下文：{dialogue.context or "无"}
+- 括号提示：{dialogue.bracket_hint or "无"}
+- 台词：「{dialogue.dialogue_text}」
+""")
+        
+        prompt = f"""为以下{len(batch)}条台词批量生成表演参数。
+
+## 台词列表
+{"".join(dialogues_text)}
+
+## 表演参数说明
+- 情绪：平静/紧张/愤怒/悲伤/惊讶/担忧/温柔/冷漠/得意/玩味等（可叠加如"担忧但克制"）
+- 语速：极慢/偏慢/中等/偏快/极快
+- 语调：平稳/上扬/下沉/先升后降/起伏较大
+- 气息：平稳轻柔/略重/急促/压抑/颤抖/哽咽感
+- 音量：气声低语/低语/偏轻/正常/偏响/高喊
+- 重音：具体字词或"无明显重音"
+
+## 输出要求
+返回JSON数组，每个元素对应一条台词：
+```json
+[
+  {{"index": 1, "emotion": "...", "speed": "...", "intonation": "...", "breath": "...", "volume": "...", "emphasis": "..."}},
+  {{"index": 2, "emotion": "...", "speed": "...", "intonation": "...", "breath": "...", "volume": "...", "emphasis": "..."}}
+]
+```
+"""
+        
+        try:
+            response = self._call_llm(prompt)
+            params_list = self._parse_json_response(response)
+            
+            if not isinstance(params_list, list):
+                params_list = [params_list]
+            
+            result = {}
+            for item in params_list:
+                idx = item.get("index", 0) - 1  # 转为0-based索引
+                if 0 <= idx < len(batch):
+                    result[idx] = PerformanceParams.from_dict(item)
+            
+            return result
+            
+        except Exception as e:
+            # 出错时返回空字典，让调用方使用默认参数
+            self.state.errors.append(f"批量生成表演参数失败: {str(e)}")
+            return {}
+    
+    def generate_all_voice_scripts_concurrent(
+        self, 
+        batch_size: int = 20,
+        max_workers: int = 3
+    ) -> Dict[str, Any]:
+        """
+        并发批量生成所有配音描述词（更快但消耗更多API配额）
+        
+        Args:
+            batch_size: 每批处理的台词数量
+            max_workers: 最大并发数
+            
+        Returns:
+            生成结果
+        """
+        if not self.state.dialogues:
+            return {"error": "请先提取台词"}
+        
+        if not self.state.voice_profiles:
+            return {"error": "请先生成角色声线档案"}
+        
+        # 预处理：为每条台词匹配声线档案
+        dialogues_with_profiles = []
+        errors = 0
+        
+        for dialogue in self.state.dialogues:
+            profile = self.state.get_voice_profile(dialogue.character_name)
+            if not profile:
+                for name, p in self.state.voice_profiles.items():
+                    if name in dialogue.character_name or dialogue.character_name in name:
+                        profile = p
+                        break
+            
+            if not profile:
+                self.state.errors.append(f"未找到角色 {dialogue.character_name} 的声线档案")
+                errors += 1
+                continue
+            
+            dialogues_with_profiles.append((dialogue, profile))
+        
+        # 分批
+        batches = []
+        for i in range(0, len(dialogues_with_profiles), batch_size):
+            batches.append((i, dialogues_with_profiles[i:i+batch_size]))
+        
+        # 并发处理
+        all_results = {}
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {
+                executor.submit(self._generate_batch_performance_params, batch): batch_idx
+                for batch_idx, batch in batches
+            }
+            
+            for future in as_completed(futures):
+                batch_idx = futures[future]
+                try:
+                    batch_params = future.result()
+                    # 调整索引到全局
+                    for local_idx, params in batch_params.items():
+                        global_idx = batch_idx + local_idx
+                        all_results[global_idx] = params
+                except Exception as e:
+                    self.state.errors.append(f"批次{batch_idx}处理失败: {str(e)}")
+        
+        # 组装配音描述词
+        self.state.voice_scripts = []
+        generated = 0
+        
+        for i, (dialogue, profile) in enumerate(dialogues_with_profiles):
+            params = all_results.get(i, PerformanceParams(
+                emotion="平静", speed="中等", intonation="平稳",
+                breath="平稳轻柔", volume="正常", emphasis="无明显重音"
+            ))
+            
             script = VoiceScript(
                 clip=dialogue,
                 style=self.state.style_anchor,
@@ -597,6 +833,8 @@ class VoiceExtractor:
             "generated_count": generated,
             "error_count": errors,
             "total_clips": len(self.state.dialogues),
+            "batches_processed": len(batches),
+            "mode": "concurrent",
         }
 
     # ========================================================================
@@ -770,6 +1008,8 @@ class VoiceExtractor:
         self,
         screenplay_path: str = None,
         profiles_path: str = None,
+        concurrent: bool = False,
+        max_dialogues: int = 100,
     ) -> Dict[str, Any]:
         """
         场景B：生成配音台词描述词（完整流程）
@@ -777,6 +1017,8 @@ class VoiceExtractor:
         Args:
             screenplay_path: 剧本路径（可选）
             profiles_path: 声线档案路径（可选）
+            concurrent: 是否使用并发模式（更快但消耗更多API）
+            max_dialogues: 最大处理台词数（默认100，避免超时）
             
         Returns:
             处理结果
@@ -798,11 +1040,14 @@ class VoiceExtractor:
         # 3. 加载整体风格
         results["load_style"] = self.load_style_anchor()
         
-        # 4. 提取台词
-        results["extract_dialogues"] = self.extract_dialogues()
+        # 4. 提取台词（限制数量避免超时）
+        results["extract_dialogues"] = self.extract_dialogues(max_dialogues=max_dialogues)
         
-        # 5. 生成配音描述词
-        results["generate_scripts"] = self.generate_all_voice_scripts()
+        # 5. 生成配音描述词（选择并发或串行模式）
+        if concurrent:
+            results["generate_scripts"] = self.generate_all_voice_scripts_concurrent()
+        else:
+            results["generate_scripts"] = self.generate_all_voice_scripts()
         
         # 6. 保存
         results["save_md"] = self.save_voice_scripts()
