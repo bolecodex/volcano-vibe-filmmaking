@@ -29,14 +29,23 @@ class ChapterSplitter:
     负责小说内容的切割和整理核心逻辑
     """
     
-    # 切割质量阈值
-    MIN_CHAPTER_LENGTH = 300        # 最小章节长度
+    # 切割质量阈值（优化：降低最小长度阈值）
+    MIN_CHAPTER_LENGTH = 100        # 最小章节长度（从300降到100，适应短篇/古典小说）
     MAX_CHAPTER_LENGTH = 50000      # 最大章节长度
-    IDEAL_MIN_LENGTH = 1000         # 理想最小长度
+    IDEAL_MIN_LENGTH = 500          # 理想最小长度（从1000降到500）
     IDEAL_MAX_LENGTH = 20000        # 理想最大长度
     
-    # 章节标记正则模式（按优先级排序）
+    # 大纲检测阈值
+    OUTLINE_MIN_GAP = 150           # 章节标记间最小间距（小于此值视为大纲）
+    OUTLINE_LIST_RATIO = 2.0        # 列表符号与章节标记的比例阈值
+    
+    # 章节标记正则模式（优化：特殊章节放最前面，增加更多格式）
     CHAPTER_PATTERNS = [
+        # 特殊章节优先匹配（序章、楔子等）
+        (r'^(序章|序|楔子|引子|前言|尾声|后记|番外|终章|附录)', "特殊章节"),
+        # 带编号的特殊章节
+        (r'^番外[一二三四五六七八九十\d]+', "番外编号"),              # 番外一、番外1
+        # 标准中文格式
         (r'^第[一二三四五六七八九十百千万零〇]+章', "中文数字章"),     # 第一章
         (r'^第\d+章', "阿拉伯数字章"),                               # 第1章
         (r'^第[一二三四五六七八九十百千万零〇]+集', "中文数字集"),     # 第一集
@@ -45,12 +54,15 @@ class ChapterSplitter:
         (r'^第\d+回', "阿拉伯数字回"),                               # 第1回
         (r'^第[一二三四五六七八九十百千万零〇]+节', "中文数字节"),     # 第一节
         (r'^第\d+节', "阿拉伯数字节"),                               # 第1节
+        (r'^第[一二三四五六七八九十百千万零〇]+卷', "中文数字卷"),     # 第一卷
+        (r'^第\d+卷', "阿拉伯数字卷"),                               # 第1卷
         (r'^第[一二三四五六七八九十百千万零〇]+幕', "中文数字幕"),     # 第一幕
         (r'^第\d+幕', "阿拉伯数字幕"),                               # 第1幕
+        # 英文格式
         (r'^[Cc]hapter\s*\d+', "英文Chapter"),                      # Chapter 1
-        (r'^[Cc]hapter\s*[IVXLC]+', "罗马数字Chapter"),              # Chapter I
-        (r'^卷[一二三四五六七八九十]+', "卷"),                       # 卷一
-        (r'^序章|^楔子|^引子|^尾声|^后记|^番外', "特殊章节"),         # 特殊章节
+        (r'^[Cc]hapter\s*[IVXLCDM]+', "罗马数字Chapter"),            # Chapter I (扩展罗马数字)
+        # 卷格式
+        (r'^卷[一二三四五六七八九十百]+', "卷"),                     # 卷一
     ]
     
     def __init__(self, output_manager: OutputManager):
@@ -65,7 +77,8 @@ class ChapterSplitter:
         # 记录检测到的模式
         self._detected_pattern = None
         self._detected_pattern_name = None
-    
+        self._is_outline = False
+
     # ========================================================================
     # 输入检测与加载
     # ========================================================================
@@ -175,7 +188,7 @@ class ChapterSplitter:
             return input_source, {**input_info, "loaded_chars": len(input_source)}
         
         raise ValueError(f"不支持的输入类型: {input_type}")
-    
+
     # ========================================================================
     # 章节切割
     # ========================================================================
@@ -205,7 +218,71 @@ class ChapterSplitter:
         
         return best_pattern, best_name, best_count
     
-    def detect_all_potential_markers(self, content: str) -> Dict[str, List[str]]:
+    def find_all_chapter_patterns(self, content: str, min_matches: int = 2) -> List[Tuple[str, str, int]]:
+        """
+        检测所有有效的章节模式（用于混合格式支持）
+        
+        Args:
+            content: 小说内容
+            min_matches: 最小匹配数
+            
+        Returns:
+            [(正则模式, 模式名称, 匹配数量), ...]
+        """
+        valid_patterns = []
+        for pattern, name in self.CHAPTER_PATTERNS:
+            matches = re.findall(pattern, content, re.MULTILINE)
+            if len(matches) >= min_matches:
+                valid_patterns.append((pattern, name, len(matches)))
+        return valid_patterns
+    
+    def is_outline_format(self, content: str, pattern: str) -> bool:
+        """
+        检测是否为大纲格式
+        
+        大纲特征：
+        1. 章节标记间距过小（<150字符）
+        2. 大量列表符号（-、•、*）
+        3. 标题后紧跟冒号和描述
+        
+        Args:
+            content: 小说内容
+            pattern: 章节正则模式
+            
+        Returns:
+            是否为大纲格式
+        """
+        markers = list(re.finditer(pattern, content, re.MULTILINE))
+        if len(markers) < 2:
+            return False
+        
+        # 特征1: 章节标记间距过小
+        positions = [m.start() for m in markers]
+        gaps = [positions[i+1] - positions[i] for i in range(len(positions)-1)]
+        avg_gap = sum(gaps) / len(gaps)
+        if avg_gap < self.OUTLINE_MIN_GAP:
+            return True
+        
+        # 特征2: 大量列表符号
+        list_markers = len(re.findall(r'^[\-•\*]\s', content, re.MULTILINE))
+        if list_markers > len(markers) * self.OUTLINE_LIST_RATIO:
+            return True
+        
+        # 特征3: 多数标题后紧跟冒号
+        colon_titles = 0
+        for m in markers:
+            line_end = content.find('\n', m.end())
+            if line_end == -1:
+                line_end = len(content)
+            line = content[m.start():line_end]
+            if '：' in line or ':' in line:
+                colon_titles += 1
+        if colon_titles > len(markers) * 0.5:
+            return True
+        
+        return False
+    
+    def detect_all_potential_markers(self, content: str) -> Dict[str, Any]:
         """
         检测内容中所有可能的章节标记
         
@@ -227,7 +304,7 @@ class ChapterSplitter:
                     "samples": matches[:5]  # 最多显示5个样本
                 }
         return results
-    
+
     def find_chapter_markers(self, content: str, pattern: Optional[str] = None) -> List[Dict[str, Any]]:
         """
         查找章节标记
@@ -263,6 +340,12 @@ class ChapterSplitter:
         if pattern is None:
             return []
         
+        # 检测是否为大纲格式
+        if self.is_outline_format(content, pattern):
+            self._is_outline = True
+            return []  # 大纲格式不切割，返回空让 fallback 处理
+        self._is_outline = False
+        
         markers = []
         for match in re.finditer(pattern, content, re.MULTILINE):
             # 获取完整行作为标题
@@ -283,10 +366,10 @@ class ChapterSplitter:
                     is_outline = True
             
             # 检查下一行是否紧跟另一个章节标记（大纲特征）
-            next_100 = content[match.end():match.end()+100]
-            if re.search(pattern, next_100, re.MULTILINE):
-                next_match = re.search(pattern, next_100, re.MULTILINE)
-                if next_match and next_match.start() < 30:
+            next_150 = content[match.end():match.end()+150]
+            if re.search(pattern, next_150, re.MULTILINE):
+                next_match = re.search(pattern, next_150, re.MULTILINE)
+                if next_match and next_match.start() < 50:  # 间距小于50字符
                     is_outline = True
             
             if not is_outline:
@@ -305,17 +388,28 @@ class ChapterSplitter:
         
         return deduplicated
     
-    def split_chapters(self, content: str, pattern: Optional[str] = None) -> List[ChapterInfo]:
+    def split_chapters(self, content: str, pattern: Optional[str] = None, enable_multi_pattern: bool = False) -> List[ChapterInfo]:
         """
         切割章节
         
         Args:
             content: 小说内容
             pattern: 自定义正则模式（建议留空使用自动检测）
+            enable_multi_pattern: 是否启用多模式混合切割
             
         Returns:
             章节列表
         """
+        # 如果启用多模式，合并所有有效模式
+        if enable_multi_pattern and pattern is None:
+            all_patterns = self.find_all_chapter_patterns(content)
+            if len(all_patterns) > 1:
+                # 合并多个模式
+                combined = '|'.join(f'({p[0]})' for p in all_patterns)
+                pattern = combined
+                self._detected_pattern = combined
+                self._detected_pattern_name = "混合模式: " + ", ".join(p[1] for p in all_patterns)
+        
         markers = self.find_chapter_markers(content, pattern)
         
         if not markers:
@@ -359,7 +453,7 @@ class ChapterSplitter:
             ))
         
         return chapters
-    
+
     def split_by_paragraphs(self, content: str, target_length: int = 5000) -> List[ChapterInfo]:
         """
         按段落分割（没有章节标记时的备选方案）
@@ -421,13 +515,14 @@ class ChapterSplitter:
             "detected_pattern": self._detected_pattern,
             "detected_pattern_name": self._detected_pattern_name,
             "used_fallback": self._detected_pattern is None,
+            "is_outline": getattr(self, '_is_outline', False),
         }
         
         if hasattr(self, '_potential_markers') and self._potential_markers:
             info["potential_markers"] = self._potential_markers
         
         return info
-    
+
     # ========================================================================
     # 章节审核
     # ========================================================================
@@ -447,11 +542,14 @@ class ChapterSplitter:
         merge_suggestions = []
         split_suggestions = []
         
+        # 检测是否为大纲格式
+        is_outline = getattr(self, '_is_outline', False)
+        
         for i, chapter in enumerate(chapters):
             chapter.issues = []  # 重置问题列表
             
-            # 检查字数
-            if chapter.char_count < self.MIN_CHAPTER_LENGTH:
+            # 检查字数（大纲格式不检查短章节）
+            if chapter.char_count < self.MIN_CHAPTER_LENGTH and not is_outline:
                 issue = f"章节 {chapter.index} 过短 ({chapter.char_count} 字)"
                 issues.append({"index": chapter.index, "issue": issue, "type": "too_short"})
                 chapter.issues.append(issue)
@@ -470,11 +568,15 @@ class ChapterSplitter:
                 issues.append({"index": chapter.index, "issue": issue, "type": "bad_title"})
                 chapter.issues.append(issue)
             
-            # 检查内容开头（是否像大纲描述）
-            if '：' in chapter.title and len(chapter.content) < 500:
-                issue = f"章节 {chapter.index} 可能是大纲描述而非正文"
-                issues.append({"index": chapter.index, "issue": issue, "type": "maybe_outline"})
-                chapter.issues.append(issue)
+            # 检查内容开头（是否像大纲描述）- 更严格的检测
+            if ('：' in chapter.title or ':' in chapter.title) and len(chapter.content) < 300:
+                # 检查内容是否主要是列表
+                list_lines = len(re.findall(r'^[\-•\*]\s', chapter.content, re.MULTILINE))
+                total_lines = chapter.content.count('\n') + 1
+                if list_lines > total_lines * 0.3:  # 超过30%是列表
+                    issue = f"章节 {chapter.index} 可能是大纲描述而非正文"
+                    issues.append({"index": chapter.index, "issue": issue, "type": "maybe_outline"})
+                    chapter.issues.append(issue)
             
             chapter.status = ChapterStatus.REVIEWED
         
@@ -495,6 +597,9 @@ class ChapterSplitter:
             if self._detected_pattern_name:
                 for name, info in all_potential.items():
                     if name != self._detected_pattern_name and info["count"] >= 2:
+                        # 排除混合模式中已包含的
+                        if "混合模式" in (self._detected_pattern_name or "") and name in self._detected_pattern_name:
+                            continue
                         unrecognized_markers[name] = info
             elif all_potential:
                 # 完全没有检测到模式，所有潜在标记都是未识别的
@@ -520,6 +625,7 @@ class ChapterSplitter:
             "detected_pattern": self._detected_pattern,
             "detected_pattern_name": self._detected_pattern_name,
             "fallback_used": fallback_used,
+            "is_outline": is_outline,
         }
         
         if unrecognized_markers:
@@ -527,7 +633,7 @@ class ChapterSplitter:
             result["recommendation"] = f"发现 {len(unrecognized_markers)} 种未识别的章节格式，建议检查是否需要重新切割"
         
         return result
-    
+
     # ========================================================================
     # 章节修改
     # ========================================================================
@@ -706,7 +812,7 @@ class ChapterSplitter:
         for i, ch in enumerate(chapters):
             ch.index = i
         return chapters
-    
+
     # ========================================================================
     # 章节保存
     # ========================================================================
