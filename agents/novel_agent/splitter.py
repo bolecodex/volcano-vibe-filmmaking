@@ -423,18 +423,19 @@ class ChapterSplitter:
         
         chapters = []
         
-        # 处理第一个章节之前的内容（可能是前言/大纲）
-        if markers[0]["position"] > 100:
-            preface_content = content[:markers[0]["position"]].strip()
-            if preface_content:
-                chapters.append(ChapterInfo(
-                    index=0,
-                    title="前言/大纲",
-                    content=preface_content,
-                    start_position=0,
-                    end_position=markers[0]["position"],
-                    status=ChapterStatus.SPLIT
-                ))
+        # 跳过第一个章节之前的内容（前言/大纲），不作为章节输出
+        # 如果需要保留，可以取消下面的注释
+        # if markers[0]["position"] > 100:
+        #     preface_content = content[:markers[0]["position"]].strip()
+        #     if preface_content:
+        #         chapters.append(ChapterInfo(
+        #             index=0,
+        #             title="前言/大纲",
+        #             content=preface_content,
+        #             start_position=0,
+        #             end_position=markers[0]["position"],
+        #             status=ChapterStatus.SPLIT
+        #         ))
         
         # 按标记切割
         for i, marker in enumerate(markers):
