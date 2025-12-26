@@ -90,8 +90,8 @@ class NovelChapterAgent:
         # 切割状态
         self.state = SplitState()
         
-        # 创建 DeepAgent
-        self._create_agent()
+        # DeepAgent 延迟创建（仅在非快速模式使用）
+        self.agent = None
     
     def _log(self, message: str):
         """输出日志"""
@@ -173,6 +173,10 @@ class NovelChapterAgent:
 5. 修正问题
 6. save_chapters 保存
 7. generate_summary 总结"""
+        
+        # 延迟创建 Agent
+        if self.agent is None:
+            self._create_agent()
         
         # 调用 Agent
         messages = [HumanMessage(content=task)]
@@ -358,6 +362,10 @@ class NovelChapterAgent:
 输入: {input_source}
 
 步骤：detect_input_type → load_novel_content → split_into_chapters → review_chapters → 修正 → save_chapters → generate_summary"""
+        
+        # 延迟创建 Agent
+        if self.agent is None:
+            self._create_agent()
         
         messages = [HumanMessage(content=task)]
         

@@ -1,7 +1,7 @@
 {
   "project_name": "novel",
   "created_at": "2025-12-25T16:23:18.500313",
-  "updated_at": "2025-12-25T16:23:35.434309",
+  "updated_at": "2025-12-26T10:14:42.826492",
   "source_novel": "",
   "current_phase": "phase1_analysis",
   "artifacts": [
@@ -32,6 +32,23 @@
       "metadata": {
         "chapter_count": 2,
         "total_chars": 795
+      }
+    },
+    {
+      "id": "9b7e59df",
+      "type": "style_anchor",
+      "phase": "phase1_analysis",
+      "agent_name": "style_anchor_agent",
+      "created_at": "2025-12-26T10:14:42.826158",
+      "updated_at": "2025-12-26T10:14:42.826166",
+      "version": 1,
+      "filepath": "phase1_analysis/style_anchor.json",
+      "file_size": 2773,
+      "checksum": "9cd2ba26827ce792aa250e5d9b81ac0f",
+      "metadata": {
+        "source": "/Users/lihai/novel_split/phase1_analysis/chapters",
+        "chapter_count": 6,
+        "sample_count": 3
       }
     }
   ],
