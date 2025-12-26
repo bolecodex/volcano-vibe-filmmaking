@@ -214,7 +214,72 @@ async def upload_novel(
         message=result["message"],
         file_path=result.get("file_path"),
         file_size=result.get("file_size"),
-        encoding=result.get("encoding")
+        encoding=result.get("encoding"),
+        project_path=result.get("project_path")
+    )
+
+
+from pydantic import BaseModel
+
+class UploadByPathRequest(BaseModel):
+    file_path: str
+    encoding: str = "utf-8"
+
+
+@router.post("/upload-by-path", response_model=UploadResponse, summary="通过路径上传小说文件")
+async def upload_novel_by_path(request: UploadByPathRequest):
+    """
+    通过文件路径上传小说文件到当前打开的项目
+    
+    - **file_path**: 小说文件的完整路径
+    - **encoding**: 文件编码，默认 utf-8
+    
+    支持的文件格式: .txt, .md
+    """
+    file_path = Path(request.file_path)
+    
+    # 验证文件存在
+    if not file_path.exists():
+        raise HTTPException(status_code=400, detail=f"文件不存在: {request.file_path}")
+    
+    # 验证文件类型
+    if not file_path.name.lower().endswith(('.txt', '.md')):
+        raise HTTPException(
+            status_code=400,
+            detail="不支持的文件格式，请选择 .txt 或 .md 文件"
+        )
+    
+    # 读取文件内容
+    try:
+        with open(file_path, 'rb') as f:
+            content = f.read()
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"读取文件失败: {str(e)}")
+    
+    if len(content) == 0:
+        raise HTTPException(status_code=400, detail="文件为空")
+    
+    # 文件大小限制 (50MB)
+    if len(content) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="文件太大，最大支持 50MB")
+    
+    service = get_project_service()
+    result = service.upload_novel(
+        file_content=content,
+        filename=file_path.name,
+        encoding=request.encoding
+    )
+    
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    
+    return UploadResponse(
+        success=True,
+        message=result["message"],
+        file_path=result.get("file_path"),
+        file_size=result.get("file_size"),
+        encoding=result.get("encoding"),
+        project_path=result.get("project_path")
     )
 
 

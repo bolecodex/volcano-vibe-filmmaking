@@ -25,6 +25,13 @@ const api = {
     openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
     showItemInFolder: (path: string) => ipcRenderer.invoke('shell:showItemInFolder', path),
   },
+
+  // ========== 应用路径 ==========
+  app: {
+    getPath: (name: 'home' | 'appData' | 'userData' | 'desktop' | 'documents') => 
+      ipcRenderer.invoke('app:getPath', name),
+    getAppPath: () => ipcRenderer.invoke('app:getAppPath'),
+  },
 };
 
 // 暴露到全局

@@ -1,7 +1,18 @@
 {
-  "name": "novel-to-anime-studio",
+  "name": "ai-movie",
   "version": "1.0.0",
-  "description": "小说影视化智能助手桌面应用",
+  "description": "AI影视 - 智能创作工具",
+  "productName": "AI影视",
+  "build": {
+    "appId": "com.sutui.aimovie",
+    "productName": "AI影视",
+    "mac": {
+      "category": "public.app-category.productivity"
+    },
+    "win": {
+      "target": ["nsis"]
+    }
+  },
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

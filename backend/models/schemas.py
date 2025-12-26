@@ -86,6 +86,7 @@ class UploadResponse(BaseModel):
     file_path: Optional[str] = None
     file_size: Optional[int] = None
     encoding: Optional[str] = None
+    project_path: Optional[str] = None
 
 
 class SplitChaptersResponse(BaseModel):

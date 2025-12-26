@@ -5,12 +5,13 @@ import { electronApp, is } from '@electron-toolkit/utils';
 function createWindow(): void {
   // 创建浏览器窗口
   const mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 800,
-    minHeight: 600,
+    width: 1400,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 700,
     show: false,
     autoHideMenuBar: true,
+    title: 'AI影视',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -18,7 +19,7 @@ function createWindow(): void {
       nodeIntegration: false,
     },
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#1a1a1e',
   });
 
   mainWindow.on('ready-to-show', () => {
@@ -77,7 +78,7 @@ app.whenReady().then(() => {
   });
 
   // 设置应用用户模型 ID (Windows)
-  electronApp.setAppUserModelId('com.novelanime.studio');
+  electronApp.setAppUserModelId('com.sutui.aimovie');
 
   // 默认情况下，macOS 应用在点击 dock 图标时会重新创建窗口
   app.on('activate', function () {
@@ -159,5 +160,15 @@ ipcMain.handle('shell:openExternal', (_, url: string) => {
 
 ipcMain.handle('shell:showItemInFolder', (_, path: string) => {
   shell.showItemInFolder(path);
+});
+
+// 获取应用路径
+ipcMain.handle('app:getPath', (_, name: 'home' | 'appData' | 'userData' | 'desktop' | 'documents') => {
+  return app.getPath(name);
+});
+
+// 获取应用安装路径
+ipcMain.handle('app:getAppPath', () => {
+  return app.getAppPath();
 });
 

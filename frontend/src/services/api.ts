@@ -87,6 +87,17 @@ class ApiService {
   }
 
   /**
+   * 通过文件路径上传小说
+   */
+  async uploadNovelByPath(filePath: string, encoding: string = 'utf-8') {
+    const { data } = await this.client.post('/projects/upload-by-path', {
+      file_path: filePath,
+      encoding,
+    });
+    return data;
+  }
+
+  /**
    * 切割章节
    */
   async splitChapters() {

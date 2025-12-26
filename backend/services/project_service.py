@@ -482,7 +482,8 @@ class ProjectService:
                 "message": f"文件上传成功: {filename}",
                 "file_path": str(file_path),
                 "file_size": len(text_content.encode('utf-8')),
-                "encoding": encoding
+                "encoding": encoding,
+                "project_path": str(project_dir)
             }
             
         except Exception as e:
