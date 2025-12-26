@@ -1,0 +1,163 @@
+import { app, shell, BrowserWindow, dialog, ipcMain, session } from 'electron';
+import { join } from 'path';
+import { electronApp, is } from '@electron-toolkit/utils';
+
+function createWindow(): void {
+  // 创建浏览器窗口
+  const mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 800,
+    minHeight: 600,
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    backgroundColor: '#1a1a1a',
+  });
+
+  mainWindow.on('ready-to-show', () => {
+    mainWindow.show();
+  });
+
+  mainWindow.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url);
+    return { action: 'deny' };
+  });
+
+  // 加载应用
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
+    console.log('Loading renderer URL:', rendererUrl);
+    mainWindow.loadURL(rendererUrl).catch((err) => {
+      console.error('Failed to load URL:', err);
+    });
+  } else {
+    const filePath = join(__dirname, '../renderer/index.html');
+    console.log('Loading file:', filePath);
+    mainWindow.loadFile(filePath);
+  }
+  
+  // 监听页面加载事件
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    console.error('Page failed to load:', {
+      errorCode,
+      errorDescription,
+      validatedURL,
+    });
+  });
+  
+  mainWindow.webContents.on('did-finish-load', () => {
+    console.log('Page finished loading');
+  });
+}
+
+// 当 Electron 完成初始化并准备创建浏览器窗口时调用此方法
+app.whenReady().then(() => {
+  // 设置 Content Security Policy（必须在创建窗口之前设置）
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [
+          "default-src 'self'; " +
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+          "style-src 'self' 'unsafe-inline'; " +
+          "img-src 'self' data: https:; " +
+          "font-src 'self' data:; " +
+          "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:*;"
+        ],
+      },
+    });
+  });
+
+  // 设置应用用户模型 ID (Windows)
+  electronApp.setAppUserModelId('com.novelanime.studio');
+
+  // 默认情况下，macOS 应用在点击 dock 图标时会重新创建窗口
+  app.on('activate', function () {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+
+  // 创建窗口
+  createWindow();
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+});
+
+// ========== IPC 处理器 ==========
+
+// 文件操作
+ipcMain.handle('file:openFolder', async () => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openDirectory'],
+    title: '选择项目文件夹',
+  });
+
+  if (result.canceled) {
+    return null;
+  }
+
+  return result.filePaths[0];
+});
+
+ipcMain.handle('file:openFile', async (_, options?: Electron.OpenDialogOptions) => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: [
+      { name: '文本文件', extensions: ['txt', 'md'] },
+      { name: '所有文件', extensions: ['*'] },
+    ],
+    ...options,
+  });
+
+  if (result.canceled) {
+    return null;
+  }
+
+  return result.filePaths[0];
+});
+
+// 窗口操作
+ipcMain.handle('window:minimize', (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  window?.minimize();
+});
+
+ipcMain.handle('window:maximize', (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (window?.isMaximized()) {
+    window.unmaximize();
+  } else {
+    window?.maximize();
+  }
+});
+
+ipcMain.handle('window:close', (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  window?.close();
+});
+
+ipcMain.handle('window:isMaximized', (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  return window?.isMaximized() ?? false;
+});
+
+// Shell 操作
+ipcMain.handle('shell:openExternal', (_, url: string) => {
+  shell.openExternal(url);
+});
+
+ipcMain.handle('shell:showItemInFolder', (_, path: string) => {
+  shell.showItemInFolder(path);
+});
+
