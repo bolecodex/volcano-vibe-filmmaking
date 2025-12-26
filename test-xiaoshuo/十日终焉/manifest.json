@@ -1,0 +1,74 @@
+{
+  "project_name": "十日终焉",
+  "created_at": "2025-12-26T14:42:02.147714",
+  "updated_at": "2025-12-26T14:59:59.100687",
+  "source_novel": "/Users/x013/Desktop/project/novel_split/test-xiaoshuo/十日终焉.txt",
+  "current_phase": "phase1_analysis",
+  "artifacts": [
+    {
+      "id": "e14d181e",
+      "type": "chapters",
+      "phase": "phase1_analysis",
+      "agent_name": "novel_agent",
+      "created_at": "2025-12-26T14:42:02.160522",
+      "updated_at": "2025-12-26T14:42:02.179923",
+      "version": 20,
+      "filepath": "phase1_analysis/chapters/index.json",
+      "file_size": 2447,
+      "checksum": "4eb3568e800ad2702d7be8033b8b7687",
+      "metadata": null
+    },
+    {
+      "id": "e55125b8",
+      "type": "chapters_metadata",
+      "phase": "phase1_analysis",
+      "agent_name": "novel_agent",
+      "created_at": "2025-12-26T14:42:02.181102",
+      "updated_at": "2025-12-26T14:42:02.181104",
+      "version": 1,
+      "filepath": "phase1_analysis/chapters_metadata.json",
+      "file_size": 9763,
+      "checksum": "afe47e2d06aa6cd84b7dd65781e1c66f",
+      "metadata": {
+        "chapter_count": 20,
+        "total_chars": 46886
+      }
+    },
+    {
+      "id": "8812e04d",
+      "type": "style_anchor",
+      "phase": "phase1_analysis",
+      "agent_name": "style_anchor_agent",
+      "created_at": "2025-12-26T14:59:08.601351",
+      "updated_at": "2025-12-26T14:59:08.601364",
+      "version": 1,
+      "filepath": "phase1_analysis/style_anchor.json",
+      "file_size": 2819,
+      "checksum": "01dbf1082c70452b691fa26ca776b3d0",
+      "metadata": {
+        "source": "/Users/x013/Desktop/project/novel_split/test-xiaoshuo/十日终焉/phase1_analysis/chapters",
+        "chapter_count": 20,
+        "sample_count": 3
+      }
+    },
+    {
+      "id": "a8a8fe2d",
+      "type": "screenplay",
+      "phase": "phase2_screenplay",
+      "agent_name": "screenplay_agent",
+      "created_at": "2025-12-26T14:59:59.100563",
+      "updated_at": "2025-12-26T14:59:59.100566",
+      "version": 1,
+      "filepath": "phase2_screenplay/screenplay.json",
+      "file_size": 77959,
+      "checksum": "77d62ba1f5901354ca78b74d0d341dda",
+      "metadata": {
+        "total_episodes": 2,
+        "total_scenes": 37,
+        "strategy": "compressed"
+      }
+    }
+  ],
+  "review_history": [],
+  "settings": {}
+}
