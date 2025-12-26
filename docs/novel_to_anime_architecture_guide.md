@@ -71,7 +71,7 @@
                     ┌─────────────────────────────────────┐
                     │      🎯 总导演 Agent                 │
                     │   (Director / Orchestrator)         │
-                    │   负责流程协调、质量把控              │
+                    │   负责流程协调、质量把控 [规划中]      │
                     └─────────────────┬───────────────────┘
                                       │
           ┌───────────────────────────┼───────────────────────────┐
@@ -79,13 +79,18 @@
           ▼                           ▼                           ▼
 ┌─────────────────────┐   ┌─────────────────────┐   ┌─────────────────────┐
 │  📖 Phase 1         │   │  ✍️ Phase 2         │   │  🎨 Phase 3         │
-│  文本分析阶段        │   │  剧本创作阶段        │   │  视觉制作阶段        │
+│  文本分析阶段        │   │  剧本创作阶段        │   │  视觉/配音阶段       │
 ├─────────────────────┤   ├─────────────────────┤   ├─────────────────────┤
-│ • 输入处理Agent     │   │ • 剧本编剧Agent     │   │ • 分镜设计Agent     │
-│ • 章节切割Agent     │   │ • 对白优化Agent     │   │ • 角色设计Agent     │
-│ • 人物提取Agent     │   │ • 场景描述Agent     │   │ • 场景绘制Agent     │
-│ • 叙事结构Agent     │   │ • 节奏控制Agent     │   │ • 动态生成Agent     │
-│ • 世界观构建Agent   │   │                     │   │                     │
+│ ✅ NovelChapterAgent│   │ ✅ ScreenplayAgent  │   │ ✅ VoiceAgent       │
+│    (章节切割)        │   │   (剧本编剧)         │   │    (配音描述)        │
+│ ✅ CharacterAgent   │   │   • 场景提取         │   │ ✅ StyleAnchorAgent │
+│    (人物提取)        │   │   • 对白优化         │   │    (风格锚点)        │
+│ ✅ NarrativeAgent   │   │   • 节奏控制         │   │ ⏳ 分镜设计Agent    │
+│    (叙事结构)        │   │   • 集数划分         │   │ ⏳ 角色设计Agent    │
+│ ✅ SummaryAgent     │   │                     │   │ ⏳ 场景绘制Agent    │
+│    (章节概要)        │   │                     │   │ ⏳ 动态生成Agent    │
+│ ✅ WorldbuildingAgent│   │                     │   │                     │
+│    (世界观构建)       │   │                     │   │                     │
 └─────────────────────┘   └─────────────────────┘   └─────────────────────┘
           │                           │                           │
           ▼                           ▼                           ▼
@@ -93,6 +98,8 @@
     │ 🔴 审核点1 │             │ 🔴 审核点2 │             │ 🔴 审核点3 │
     │ 分析审核   │             │ 剧本审核   │             │ 最终审核   │
     └───────────┘             └───────────┘             └───────────┘
+
+图例: ✅ 已实现  ⏳ 规划中
 ```
 
 ### 2.2 数据流向
@@ -268,87 +275,104 @@ LOG_LEVEL=INFO
 ### 4.1 项目结构
 
 ```
-novel_to_anime/
+novel_split/                         # 实际项目目录
 │
 ├── agents/                          # Agent 定义
 │   ├── __init__.py
-│   ├── director_agent.py            # 总导演Agent
+│   ├── llm_config.py                # LLM 配置管理
+│   ├── demo_agents.py               # Agent 演示脚本
 │   │
-│   ├── analysis/                    # 阶段一: 分析Agent
-│   │   ├── __init__.py
-│   │   ├── input_agent.py           # 输入处理
-│   │   ├── chapter_agent.py         # 章节切割
-│   │   ├── character_agent.py       # 人物提取
-│   │   ├── narrative_agent.py       # 叙事结构(情节+故事线)
-│   │   └── worldbuilding_agent.py   # 世界观构建
+│   ├── novel_agent/                 # ✅ 章节切割 Agent
+│   │   ├── agent.py                 # NovelChapterAgent
+│   │   ├── splitter.py              # 章节切割器
+│   │   ├── models.py                # 数据模型
+│   │   ├── prompts.py               # 提示词
+│   │   └── tools.py                 # 工具函数
 │   │
-│   ├── screenplay/                  # 阶段二: 剧本Agent
-│   │   ├── __init__.py
-│   │   ├── script_agent.py          # 剧本编写
-│   │   ├── dialogue_agent.py        # 对白优化
-│   │   ├── scene_agent.py           # 场景描述
-│   │   └── pacing_agent.py          # 节奏控制
+│   ├── character_agent/             # ✅ 人物提取 Agent
+│   │   ├── agent.py                 # CharacterAgent
+│   │   ├── extractor.py             # 人物提取器
+│   │   ├── concurrent_extractor.py  # 并发提取器
+│   │   ├── models.py
+│   │   ├── prompts.py
+│   │   └── tools.py
 │   │
-│   └── visual/                      # 阶段三: 视觉Agent
-│       ├── __init__.py
-│       ├── storyboard_agent.py      # 分镜设计
-│       ├── character_design_agent.py # 角色设计
-│       └── scene_render_agent.py    # 场景渲染
+│   ├── narrative_agent/             # ✅ 叙事结构 Agent
+│   │   ├── agent.py                 # NarrativeAgent
+│   │   ├── extractor.py
+│   │   ├── models.py
+│   │   ├── prompts.py
+│   │   └── tools.py
+│   │
+│   ├── summary_agent/               # ✅ 章节概要 Agent
+│   │   ├── agent.py                 # SummaryAgent
+│   │   ├── summarizer.py
+│   │   ├── graph_agent.py
+│   │   ├── models.py
+│   │   ├── prompts.py
+│   │   └── tools.py
+│   │
+│   ├── worldbuilding_agent/         # ✅ 世界观构建 Agent
+│   │   ├── agent.py                 # WorldbuildingAgent
+│   │   ├── extractor.py
+│   │   ├── models.py
+│   │   ├── prompts.py
+│   │   └── tools.py
+│   │
+│   ├── screenplay_agent/            # ✅ 剧本编剧 Agent (整合版)
+│   │   ├── agent.py                 # ScreenplayAgent
+│   │   ├── extractor.py             # 场景提取+对白优化+节奏控制
+│   │   ├── formatters.py            # 格式化输出
+│   │   ├── models.py
+│   │   ├── prompts.py
+│   │   └── tools.py
+│   │
+│   ├── voice_agent/                 # ✅ 配音描述 Agent
+│   │   ├── agent.py                 # VoiceAgent
+│   │   ├── extractor.py
+│   │   ├── models.py
+│   │   ├── prompts.py
+│   │   └── tools.py
+│   │
+│   └── style_anchor_agent/          # ✅ 风格锚点 Agent
+│       ├── agent.py                 # StyleAnchorAgent
+│       ├── extractor.py
+│       ├── models.py
+│       ├── prompts.py
+│       └── tools.py
 │
-├── tools/                           # 工具函数
-│   ├── __init__.py
-│   ├── input_tools.py               # 输入处理工具
-│   ├── text_tools.py                # 文本处理工具
-│   ├── chapter_tools.py             # 章节操作工具
-│   ├── image_tools.py               # 图像生成工具
-│   ├── file_tools.py                # 文件操作工具
-│   └── validation_tools.py          # 验证工具
+├── backend/                         # 后端服务
+│   ├── server.py                    # FastAPI 服务
+│   ├── api/
+│   │   └── projects.py              # 项目 API
+│   ├── services/
+│   │   └── agent_runner.py          # Agent 运行器
+│   └── models/
+│       └── schemas.py               # 请求/响应模型
 │
-├── workflows/                       # 工作流定义
-│   ├── __init__.py
-│   ├── main_workflow.py             # 主工作流
-│   ├── analysis_workflow.py         # 分析子工作流
-│   ├── screenplay_workflow.py       # 剧本子工作流
-│   └── visual_workflow.py           # 视觉子工作流
+├── frontend/                        # Electron 前端
+│   ├── electron/                    # Electron 主进程
+│   ├── src/                         # React 应用
+│   └── package.json
 │
-├── schemas/                         # 数据模型
+├── schemas/                         # 共享数据模型
 │   ├── __init__.py
 │   ├── state.py                     # 状态定义
-│   ├── chapter.py                   # 章节模型
-│   ├── character.py                 # 角色模型
-│   ├── screenplay.py                # 剧本模型
-│   └── storyboard.py                # 分镜模型
+│   └── output_manager.py            # 输出管理器
 │
-├── config/                          # 配置文件
-│   ├── __init__.py
-│   ├── settings.py                  # 应用配置
-│   ├── prompts/                     # 提示词模板
-│   │   ├── analysis_prompts.yaml
-│   │   ├── screenplay_prompts.yaml
-│   │   └── visual_prompts.yaml
-│   └── models.yaml                  # 模型配置
+├── docs/                            # 文档
+│   └── *.md
 │
-├── output/                          # 输出目录
-│   ├── chapters/                    # 切割后的章节
-│   ├── analysis/                    # 分析结果
-│   ├── screenplay/                  # 剧本文件
-│   ├── storyboards/                 # 分镜脚本
-│   ├── character_designs/           # 角色设计图
-│   └── scene_renders/               # 场景渲染图
-│
-├── tests/                           # 测试文件
-│   ├── __init__.py
-│   ├── test_tools.py
-│   ├── test_agents.py
-│   └── test_workflows.py
-│
-├── main.py                          # 主入口
-├── cli.py                           # 命令行接口
-├── server.py                        # API服务 (可选)
+├── test_novels/                     # 测试小说
+├── scripts/                         # 工具脚本
 ├── requirements.txt
-├── .env.example
 └── README.md
+
+图例: ✅ 已实现  ⏳ 规划中
 ```
+
+> **注意**: Phase 2 原规划的对白优化Agent、场景描述Agent、节奏控制Agent 已整合到 `ScreenplayAgent` 中，
+> 通过 `extractor.py` 统一处理场景提取、对白优化和节奏控制。
 
 ### 4.2 状态定义 (schemas/state.py)
 
