@@ -171,7 +171,14 @@ class VoiceExtractor:
     
     def load_screenplay_from_project(self) -> Dict[str, Any]:
         """从项目中自动查找并加载剧本"""
-        # 查找可能的剧本文件
+        # 优先查找 phase2_screenplay 目录下的 JSON 剧本
+        phase2_screenplay_dir = self.output_manager.root_dir / "phase2_screenplay"
+        if phase2_screenplay_dir.exists():
+            screenplay_json = phase2_screenplay_dir / "screenplay.json"
+            if screenplay_json.exists():
+                return self._load_screenplay_from_json(screenplay_json)
+        
+        # 查找可能的 Markdown 剧本文件
         possible_names = [
             "剧本.md", "screenplay.md", "script.md",
             "分镜.md", "storyboard.md",
@@ -190,6 +197,67 @@ class VoiceExtractor:
                     return self.load_screenplay(str(f))
         
         raise ValueError("未找到剧本文件")
+    
+    def _load_screenplay_from_json(self, json_path: Path) -> Dict[str, Any]:
+        """从 JSON 格式的剧本文件加载并转换为文本格式"""
+        with open(json_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        
+        # 将 JSON 剧本转换为文本格式，便于后续处理
+        lines = []
+        meta = data.get("meta", {})
+        lines.append(f"# {meta.get('title', '未命名剧本')}\n")
+        
+        for episode in data.get("episodes", []):
+            ep_num = episode.get("episode_number", "")
+            ep_title = episode.get("title", f"第{ep_num}集")
+            lines.append(f"\n## 第{ep_num}集: {ep_title}\n")
+            lines.append(f"概要: {episode.get('summary', '')}\n")
+            
+            for scene in episode.get("scenes", []):
+                scene_num = scene.get("scene_number", "")
+                heading = scene.get("heading", {})
+                int_ext = heading.get("int_ext", "INT")
+                location = heading.get("location", "未知地点")
+                time = heading.get("time", "")
+                
+                lines.append(f"\n### 场景 {scene_num}")
+                lines.append(f"{int_ext}. {location} - {time}\n")
+                lines.append(f"{scene.get('description', '')}\n")
+                
+                # 角色
+                characters = scene.get("characters_present", [])
+                if characters:
+                    lines.append(f"出场角色: {', '.join(characters)}\n")
+                
+                # 动作描述
+                for action in scene.get("action_lines", []):
+                    lines.append(f"  {action}")
+                
+                # 台词
+                for dialogue in scene.get("dialogues", []):
+                    char = dialogue.get("character", "")
+                    line = dialogue.get("line", "")
+                    parenthetical = dialogue.get("parenthetical", "")
+                    if parenthetical:
+                        lines.append(f"\n{char} {parenthetical}")
+                    else:
+                        lines.append(f"\n{char}")
+                    lines.append(f"「{line}」\n")
+        
+        content = "\n".join(lines)
+        
+        self.state.screenplay_path = str(json_path)
+        self.state.screenplay_content = content
+        self.state.screenplay_json = data  # 保存原始 JSON 数据
+        
+        return {
+            "path": str(json_path),
+            "char_count": len(content),
+            "line_count": len(content.split('\n')),
+            "episode_count": len(data.get("episodes", [])),
+            "format": "json",
+        }
 
     def load_character_info(self) -> Dict[str, Any]:
         """

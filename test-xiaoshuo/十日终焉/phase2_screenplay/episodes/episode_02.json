@@ -1,8 +1,9 @@
 {
   "episode_number": 2,
   "title": "第2集",
-  "summary": "鱼叉袭击过后，房间内一片狼藉，众人惊魂未定。；机关再次启动，绳索开始回收，韩一墨被拖向墙壁。；韩一墨被带倒刺的鱼叉贯穿，钉在墙上，正被缓缓拉向墙壁。众人争分夺秒施救。",
+  "summary": "九人围坐，奋力转动沉重桌子，试图解开谜题，气氛紧张压抑。；桌子碎裂，激光分割出九块小三角盾牌和一块大盾牌。众人手忙脚乱，面临鱼叉攻击的威胁。；齐夏灵光一闪，指挥众人丢弃大盾牌，将所有小盾牌尖头朝上拼合成一个严丝合缝的锥体，形如春笋。",
   "chapter_coverage": [
+    12,
     13,
     14,
     15,
@@ -15,63 +16,227 @@
     "cold_open_scene": null,
     "op_position": 0,
     "a_part_scenes": [
+      26,
       27,
       28,
       29,
       30,
-      31
-    ],
-    "eyecatch_position": 5,
-    "b_part_scenes": [
+      31,
       32,
-      33,
+      33
+    ],
+    "eyecatch_position": 8,
+    "b_part_scenes": [
       34,
       35,
       36,
-      37
+      37,
+      38,
+      39,
+      40,
+      41,
+      42
     ],
-    "ed_position": 11,
+    "ed_position": 17,
     "preview_scenes": []
   },
   "scenes": [
     {
       "scene_number": 1,
+      "global_scene_number": 26,
+      "heading": {
+        "int_ext": "INT",
+        "location": "未知房间",
+        "sub_location": "圆形桌子旁",
+        "time": "日"
+      },
+      "description": "九人围坐，奋力转动沉重桌子，试图解开谜题，气氛紧张压抑。",
+      "characters_present": [
+        "齐夏",
+        "乔家劲",
+        "林檎",
+        "韩一墨",
+        "李警官",
+        "章晨泽",
+        "赵医生",
+        "肖冉",
+        "甜甜"
+      ],
+      "action_lines": [
+        "众人咬牙转动桌子，桌钟显示时间紧迫。齐夏快速解释谜题逻辑。桌子终于旋转到位。"
+      ],
+      "dialogues": [
+        {
+          "character": "齐夏",
+          "line": "答案从一开始就确定了。",
+          "parenthetical": "(一边转动桌子，一边解释)",
+          "extension": "",
+          "emotion_tag": "冷静"
+        },
+        {
+          "character": "林檎",
+          "line": "大家不要放弃！还剩最后五圈！",
+          "parenthetical": "(大声)",
+          "extension": "",
+          "emotion_tag": "鼓励"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 12,
+        "position_in_chapter": "beginning",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.4,
+      "pacing": "fast",
+      "importance": "key"
+    },
+    {
+      "scene_number": 2,
       "global_scene_number": 27,
       "heading": {
         "int_ext": "INT",
-        "location": "密闭房间",
+        "location": "未知房间",
+        "sub_location": "桌子中央",
+        "time": "日"
+      },
+      "description": "桌子碎裂，激光分割出九块小三角盾牌和一块大盾牌。众人手忙脚乱，面临鱼叉攻击的威胁。",
+      "characters_present": [
+        "齐夏",
+        "乔家劲",
+        "林檎",
+        "韩一墨",
+        "李警官",
+        "章晨泽",
+        "赵医生",
+        "肖冉",
+        "甜甜"
+      ],
+      "action_lines": [
+        "桌子轰然碎裂成扇形盾牌。李警官发现盾牌用途。众人争论如何防守。齐夏观察盾牌，快速思考。"
+      ],
+      "dialogues": [
+        {
+          "character": "李警官",
+          "line": "是盾牌！我们可以用这个挡住鱼叉！",
+          "parenthetical": "(举起大盾牌)",
+          "extension": "",
+          "emotion_tag": "果断"
+        },
+        {
+          "character": "肖冉",
+          "line": "错了！我们猜错了！我们都要死在这了！",
+          "parenthetical": "(尖叫)",
+          "extension": "",
+          "emotion_tag": "恐慌"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 12,
+        "position_in_chapter": "middle",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.5,
+      "pacing": "fast",
+      "importance": "key"
+    },
+    {
+      "scene_number": 3,
+      "global_scene_number": 28,
+      "heading": {
+        "int_ext": "INT",
+        "location": "未知房间",
+        "sub_location": "盾牌围成的锥体内",
+        "time": "日"
+      },
+      "description": "齐夏灵光一闪，指挥众人丢弃大盾牌，将所有小盾牌尖头朝上拼合成一个严丝合缝的锥体，形如春笋。",
+      "characters_present": [
+        "齐夏",
+        "乔家劲",
+        "林檎",
+        "韩一墨",
+        "李警官",
+        "章晨泽",
+        "赵医生",
+        "肖冉",
+        "甜甜"
+      ],
+      "action_lines": [
+        "齐夏紧急指挥，要求丢弃大盾牌，所有人尖头朝上。众人俯身，将盾牌拼接成锥体。鱼叉如暴雨般射来，猛烈撞击盾牌。肖冉面前的盾牌被贯穿，鱼叉停在眼前。"
+      ],
+      "dialogues": [
+        {
+          "character": "齐夏",
+          "line": "是「谎言」！大桌板会害死我们的！所有人尖头朝上，俯下身子！",
+          "parenthetical": "(急迫)",
+          "extension": "",
+          "emotion_tag": "急智"
+        },
+        {
+          "character": "乔家劲",
+          "line": "你个粉肠给我收声！我相信骗子说的话。",
+          "parenthetical": "(对赵医生)",
+          "extension": "",
+          "emotion_tag": "支持"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 12,
+        "position_in_chapter": "end",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.6,
+      "pacing": "intense",
+      "importance": "key"
+    },
+    {
+      "scene_number": 1,
+      "global_scene_number": 29,
+      "heading": {
+        "int_ext": "INT",
+        "location": "封闭房间",
         "sub_location": "",
         "time": "不明"
       },
-      "description": "鱼叉袭击过后，房间内一片狼藉，众人惊魂未定。",
+      "description": "鱼叉风暴过后，房间一片狼藉，韩一墨被鱼叉贯穿肩膀，鱼叉尾部连着墙上的绳子。",
       "characters_present": [
         "齐夏",
-        "李警官",
         "韩一墨",
+        "李警官",
         "赵医生",
         "乔家劲",
         "甜甜"
       ],
       "action_lines": [
-        "地上插满鱼叉，韩一墨肩膀被贯穿。",
-        "乔家劲为甜甜包扎伤口，赵医生检查韩一墨伤势。",
-        "鱼叉尾部有绳索连接墙壁，倒钩难以取出。",
-        "齐夏催促尽快处理伤口。"
+        "鱼叉攻击停止，众人移开桌板，发现韩一墨肩膀被鱼叉贯穿，鱼叉尾部连着绳子。",
+        "赵医生检查伤口，发现鱼叉有倒钩，难以取下。",
+        "齐夏催促快速处理。",
+        "墙上的机关链条声突然响起，所有鱼叉开始回收，韩一墨被绳子拖着向墙移动。",
+        "众人试图拉住绳子，但力量巨大，徒劳无功。韩一墨惊恐地请求立刻取下鱼叉。"
       ],
       "dialogues": [
         {
           "character": "赵医生",
-          "line": "我没法把鱼叉取下来，尖端有倒钩。",
-          "parenthetical": "查看伤口",
+          "line": "我没法把鱼叉取下来。鱼叉有倒钩，拔出来会造成更大伤害。",
+          "parenthetical": "检查伤口，为难地",
           "extension": "",
           "emotion_tag": "为难"
         },
         {
           "character": "齐夏",
-          "line": "不能慢慢来！马上给他把鱼叉取下来！",
-          "parenthetical": "打断，急切",
+          "line": "不能慢慢来！马上给他把鱼叉取下来！再磨蹭他会死的！",
+          "parenthetical": "急促地打断",
           "extension": "",
-          "emotion_tag": "紧迫"
+          "emotion_tag": "急切"
+        },
+        {
+          "character": "韩一墨",
+          "line": "帮我把鱼叉拿下来！现在就拿下来！",
+          "parenthetical": "被绳子拖拽，惊恐地",
+          "extension": "",
+          "emotion_tag": "痛苦、恐惧"
         }
       ],
       "technical_notes": null,
@@ -85,58 +250,15 @@
       "importance": "key"
     },
     {
-      "scene_number": 2,
-      "global_scene_number": 28,
-      "heading": {
-        "int_ext": "INT",
-        "location": "密闭房间",
-        "sub_location": "",
-        "time": "不明"
-      },
-      "description": "机关再次启动，绳索开始回收，韩一墨被拖向墙壁。",
-      "characters_present": [
-        "齐夏",
-        "李警官",
-        "韩一墨",
-        "赵医生",
-        "乔家劲",
-        "甜甜"
-      ],
-      "action_lines": [
-        "链条声响起，所有鱼叉绳索开始回收。",
-        "韩一墨被贯穿肩膀的鱼叉拖拽，惨叫。",
-        "众人试图拉住绳索但徒劳，桌板被撕裂。",
-        "韩一墨意识到自己将被钉在墙上。"
-      ],
-      "dialogues": [
-        {
-          "character": "韩一墨",
-          "line": "帮我把鱼叉拿下来！现在就拿下来！",
-          "parenthetical": "痛苦，抓住齐夏",
-          "extension": "",
-          "emotion_tag": "绝望"
-        }
-      ],
-      "technical_notes": null,
-      "source_reference": {
-        "chapter_id": 13,
-        "position_in_chapter": "end",
-        "adaptation_type": "condensed"
-      },
-      "estimated_duration": 0.5,
-      "pacing": "fast",
-      "importance": "key"
-    },
-    {
       "scene_number": 1,
-      "global_scene_number": 29,
+      "global_scene_number": 30,
       "heading": {
         "int_ext": "INT",
-        "location": "密室",
-        "sub_location": "墙壁前",
-        "time": "日"
+        "location": "房间",
+        "sub_location": "墙壁附近",
+        "time": "未知"
       },
-      "description": "韩一墨被带倒刺的鱼叉贯穿，钉在墙上，正被缓缓拉向墙壁。众人争分夺秒施救。",
+      "description": "韩一墨被鱼叉贯穿，绳索正将他拖向墙壁。",
       "characters_present": [
         "齐夏",
         "林檎",
@@ -146,23 +268,36 @@
         "赵医生"
       ],
       "action_lines": [
-        "李警官用鱼叉的利刃奋力切割韩一墨背后的绳子。韩一墨离墙壁仅咫尺之遥。",
-        "乔家劲用身体垫在韩一墨身后，阻止其继续后退。李警官在最后关头割断绳子，韩一墨和乔家劲摔倒在地。"
+        "齐夏迅速将两根鱼叉绳索绑死结，试图让它们互相拉扯断裂。林檎以巧妙绳结更快成功。李警官用断裂鱼叉的刃部疯狂切割韩一墨背后的绳索。乔家劲用身体挡住韩一墨，延缓他被拖入墙壁。"
       ],
       "dialogues": [
         {
           "character": "乔家劲",
-          "line": "条子！快！",
-          "parenthetical": "焦急",
+          "line": "我丢，还没好吗？你慢吞吞，要害死这个粉肠了！",
+          "parenthetical": "(焦急)",
           "extension": "",
-          "emotion_tag": "急切"
+          "emotion_tag": "急躁"
         },
         {
           "character": "李警官",
           "line": "别瞎哔哔！",
-          "parenthetical": "专注，冷喝",
+          "parenthetical": "(冷喝)",
           "extension": "",
-          "emotion_tag": "严厉"
+          "emotion_tag": "专注/紧张"
+        },
+        {
+          "character": "韩一墨",
+          "line": "我是不是要死了……",
+          "parenthetical": "(痛苦)",
+          "extension": "",
+          "emotion_tag": "绝望"
+        },
+        {
+          "character": "李警官",
+          "line": "像个爷们一样！这么多人都在想办法保住你，别给我哭哭唧唧的！",
+          "parenthetical": "(严肃)",
+          "extension": "",
+          "emotion_tag": "严厉/鼓励"
         }
       ],
       "technical_notes": null,
@@ -171,20 +306,20 @@
         "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.6,
-      "pacing": "fast",
+      "estimated_duration": 0.8,
+      "pacing": "tense/fast",
       "importance": "key"
     },
     {
       "scene_number": 2,
-      "global_scene_number": 30,
+      "global_scene_number": 31,
       "heading": {
         "int_ext": "INT",
-        "location": "密室",
-        "sub_location": "",
-        "time": "日"
+        "location": "房间",
+        "sub_location": "空地",
+        "time": "未知"
       },
-      "description": "韩一墨暂时脱险，但鱼叉仍留在体内。众人围绕如何处理伤口产生分歧。",
+      "description": "韩一墨获救后，众人讨论如何处理他身上的鱼叉。",
       "characters_present": [
         "赵医生",
         "乔家劲",
@@ -192,22 +327,36 @@
         "韩一墨"
       ],
       "action_lines": [
-        "赵医生检查伤口，用布条堵住鱼叉周围的出血点，但拒绝拔出鱼叉。"
+        "绳索终于被切断，韩一墨和乔家劲倒地。赵医生为韩一墨简单处理伤口，并用布条堵住鱼叉周围的伤口止血。乔家劲质疑为何不拔出鱼叉。"
       ],
       "dialogues": [
         {
           "character": "乔家劲",
-          "line": "搞什么？我们费了这么大力气，结果你却不救人吗？",
-          "parenthetical": "质问",
+          "line": "喂，医生，不给他把鱼叉拿掉吗？",
+          "parenthetical": "(疑惑，推搡)",
           "extension": "",
-          "emotion_tag": "愤怒，不解"
+          "emotion_tag": "不解/愤怒"
         },
         {
           "character": "赵医生",
-          "line": "鱼叉若是抽离了，他只会死得更快。现在留着它，才能暂时止住血。",
-          "parenthetical": "冷静，严肃",
+          "line": "我正是在救他！",
+          "parenthetical": "(不耐烦，甩开)",
           "extension": "",
-          "emotion_tag": "专业，凝重"
+          "emotion_tag": "冷静/坚决"
+        },
+        {
+          "character": "肖冉",
+          "line": "为什么？",
+          "parenthetical": "",
+          "extension": "",
+          "emotion_tag": "好奇"
+        },
+        {
+          "character": "赵医生",
+          "line": "鱼叉若是抽离了，他的身上就只剩下一个不断流血的伤口，死亡只是时间问题。如今留下鱼叉，他虽然会疼痛不堪，但至少不会因为失血过多而死。",
+          "parenthetical": "(冷静)",
+          "extension": "",
+          "emotion_tag": "专业/严峻"
         }
       ],
       "technical_notes": null,
@@ -216,67 +365,47 @@
         "position_in_chapter": "end",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.4,
-      "pacing": "moderate",
+      "estimated_duration": 0.5,
+      "pacing": "tense",
       "importance": "key"
     },
     {
       "scene_number": 1,
-      "global_scene_number": 31,
+      "global_scene_number": 32,
       "heading": {
         "int_ext": "INT",
         "location": "诡异房间",
-        "sub_location": "中央/墙边",
-        "time": "日"
+        "sub_location": "",
+        "time": "NIGHT"
       },
-      "description": "众人刚度过鱼叉危机，却发现鱼叉上刻有新的死亡预告。",
+      "description": "众人刚处理完韩一墨的伤口，情绪濒临崩溃，李警官在鱼叉上发现新线索。",
       "characters_present": [
-        "赵医生",
         "李警官",
+        "赵医生",
         "齐夏",
         "乔家劲",
-        "章律师",
         "林檎",
-        "众人"
+        "章律师",
+        "其他人"
       ],
       "action_lines": [
-        "李警官发现鱼叉尾部刻有细小文字，赵医生读后情绪崩溃。房间天花板开始变化，出现九个长方形孔洞。众人捡起碎裂的桌板靠墙站好，唯独齐夏留在房间中央沉思。"
+        "赵医生因持续的死亡威胁而情绪失控，大声咆哮。李警官揪住他的领子试图让他冷静。",
+        "李警官检查鱼叉，发现上面刻有细小文字。赵医生读完文字后，愤怒地将鱼叉摔在地上。"
       ],
       "dialogues": [
         {
           "character": "赵医生",
-          "line": "没完没了了！我们已经死了，却还要被死亡的恐惧折磨！",
-          "parenthetical": "(摔掉鱼叉，咆哮)",
+          "line": "我们已经死了，却还要被死亡的恐惧折磨，「主办者」到底想要什么？！",
+          "parenthetical": "(崩溃地咆哮)",
           "extension": "",
-          "emotion_tag": "崩溃/愤怒"
+          "emotion_tag": "愤怒/绝望"
         },
         {
           "character": "李警官",
-          "line": "若你不想活了，可以自己去死！不要在这里动摇军心！",
-          "parenthetical": "(揪住赵医生领子，沉声)",
+          "line": "在这种性命攸关的时刻，最不能缺的就是「士气」！若你不想活了，可以自己去死！不要在这里动摇军心！",
+          "parenthetical": "(严肃地)",
           "extension": "",
-          "emotion_tag": "严厉/警告"
-        },
-        {
-          "character": "李警官",
-          "line": "这次攻击只会来自上方。大家靠墙站好。",
-          "parenthetical": "(查看鱼叉和天花板)",
-          "extension": "",
-          "emotion_tag": "指挥/警惕"
-        },
-        {
-          "character": "乔家劲",
-          "line": "喂，骗子，快过来啊！你站在孔洞下面会死的！",
-          "parenthetical": "(对齐夏喊)",
-          "extension": "",
-          "emotion_tag": "焦急"
-        },
-        {
-          "character": "齐夏",
-          "line": "我不可能死在这里。慢着……再给我点时间。",
-          "parenthetical": "(冷眼看向孔洞，敲太阳穴)",
-          "extension": "",
-          "emotion_tag": "冷静/专注"
+          "emotion_tag": "坚定/警告"
         }
       ],
       "technical_notes": null,
@@ -285,64 +414,7 @@
         "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.8,
-      "pacing": "紧张",
-      "importance": "key"
-    },
-    {
-      "scene_number": 1,
-      "global_scene_number": 32,
-      "heading": {
-        "int_ext": "INT",
-        "location": "游戏房间",
-        "sub_location": "",
-        "time": "日"
-      },
-      "description": "低矮封闭的房间内，天花板有孔洞，众人因不同选择而分立。",
-      "characters_present": [
-        "齐夏",
-        "乔家劲",
-        "林檎",
-        "肖冉",
-        "韩一墨",
-        "甜甜",
-        "章晨泽",
-        "赵医生",
-        "李警官"
-      ],
-      "action_lines": [
-        "齐夏站在房间中央的孔洞下，其他人犹豫是否跟随。时钟指向1:30。"
-      ],
-      "dialogues": [
-        {
-          "character": "齐夏",
-          "line": "这段话全都是谎言！站在墙边会死，站在孔洞下面才是生！",
-          "parenthetical": "(对众人)",
-          "extension": "",
-          "emotion_tag": "果断"
-        },
-        {
-          "character": "乔家劲",
-          "line": "我说过了，我相信你。",
-          "parenthetical": "(走到齐夏身边)",
-          "extension": "",
-          "emotion_tag": "坚定"
-        },
-        {
-          "character": "齐夏",
-          "line": "可我是骗子。",
-          "parenthetical": "(对乔家劲)",
-          "extension": "",
-          "emotion_tag": "冷静"
-        }
-      ],
-      "technical_notes": null,
-      "source_reference": {
-        "chapter_id": 16,
-        "position_in_chapter": "middle",
-        "adaptation_type": "condensed"
-      },
-      "estimated_duration": 0.5,
+      "estimated_duration": 0.7,
       "pacing": "tense",
       "importance": "key"
     },
@@ -351,11 +423,64 @@
       "global_scene_number": 33,
       "heading": {
         "int_ext": "INT",
+        "location": "诡异房间",
+        "sub_location": "",
+        "time": "NIGHT"
+      },
+      "description": "房间再次异变，天花板出现九个长方形孔洞，众人准备应对新一轮“天降死亡”，而齐夏独自站在中央沉思。",
+      "characters_present": [
+        "齐夏",
+        "乔家劲",
+        "李警官",
+        "众人"
+      ],
+      "action_lines": [
+        "李警官解读出鱼叉上“死亡再次天降”的线索。房间墙壁的洞消失，天花板上出现九个长方形孔洞。",
+        "众人捡起破碎的桌板，靠墙分散站好。唯独齐夏一动不动，站在房间中央，闭眼沉思。乔家劲焦急呼喊。"
+      ],
+      "dialogues": [
+        {
+          "character": "李警官",
+          "line": "跟刚才不同，这一次的攻击只会来自上方。大家先拿起桌板靠墙站好吧。",
+          "parenthetical": "(观察天花板)",
+          "extension": "",
+          "emotion_tag": "冷静/指挥"
+        },
+        {
+          "character": "乔家劲",
+          "line": "喂，骗子，快过来啊！你站在孔洞下面会死的！",
+          "parenthetical": "(对齐夏大喊)",
+          "extension": "",
+          "emotion_tag": "焦急"
+        },
+        {
+          "character": "齐夏",
+          "line": "我不可能死在这里的，我有不得不出去的理由。慢着……再给我点时间。",
+          "parenthetical": "(冷静，未动)",
+          "extension": "",
+          "emotion_tag": "专注/决绝"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 15,
+        "position_in_chapter": "end",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.8,
+      "pacing": "suspenseful",
+      "importance": "key"
+    },
+    {
+      "scene_number": 1,
+      "global_scene_number": 34,
+      "heading": {
+        "int_ext": "INT",
         "location": "游戏房间",
         "sub_location": "",
         "time": "日"
       },
-      "description": "房间地板突然上升，天花板下降，众人命悬一线。",
+      "description": "齐夏识破人羊的谎言，带领众人站在房间中央的孔洞下，地板即将上升。",
       "characters_present": [
         "齐夏",
         "乔家劲",
@@ -368,15 +493,65 @@
         "李警官"
       ],
       "action_lines": [
-        "齐夏迅速将方形木板卡入天花板孔洞，其他人效仿。地板轰然碎裂，众人抓住把手悬在半空。韩一墨因失血而体力不支。"
+        "齐夏向众人解释人羊的规则是谎言，孔洞才是生路。众人犹豫后，大多选择跟随齐夏，捡起方形桌板作为盾牌。时钟指向1:30分，屋顶响起链条声。地板开始上升，房间高度急剧缩短。"
+      ],
+      "dialogues": [
+        {
+          "character": "齐夏",
+          "line": "这段话全都是谎言！站在墙边会‘死’，站在孔洞下面才是‘生’！",
+          "parenthetical": "果断地",
+          "extension": "",
+          "emotion_tag": "坚定"
+        },
+        {
+          "character": "林檎",
+          "line": "齐夏不像是说谎，你们要过来吗？",
+          "parenthetical": "对墙边的两人说",
+          "extension": "",
+          "emotion_tag": "劝说"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 16,
+        "position_in_chapter": "middle",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.8,
+      "pacing": "tense",
+      "importance": "key"
+    },
+    {
+      "scene_number": 2,
+      "global_scene_number": 35,
+      "heading": {
+        "int_ext": "INT",
+        "location": "游戏房间",
+        "sub_location": "",
+        "time": "日"
+      },
+      "description": "地板上升至一半，齐夏发现桌板与孔洞的关联，众人紧急将桌板卡入孔洞作为把手。",
+      "characters_present": [
+        "齐夏",
+        "乔家劲",
+        "林檎",
+        "肖冉",
+        "韩一墨",
+        "甜甜",
+        "章晨泽",
+        "赵医生",
+        "李警官"
+      ],
+      "action_lines": [
+        "齐夏将木板塞入触手可及的孔洞并横置卡住，众人纷纷效仿。地板轰然碎裂，所有人下坠，仅靠抓住头顶的把手悬在半空。韩一墨因失血而体力不支，左手开始松动。"
       ],
       "dialogues": [
         {
           "character": "齐夏",
           "line": "快蹲下！",
-          "parenthetical": "(大喊)",
+          "parenthetical": "对众人喊",
           "extension": "",
-          "emotion_tag": "急切"
+          "emotion_tag": "紧急"
         }
       ],
       "technical_notes": null,
@@ -387,18 +562,18 @@
       },
       "estimated_duration": 0.5,
       "pacing": "fast",
-      "importance": "key"
+      "importance": "climax"
     },
     {
       "scene_number": 1,
-      "global_scene_number": 34,
+      "global_scene_number": 36,
       "heading": {
         "int_ext": "INT",
-        "location": "坍塌的房间",
-        "sub_location": "天花板",
+        "location": "坍塌房间",
+        "sub_location": "天花板上方",
         "time": "未知"
       },
-      "description": "九人吊在天花板把手上，下方是十米深的空洞。",
+      "description": "九个人悬挂在天花板把手上，下方是十米深坑。",
       "characters_present": [
         "齐夏",
         "乔家劲",
@@ -412,141 +587,220 @@
         "人蛇"
       ],
       "action_lines": [
-        "韩一墨和甜甜因力竭下滑，被乔家劲、李警官和齐夏救下。众人发现底部角落有一扇门。人蛇（戴蛇头面具）出现。"
+        "众人因地面塌陷悬挂于天花板。韩一墨与甜甜先后因体力不支和手伤险些坠落，被乔家劲、李警官和齐夏救下。众人筋疲力尽时，发现底部角落有一扇门。"
+      ],
+      "dialogues": [
+        {
+          "character": "乔家劲",
+          "line": "喂，作家，你抓紧啊！关键时刻你怎么无力啊？",
+          "parenthetical": "对韩一墨大喊",
+          "extension": "",
+          "emotion_tag": "焦急"
+        },
+        {
+          "character": "齐夏",
+          "line": "我只是不想再看见尸体了，你别想多了。",
+          "parenthetical": "抓住甜甜手腕",
+          "extension": "",
+          "emotion_tag": "冷漠"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 17,
+        "position_in_chapter": "beginning",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.5,
+      "pacing": "tense",
+      "importance": "setup"
+    },
+    {
+      "scene_number": 2,
+      "global_scene_number": 37,
+      "heading": {
+        "int_ext": "INT",
+        "location": "坍塌房间",
+        "sub_location": "底部",
+        "time": "未知"
+      },
+      "description": "戴着蛇头面具的“人蛇”出现，提出“是与非”游戏。",
+      "characters_present": [
+        "人蛇",
+        "齐夏",
+        "肖冉",
+        "乔家劲",
+        "众人"
+      ],
+      "action_lines": [
+        "木门打开，戴蛇头面具的“人蛇”走入。他声称手边有拉杆可以救人，但必须玩一个游戏：众人总共可问三个他只能回答“是”或“否”的问题，之后他决定是否救人。肖冉未经思考，立刻问“你能放我们下来吗？”，得到“否”的回答。"
       ],
       "dialogues": [
         {
           "character": "人蛇",
-          "line": "我是「人蛇」。你们正在进行最后一轮游戏。我手边有一根拉杆，只要我拉动它，你们的天花板就能缓缓降落。但你们需要和我玩一个「是与非」游戏。你们总共可以问我三个问题，我只能回答「是」或「否」。三个问题后，如果我答应救你们，我就拉下拉杆；若不答应，我将锁门离开。",
-          "parenthetical": "平静",
+          "line": "听好了，各位，这个游戏叫做「是与非」。你们总共可以问我三个问题，我的回答只有「是」和「否」。三个问题问完，我决定是否救你们。",
+          "parenthetical": "平静地",
           "extension": "",
-          "emotion_tag": "冷静，掌控"
+          "emotion_tag": "冷静"
         },
         {
           "character": "肖冉",
           "line": "喂，你能放我们下来吗？！",
-          "parenthetical": "急切",
+          "parenthetical": "急切地",
           "extension": "",
           "emotion_tag": "慌乱"
         },
         {
           "character": "人蛇",
           "line": "否。",
-          "parenthetical": "冷淡",
+          "parenthetical": "冷笑",
           "extension": "",
-          "emotion_tag": "果决"
+          "emotion_tag": "轻蔑"
         },
         {
           "character": "乔家劲",
-          "line": "靓女？！一共三个问题，你不要乱搞啊！",
-          "parenthetical": "对肖冉",
+          "line": "喂！靓女？！一共三个问题，你不要乱搞啊！",
+          "parenthetical": "大叫",
           "extension": "",
-          "emotion_tag": "愤怒，焦急"
-        },
-        {
-          "character": "齐夏",
-          "line": "人蛇，假如我的下一个问题是「你会不会拉下拉杆」，你的回答会跟这个问题一样吗？",
-          "parenthetical": "沉思后，坚定",
-          "extension": "",
-          "emotion_tag": "冷静，决胜"
+          "emotion_tag": "愤怒"
         }
       ],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 17,
-        "position_in_chapter": "middle to end",
+        "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.75,
+      "estimated_duration": 0.5,
       "pacing": "tense",
       "importance": "key"
     },
     {
-      "scene_number": 1,
-      "global_scene_number": 35,
+      "scene_number": 3,
+      "global_scene_number": 38,
       "heading": {
         "int_ext": "INT",
-        "location": "吊挂房间",
-        "sub_location": "",
+        "location": "坍塌房间",
+        "sub_location": "天花板上方",
         "time": "未知"
       },
-      "description": "众人被吊在天花板上，齐夏用逻辑陷阱逼迫人蛇认输。",
+      "description": "齐夏在绝望中思考，最终想出了破局的关键问题。",
       "characters_present": [
         "齐夏",
-        "人蛇",
-        "乔家劲",
-        "李警官",
-        "赵医生",
-        "韩一墨"
+        "众人"
       ],
       "action_lines": [
-        "人蛇怔住，随后大笑，走到墙边拉下拉杆。",
-        "众人缓缓下降落地。",
-        "乔家劲愤怒上前抓住人蛇衣领，被李警官阻止。"
+        "肖冉浪费一个问题后，游戏陷入绝境。齐夏承受巨大压力，在回忆的激励下重振精神。他意识到不能跟着对方逻辑走，必须跳出框架。在众人瞩目下，他问出了精心设计的问题。"
       ],
       "dialogues": [
         {
-          "character": "人蛇",
-          "line": "你可真是有意思。",
-          "parenthetical": "大笑后",
+          "character": "齐夏",
+          "line": "人蛇，假如我的下一个问题是「你会不会拉下拉杆」，你的回答会跟这个问题一样吗？",
+          "parenthetical": "低声，对人蛇",
           "extension": "",
-          "emotion_tag": "戏谑"
-        },
+          "emotion_tag": "冷静、决绝"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 17,
+        "position_in_chapter": "end",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.5,
+      "pacing": "intense",
+      "importance": "climax"
+    },
+    {
+      "scene_number": 1,
+      "global_scene_number": 39,
+      "heading": {
+        "int_ext": "INT",
+        "location": "吊挂密室",
+        "sub_location": "",
+        "time": "日"
+      },
+      "description": "齐夏通过逻辑悖论问题迫使“人蛇”认输，众人获救落地。",
+      "characters_present": [
+        "齐夏",
+        "乔家劲",
+        "赵医生",
+        "韩一墨",
+        "李警官",
+        "人蛇"
+      ],
+      "action_lines": [
+        "人蛇无奈地拉动拉杆，天花板缓缓下降，众人安全落地。乔家劲愤怒地冲向人蛇，被李警官拦住。"
+      ],
+      "dialogues": [
         {
           "character": "齐夏",
-          "line": "我不是已经赢了么？",
-          "parenthetical": "冷冷地",
+          "line": "只要这个问题问出口，无论如何我们都已经得救了。",
+          "parenthetical": "冷静地",
           "extension": "",
           "emotion_tag": "冷静"
         },
         {
-          "character": "李警官",
-          "line": "你忘了那个被敲碎头颅的男人了？",
-          "parenthetical": "低声喝止",
+          "character": "乔家劲",
+          "line": "这都是你刚刚想到的吗……你是个什么怪物？",
+          "parenthetical": "难以置信地",
           "extension": "",
-          "emotion_tag": "警告"
+          "emotion_tag": "震惊"
+        },
+        {
+          "character": "人蛇",
+          "line": "各位，欢迎来到新世界。",
+          "parenthetical": "沉闷地",
+          "extension": "",
+          "emotion_tag": "诡秘"
         }
       ],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 18,
-        "position_in_chapter": "beginning",
+        "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.75,
-      "pacing": "tense",
+      "estimated_duration": 0.6,
+      "pacing": "medium",
       "importance": "key"
     },
     {
       "scene_number": 2,
-      "global_scene_number": 36,
+      "global_scene_number": 40,
       "heading": {
         "int_ext": "INT",
-        "location": "望不到头的走廊",
+        "location": "无尽走廊",
         "sub_location": "",
-        "time": "未知"
+        "time": "日"
       },
-      "description": "众人离开房间，进入一条弥漫着腐烂气味的无尽走廊，两侧无数木门打开，走出零星幸存者及戴着动物面具的人。",
+      "description": "众人走出密室，发现自己身处一条弥漫着腐臭气味、望不到头的诡异走廊。",
       "characters_present": [
         "齐夏",
         "乔家劲",
+        "赵医生",
+        "韩一墨",
+        "李警官",
         "林檎",
         "章晨泽",
-        "韩一墨",
-        "赵医生",
-        "李警官"
+        "人蛇",
+        "其他面具人"
       ],
       "action_lines": [
-        "众人踏入走廊，被沉重的腐烂气味包围。",
-        "走廊两侧，无数木门打开，只有极少数走出幸存者。",
-        "众人走过，近距离看到戴着各种动物面具的诡异人物。",
-        "齐夏观察后得出结论。"
+        "走廊两侧无数木门打开，只有极少数幸存者走出。他们看到戴着各种动物面具（如鼠、鸡）的诡异人物，以及门内惨状。"
       ],
       "dialogues": [
         {
           "character": "齐夏",
           "line": "是生肖。",
-          "parenthetical": "嘴唇微动",
+          "parenthetical": "低声",
+          "extension": "",
+          "emotion_tag": "警觉"
+        },
+        {
+          "character": "章晨泽",
+          "line": "活下来的人实在是太少了……",
+          "parenthetical": "暗叹",
           "extension": "",
           "emotion_tag": "沉重"
         }
@@ -557,20 +811,20 @@
         "position_in_chapter": "end",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 1,
-      "pacing": "ominous",
+      "estimated_duration": 0.4,
+      "pacing": "slow",
       "importance": "key"
     },
     {
       "scene_number": 1,
-      "global_scene_number": 37,
+      "global_scene_number": 41,
       "heading": {
         "int_ext": "INT",
-        "location": "昏暗走廊",
-        "sub_location": "出口处",
+        "location": "昏暗走廊尽头",
+        "sub_location": "出口旁",
         "time": "不明"
       },
-      "description": "齐夏等人疲惫地走在昏暗走廊，接近出口时，遇到一个戴着怪异缝合动物面具的“人龙”。",
+      "description": "众人疲惫地走到走廊尽头，发现出口处有诡异亮光。",
       "characters_present": [
         "齐夏",
         "林檎",
@@ -582,34 +836,79 @@
         "人龙"
       ],
       "action_lines": [
-        "众人被出口处类似夕阳的诡异亮光吸引，加快脚步。出口旁，戴着由多种动物器官缝合而成的恐怖面具的“人龙”现身。"
+        "一道如夕阳般的诡异亮光从出口透入。一个由多种动物器官缝合而成的面具怪物（人龙）站立在出口旁。"
+      ],
+      "dialogues": [
+        {
+          "character": "乔家劲",
+          "line": "要出去了！我看到夕阳的光了！",
+          "parenthetical": "(激动)",
+          "extension": "",
+          "emotion_tag": "激动"
+        },
+        {
+          "character": "人龙",
+          "line": "我是「人龙」。全员生还？真是新奇啊。",
+          "parenthetical": "(声音怪异)",
+          "extension": "",
+          "emotion_tag": "诡异"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 19,
+        "position_in_chapter": "middle",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.5,
+      "pacing": "tense",
+      "importance": "key"
+    },
+    {
+      "scene_number": 2,
+      "global_scene_number": 42,
+      "heading": {
+        "int_ext": "INT",
+        "location": "昏暗走廊尽头",
+        "sub_location": "出口旁",
+        "time": "不明"
+      },
+      "description": "人龙向众人宣布残酷的生存规则。",
+      "characters_present": [
+        "齐夏",
+        "人龙",
+        "李警官",
+        "章晨泽"
+      ],
+      "action_lines": [
+        "人龙掏出发光的金色小球（「道」），交给齐夏。"
       ],
       "dialogues": [
         {
           "character": "人龙",
-          "line": "我是「人龙」。全员生还？真是新奇啊。",
-          "parenthetical": "缓缓开口",
-          "extension": "",
-          "emotion_tag": "诡异"
-        },
-        {
-          "character": "人龙",
           "line": "十天，你们有十天的时间改变这一切。若十天之内你们得不到三千六百个「道」，那你们所在的世界就会湮灭。",
-          "parenthetical": "继续说道",
+          "parenthetical": "(宣告)",
           "extension": "",
-          "emotion_tag": "宣告"
+          "emotion_tag": "冷酷"
         },
         {
           "character": "齐夏",
-          "line": "「道」？你的意思是，我们找不到三千六百个这个，这里就毁灭了？",
-          "parenthetical": "接过金色小球",
+          "line": "「道」是什么东西？世界湮灭是什么意思？",
+          "parenthetical": "(质问)",
           "extension": "",
-          "emotion_tag": "质问"
+          "emotion_tag": "警惕"
+        },
+        {
+          "character": "人龙",
+          "line": "这就是「道」。只有你们这样的天选之人，才能得「道」，最后成「神」。",
+          "parenthetical": "(展示小球)",
+          "extension": "",
+          "emotion_tag": "蛊惑"
         },
         {
           "character": "章晨泽",
           "line": "这太荒唐了！你知道自己在说什么吗？",
-          "parenthetical": "打断，微怒",
+          "parenthetical": "(愤怒打断)",
           "extension": "",
           "emotion_tag": "愤怒"
         }
@@ -617,48 +916,51 @@
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 19,
-        "position_in_chapter": "middle-end",
+        "position_in_chapter": "end",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 1,
-      "pacing": "tense",
+      "estimated_duration": 0.5,
+      "pacing": "intense",
       "importance": "key"
     }
   ],
   "transitions": [],
   "episode_stats": {
-    "scene_count": 11,
-    "dialogue_count": 29,
-    "total_dialogue_chars": 613,
-    "estimated_duration": 7.3,
+    "scene_count": 17,
+    "dialogue_count": 43,
+    "total_dialogue_chars": 937,
+    "estimated_duration": 9.6,
     "character_appearances": {
-      "齐夏": 10,
-      "李警官": 10,
-      "韩一墨": 10,
-      "赵医生": 11,
-      "乔家劲": 11,
-      "甜甜": 5,
-      "林檎": 7,
-      "肖冉": 4,
+      "齐夏": 16,
+      "乔家劲": 15,
+      "林檎": 10,
+      "韩一墨": 12,
+      "李警官": 14,
+      "章晨泽": 9,
+      "赵医生": 13,
+      "肖冉": 8,
+      "甜甜": 7,
       "章律师": 1,
-      "众人": 1,
-      "章晨泽": 5,
-      "人蛇": 2,
-      "人龙": 1
+      "其他人": 1,
+      "众人": 3,
+      "人蛇": 4,
+      "其他面具人": 1,
+      "人龙": 2
     },
     "locations_used": [
-      "吊挂房间",
-      "密闭房间",
-      "昏暗走廊",
+      "坍塌房间",
+      "未知房间",
       "游戏房间",
-      "望不到头的走廊",
-      "坍塌的房间",
+      "昏暗走廊尽头",
       "诡异房间",
-      "密室"
+      "封闭房间",
+      "房间",
+      "吊挂密室",
+      "无尽走廊"
     ]
   },
   "end_hook": {
     "type": "twist",
-    "description": "齐夏等人疲惫地走在昏暗走廊，接近出口时，遇到一个戴着怪异缝合动物面具的“人龙”。"
+    "description": "人龙向众人宣布残酷的生存规则。"
   }
 }

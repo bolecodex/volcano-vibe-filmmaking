@@ -1,7 +1,7 @@
 {
   "episode_number": 1,
   "title": "第1集",
-  "summary": "山羊头将微笑年轻人的头猛撞向桌面，头颅粉碎。远处钟声响起。；一个戴山羊头面具的人（人羊）刚处决了一名参与者，房间内弥漫着恐惧与血腥味。；人羊宣布游戏规则，并分发身份牌。齐夏发现自己抽中了「说谎者」。",
+  "summary": "一个戴着山羊头面具的神秘人（人羊）站在长桌一端，宣布残酷的游戏规则。桌边坐着九名惊魂未定的参与者，其；健硕男人试图利用规则漏洞，提出“全员说真话”的生存策略，但被白大褂质疑。人羊随后分发身份牌，揭示了必；九人围坐圆桌，山羊头主持游戏，气氛紧张压抑。",
   "chapter_coverage": [
     0,
     1,
@@ -14,8 +14,7 @@
     8,
     9,
     10,
-    11,
-    12
+    11
   ],
   "structure": {
     "cold_open_scene": null,
@@ -32,11 +31,11 @@
       9,
       10,
       11,
-      12,
-      13
+      12
     ],
-    "eyecatch_position": 13,
+    "eyecatch_position": 12,
     "b_part_scenes": [
+      13,
       14,
       15,
       16,
@@ -48,10 +47,9 @@
       22,
       23,
       24,
-      25,
-      26
+      25
     ],
-    "ed_position": 26,
+    "ed_position": 25,
     "preview_scenes": []
   },
   "scenes": [
@@ -60,37 +58,30 @@
       "global_scene_number": 1,
       "heading": {
         "int_ext": "INT",
-        "location": "密闭房间",
-        "sub_location": "圆桌",
-        "time": "夜"
+        "location": "封闭房间",
+        "sub_location": "中央圆桌",
+        "time": "未知"
       },
-      "description": "昏暗的密闭房间内，十名衣着各异的人围坐圆桌，从沉睡中苏醒。一名戴山羊头面具的黑衣男人站在一旁。",
+      "description": "十名衣着破旧的男女围坐圆桌苏醒，一名戴山羊头面具的黑衣男人站在一旁。",
       "characters_present": [
         "山羊头",
         "齐夏",
         "花臂男",
-        "清冷女人",
+        "清冷女",
         "白大褂",
-        "其他苏醒者"
+        "其他男女"
       ],
       "action_lines": [
-        "众人苏醒，困惑地环顾四周。山羊头饶有兴趣地注视着他们。",
-        "齐夏迅速观察环境，发现房间无门，墙壁有方格线条。"
+        "众人迷茫环顾四周。",
+        "山羊头宣布欢迎九位，并说明他们已沉睡十二小时。"
       ],
       "dialogues": [
         {
           "character": "山羊头",
-          "line": "早安，九位。很高兴能在此与你们见面。",
-          "parenthetical": "高兴地",
+          "line": "早安，九位。很高兴在此与你们见面。",
+          "parenthetical": "（高兴地挥手）",
           "extension": "",
           "emotion_tag": "愉悦"
-        },
-        {
-          "character": "花臂男",
-          "line": "你……是谁？",
-          "parenthetical": "犹豫地",
-          "extension": "",
-          "emotion_tag": "疑惑"
         }
       ],
       "technical_notes": null,
@@ -99,7 +90,7 @@
         "position_in_chapter": "beginning",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.5,
+      "estimated_duration": 0.3,
       "pacing": "slow",
       "importance": "setup"
     },
@@ -108,36 +99,39 @@
       "global_scene_number": 2,
       "heading": {
         "int_ext": "INT",
-        "location": "密闭房间",
-        "sub_location": "圆桌旁",
-        "time": "夜"
+        "location": "封闭房间",
+        "sub_location": "中央圆桌",
+        "time": "未知"
       },
-      "description": "清冷女人指控山羊头非法拘禁，众人试图理清状况。山羊头走到一个始终微笑的年轻人身后。",
+      "description": "众人质问山羊头，气氛紧张。齐夏冷静观察，发现房间无门，人数与山羊头说法不符。",
       "characters_present": [
         "山羊头",
-        "清冷女人",
+        "齐夏",
+        "花臂男",
+        "清冷女",
         "白大褂",
-        "微笑年轻人",
-        "其他人"
+        "其他男女"
       ],
       "action_lines": [
-        "清冷女人冷静分析被囚禁时间，白大褂质疑其过于冷静。",
-        "山羊头沉默地走到微笑年轻人身后，将手放在其后脑。"
+        "清冷女冷静指控山羊头非法拘禁。",
+        "白大褂质疑她的冷静。",
+        "花臂男愤怒威胁。",
+        "齐夏不动声色地观察环境。"
       ],
       "dialogues": [
         {
-          "character": "清冷女人",
-          "line": "我怀疑你拘禁我们已经超过了二十四个小时，构成了非法拘禁罪。",
-          "parenthetical": "冷静地",
+          "character": "清冷女",
+          "line": "你已构成非法拘禁罪，你所说的每一句话都会被记录。",
+          "parenthetical": "（嫌弃地搓手臂）",
           "extension": "",
-          "emotion_tag": "冷静"
+          "emotion_tag": "冷静/轻蔑"
         },
         {
-          "character": "白大褂",
-          "line": "我们都刚刚才醒过来，你怎么知道我们被囚禁了二十四个小时？",
-          "parenthetical": "怀疑地",
+          "character": "花臂男",
+          "line": "我劝你识相点，我真的会要了你的命！",
+          "parenthetical": "（指着山羊头，试图站起）",
           "extension": "",
-          "emotion_tag": "怀疑"
+          "emotion_tag": "愤怒/威胁"
         }
       ],
       "technical_notes": null,
@@ -146,37 +140,40 @@
         "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.5,
-      "pacing": "medium",
-      "importance": "build-up"
+      "estimated_duration": 0.4,
+      "pacing": "building",
+      "importance": "conflict"
     },
     {
       "scene_number": 3,
       "global_scene_number": 3,
       "heading": {
         "int_ext": "INT",
-        "location": "密闭房间",
-        "sub_location": "圆桌",
-        "time": "夜"
+        "location": "封闭房间",
+        "sub_location": "中央圆桌",
+        "time": "未知"
       },
-      "description": "山羊头将微笑年轻人的头猛撞向桌面，头颅粉碎。远处钟声响起。",
+      "description": "山羊头突然发难，将一名面带微笑的年轻人的头颅撞碎在桌面上。",
       "characters_present": [
         "山羊头",
         "微笑年轻人",
         "齐夏",
-        "其他人"
+        "其他男女"
       ],
       "action_lines": [
-        "山羊头将年轻人的头狠狠撞向桌面，头颅瞬间粉碎，血液飞溅。",
-        "一名女生尖叫，众人恐惧颤抖。齐夏脸上溅到温热黏腻的物体。"
+        "山羊头走到微笑年轻人身后。",
+        "他猛地将年轻人的头撞向桌面，头颅瞬间粉碎。",
+        "远处传来钟声。",
+        "众人惊骇，一名女性尖叫。",
+        "齐夏脸上溅到血点，身体发抖。"
       ],
       "dialogues": [
         {
           "character": "山羊头",
           "line": "之所以准备了十个人，是因为要用其中一人让你们安静下来。",
-          "parenthetical": "平静地",
+          "parenthetical": "（平静地）",
           "extension": "",
-          "emotion_tag": "冷酷"
+          "emotion_tag": "冷漠/宣告"
         }
       ],
       "technical_notes": null,
@@ -187,18 +184,18 @@
       },
       "estimated_duration": 0.5,
       "pacing": "fast",
-      "importance": "key"
+      "importance": "climax"
     },
     {
       "scene_number": 1,
       "global_scene_number": 4,
       "heading": {
         "int_ext": "INT",
-        "location": "神秘房间",
-        "sub_location": "圆桌旁",
-        "time": "日"
+        "location": "未知房间",
+        "sub_location": "长桌旁",
+        "time": "日/不明"
       },
-      "description": "一个戴山羊头面具的人（人羊）刚处决了一名参与者，房间内弥漫着恐惧与血腥味。",
+      "description": "一个戴着山羊头面具的神秘人（人羊）站在长桌一端，宣布残酷的游戏规则。桌边坐着九名惊魂未定的参与者，其中一具无头尸体趴在桌上。",
       "characters_present": [
         "人羊",
         "齐夏",
@@ -208,38 +205,32 @@
         "其他参与者"
       ],
       "action_lines": [
-        "人羊擦拭着血淋淋的手指。众人惊恐，不敢出声。齐夏颤抖地从脸上取下死者的一块大脑组织。"
+        "人羊用枪击杀一名年轻人后，将一块粉黄色的大脑组织从齐夏脸上取下。",
+        "人羊分发沾血的纸、笔和身份牌。"
       ],
       "dialogues": [
         {
           "character": "人羊",
-          "line": "我是「人羊」，你们是「参与者」。把你们聚在一起，是为了参与一个游戏，最终创造一个「神」。",
-          "parenthetical": "(声音狰狞)",
+          "line": "我是「人羊」，而你们是「参与者」。把你们聚在一起，是为了参与一个游戏，最终创造一个「神」，像女娲一样的神！",
+          "parenthetical": "（声音狰狞）",
           "extension": "",
           "emotion_tag": "狂热"
         },
         {
-          "character": "健硕男人",
-          "line": "创造……什么神？",
-          "parenthetical": "(紧张地)",
-          "extension": "",
-          "emotion_tag": "恐惧"
-        },
-        {
           "character": "人羊",
-          "line": "和「女娲」一样的神！你们将与我等一起见证历史！",
-          "parenthetical": "(手舞足蹈)",
+          "line": "游戏名为「说谎者」。每人讲述一个故事，其中一人说谎。投票时，若八人全部选中说谎者，说谎者死，其余人活。若一人选错，则说谎者活，其余人全部死。",
+          "parenthetical": "（宣布规则）",
           "extension": "",
-          "emotion_tag": "亢奋"
+          "emotion_tag": "冷酷"
         }
       ],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 1,
-        "position_in_chapter": "beginning",
+        "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.5,
+      "estimated_duration": 0.8,
       "pacing": "tense",
       "importance": "key"
     },
@@ -248,42 +239,44 @@
       "global_scene_number": 5,
       "heading": {
         "int_ext": "INT",
-        "location": "神秘房间",
-        "sub_location": "圆桌旁",
-        "time": "日"
+        "location": "未知房间",
+        "sub_location": "长桌旁",
+        "time": "日/不明"
       },
-      "description": "人羊宣布游戏规则，并分发身份牌。齐夏发现自己抽中了「说谎者」。",
+      "description": "健硕男人试图利用规则漏洞，提出“全员说真话”的生存策略，但被白大褂质疑。人羊随后分发身份牌，揭示了必须说谎的残酷设定。",
       "characters_present": [
-        "人羊",
-        "齐夏",
         "健硕男人",
         "白大褂",
+        "人羊",
+        "齐夏",
         "其他参与者"
       ],
       "action_lines": [
-        "人羊分发卡片。众人紧张地看着自己面前的卡片，不敢翻开。齐夏偷偷查看自己的卡片。"
+        "健硕男人环视众人提出计划。",
+        "人羊冷笑打断，分发卡片。",
+        "齐夏翻开自己的卡片，上面写着「说谎者」。"
       ],
       "dialogues": [
         {
-          "character": "人羊",
-          "line": "本次游戏名为「说谎者」。你们每人讲述一个故事，其中一人必须说谎。投票选错，则除说谎者外全员出局。",
-          "parenthetical": "",
-          "extension": "",
-          "emotion_tag": "平淡"
-        },
-        {
           "character": "健硕男人",
-          "line": "这是什么东西？为什么不提前说规则！",
-          "parenthetical": "(愤怒地)",
+          "line": "我们所有人都不说谎，都写「无人说谎」，这样所有人都能活下来！",
+          "parenthetical": "（急切地）",
           "extension": "",
-          "emotion_tag": "愤怒"
+          "emotion_tag": "希望"
+        },
+        {
+          "character": "白大褂",
+          "line": "若你本来就是说谎者呢？这个计划只对说谎者有利。",
+          "parenthetical": "（冷静质疑）",
+          "extension": "",
+          "emotion_tag": "怀疑"
         },
         {
           "character": "人羊",
-          "line": "是你们浪费了商讨战术的一分钟，而不是我不提前说。",
-          "parenthetical": "(冷笑)",
+          "line": "抽卡。这是「身份牌」，抽到「说谎者」的，必须说谎。你们浪费了商讨战术的一分钟，这是教训。",
+          "parenthetical": "（嘲讽地）",
           "extension": "",
-          "emotion_tag": "嘲讽"
+          "emotion_tag": "戏谑"
         }
       ],
       "technical_notes": null,
@@ -292,8 +285,8 @@
         "position_in_chapter": "end",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.5,
-      "pacing": "tense",
+      "estimated_duration": 0.6,
+      "pacing": "fast",
       "importance": "key"
     },
     {
@@ -301,28 +294,38 @@
       "global_scene_number": 6,
       "heading": {
         "int_ext": "INT",
-        "location": "昏暗房间",
+        "location": "游戏房间",
         "sub_location": "圆桌旁",
-        "time": "未知"
+        "time": "未知（持续）"
       },
-      "description": "九人围坐圆桌，桌上有尸体，气氛压抑。山羊头宣布游戏规则。",
+      "description": "九人围坐圆桌，山羊头主持游戏，气氛紧张压抑。",
       "characters_present": [
         "齐夏",
         "山羊头",
         "甜甜",
         "花臂男",
+        "白大褂",
         "其他参与者"
       ],
       "action_lines": [
-        "山羊头指向甜甜，示意她开始。齐夏不动声色地扣住自己的身份牌。"
+        "山羊头宣布游戏规则：有且只有一个说谎者。",
+        "齐夏确认自己是说谎者身份，不动声色。",
+        "讲述从甜甜开始，顺时针轮流。"
       ],
       "dialogues": [
         {
           "character": "山羊头",
-          "line": "从你开始，顺时针轮流。记住，有且只有一个说谎者。",
-          "parenthetical": "宣布",
+          "line": "从你开始，顺时针轮流。",
+          "parenthetical": "指向甜甜",
           "extension": "",
-          "emotion_tag": "冷漠"
+          "emotion_tag": "指令性"
+        },
+        {
+          "character": "甜甜",
+          "line": "啊？我？",
+          "parenthetical": "一愣，嘟嘴",
+          "extension": "",
+          "emotion_tag": "不情愿"
         }
       ],
       "technical_notes": null,
@@ -331,50 +334,54 @@
         "position_in_chapter": "beginning",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.4,
+      "estimated_duration": 0.5,
       "pacing": "tense",
-      "importance": "setup"
+      "importance": "key"
     },
     {
       "scene_number": 2,
       "global_scene_number": 7,
       "heading": {
         "int_ext": "INT",
-        "location": "同上",
-        "sub_location": "",
-        "time": "未知"
+        "location": "游戏房间",
+        "sub_location": "圆桌旁",
+        "time": "未知（紧随）"
       },
-      "description": "甜甜讲述自己的故事，随即被花臂男质疑。",
+      "description": "甜甜讲述完自己的经历后，花臂男立刻指认她撒谎，引发第一次信任危机。",
       "characters_present": [
         "甜甜",
         "花臂男",
+        "白大褂",
         "齐夏",
         "其他参与者"
       ],
       "action_lines": [
-        "甜甜紧张地讲述自己地震前的经历。花臂男冷笑着打断她。齐夏冷静观察，内心盘算。"
+        "甜甜讲述自己地震前的职业和遭遇。",
+        "花臂男听完后，立刻提出质疑。",
+        "甜甜急切辩解，脸憋得通红。",
+        "齐夏冷静观察，内心快速分析。"
       ],
       "dialogues": [
         {
-          "character": "甜甜",
-          "line": "我叫甜甜……是个技术工作者……地震时我被广告牌砸晕了。",
-          "parenthetical": "紧张",
+          "character": "花臂男",
+          "line": "这个「小姐」已经撒谎了，咱们直接投票就可以。",
+          "parenthetical": "信誓旦旦",
           "extension": "",
-          "emotion_tag": "委屈"
+          "emotion_tag": "肯定"
+        },
+        {
+          "character": "甜甜",
+          "line": "你……！你说什么？！我哪里撒谎了？",
+          "parenthetical": "一惊",
+          "extension": "",
+          "emotion_tag": "激动、委屈"
         },
         {
           "character": "花臂男",
-          "line": "不用讲了。她撒谎了，名字就是假的。",
-          "parenthetical": "冷笑",
+          "line": "你说你叫「甜甜」，但这是化名。隐瞒真名，就是撒谎。",
+          "parenthetical": "目光冷峻",
           "extension": "",
-          "emotion_tag": "挑衅"
-        },
-        {
-          "character": "甜甜",
-          "line": "你胡说！我就叫甜甜！",
-          "parenthetical": "慌乱",
-          "extension": "",
-          "emotion_tag": "愤怒"
+          "emotion_tag": "指责"
         }
       ],
       "technical_notes": null,
@@ -383,7 +390,7 @@
         "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.6,
+      "estimated_duration": 0.5,
       "pacing": "fast",
       "importance": "key"
     },
@@ -392,34 +399,28 @@
       "global_scene_number": 8,
       "heading": {
         "int_ext": "INT",
-        "location": "同上",
-        "sub_location": "",
-        "time": "未知"
+        "location": "游戏房间",
+        "sub_location": "圆桌旁（齐夏视角）",
+        "time": "未知（紧随）"
       },
-      "description": "齐夏内心独白，确定游戏策略。",
+      "description": "齐夏意识到机会，快速构思自己的谎言策略。",
       "characters_present": [
         "齐夏"
       ],
       "action_lines": [
-        "齐夏的眼神扫过众人，表情冷静。内心进行快速分析。"
+        "齐夏默默观察众人的反应。",
+        "他意识到甜甜并非真正的说谎者。",
+        "他迅速决定利用“名字撒谎”这个思路，为自己编造一个普通的新身份。"
       ],
-      "dialogues": [
-        {
-          "character": "齐夏",
-          "line": "她不是那个说谎者。唯一的说谎者只能是我。名字……就叫李明。游戏结束了。",
-          "parenthetical": "内心独白 (V.O.)",
-          "extension": "",
-          "emotion_tag": "冷静/决断"
-        }
-      ],
+      "dialogues": [],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 2,
         "position_in_chapter": "end",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.3,
-      "pacing": "deliberate",
+      "estimated_duration": 0.5,
+      "pacing": "slow",
       "importance": "key"
     },
     {
@@ -427,44 +428,36 @@
       "global_scene_number": 9,
       "heading": {
         "int_ext": "INT",
-        "location": "密闭房间",
+        "location": "未知房间",
         "sub_location": "圆桌",
-        "time": "未知"
+        "time": "日"
       },
-      "description": "一场关乎生死的“说谎者游戏”中，众人轮流讲述自己来到此地的离奇经历。",
+      "description": "圆桌游戏进行中，气氛紧张，众人互相指控。",
       "characters_present": [
         "甜甜",
         "乔家劲",
-        "山羊头裁判",
         "齐夏",
         "肖冉",
-        "健硕男人",
+        "山羊头",
         "其他参与者"
       ],
       "action_lines": [
-        "众人围坐，气氛紧张压抑。乔家劲讲述自己的收债故事时，与甜甜激烈争吵。"
+        "甜甜与乔家劲激烈争吵，互相指责对方是撒谎者。"
       ],
       "dialogues": [
         {
           "character": "甜甜",
-          "line": "看吧！你在广东，我在陕西，地震和广告牌都一样，你这故事根本是照着我编的！",
-          "parenthetical": "激动地指着乔家劲",
+          "line": "看吧！你才是说谎者！你的故事是照着我的编的！",
+          "parenthetical": "(指着乔家劲)",
           "extension": "",
           "emotion_tag": "愤怒、指控"
         },
         {
           "character": "乔家劲",
-          "line": "我管你在哪？我就是遇到了地震！全世界就一块广告牌吗？",
-          "parenthetical": "恶狠狠地反驳",
+          "line": "我管你在哪？我就是遇到了地震！",
+          "parenthetical": "(恶狠狠地)",
           "extension": "",
-          "emotion_tag": "暴躁、辩解"
-        },
-        {
-          "character": "健硕男人",
-          "line": "别吵了，所有人都讲完再说。",
-          "parenthetical": "沉声喝止",
-          "extension": "",
-          "emotion_tag": "冷静、权威"
+          "emotion_tag": "愤怒、反驳"
         }
       ],
       "technical_notes": null,
@@ -473,8 +466,8 @@
         "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.7,
-      "pacing": "tense",
+      "estimated_duration": 0.4,
+      "pacing": "fast",
       "importance": "key"
     },
     {
@@ -482,26 +475,26 @@
       "global_scene_number": 10,
       "heading": {
         "int_ext": "INT",
-        "location": "密闭房间",
+        "location": "未知房间",
         "sub_location": "圆桌",
-        "time": "未知"
+        "time": "日"
       },
-      "description": "游戏继续，众人离奇的地震经历逐渐显露出一个横跨多省的惊人巧合。",
+      "description": "肖冉讲述自己的经历，齐夏陷入沉思，发现众人故事间的诡异联系。",
       "characters_present": [
         "肖冉",
         "齐夏",
         "其他参与者"
       ],
       "action_lines": [
-        "肖冉怯生生地讲述她在云南大理的地震遭遇。齐夏抚摸着自己面前的卡牌，陷入沉思。"
+        "肖冉怯生生地讲述地震经历。齐夏抚摸着自己面前的卡牌，神色凝重。"
       ],
       "dialogues": [
         {
           "character": "肖冉",
-          "line": "地震时……我看到远处的崇圣寺三座塔都开裂了……",
-          "parenthetical": "声音颤抖",
+          "line": "地震了……我看到远处的崇圣寺三座塔都开裂了……",
+          "parenthetical": "(声音颤抖)",
           "extension": "",
-          "emotion_tag": "恐惧、无助"
+          "emotion_tag": "恐惧"
         }
       ],
       "technical_notes": null,
@@ -510,8 +503,8 @@
         "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.5,
-      "pacing": "suspenseful",
+      "estimated_duration": 0.3,
+      "pacing": "slow",
       "importance": "key"
     },
     {
@@ -519,46 +512,41 @@
       "global_scene_number": 11,
       "heading": {
         "int_ext": "INT",
-        "location": "未知房间",
-        "sub_location": "会议桌旁",
-        "time": "日"
+        "location": "会议室",
+        "sub_location": "圆桌旁",
+        "time": "不明"
       },
-      "description": "赵医生（白大褂）讲述自己地震时被迫中断脑部手术的经历。",
+      "description": "医生赵海博正在讲述自己地震时的经历。",
       "characters_present": [
-        "赵医生（赵海博）",
-        "李尚武（健硕男人）",
-        "齐夏",
+        "赵海博",
+        "李尚武",
         "乔家劲",
+        "齐夏",
         "韩一墨",
         "山羊头",
-        "其他人"
+        "其他参与者"
       ],
       "action_lines": [
-        "赵医生冷静地讲述。众人面色不自然。山羊头宣布中场休息。"
+        "赵海博冷静地讲述自己在地震中被迫中断脑部手术的经历。",
+        "众人听完后面色不自然，充满怀疑。",
+        "山羊头宣布进入中场休息时间。"
       ],
       "dialogues": [
         {
-          "character": "赵医生",
-          "line": "地震时，我刚取下病人的头骨……为了保命，我只能用床单盖住她的头，组织撤离，然后天花板就塌了。",
-          "parenthetical": "(冷静地)",
+          "character": "赵海博",
+          "line": "我是一名医生。地震时，我正在做开颅手术。为了保住病人的命，我只能终止手术，但天花板塌了……",
+          "parenthetical": "冷静地",
           "extension": "",
-          "emotion_tag": "冷静，略带后怕"
-        },
-        {
-          "character": "山羊头",
-          "line": "到「中场休息时间」了。休息二十分钟。",
-          "parenthetical": "(讪笑)",
-          "extension": "",
-          "emotion_tag": "戏谑"
+          "emotion_tag": "专业、克制"
         }
       ],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 4,
-        "position_in_chapter": "middle",
+        "position_in_chapter": "beginning",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.5,
+      "estimated_duration": 0.7,
       "pacing": "medium",
       "importance": "key"
     },
@@ -567,41 +555,51 @@
       "global_scene_number": 12,
       "heading": {
         "int_ext": "INT",
-        "location": "未知房间",
-        "sub_location": "会议桌旁",
-        "time": "日"
+        "location": "会议室",
+        "sub_location": "圆桌旁",
+        "time": "不明"
       },
-      "description": "休息时间，李尚武质疑赵医生，赵医生反问，李尚武自曝刑警身份，乔家劲点破当前规则漏洞。",
+      "description": "中场休息时，李尚武质疑赵海博，乔家劲点破关键。",
       "characters_present": [
         "李尚武",
-        "赵医生",
-        "乔家劲",
-        "其他人"
+        "赵海博",
+        "乔家劲"
       ],
       "action_lines": [
-        "李尚武追问赵医生籍贯。赵医生反问。李尚武亮明身份。乔家劲冷冷提醒。"
+        "李尚武反复追问赵海博的籍贯，试图验证其真实性。",
+        "赵海博反问，李尚武亮明刑警身份。",
+        "赵海博态度缓和，说出自己是江苏人。",
+        "乔家劲冷冷提醒，非讲述时间可以撒谎。",
+        "气氛再次变得紧张。"
       ],
       "dialogues": [
         {
           "character": "李尚武",
-          "line": "你越是隐瞒就越可疑。我是刑警。",
-          "parenthetical": "(沉稳地)",
+          "line": "你说的越多，真实性就越强。你越是隐瞒就越可疑。",
+          "parenthetical": "沉稳，盘问",
           "extension": "",
-          "emotion_tag": "试探，施压"
+          "emotion_tag": "怀疑、试探"
         },
         {
-          "character": "赵医生",
-          "line": "……我是江苏人。",
-          "parenthetical": "(态度稍缓)",
+          "character": "李尚武",
+          "line": "我叫李尚武，是一名刑警。",
+          "parenthetical": "回应反问",
           "extension": "",
-          "emotion_tag": "戒备，稍作妥协"
+          "emotion_tag": "坦诚"
+        },
+        {
+          "character": "赵海博",
+          "line": "我是江苏人。",
+          "parenthetical": "态度转变",
+          "extension": "",
+          "emotion_tag": "信任"
         },
         {
           "character": "乔家劲",
-          "line": "现在不是「讲述时间」。换句话说……现在所有人都可以撒谎。",
-          "parenthetical": "(敲桌子，冷冷地)",
+          "line": "现在不是「讲述时间」啊，换句话说……现在所有人都可以撒谎。",
+          "parenthetical": "敲着桌子，冷静地",
           "extension": "",
-          "emotion_tag": "警觉，警告"
+          "emotion_tag": "警告、清醒"
         }
       ],
       "technical_notes": null,
@@ -610,7 +608,7 @@
         "position_in_chapter": "end",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.5,
+      "estimated_duration": 1.0,
       "pacing": "tense",
       "importance": "key"
     },
@@ -620,47 +618,177 @@
       "heading": {
         "int_ext": "INT",
         "location": "诡异房间",
-        "sub_location": "长桌旁",
-        "time": "日"
+        "sub_location": "圆桌旁",
+        "time": "DAY"
       },
-      "description": "众人与一具散发恶臭的尸体共处，围绕谁是“说谎者”展开激烈对峙。",
+      "description": "房间内气氛紧张，众人围坐，一具尸体趴在桌上，血迹与异味弥漫。",
       "characters_present": [
-        "齐夏",
         "李警官",
         "乔家劲",
-        "章晨泽",
-        "韩一墨",
-        "其他人"
+        "齐夏",
+        "众人"
       ],
       "action_lines": [
-        "山羊头宣布游戏重新开始。众人神色紧张，空气中弥漫着尸臭与猜疑。"
+        "李警官瞪着乔家劲，试图维持秩序。乔家劲一脸不屑。齐夏冷静观察。"
       ],
       "dialogues": [
         {
           "character": "李警官",
-          "line": "你是放贷的，我是警察，你觉得大家会相信谁？",
-          "parenthetical": "(严厉地瞪着乔家劲)",
+          "line": "你是放贷的，而我是警察，你觉得大家会相信谁？",
+          "parenthetical": "(严厉地)",
           "extension": "",
-          "emotion_tag": "严厉、对峙"
+          "emotion_tag": "对峙"
         },
         {
           "character": "乔家劲",
           "line": "在外面我或许会怕你，可现在这种情况，谁也不知道你是不是「说谎者」。",
-          "parenthetical": "(毫不退让)",
+          "parenthetical": "(反驳)",
           "extension": "",
-          "emotion_tag": "挑衅、怀疑"
-        },
-        {
-          "character": "章晨泽",
-          "line": "无论最后谁赢了，剩下的人都可能被视为「间接杀人」。",
-          "parenthetical": "(冷静打断)",
-          "extension": "",
-          "emotion_tag": "冷静、警示"
+          "emotion_tag": "挑衅"
         }
       ],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 5,
+        "position_in_chapter": "beginning",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.5,
+      "pacing": "tense",
+      "importance": "key"
+    },
+    {
+      "scene_number": 1,
+      "global_scene_number": 14,
+      "heading": {
+        "int_ext": "INT",
+        "location": "未知房间",
+        "sub_location": "",
+        "time": "日"
+      },
+      "description": "众人围坐，进行“谎言游戏”的指证环节，气氛紧张。",
+      "characters_present": [
+        "乔家劲",
+        "李警官",
+        "章晨泽",
+        "齐夏",
+        "林檎",
+        "肖冉",
+        "赵医生"
+      ],
+      "action_lines": [
+        "乔家劲指向章律师，揭露她与李警官故事中的矛盾。",
+        "李警官反驳，强调故事因地域不同而独立。",
+        "齐夏冷眼旁观，希望他们互相投票。"
+      ],
+      "dialogues": [
+        {
+          "character": "乔家劲",
+          "line": "你和律师的故事里有个共同人物，但故事相互矛盾，说明你们当中有人说假话。",
+          "parenthetical": "冷声",
+          "extension": "",
+          "emotion_tag": "挑衅"
+        },
+        {
+          "character": "李警官",
+          "line": "我们的经历不在同一个城市，说的绝不可能是同一件事。",
+          "parenthetical": "沉思后反驳",
+          "extension": "",
+          "emotion_tag": "辩解"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 6,
+        "position_in_chapter": "middle",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.7,
+      "pacing": "tense",
+      "importance": "key"
+    },
+    {
+      "scene_number": 2,
+      "global_scene_number": 15,
+      "heading": {
+        "int_ext": "INT",
+        "location": "未知房间",
+        "sub_location": "",
+        "time": "日"
+      },
+      "description": "心理咨询师林檎讲述自己的故事后，律师章晨泽敏锐地发起攻击。",
+      "characters_present": [
+        "章晨泽",
+        "林檎",
+        "众人"
+      ],
+      "action_lines": [
+        "章晨泽双手环抱，目光锐利地盯着林檎。",
+        "林檎显得措手不及，众人屏息。"
+      ],
+      "dialogues": [
+        {
+          "character": "章晨泽",
+          "line": "你的故事有一半都是那位幼师的，若这经历是你编的，自然就能证明你撒谎了。",
+          "parenthetical": "咄咄逼人",
+          "extension": "",
+          "emotion_tag": "攻击性"
+        },
+        {
+          "character": "章晨泽",
+          "line": "我感觉我们是被特意挑选的，所有人的故事都相连，否则说谎者的赢面就太大了。",
+          "parenthetical": "环视众人，总结",
+          "extension": "",
+          "emotion_tag": "洞察"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 6,
+        "position_in_chapter": "end",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.5,
+      "pacing": "fast",
+      "importance": "key"
+    },
+    {
+      "scene_number": 1,
+      "global_scene_number": 16,
+      "heading": {
+        "int_ext": "INT",
+        "location": "神秘房间",
+        "sub_location": "中央圆桌",
+        "time": "夜"
+      },
+      "description": "众人围坐，气氛紧张，等待齐夏讲述他的故事。",
+      "characters_present": [
+        "齐夏",
+        "乔家劲",
+        "李尚武",
+        "赵医生",
+        "韩一墨",
+        "章律师",
+        "肖冉",
+        "林檎",
+        "甜甜",
+        "山羊头"
+      ],
+      "action_lines": [
+        "齐夏在众人异样的目光中回过神来，定了定神。"
+      ],
+      "dialogues": [
+        {
+          "character": "齐夏",
+          "line": "各位，我叫齐夏，山东人，是一个职业骗子。",
+          "parenthetical": "(冷静地)",
+          "extension": "",
+          "emotion_tag": "坦承"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 7,
         "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
@@ -670,220 +798,28 @@
     },
     {
       "scene_number": 2,
-      "global_scene_number": 14,
-      "heading": {
-        "int_ext": "INT",
-        "location": "诡异房间",
-        "sub_location": "长桌旁",
-        "time": "日"
-      },
-      "description": "李警官讲述自己是被袭击的唯一参与者，成为最大嫌疑人。",
-      "characters_present": [
-        "李警官",
-        "齐夏",
-        "乔家劲",
-        "章晨泽",
-        "其他人"
-      ],
-      "action_lines": [
-        "李警官讲述时，众人目光聚焦在他脖颈的红痕上，气氛凝固。"
-      ],
-      "dialogues": [
-        {
-          "character": "李警官",
-          "line": "我被人从身后用细线勒住了脖颈……随后被打中头部，失去了意识。",
-          "parenthetical": "(回忆)",
-          "extension": "",
-          "emotion_tag": "陈述、带疑点"
-        }
-      ],
-      "technical_notes": null,
-      "source_reference": {
-        "chapter_id": 5,
-        "position_in_chapter": "end",
-        "adaptation_type": "condensed"
-      },
-      "estimated_duration": 0.3,
-      "pacing": "suspenseful",
-      "importance": "key"
-    },
-    {
-      "scene_number": 1,
-      "global_scene_number": 15,
-      "heading": {
-        "int_ext": "INT",
-        "location": "封闭空间",
-        "sub_location": "游戏房间",
-        "time": "不明"
-      },
-      "description": "乔家劲抓住李警官与章律师故事中的矛盾，当众质疑李警官说谎。",
-      "characters_present": [
-        "乔家劲",
-        "李警官",
-        "章晨泽",
-        "齐夏",
-        "其他人"
-      ],
-      "action_lines": [
-        "乔家劲指向章律师，众人目光聚焦。李警官陷入短暂沉思。齐夏冷眼旁观。"
-      ],
-      "dialogues": [
-        {
-          "character": "乔家劲",
-          "line": "你和律师的故事里有个共同人物，那个诈骗犯。但你们的故事是矛盾的。",
-          "parenthetical": "冷声",
-          "extension": "",
-          "emotion_tag": "质疑"
-        },
-        {
-          "character": "乔家劲",
-          "line": "她已准备开庭，说明人抓到了；你还在蹲守，说明人没落网。这不是矛盾吗？",
-          "parenthetical": "对李警官",
-          "extension": "",
-          "emotion_tag": "紧逼"
-        }
-      ],
-      "technical_notes": null,
-      "source_reference": {
-        "chapter_id": 6,
-        "position_in_chapter": "beginning",
-        "adaptation_type": "condensed"
-      },
-      "estimated_duration": 0.5,
-      "pacing": "tense",
-      "importance": "key"
-    },
-    {
-      "scene_number": 2,
-      "global_scene_number": 16,
-      "heading": {
-        "int_ext": "INT",
-        "location": "封闭空间",
-        "sub_location": "游戏房间",
-        "time": "不明"
-      },
-      "description": "心理咨询师林檎讲述完故事后，章律师发起凌厉攻击，指出游戏设计的核心逻辑。",
-      "characters_present": [
-        "章晨泽",
-        "林檎",
-        "乔家劲",
-        "肖冉",
-        "其他人"
-      ],
-      "action_lines": [
-        "章律师双手环抱，目光锐利地扫视众人。林檎感到被冒犯。其他人陷入思考。"
-      ],
-      "dialogues": [
-        {
-          "character": "章晨泽",
-          "line": "为什么单单是我们九个陌生人聚在这里？",
-          "parenthetical": "咄咄逼人",
-          "extension": "",
-          "emotion_tag": "质问"
-        },
-        {
-          "character": "章晨泽",
-          "line": "所有人的故事都相连，这就是我们找出说谎者的线索。否则，说谎者的赢面就太大了。",
-          "parenthetical": "环视众人",
-          "extension": "",
-          "emotion_tag": "揭示"
-        }
-      ],
-      "technical_notes": null,
-      "source_reference": {
-        "chapter_id": 6,
-        "position_in_chapter": "end",
-        "adaptation_type": "condensed"
-      },
-      "estimated_duration": 0.5,
-      "pacing": "intense",
-      "importance": "key"
-    },
-    {
-      "scene_number": 1,
       "global_scene_number": 17,
       "heading": {
         "int_ext": "INT",
         "location": "神秘房间",
-        "sub_location": "",
-        "time": "日"
+        "sub_location": "齐夏座位",
+        "time": "夜"
       },
-      "description": "齐夏在众人注视下，讲述自己的故事。",
-      "characters_present": [
-        "齐夏",
-        "山羊头",
-        "乔家劲",
-        "李尚武",
-        "赵医生",
-        "韩一墨",
-        "章律师",
-        "肖冉",
-        "林檎",
-        "甜甜"
-      ],
-      "action_lines": [
-        "齐夏深吸一口气，面对众人。",
-        "山羊头在旁静默观察。",
-        "众人表情各异，充满警惕与怀疑。"
-      ],
-      "dialogues": [
-        {
-          "character": "齐夏",
-          "line": "我叫齐夏，山东人，是一个职业骗子。",
-          "parenthetical": "(语气平淡)",
-          "extension": "",
-          "emotion_tag": "冷静"
-        },
-        {
-          "character": "山羊头",
-          "line": "很好，所有人已讲完故事。下面是二十分钟自由讨论时间，之后，每个人需要在白纸上写下一个名字。",
-          "parenthetical": "(在齐夏讲完后上前)",
-          "extension": "",
-          "emotion_tag": "宣判式"
-        }
-      ],
-      "technical_notes": null,
-      "source_reference": {
-        "chapter_id": 7,
-        "position_in_chapter": "beginning",
-        "adaptation_type": "condensed"
-      },
-      "estimated_duration": 0.5,
-      "pacing": "tense",
-      "importance": "key"
-    },
-    {
-      "scene_number": 2,
-      "global_scene_number": 18,
-      "heading": {
-        "int_ext": "INT",
-        "location": "神秘房间",
-        "sub_location": "",
-        "time": "日"
-      },
-      "description": "讨论时间即将结束，齐夏做出惊人举动。",
+      "description": "自由讨论时间，齐夏独自进行着疯狂的计算，众人逐渐注意到他的异样。",
       "characters_present": [
         "齐夏",
         "众人"
       ],
       "action_lines": [
-        "齐夏经过快速计算与思考，抬起头，眼神复杂。",
-        "他拿起自己的身份卡，在众人面前缓缓掀开。"
+        "齐夏快速在纸上计算，眼神惊恐，手微微颤抖。"
       ],
       "dialogues": [
         {
           "character": "齐夏",
-          "line": "我只能在此公布答案……我绝对不可以死在这里，有人在外面等我。",
-          "parenthetical": "(嗓音低沉)",
+          "line": "各位。本来我不想救你们的，可是如果你们选错了，我也会死……我绝对不可以死在这里，有人在外面等我。",
+          "parenthetical": "(声音低沉，充满恐惧)",
           "extension": "",
           "emotion_tag": "决绝"
-        },
-        {
-          "character": "齐夏",
-          "line": "这是我抽到的身份。",
-          "parenthetical": "(展示卡片)",
-          "extension": "",
-          "emotion_tag": "揭示"
         }
       ],
       "technical_notes": null,
@@ -893,8 +829,36 @@
         "adaptation_type": "condensed"
       },
       "estimated_duration": 0.5,
-      "pacing": "climactic",
+      "pacing": "urgent",
       "importance": "key"
+    },
+    {
+      "scene_number": 3,
+      "global_scene_number": 18,
+      "heading": {
+        "int_ext": "INT",
+        "location": "神秘房间",
+        "sub_location": "中央圆桌",
+        "time": "夜"
+      },
+      "description": "齐夏在众人面前，缓缓掀开了自己的身份牌。",
+      "characters_present": [
+        "齐夏",
+        "众人"
+      ],
+      "action_lines": [
+        "齐夏拿起自己的身份卡，在众人震惊的目光中，缓缓掀开。"
+      ],
+      "dialogues": [],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 7,
+        "position_in_chapter": "end",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 0.3,
+      "pacing": "dramatic",
+      "importance": "climax"
     },
     {
       "scene_number": 1,
@@ -903,9 +867,9 @@
         "int_ext": "INT",
         "location": "游戏房间",
         "sub_location": "圆桌旁",
-        "time": "N/A"
+        "time": "不明"
       },
-      "description": "紧张的对峙时刻，齐夏揭穿了所有人的谎言。",
+      "description": "齐夏向众人揭示了游戏的核心陷阱，并指出所有人都在说谎。",
       "characters_present": [
         "齐夏",
         "李警官",
@@ -916,63 +880,54 @@
         "韩一墨",
         "章律师",
         "林檎",
-        "人羊（沉默）"
+        "山羊头"
       ],
       "action_lines": [
-        "齐夏将写有“说谎者”的牌丢到桌子中央。",
-        "他环视沉默的众人，一一质问。",
-        "众人表情各异，或沉默，或闪躲，或叹息。"
+        "齐夏将“说谎者”卡牌丢在桌子中央，环视众人，气氛压抑。他拿起笔，在纸上写下“人羊”二字。"
       ],
       "dialogues": [
         {
           "character": "齐夏",
-          "line": "我抽到了「说谎者」。但你们每一个人手中的牌都是「说谎者」。",
-          "parenthetical": "(冷静，但带着绝望)",
+          "line": "我若没猜错，你们每一个人手中的牌都是「说谎者」。",
+          "parenthetical": "冷静地",
           "extension": "",
-          "emotion_tag": "揭露真相"
+          "emotion_tag": "冷静，揭露"
         },
         {
           "character": "李警官",
-          "line": "所以我们可以将票集中到一个人身上，损失最小。",
-          "parenthetical": "(试图分析)",
+          "line": "所以……你是说刚才大家都说了谎？",
+          "parenthetical": "思索后",
           "extension": "",
-          "emotion_tag": "理性分析"
+          "emotion_tag": "疑惑"
         },
         {
           "character": "齐夏",
-          "line": "你的想法会害死大家。规则是绝对的，「有且只有一个说谎者」。",
-          "parenthetical": "(打断，严厉)",
+          "line": "各位，承认吧，包括我在内，我们所有人都已经死了。",
+          "parenthetical": "看向众人",
           "extension": "",
-          "emotion_tag": "反驳"
-        },
-        {
-          "character": "齐夏",
-          "line": "甜甜，广告牌砸下来，你真的只是晕过去？乔家劲，从高空坠落，真的只是失去意识？……各位，承认吧，我们所有人都已经死了。",
-          "parenthetical": "(看向人羊，然后转向众人，逐一点名质问)",
-          "extension": "",
-          "emotion_tag": "最终揭示"
+          "emotion_tag": "沉重，揭示"
         }
       ],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 8,
-        "position_in_chapter": "middle-end",
-        "adaptation_type": "condensed"
+        "position_in_chapter": "middle to end",
+        "adaptation_type": "高度压缩/关键转折"
       },
-      "estimated_duration": 1,
-      "pacing": "tense",
-      "importance": "key"
+      "estimated_duration": 0.5,
+      "pacing": "紧张，压抑",
+      "importance": "关键转折"
     },
     {
       "scene_number": 1,
       "global_scene_number": 20,
       "heading": {
         "int_ext": "INT",
-        "location": "密室",
-        "sub_location": "会议桌",
-        "time": "日"
+        "location": "密闭房间",
+        "sub_location": "",
+        "time": "NIGHT"
       },
-      "description": "众人听完齐夏关于空气消耗的惊人推理，意识到自己已死。",
+      "description": "齐夏向惊愕的众人揭示残酷真相，并引导投票。",
       "characters_present": [
         "齐夏",
         "李警官",
@@ -984,23 +939,24 @@
         "羊头人"
       ],
       "action_lines": [
-        "齐夏用草稿纸和房间尺寸计算空气消耗，得出结论。",
-        "众人惊愕，陆续翻开身份牌，全是“说谎者”。"
+        "齐夏指着草稿纸上的计算，环视房间，众人神色各异。",
+        "众人犹豫后，纷纷在纸上写下答案。",
+        "乔家劲率先写完，其他人也陆续完成。"
       ],
       "dialogues": [
         {
           "character": "齐夏",
-          "line": "48立方米的房间，如何容纳54.6立方米的空气？我们没有任何缺氧的感觉。",
-          "parenthetical": "冷静，指向草稿纸",
+          "line": "这个48立方米的房间，装不下我们消耗的空气。唯一的解释是，我们已经死了。",
+          "parenthetical": "(冷静，指向计算)",
           "extension": "",
-          "emotion_tag": "分析"
+          "emotion_tag": "冷静揭露"
         },
         {
-          "character": "赵医生",
-          "line": "你是个什么疯子？居然做出这么诡异的假设？",
-          "parenthetical": "震惊",
+          "character": "齐夏",
+          "line": "写下你们的选择。记住，只要有一个人的答案和我不同，所有人都要死。",
+          "parenthetical": "(扫视众人)",
           "extension": "",
-          "emotion_tag": "难以置信"
+          "emotion_tag": "命令"
         }
       ],
       "technical_notes": null,
@@ -1018,54 +974,55 @@
       "global_scene_number": 21,
       "heading": {
         "int_ext": "INT",
-        "location": "密室",
-        "sub_location": "会议桌",
-        "time": "日"
+        "location": "密闭房间",
+        "sub_location": "",
+        "time": "NIGHT"
       },
-      "description": "投票结束，羊头人宣布结果并对败者执行制裁。",
+      "description": "羊头人宣布游戏结束，并对败者（自己）执行制裁，留下巨大悬念。",
       "characters_present": [
         "羊头人",
         "齐夏",
         "乔家劲",
         "赵医生",
-        "众人"
+        "李警官",
+        "其他人"
       ],
       "action_lines": [
-        "时钟指向1点，游戏结束。",
-        "羊头人走上前，掏出手枪对准自己心脏开枪。",
-        "羊头人惨叫、吐血，最终死亡。",
-        "众人恢复行动能力，惊疑不定。"
+        "羊头人宣布结果，掏出手枪抵住自己心脏开枪。",
+        "巨响与惨叫后，羊头人倒地死亡。",
+        "众人恢复行动能力，围拢检查。李警官拿走空枪，乔家劲摘下面具，露出腐烂的脸。",
+        "房间无变化，众人茫然。"
       ],
       "dialogues": [
         {
           "character": "羊头人",
-          "line": "恭喜各位，你们在「说谎者」游戏中活下来了，下面我将亲自对败者进行「制裁」。",
-          "parenthetical": "平静",
+          "line": "恭喜各位，游戏结束。我将亲自对败者进行制裁。",
+          "parenthetical": "(平静宣告)",
           "extension": "",
-          "emotion_tag": "宣告"
+          "emotion_tag": "诡异平静"
         },
         {
           "character": "乔家劲",
-          "line": "搞……搞什么……他来真的？",
-          "parenthetical": "愣住",
+          "line": "他来真的？",
+          "parenthetical": "(震惊)",
           "extension": "",
           "emotion_tag": "震惊"
         },
         {
           "character": "赵医生",
           "line": "游戏结束了，我们怎么出去？！",
-          "parenthetical": "检查后大喊",
+          "parenthetical": "(检查后大喊)",
           "extension": "",
-          "emotion_tag": "急切"
+          "emotion_tag": "焦急质问"
         }
       ],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 9,
-        "position_in_chapter": "end",
+        "position_in_chapter": "climax",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.5,
+      "estimated_duration": 0.75,
       "pacing": "intense",
       "importance": "key"
     },
@@ -1074,11 +1031,11 @@
       "global_scene_number": 22,
       "heading": {
         "int_ext": "INT",
-        "location": "神秘房间",
+        "location": "封闭房间",
         "sub_location": "",
-        "time": "不明"
+        "time": "日"
       },
-      "description": "九名幸存者身处诡异房间，齐夏通过分析羊头人自杀方式，推断游戏尚未结束。",
+      "description": "九名幸存者惊魂未定，齐夏与林檎未起身，齐夏质疑羊头人自杀方式反常。",
       "characters_present": [
         "齐夏",
         "林檎",
@@ -1086,33 +1043,26 @@
         "赵医生",
         "李警官",
         "章晨泽",
-        "肖冉",
-        "甜甜"
+        "其他人"
       ],
       "action_lines": [
-        "齐夏坐着沉思，乔家劲检查羊头面具内衬，发现隐藏字迹。墙壁与天花板突然浮现无数孔洞，传出链条声。"
+        "齐夏坐在原地，用手比划自杀的姿势，提出疑问。",
+        "乔家劲翻看羊头面具，发现内衬有字。"
       ],
       "dialogues": [
         {
           "character": "齐夏",
-          "line": "自杀者会选择不痛苦的方式。他为什么要对准自己的心脏？是为了保护面具。",
-          "parenthetical": "冷静分析",
+          "line": "自杀者会选择不痛苦的方式。他为什么要对准心脏？",
+          "parenthetical": "沉思状",
           "extension": "",
-          "emotion_tag": "冷静"
-        },
-        {
-          "character": "乔家劲",
-          "line": "我丢！是鱼叉啊！孔里面全都是「正在后退」的鱼叉！",
-          "parenthetical": "惊骇",
-          "extension": "",
-          "emotion_tag": "惊恐"
+          "emotion_tag": "冷静，质疑"
         },
         {
           "character": "齐夏",
-          "line": "这一次想让所有人活下去估计会很难，我也需要自保，所以不会再救你们了。",
-          "parenthetical": "决绝",
+          "line": "他选择心脏开枪，八成是为了保护某样东西。游戏恐怕还未结束。",
+          "parenthetical": "指向面具",
           "extension": "",
-          "emotion_tag": "冷酷"
+          "emotion_tag": "确信，揭露"
         }
       ],
       "technical_notes": null,
@@ -1121,93 +1071,104 @@
         "position_in_chapter": "middle",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.8,
-      "pacing": "紧张",
+      "estimated_duration": 0.75,
+      "pacing": "tense",
+      "importance": "key"
+    },
+    {
+      "scene_number": 2,
+      "global_scene_number": 23,
+      "heading": {
+        "int_ext": "INT",
+        "location": "封闭房间",
+        "sub_location": "",
+        "time": "日"
+      },
+      "description": "乔家劲读出面具内提示，房间墙壁突变，出现无数孔洞，鱼叉上弦声响起，杀机再现。",
+      "characters_present": [
+        "齐夏",
+        "乔家劲",
+        "林檎",
+        "众人"
+      ],
+      "action_lines": [
+        "乔家劲读出面具上的谜语提示。",
+        "房间墙壁和屋顶凭空浮现无数孔洞，链条声响起。",
+        "乔家劲查看孔洞，惊恐后退。"
+      ],
+      "dialogues": [
+        {
+          "character": "乔家劲",
+          "line": "我是「人狗」。你们受了诅咒...若想活下去，请往家乡的方向转动一百次。",
+          "parenthetical": "阅读面具",
+          "extension": "",
+          "emotion_tag": "困惑，念诵"
+        },
+        {
+          "character": "乔家劲",
+          "line": "是鱼叉啊！孔里面全都是「正在后退」的鱼叉！",
+          "parenthetical": "惊恐后退",
+          "extension": "",
+          "emotion_tag": "恐惧，警告"
+        },
+        {
+          "character": "齐夏",
+          "line": "这一次想让所有人活下去会很难，我也需要自保。",
+          "parenthetical": "冷静分析",
+          "extension": "",
+          "emotion_tag": "决绝，现实"
+        }
+      ],
+      "technical_notes": null,
+      "source_reference": {
+        "chapter_id": 10,
+        "position_in_chapter": "end",
+        "adaptation_type": "condensed"
+      },
+      "estimated_duration": 1,
+      "pacing": "intense",
       "importance": "key"
     },
     {
       "scene_number": 1,
-      "global_scene_number": 23,
+      "global_scene_number": 24,
       "heading": {
         "int_ext": "INT",
         "location": "密室",
-        "sub_location": "中央圆桌",
-        "time": "日"
+        "sub_location": "圆桌旁",
+        "time": "夜"
       },
-      "description": "九人被困密室，面临死亡倒计时，必须破解“家乡”谜题。",
+      "description": "九人围在沉重的圆桌旁，时间紧迫，争论着转动桌面的方向。",
       "characters_present": [
         "齐夏",
         "乔家劲",
         "林檎",
         "赵医生",
-        "其余众人"
+        "其余参与者"
       ],
       "action_lines": [
-        "齐夏发现桌面可转动，但极重。乔家劲带领众人开始向左转动桌面，赌一个方向。齐夏独自在一旁地图上标记所有人的家乡。"
+        "乔家劲带头向左转动沉重的桌面，众人合力，桌子仅能缓慢转动。齐夏独自走到一旁，在地图上飞快标注众人的家乡。"
       ],
       "dialogues": [
         {
           "character": "乔家劲",
-          "line": "抓紧时间吧！不动怎么都是死，转起来还有五十的希望能活！",
-          "parenthetical": "焦急",
+          "line": "抓紧时间转啊！不动怎么都是死！",
+          "parenthetical": "(焦急)",
           "extension": "",
-          "emotion_tag": "焦急"
+          "emotion_tag": "急切"
         },
         {
-          "character": "齐夏",
-          "line": "你们刚才有人在「家乡」的问题上说谎了吗？",
-          "parenthetical": "对众人",
+          "character": "赵医生",
+          "line": "如果转错了方向怎么办？",
+          "parenthetical": "(担忧)",
           "extension": "",
-          "emotion_tag": "严肃"
+          "emotion_tag": "疑虑"
         }
       ],
       "technical_notes": null,
       "source_reference": {
         "chapter_id": 11,
         "position_in_chapter": "middle",
-        "adaptation_type": "condensed"
-      },
-      "estimated_duration": 0.7,
-      "pacing": "tense",
-      "importance": "key"
-    },
-    {
-      "scene_number": 2,
-      "global_scene_number": 24,
-      "heading": {
-        "int_ext": "INT",
-        "location": "密室",
-        "sub_location": "空地/圆桌",
-        "time": "日"
-      },
-      "description": "齐夏在地图上标出所有人的家乡后，发现了关键线索。",
-      "characters_present": [
-        "齐夏",
-        "众人"
-      ],
-      "action_lines": [
-        "齐夏快速在地图上标记出九个省份的黑点，瞬间领悟。他冲到桌边，将地图拍在桌上，开始反向转动桌面。"
-      ],
-      "dialogues": [
-        {
-          "character": "齐夏",
-          "line": "快停下来，向右转！",
-          "parenthetical": "急促",
-          "extension": "",
-          "emotion_tag": "决断"
-        },
-        {
-          "character": "赵医生",
-          "line": "为什么是「右」？",
-          "parenthetical": "疑惑",
-          "extension": "",
-          "emotion_tag": "困惑"
-        }
-      ],
-      "technical_notes": null,
-      "source_reference": {
-        "chapter_id": 11,
-        "position_in_chapter": "climax",
         "adaptation_type": "condensed"
       },
       "estimated_duration": 0.5,
@@ -1215,169 +1176,87 @@
       "importance": "key"
     },
     {
-      "scene_number": 1,
+      "scene_number": 2,
       "global_scene_number": 25,
       "heading": {
         "int_ext": "INT",
-        "location": "神秘房间",
-        "sub_location": "圆桌旁",
-        "time": "NIGHT"
+        "location": "密室",
+        "sub_location": "空地",
+        "time": "夜"
       },
-      "description": "九人围坐圆桌，合力将其转动数十圈后，桌子突然碎裂成数块带把手的扇形木板。",
+      "description": "齐夏在地图上标出所有人的家乡位置，突然灵光一现。",
       "characters_present": [
-        "齐夏",
-        "李警官",
-        "乔家劲",
-        "林檎",
-        "韩一墨",
-        "章晨泽",
-        "赵医生",
-        "肖冉",
-        "甜甜"
+        "齐夏"
       ],
       "action_lines": [
-        "桌子在最后一圈后发出异响，中央座钟射出激光，将桌面精准分割。",
-        "李警官率先发现木板背有把手，惊呼是盾牌。众人慌忙捡起。",
-        "大家意识到四面受敌，一块盾牌无法防护全身，陷入慌乱。",
-        "齐夏陷入沉思，目光扫过地上的羊皮面具。"
-      ],
-      "dialogues": [
-        {
-          "character": "李警官",
-          "line": "是盾牌！我们可以用这个挡住鱼叉！",
-          "parenthetical": "",
-          "extension": "",
-          "emotion_tag": "急迫"
-        },
-        {
-          "character": "章晨泽",
-          "line": "四面都有鱼叉的话，我们只能挡一个方向啊！",
-          "parenthetical": "",
-          "extension": "",
-          "emotion_tag": "慌乱"
-        },
-        {
-          "character": "齐夏",
-          "line": "要合作。我们围成一个圈，互相挡住对方的身后。",
-          "parenthetical": "",
-          "extension": "",
-          "emotion_tag": "冷静"
-        }
-      ],
-      "technical_notes": null,
-      "source_reference": {
-        "chapter_id": 12,
-        "position_in_chapter": "middle",
-        "adaptation_type": "condensed"
-      },
-      "estimated_duration": 0.7,
-      "pacing": "tense",
-      "importance": "key"
-    },
-    {
-      "scene_number": 2,
-      "global_scene_number": 26,
-      "heading": {
-        "int_ext": "INT",
-        "location": "神秘房间",
-        "sub_location": "圆桌残骸旁",
-        "time": "NIGHT"
-      },
-      "description": "时间紧迫，齐夏在最后时刻领悟提示，指挥众人将所有小桌板尖头朝上，拼合成一个严丝合缝的棱锥体。",
-      "characters_present": [
-        "齐夏",
-        "李警官",
-        "乔家劲",
-        "林檎",
-        "韩一墨",
-        "章晨泽",
-        "赵医生",
-        "肖冉",
-        "甜甜"
-      ],
-      "action_lines": [
-        "齐夏突然瞪大眼睛，大喊丢掉大桌板。",
-        "众人虽疑，但照做，将所有小桌板并列，形成一个锥体，众人俯身其下。",
-        "下一秒，狂风暴雨般的鱼叉撞击声响起，盾牌剧烈震动。",
-        "一根鱼叉贯穿了肖冉面前的桌板，在距其眼睛几厘米处停住。"
+        "齐夏快速询问并确认每个人的家乡，在地图上标记出九个黑点。他凝视地图，眼神锐利，恍然大悟。"
       ],
       "dialogues": [
         {
           "character": "齐夏",
-          "line": "是「谎言」！大桌板会害死我们的！所有人尖头朝上，俯下身，靠在一起！",
-          "parenthetical": "",
+          "line": "快停下来！向右转！",
+          "parenthetical": "(对众人喊道)",
           "extension": "",
           "emotion_tag": "决断"
-        },
-        {
-          "character": "肖冉",
-          "line": "啊！",
-          "parenthetical": "(惊叫)",
-          "extension": "",
-          "emotion_tag": "极度恐惧"
         }
       ],
       "technical_notes": null,
       "source_reference": {
-        "chapter_id": 12,
-        "position_in_chapter": "climax",
+        "chapter_id": 11,
+        "position_in_chapter": "late",
         "adaptation_type": "condensed"
       },
-      "estimated_duration": 0.8,
-      "pacing": "frantic",
+      "estimated_duration": 0.5,
+      "pacing": "fast",
       "importance": "key"
     }
   ],
   "transitions": [],
   "episode_stats": {
-    "scene_count": 26,
-    "dialogue_count": 58,
-    "total_dialogue_chars": 1437,
-    "estimated_duration": 14.3,
+    "scene_count": 25,
+    "dialogue_count": 46,
+    "total_dialogue_chars": 1151,
+    "estimated_duration": 14.0,
     "character_appearances": {
-      "山羊头": 6,
+      "山羊头": 8,
       "齐夏": 23,
-      "花臂男": 4,
-      "清冷女人": 2,
-      "白大褂": 4,
-      "其他苏醒者": 1,
-      "微笑年轻人": 2,
-      "其他人": 8,
+      "花臂男": 5,
+      "清冷女": 2,
+      "白大褂": 6,
+      "其他男女": 3,
+      "微笑年轻人": 1,
       "人羊": 2,
-      "健硕男人": 3,
-      "其他参与者": 6,
-      "甜甜": 9,
-      "乔家劲": 15,
-      "山羊头裁判": 1,
-      "肖冉": 8,
-      "赵医生（赵海博）": 1,
-      "李尚武（健硕男人）": 1,
-      "韩一墨": 7,
-      "李尚武": 2,
-      "赵医生": 9,
-      "李警官": 8,
-      "章晨泽": 7,
+      "健硕男人": 2,
+      "其他参与者": 7,
+      "甜甜": 6,
+      "乔家劲": 12,
+      "肖冉": 5,
+      "赵海博": 2,
+      "李尚武": 3,
+      "韩一墨": 4,
+      "李警官": 6,
+      "众人": 5,
+      "章晨泽": 3,
       "林檎": 7,
+      "赵医生": 7,
       "章律师": 3,
-      "众人": 3,
-      "人羊（沉默）": 1,
       "羊头人": 2,
-      "其余众人": 1
+      "其他人": 2,
+      "其余参与者": 1
     },
     "locations_used": [
-      "密闭房间",
-      "神秘房间",
-      "同上",
       "未知房间",
-      "封闭空间",
-      "昏暗房间",
       "游戏房间",
+      "会议室",
+      "密闭房间",
       "诡异房间",
-      "密室"
+      "封闭房间",
+      "密室",
+      "神秘房间"
     ]
   },
   "end_hook": {
     "type": "twist",
-    "description": "时间紧迫，齐夏在最后时刻领悟提示，指挥众人将所有小桌板尖头朝上，拼合成一个严丝合缝的棱锥体。"
+    "description": "齐夏在地图上标出所有人的家乡位置，突然灵光一现。"
   }
 }

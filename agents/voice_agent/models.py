@@ -256,6 +256,7 @@ class VoiceState:
     # 输入信息
     screenplay_path: Optional[str] = None
     screenplay_content: str = ""
+    screenplay_json: Optional[Dict[str, Any]] = None  # 原始 JSON 剧本数据
     style_anchor: str = ""                 # 整体风格
     
     # 角色声线档案
@@ -311,6 +312,7 @@ class VoiceState:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "screenplay_path": self.screenplay_path,
+            "screenplay_json": self.screenplay_json,
             "style_anchor": self.style_anchor,
             "voice_profiles": {
                 name: profile.to_dict() 
@@ -329,6 +331,7 @@ class VoiceState:
         """重置状态"""
         self.screenplay_path = None
         self.screenplay_content = ""
+        self.screenplay_json = None
         self.style_anchor = ""
         self.voice_profiles = {}
         self.dialogues = []

@@ -1,0 +1,1171 @@
+{
+  "created_at": "2025-12-26T17:23:13.319416",
+  "source": "/Users/x013/Desktop/project/novel_split/test-xiaoshuo/十日终焉/phase1_analysis/chapters",
+  "summary": {
+    "total_characters": 13,
+    "characters_by_type": {
+      "minor": 13
+    },
+    "total_relationships": 0,
+    "processed_chapters": 20,
+    "total_dialogues": 0,
+    "filtered_one_time": 0,
+    "merge_count": 0,
+    "top_characters": [
+      {
+        "name": "齐夏",
+        "type": "minor",
+        "appearances": 20,
+        "dialogues": 43,
+        "is_refined": false
+      },
+      {
+        "name": "乔家劲",
+        "type": "minor",
+        "appearances": 19,
+        "dialogues": 50,
+        "is_refined": false
+      },
+      {
+        "name": "李尚武",
+        "type": "minor",
+        "appearances": 17,
+        "dialogues": 39,
+        "is_refined": false
+      },
+      {
+        "name": "赵海博",
+        "type": "minor",
+        "appearances": 16,
+        "dialogues": 30,
+        "is_refined": false
+      },
+      {
+        "name": "韩一墨",
+        "type": "minor",
+        "appearances": 14,
+        "dialogues": 14,
+        "is_refined": false
+      },
+      {
+        "name": "山羊头",
+        "type": "minor",
+        "appearances": 13,
+        "dialogues": 21,
+        "is_refined": false
+      },
+      {
+        "name": "章晨泽",
+        "type": "minor",
+        "appearances": 13,
+        "dialogues": 16,
+        "is_refined": false
+      },
+      {
+        "name": "林檎",
+        "type": "minor",
+        "appearances": 12,
+        "dialogues": 20,
+        "is_refined": false
+      },
+      {
+        "name": "甜甜",
+        "type": "minor",
+        "appearances": 11,
+        "dialogues": 14,
+        "is_refined": false
+      },
+      {
+        "name": "肖冉",
+        "type": "minor",
+        "appearances": 11,
+        "dialogues": 10,
+        "is_refined": false
+      }
+    ]
+  },
+  "main_characters": [],
+  "supporting_characters": [],
+  "minor_characters": [
+    {
+      "id": "山羊头",
+      "name": "山羊头",
+      "aliases": [
+        "裁判",
+        "人羊",
+        "主办者",
+        "人狗",
+        "戴着山羊头面具的男人",
+        "羊"
+      ],
+      "type": "minor",
+      "gender": "未知",
+      "species": "未知（似人形，但有山羊特征）",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 0,
+      "last_appearance": 16,
+      "appearance_count": 13,
+      "appearance_chapters": [
+        3,
+        4,
+        5,
+        9,
+        15,
+        0,
+        1,
+        7,
+        8,
+        2,
+        10,
+        16,
+        13
+      ],
+      "dialogue_count": 21,
+      "key_dialogues": [
+        {
+          "text": "到「中场休息时间」了。",
+          "chapter": 4,
+          "context": ""
+        },
+        {
+          "text": "噢，当然，你们现在是自由时间，我无权干涉。",
+          "chapter": 4,
+          "context": ""
+        },
+        {
+          "text": "二十分钟中场休息结束，游戏重新开始。",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "恭喜各位，你们在「说谎者」游戏中活下来了，下面我将亲自对败者进行「制裁」。",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "我是「人羊」，能看到这段字，说明你们活下来了。",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "可是你们到底活下来几个人呢？",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "有人受伤吗？",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "我真的非常担忧你们。",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "我不能眼睁睁的看着你们去死。",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "一刻钟后，死亡再次天降。",
+          "chapter": 15,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "甜甜",
+      "name": "甜甜",
+      "aliases": [
+        "张丽娟",
+        "靓妹"
+      ],
+      "type": "minor",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 2,
+      "last_appearance": 17,
+      "appearance_count": 11,
+      "appearance_chapters": [
+        3,
+        9,
+        7,
+        8,
+        2,
+        10,
+        16,
+        13,
+        11,
+        12,
+        17
+      ],
+      "dialogue_count": 14,
+      "key_dialogues": [
+        {
+          "text": "这、这就说明我没有说谎！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "要是说谎的话，我现在就死了，对吧？",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "看吧！我就说你为什么会往我身上泼脏水！原来你才是那个说谎者！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "真奇怪……我们真的死了吗？",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "哎呀！还是很疼啊……为什么死了还能感觉到疼？",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "“我叫甜甜，是个……呃……是个「技术工作者」。我们凭本事赚钱，我也不觉得丢人。”",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "“我选择的这个行业，我认了。只是我没想到会忽然发生「地震」啊……”",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "“你……你胡说八道什么？我就叫甜甜！我的本名好多年没用过了！”",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "「难道是面向家乡的方向，自己转圈？」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "“喂，你们不过来吗？”甜甜喊道。",
+          "chapter": 16,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "乔家劲",
+      "name": "乔家劲",
+      "aliases": [
+        "花臂男",
+        "条子",
+        "靓仔"
+      ],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 1,
+      "last_appearance": 19,
+      "appearance_count": 19,
+      "appearance_chapters": [
+        3,
+        4,
+        6,
+        5,
+        9,
+        15,
+        19,
+        1,
+        7,
+        18,
+        8,
+        2,
+        10,
+        16,
+        11,
+        14,
+        12,
+        13,
+        17
+      ],
+      "dialogue_count": 50,
+      "key_dialogues": [
+        {
+          "text": "「说不定这个粉肠脑袋更硬，一枪都打不死嘅。」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "「喂，骗子，这是什么意思？」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "「喂！骗子，你快想想办法啊！」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "“你讲什么？”乔家劲不解的问道。",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“我说过了，我相信你。”",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“你们还挺有心机。”乔家劲无奈地摇了摇头，也从地上拿起了桌板",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "我丢，还没好吗？你慢吞吞，要害死这个粉肠了！",
+          "chapter": 14,
+          "context": ""
+        },
+        {
+          "text": "喂，医生，不给他把鱼叉拿掉吗？",
+          "chapter": 14,
+          "context": ""
+        },
+        {
+          "text": "搞什么？我们费了这么大力气，结果你却不救人吗？",
+          "chapter": 14,
+          "context": ""
+        },
+        {
+          "text": "“真有你的啊，骗子。”乔家劲点点头说道，“咱们把这个桌子转动一百圈，应该就能打开那道看不见的房门了。”",
+          "chapter": 11,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "肖冉",
+      "name": "肖冉",
+      "aliases": [
+        "幼师",
+        "肖冉老师"
+      ],
+      "type": "minor",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 3,
+      "last_appearance": 17,
+      "appearance_count": 11,
+      "appearance_chapters": [
+        3,
+        6,
+        7,
+        8,
+        10,
+        16,
+        14,
+        11,
+        12,
+        13,
+        17
+      ],
+      "dialogue_count": 10,
+      "key_dialogues": [
+        {
+          "text": "嗯……我、我叫肖冉，是一名幼师。",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "“嗯……不是很一样……我是因为被一位家长长期指责，所以有些抑郁……”",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "「怎么了？里面是什么？」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "“可是这样真的合理吗？”肖冉有些胆怯的问道，“整个房间中只有你的头顶有孔洞，怎么想那里也是最危险的地方吧……”",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“喂！你做什么？”肖冉贴着墙大喊道，“你真的相信他啊？”",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“云南大理。”幼师肖冉说道。",
+          "chapter": 11,
+          "context": ""
+        },
+        {
+          "text": "错了！我们猜错了！应该往左转的对不对？！我们不该相信那个骗子的！我们都要死在这了！！",
+          "chapter": 12,
+          "context": ""
+        },
+        {
+          "text": "这样真的对吗？就算我们能把腿藏到尖头里，挡住正面，可是身后飞来的鱼叉怎么办？天上飞来的鱼叉又怎么办？",
+          "chapter": 12,
+          "context": ""
+        },
+        {
+          "text": "喂，你能放我们下来吗？！",
+          "chapter": 17,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "齐夏",
+      "name": "齐夏",
+      "aliases": [
+        "骗子",
+        "说谎者"
+      ],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 0,
+      "last_appearance": 19,
+      "appearance_count": 20,
+      "appearance_chapters": [
+        3,
+        4,
+        6,
+        5,
+        9,
+        15,
+        19,
+        0,
+        1,
+        7,
+        18,
+        8,
+        2,
+        10,
+        16,
+        11,
+        14,
+        12,
+        13,
+        17
+      ],
+      "dialogue_count": 43,
+      "key_dialogues": [
+        {
+          "text": "“羊和狗……”齐夏眯起眼睛，仔细的思索着所有事情。",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“这段话全都是谎言！”齐夏果断的说道，“站在墙边会「死」，站在孔洞下面才是「生」！”",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“要小心，待会儿……”",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "慢着慢着……",
+          "chapter": 11,
+          "context": ""
+        },
+        {
+          "text": "你们刚才有人在「家乡」的问题上说谎了吗？",
+          "chapter": 11,
+          "context": ""
+        },
+        {
+          "text": "快停下来，向右转。",
+          "chapter": 11,
+          "context": ""
+        },
+        {
+          "text": "喂！不要再围着韩一墨了。都像我这样做！我们至少要留下一枚鱼叉。",
+          "chapter": 14,
+          "context": ""
+        },
+        {
+          "text": "要想办法取得一枚鱼叉……可是到底要怎么办……",
+          "chapter": 14,
+          "context": ""
+        },
+        {
+          "text": "如今不是思考这个问题的时候了，而是要马上割断绳子。",
+          "chapter": 14,
+          "context": ""
+        },
+        {
+          "text": "“慢着慢着……”齐夏瞪大了眼睛，“如果说「举办者」的神通如此广大，可以从这么多省份中找出经历相似的人，那「省份」也是一个重点吗？”",
+          "chapter": 11,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "赵海博",
+      "name": "赵海博",
+      "aliases": [
+        "赵医生",
+        "医生"
+      ],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 4,
+      "last_appearance": 19,
+      "appearance_count": 16,
+      "appearance_chapters": [
+        4,
+        6,
+        5,
+        9,
+        15,
+        19,
+        7,
+        18,
+        8,
+        10,
+        16,
+        14,
+        11,
+        12,
+        13,
+        17
+      ],
+      "dialogue_count": 30,
+      "key_dialogues": [
+        {
+          "text": "活下去……？可我们已经死了啊！！",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "各位，我们已经活过了两个「游戏」，你们认为是自己聪明吗？不！我们是运气太好了！可是下次呢？下下次呢？在这千变万化的房间里，我们究竟能活到什么时候？！",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "原来如此……若他回答「是」，那下一个问题也只能回答「是」，这样我们就得救了。",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "好的，我们知道了，快让我们出去吧。",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "你是说……我们可以随意投票，因为大家都在说谎，这变成了「必赢的游戏」，只有被投票的人要死？",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "可是……你这所有的假设，都是建立在「所有人都是说谎者」的前提之下，可你为什么会断定我们是说谎者？假如我们翻开卡牌，只有你一人是「说谎者」又该如何？",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "「若我记得不错，心脏中弹，人在几秒之内就会进入无意识状态，但由于医学上的「死亡」指的是「脑死亡」，所以就算无意识，大脑也会再工作几分钟的时间。」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "赵医生和李警官面面相觑，不知道齐夏到底要表达什么。",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“我……”赵医生看起来有些犹豫，似乎没有决定到底怎么选。",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“既然如此……”李警官和赵医生互相看了一眼，默默的走上前去，对着林檎说道，“有专业人士开口了，我们就相信你。”",
+          "chapter": 16,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "李尚武",
+      "name": "李尚武",
+      "aliases": [
+        "健硕男人",
+        "李警官",
+        "条子",
+        "警官"
+      ],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 1,
+      "last_appearance": 19,
+      "appearance_count": 17,
+      "appearance_chapters": [
+        4,
+        6,
+        5,
+        9,
+        15,
+        19,
+        1,
+        7,
+        18,
+        8,
+        10,
+        16,
+        14,
+        13,
+        11,
+        12,
+        17
+      ],
+      "dialogue_count": 39,
+      "key_dialogues": [
+        {
+          "text": "那就是我们所有人都不说谎。我们九个人都说真话，最后在这张纸上写下「无人说谎」，这样的话不违反规则，我们也可以顺利活下来。",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "喂，你忘了那个被敲碎头颅的男人了？若他们都是一样的人，你准备怎么打败他们？",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "放心，我们不是能出去了吗？只要能出去，我一定会给他们好看的。",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "所以……你是说刚才大家都说了谎？",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "按照规则来说，只有我们所有人都选中了说谎者，我们才能一起活下去，但这样一来说谎者就输了。所以我们……",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "你这叫什么话？我不是在帮你出谋划策吗？",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "「既然他会吐血，那就证明他和我们的身体构造是一样的。就算他再强壮，这种距离下一枪打中头颅也必定会死。」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "“你怎么知道我们能出去？”李警官警惕的问道。",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“我……”赵医生看起来有些犹豫，似乎没有决定到底怎么选。",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "“既然如此……”李警官和赵医生互相看了一眼，默默的走上前去，对着林檎说道，“有专业人士开口了，我们就相信你。”",
+          "chapter": 16,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "韩一墨",
+      "name": "韩一墨",
+      "aliases": [
+        "作家"
+      ],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 4,
+      "last_appearance": 19,
+      "appearance_count": 14,
+      "appearance_chapters": [
+        4,
+        5,
+        9,
+        15,
+        19,
+        7,
+        18,
+        8,
+        16,
+        14,
+        11,
+        12,
+        13,
+        17
+      ],
+      "dialogue_count": 14,
+      "key_dialogues": [
+        {
+          "text": "该、该我了吗？",
+          "chapter": 4,
+          "context": ""
+        },
+        {
+          "text": "我叫韩一墨，是个网络小说作家。",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "因为我不能说谎，所以我没必要因为迎合大家而编造一个答案。",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "所以我们是什么？魂魄吗？",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "他若说「否」，下一个问题也只能说「是」。这个问题妙就妙在，若他回答「否」，就承认了两个问题他会给出不一样的答案，还记得吗？这个蛇头人说他不会说假话。",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "什么情况……被抓来的不止我们九个？",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "“你叫……齐夏是吧？我也相信你。”",
+          "chapter": 16,
+          "context": ""
+        },
+        {
+          "text": "我是不是要死了……我真的要死了吧……到底是谁想要我们的命……",
+          "chapter": 14,
+          "context": ""
+        },
+        {
+          "text": "“我是广西人……”",
+          "chapter": 11,
+          "context": ""
+        },
+        {
+          "text": "这是什么东西？桌子怎么还碎了？",
+          "chapter": 12,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "章晨泽",
+      "name": "章晨泽",
+      "aliases": [
+        "章律师",
+        "清冷女人",
+        "律师"
+      ],
+      "type": "minor",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 5,
+      "last_appearance": 19,
+      "appearance_count": 13,
+      "appearance_chapters": [
+        6,
+        5,
+        9,
+        15,
+        19,
+        7,
+        18,
+        8,
+        10,
+        16,
+        11,
+        12,
+        17
+      ],
+      "dialogue_count": 16,
+      "key_dialogues": [
+        {
+          "text": "“这位林女士，你所讲述的故事有一半都是那位「幼师」的故事，这不违规吗？”",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "“我想说的是，若那位幼师的经历是你编的，自然会跟肖冉的故事有出入，也就能证明你撒谎了。”",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "“你们仔细想想吧，为什么单单选择了我们九个人聚集在这里？”",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "二位不要再吵了。",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "这一次所谓的「游戏」，无论最后谁赢了，剩下的人有可能被视作「间接杀人」，毕竟是我们集体投票让人羊杀死他的，这才是你们应该要考虑的问题。",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "我叫章晨泽，是一名律师。",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "你很厉害……可你是怎么发现我们都已经死了的？",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "好可怕的脸……",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "可这次为什么又变成「人羊」了？",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "“这太荒唐了！你知道自己在说什么吗？”",
+          "chapter": 19,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "林檎",
+      "name": "林檎",
+      "aliases": [
+        "林小姐"
+      ],
+      "type": "minor",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 6,
+      "last_appearance": 19,
+      "appearance_count": 12,
+      "appearance_chapters": [
+        6,
+        15,
+        19,
+        7,
+        18,
+        8,
+        10,
+        16,
+        11,
+        14,
+        12,
+        17
+      ],
+      "dialogue_count": 20,
+      "key_dialogues": [
+        {
+          "text": "“各位好，我叫做林檎，是一名心理咨询师。”",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "“我想，之所以安装「监控」，是为了让家长在任何地方都可以看到教室中的画面吧。”",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "“你……！”",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "可是要怎么离开？「游戏」结束了吗？",
+          "chapter": 15,
+          "context": ""
+        },
+        {
+          "text": "“我不觉得呼吸困难，只是不捂住口鼻总感觉怪怪的，就像……像没穿衣服一样。”",
+          "chapter": 19,
+          "context": ""
+        },
+        {
+          "text": "“就是「口罩」啊……不戴「口罩」，你们为什么可以这么坦然？”",
+          "chapter": 19,
+          "context": ""
+        },
+        {
+          "text": "这些动物都是什么……",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "「你在想什么？」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "「那倒不是，虽然像你这么聪明的人或多或少都有些心理问题，但现在这个处境实在不适合心理治疗。」",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "「这上面……写了让我们存活下去的方法，说要「向家乡的方向转一百圈」。」",
+          "chapter": 10,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "人龙",
+      "name": "人龙",
+      "aliases": [],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类（或戴面具的生物）",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 19,
+      "last_appearance": 19,
+      "appearance_count": 1,
+      "appearance_chapters": [
+        19
+      ],
+      "dialogue_count": 3,
+      "key_dialogues": [
+        {
+          "text": "“你们好，我是「人龙」。全员生还？真是新奇啊。”",
+          "chapter": 19,
+          "context": ""
+        },
+        {
+          "text": "“十天，你们有十天的时间改变这一切。若十天之内你们得不到三千六百个「道」，那你们所在的世界就会湮灭。”",
+          "chapter": 19,
+          "context": ""
+        },
+        {
+          "text": "“我们都是有罪之人。有罪的人得不了「道」，只有像你们这样的天选之人，才能得「道」，最后成「神」。”",
+          "chapter": 19,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "白大褂",
+      "name": "白大褂",
+      "aliases": [],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 1,
+      "last_appearance": 2,
+      "appearance_count": 2,
+      "appearance_chapters": [
+        1,
+        2
+      ],
+      "dialogue_count": 2,
+      "key_dialogues": [
+        {
+          "text": "你这个计划很好，但有一个前提，那就是「你自己不是说谎者」，可我们该怎么相信你？若你本来就是说谎者，那我们都写下「无人说谎」，最后存活下来的也仅仅是你。",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "“什么意思？”",
+          "chapter": 2,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    },
+    {
+      "id": "人蛇",
+      "name": "人蛇",
+      "aliases": [
+        "蛇头人"
+      ],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类（戴面具）",
+      "affiliation": null,
+      "title": null,
+      "appearance": null,
+      "personality": [],
+      "abilities": [],
+      "background": null,
+      "is_refined": false,
+      "first_appearance": 17,
+      "last_appearance": 18,
+      "appearance_count": 2,
+      "appearance_chapters": [
+        18,
+        17
+      ],
+      "dialogue_count": 6,
+      "key_dialogues": [
+        {
+          "text": "趁你还活着，劝你早点放手。",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "各位，欢迎来到新世界。",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "我说过了，是新世界。将来的「神」会在你们之中产生！将会在新世界中产生！多么令人振奋！",
+          "chapter": 18,
+          "context": ""
+        },
+        {
+          "text": "久违了，各位，我是「人蛇」。",
+          "chapter": 17,
+          "context": ""
+        },
+        {
+          "text": "请不要激动。",
+          "chapter": 17,
+          "context": ""
+        },
+        {
+          "text": "我和你们玩一个游戏，能不能活下来，就看你们自己的表现了。",
+          "chapter": 17,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null
+    }
+  ],
+  "relationships": [],
+  "merge_logs": [],
+  "filtered_characters": []
+}

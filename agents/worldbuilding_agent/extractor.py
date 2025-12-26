@@ -158,10 +158,20 @@ class WorldbuildingExtractor:
         with open(characters_file, 'r', encoding='utf-8') as f:
             data = json.load(f)
         
+        # 提取角色列表（兼容多种格式）
+        characters = []
         if "characters" in data:
-            self.state.characters = list(data["characters"].values())
+            if isinstance(data["characters"], dict):
+                characters = list(data["characters"].values())
+            elif isinstance(data["characters"], list):
+                characters = data["characters"]
         else:
-            self.state.characters = []
+            # 新格式：按类型分类
+            for key in ["main_characters", "supporting_characters", "minor_characters"]:
+                if key in data and isinstance(data[key], list):
+                    characters.extend(data[key])
+        
+        self.state.characters = characters
         
         return {
             "character_count": len(self.state.characters),
