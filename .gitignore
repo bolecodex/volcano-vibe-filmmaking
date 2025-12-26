@@ -33,3 +33,7 @@ data/
 # Novel project output
 my_novel_project/
 
+# Test output
+tests/output/
+tests/reports/
+
