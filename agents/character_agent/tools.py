@@ -14,7 +14,15 @@
 import json
 from typing import TYPE_CHECKING
 
-from langchain.tools import tool
+try:
+    from langchain_core.tools import tool  # type: ignore
+except Exception:  # pragma: no cover
+    def tool(func=None, **_kwargs):
+        if func is None:
+            def decorator(f):
+                return f
+            return decorator
+        return func
 
 if TYPE_CHECKING:
     from .agent import CharacterAgent

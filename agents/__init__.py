@@ -42,6 +42,14 @@ from .character_agent import (
     CharacterState,
 )
 
+# Style Anchor Agent (整体风格锚点)
+from .style_anchor_agent import (
+    StyleAnchorAgent,
+    StyleAnchorExtractor,
+    StyleAnchor,
+    StyleAnchorState,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -75,5 +83,11 @@ __all__ = [
     'CharacterType',
     'RelationType',
     'CharacterState',
+
+    # Style Anchor Agent
+    'StyleAnchorAgent',
+    'StyleAnchorExtractor',
+    'StyleAnchor',
+    'StyleAnchorState',
 ]
 
