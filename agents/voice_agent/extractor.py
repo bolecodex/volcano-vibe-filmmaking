@@ -309,7 +309,14 @@ class VoiceExtractor:
     
     def load_style_anchor(self, style_path: str = None) -> Dict[str, Any]:
         """
-        加载整体风格
+        加载整体风格（从style_anchor_agent的输出）
+        
+        优先级：
+        1. 指定的style_path
+        2. phase1_analysis/style_anchor.json (anchor_line字段)
+        3. phase1_analysis/整体风格.md
+        4. 整体风格.md
+        5. rule/整体风格规则.md
         
         Args:
             style_path: 风格文件路径（可选）
@@ -317,42 +324,82 @@ class VoiceExtractor:
         Returns:
             加载结果
         """
+        style_content = ""
+        found_path = None
+        
         if style_path:
             path = Path(style_path)
+            if path.exists():
+                found_path = path
+                if path.suffix == '.json':
+                    style_content = self._load_style_from_json(path)
+                else:
+                    style_content = self._load_style_from_md(path)
         else:
-            # 默认路径
+            # 按优先级查找
             possible_paths = [
-                self.output_manager.root_dir / "整体风格.md",
-                self.output_manager.root_dir / "rule" / "整体风格规则.md",
+                # 优先从style_anchor_agent的JSON输出加载
+                (self.output_manager.root_dir / "phase1_analysis" / "style_anchor.json", "json"),
+                # 然后是整体风格.md
+                (self.output_manager.root_dir / "phase1_analysis" / "整体风格.md", "md"),
+                (self.output_manager.root_dir / "整体风格.md", "md"),
+                (self.output_manager.root_dir / "rule" / "整体风格规则.md", "md"),
             ]
-            path = None
-            for p in possible_paths:
+            
+            for p, file_type in possible_paths:
                 if p.exists():
-                    path = p
-                    break
+                    found_path = p
+                    if file_type == "json":
+                        style_content = self._load_style_from_json(p)
+                    else:
+                        style_content = self._load_style_from_md(p)
+                    if style_content:
+                        break
         
-        if not path or not path.exists():
-            return {"path": None, "style": ""}
+        self.state.style_anchor = style_content
         
-        with open(path, 'r', encoding='utf-8') as f:
-            content = f.read()
-        
-        # 提取"风格："后面的内容
-        match = re.search(r'风格[：:]\s*(.+?)(?:\n|$)', content)
-        if match:
-            self.state.style_anchor = match.group(1).strip()
-        else:
+        return {
+            "path": str(found_path) if found_path else None,
+            "style": self.state.style_anchor,
+        }
+    
+    def _load_style_from_json(self, path: Path) -> str:
+        """从style_anchor.json加载风格"""
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            # 优先使用anchor_line
+            style_anchor = data.get("style_anchor", {})
+            if isinstance(style_anchor, dict):
+                anchor_line = style_anchor.get("anchor_line", "")
+                if anchor_line:
+                    return anchor_line
+            
+            return ""
+        except Exception:
+            return ""
+    
+    def _load_style_from_md(self, path: Path) -> str:
+        """从Markdown文件加载风格"""
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                content = f.read()
+            
+            # 提取"风格："后面的内容（支持多行）
+            match = re.search(r'风格[：:]\s*\n?(.+?)(?:\n\n|\n#|$)', content, re.DOTALL)
+            if match:
+                return match.group(1).strip()
+            
             # 如果没有明确的"风格："，取第一行非空内容
             for line in content.split('\n'):
                 line = line.strip()
-                if line and not line.startswith('#'):
-                    self.state.style_anchor = line
-                    break
-        
-        return {
-            "path": str(path),
-            "style": self.state.style_anchor,
-        }
+                if line and not line.startswith('#') and not line.startswith('风格'):
+                    return line
+            
+            return ""
+        except Exception:
+            return ""
     
     # ========================================================================
     # 角色声线档案生成
