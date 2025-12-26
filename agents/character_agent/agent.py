@@ -168,6 +168,15 @@ class CharacterAgent:
         messages = [HumanMessage(content=task)]
         result = self.agent.invoke({"messages": messages})
         
+        # 确保保存结果（LLM Agent 可能提前停止）
+        if self.extractor.state.characters and not self.extractor.state.output_file:
+            self._log("\n💾 自动保存结果...")
+            try:
+                save_info = self.extractor.save_results()
+                self._log(f"   保存到: {save_info.get('output_file', 'N/A')}")
+            except Exception as e:
+                self._log(f"   保存失败: {e}")
+        
         self._log("\n" + "=" * 60)
         self._log("✅ 处理完成")
         self._log("=" * 60)

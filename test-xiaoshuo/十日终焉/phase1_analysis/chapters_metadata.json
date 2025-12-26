@@ -1,15 +1,15 @@
 {
-  "created_at": "2025-12-26T14:42:02.158624",
+  "created_at": "2025-12-26T16:52:41.874332",
   "input_info": {
     "type": "single_txt",
     "path": "/Users/x013/Desktop/project/novel_split/test-xiaoshuo/十日终焉.txt",
     "filename": "十日终焉.txt",
-    "size": 137596,
+    "size": 66983,
     "extension": ".txt",
-    "loaded_chars": 46886
+    "loaded_chars": 22791
   },
-  "total_chars": 46886,
-  "chapter_count": 20,
+  "total_chars": 22791,
+  "chapter_count": 10,
   "revision_count": 0,
   "detected_pattern": "^第\\d+章",
   "detected_pattern_name": "阿拉伯数字章",
@@ -91,86 +91,6 @@
       "title": "第10章 结束了？",
       "char_count": 2306,
       "content_preview": "第10章 结束了？\n这一次的沉默足足有几分钟的时间，大家都在接受这个难以置信的事实。\n片刻之后，李警官率先翻开了自己的身份牌，上面果然写着「说谎者」。\n众人也将自己的卡牌一一翻开，全部都是「说谎者」。...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 10,
-      "title": "第11章 继续吧",
-      "char_count": 2410,
-      "content_preview": "第11章 继续吧\n齐夏一直在座位上坐着，既没有站起来也没有去寻找线索。\n他感觉还是有点怪怪的。\n同样没有站起来的还有心理咨询师林檎。\n“你在想什么？”林檎漫不经心的捂住自己的口鼻问。\n“我？”齐夏一愣...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 11,
-      "title": "第12章 你们的家乡",
-      "char_count": 2225,
-      "content_preview": "第12章 你们的家乡\n如果「规则是绝对的」这句话依然适用于这第二个「游戏」，那面具上所写的东西就是破解之法。\n可这要如何破解？\n鱼叉又要什么时候发射？\n「时钟一刻不会停」……\n难道是一点一刻？\n齐夏转...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 12,
-      "title": "第13章 一场雨",
-      "char_count": 2884,
-      "content_preview": "第13章 一场雨\n齐夏一边努力转动桌子，一边说道：“「宁夏」和「山东」的位置可以连成一条横线。”\n“「内蒙」、「四川」、「云南」可以连成一个「撇」。”\n“而「广西」、「广东」、「陕西」、「江苏」四个点...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 13,
-      "title": "第14章 雨后见",
-      "char_count": 2227,
-      "content_preview": "第14章 雨后见\n“撑住！”李警官大喝一声，“鱼叉数量有限，再撑一会儿我们就活下去了！”\n众人还不等回答，又听到一声尖叫。\n扭头一看，竟是甜甜。\n她没有肖冉那么幸运，贯穿的鱼叉刺破了她的手掌。\n甜甜一...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 14,
-      "title": "第15章 一波未平",
-      "char_count": 2240,
-      "content_preview": "第15章 一波未平\n齐夏表情有些为难，刚刚他已经试了试，这个鱼叉的倒刺非常精巧，根本难以抽离身体。\n看着那汩汩流出的鲜血，齐夏一阵恍惚。\n他们真的死了吗？\n死了的人……也会受伤吗？\n齐夏定了定心神，如...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 15,
-      "title": "第16章 一波又起",
-      "char_count": 2343,
-      "content_preview": "第16章 一波又起\n众人虽不懂什么医疗知识，但也大体明白了赵医生的意思。\n现在对他们来说抽离鱼叉很简单，缝合一个伤口很难。\n“现在作家的命已经保住了，我们唯一要做的就是赶快离开这里，然后找一个有条件的...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 16,
-      "title": "第17章 羊和狗",
-      "char_count": 2571,
-      "content_preview": "第17章 羊和狗\n“羊和狗……”齐夏眯起眼睛，仔细的思索着所有事情。\n一开始那个自称「人羊」的人想要他们自相残杀，可现在这个「人羊」却说非常担忧他们这几人，又说不能眼睁睁的看他们去死。\n“这不是在说谎...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 17,
-      "title": "第18章 是非题",
-      "char_count": 2464,
-      "content_preview": "第18章 是非题\n九个人此时如同天花板上的吊灯，抓着把手荡来荡去。\n林檎向下一看，心凉了半截。\n底下是大约十米深的空洞。\n如果没有抓住把手，此时必然已经摔死了。\n“喂，作家，你抓紧啊！”乔家劲此时也发...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 18,
-      "title": "第19章 无所不能",
-      "char_count": 2595,
-      "content_preview": "第19章 无所不能\n“我……”人蛇微微一怔，他想要选择一个答案，却发现无论如何回答都是徒劳的。\n“哈哈哈哈哈！”\n人蛇忽然之间大笑，笑的前仰后合，不多久就收起笑声，说道：“你可真是有意思。”\n“有意思...",
-      "status": "reviewed",
-      "issues": []
-    },
-    {
-      "index": 19,
-      "title": "第20章 寻道",
-      "char_count": 2116,
-      "content_preview": "第20章 寻道\n十二生肖代表着什么？\n走廊的尽头又是什么？\n阴曹地府吗？\n在这条看不见尽头的昏暗走廊之上，众人颤颤巍巍的向前移动。\n经过先前高强度的几轮「游戏」，所有人都感觉身心疲惫。此刻忽然之间放松...",
       "status": "reviewed",
       "issues": []
     }

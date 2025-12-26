@@ -33,13 +33,14 @@ BASE_DIR = Path(__file__).parent  # test-xiaoshuo/十日终焉/
 NOVEL_FILE = BASE_DIR.parent / "十日终焉.txt"  # 小说文件
 PROJECT_NAME = "十日终焉"
 
-# 创建以时间命名的工作目录
+# 时间戳（用于报告）
 TIMESTAMP = datetime.now().strftime("%Y%m%d_%H%M%S")
-WORK_DIR = BASE_DIR / f"test_{TIMESTAMP}"
-WORK_DIR.mkdir(exist_ok=True)
 
-# 报告目录
-REPORTS_DIR = WORK_DIR / "reports"
+# 工作目录使用 BASE_DIR（包含已有的 phase1_analysis/chapters）
+WORK_DIR = BASE_DIR
+
+# 报告目录（以时间命名，避免覆盖）
+REPORTS_DIR = WORK_DIR / f"reports_{TIMESTAMP}"
 REPORTS_DIR.mkdir(exist_ok=True)
 
 # LLM 配置

@@ -1,0 +1,98 @@
+{
+  "created_at": "2025-12-26T16:38:40.681590",
+  "input_info": {
+    "type": "single_txt",
+    "path": "/Users/x013/Desktop/project/novel_split/test-xiaoshuo/十日终焉.txt",
+    "filename": "十日终焉.txt",
+    "size": 66983,
+    "extension": ".txt",
+    "loaded_chars": 22791
+  },
+  "total_chars": 22791,
+  "chapter_count": 10,
+  "revision_count": 0,
+  "detected_pattern": "^第\\d+章",
+  "detected_pattern_name": "阿拉伯数字章",
+  "chapters": [
+    {
+      "index": 0,
+      "title": "第1章 空屋",
+      "char_count": 2417,
+      "content_preview": "第1章 空屋\n一个老旧的钨丝灯被黑色的电线悬在屋子中央，闪烁着昏暗的光芒。\n静谧的气氛犹如墨汁滴入清水，正在房间内晕染蔓延。\n房间的正中央放着一张大圆桌，看起来已经斑驳不堪，桌子中央立着一尊小小的座钟...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 1,
+      "title": "第2章 说谎",
+      "char_count": 2386,
+      "content_preview": "第2章 说谎\n女人的尖叫停止，众人的思绪也戛然而止。\n方才正在叫嚣谩骂的几个男人此刻也噤了声。\n如今已经不是「违法」的问题了，眼前的这个怪人真的会杀人。\n足足沉寂了一分多钟，山羊头才微微颔首：“很好，...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 2,
+      "title": "第3章 有技术的人",
+      "char_count": 2146,
+      "content_preview": "第3章 有技术的人\n“说谎者……”\n齐夏在心中把这三个字念了几遍，确认自己的身份之后，又不动声色的将卡牌扣住。\n就在一分钟以前，他也曾经幻想过「所有人都活着离开」这样的念头。\n但现在不同了。\n虽然自己...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 3,
+      "title": "第4章 灾难？",
+      "char_count": 2163,
+      "content_preview": "第4章 灾难？\n此时，花臂男举起了手，看向山羊头：“喂，裁判，像这种有化名的要怎么算？算作撒谎吗？”\n山羊头没有点头也没有摇头，只是淡淡的说道：“所有的过程本人都不会再参与了，你们只需要按照你们自己的...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 4,
+      "title": "第5章 医生",
+      "char_count": 2089,
+      "content_preview": "第5章 医生\n“我……”白大褂看起来比其他人更加冷静，甚至连桌面上的那具尸体也影响不了他，“我叫赵海博，是一名医生，你们应该从我的穿着就能看出来。”\n他伸手扯了扯自己脏兮兮的白大褂，继续说道：“来这里...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 5,
+      "title": "第6章 警官",
+      "char_count": 2445,
+      "content_preview": "第6章 警官\n“你小子不要挑拨离间了。”李警官瞪着乔家劲，非常严厉的说，“你是放贷的，而我是警察，你觉得大家会相信谁？”\n齐夏看了看正在吵闹的众人，他知道李警官应该没有说谎，他真的是个刑警。\n可是他的...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 6,
+      "title": "第7章 赢面",
+      "char_count": 2412,
+      "content_preview": "第7章 赢面\n“条子，你在说谎。”乔家劲冷声喝道。\n“哼，我早就知道你会这么说，但你又有什么证据证明我在说谎？仅仅是因为有人袭击我吗？”\n“当然不是。”乔家劲微微一笑，“虽然不知道原因，但之前所有人讲...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 7,
+      "title": "第8章 摊牌",
+      "char_count": 2235,
+      "content_preview": "第8章 摊牌\n这一番话几乎是把众人点醒了，也同样点醒了齐夏。\n是啊，「说谎者」的赢面确实太大了。\n齐夏的眉头皱了一下，为什么自己的赢面会这么大？\n跟一群陌生人说谎，他们并不认识自己，也不了解自己，随便...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 8,
+      "title": "第9章 难以接受的真相",
+      "char_count": 2174,
+      "content_preview": "第9章 难以接受的真相\n众人看到这三个字之后面色都有些错愕。\n“我抽到了「说谎者」。”齐夏缓缓的说，“但是这张牌掀不掀开都无所谓，因为根本不重要。”\n他将卡牌拿起来，随意的丢在桌子中央。\n“我若没猜错...",
+      "status": "reviewed",
+      "issues": []
+    },
+    {
+      "index": 9,
+      "title": "第10章 结束了？",
+      "char_count": 2306,
+      "content_preview": "第10章 结束了？\n这一次的沉默足足有几分钟的时间，大家都在接受这个难以置信的事实。\n片刻之后，李警官率先翻开了自己的身份牌，上面果然写着「说谎者」。\n众人也将自己的卡牌一一翻开，全部都是「说谎者」。...",
+      "status": "reviewed",
+      "issues": []
+    }
+  ]
+}

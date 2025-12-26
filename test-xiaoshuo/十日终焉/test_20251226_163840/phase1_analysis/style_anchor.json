@@ -1,0 +1,72 @@
+{
+  "created_at": "2025-12-26T16:54:32.401128",
+  "source": "/Users/x013/Desktop/project/novel_split/test-xiaoshuo/十日终焉/test_20251226_163840/phase1_analysis/chapters",
+  "samples": [
+    {
+      "chapter_index": 0,
+      "signals": {
+        "genre": "悬疑/惊悚/都市异闻",
+        "mood": "阴冷/压抑/诡异",
+        "target_look": "写实硬核/悬疑惊悚",
+        "art_mother": "都市怪谈/密室惊悚",
+        "main_style": "写实/手绘插画",
+        "linework": "强调轮廓与形体结构，可能带有粗粝或破旧感",
+        "coloring_texture": "厚涂/质感强调（灰尘、斑驳、陈旧、血迹的黏腻感）",
+        "lighting": "低键/昏暗集中光（钨丝灯局部照明，大面积阴影）",
+        "color_palette": "低饱和灰调/暖黄（灯光）与冷暗（环境）对比",
+        "clarity_detail": "中等至高清细节（强调环境纹理、人物表情与血迹等细节）"
+      }
+    },
+    {
+      "chapter_index": 5,
+      "signals": {
+        "genre": "悬疑/生存游戏",
+        "mood": "阴冷/紧张/压抑",
+        "target_look": "写实硬核/心理惊悚",
+        "art_mother": "现代都市悬疑/密闭空间生存",
+        "main_style": "写实",
+        "linework": "写实形体/可能强调轮廓与阴影对比",
+        "coloring_texture": "厚涂/写实质感",
+        "lighting": "低键/室内冷光/可能带有压抑的顶光或侧光",
+        "color_palette": "低饱和灰调/可能带有暗红（血液）与冷色调的对比",
+        "clarity_detail": "中等至高清细节（注重环境与人物表情细节）"
+      }
+    },
+    {
+      "chapter_index": 9,
+      "signals": {
+        "genre": "悬疑/密室解谜/超现实",
+        "mood": "压抑/紧张/诡谲/略带绝望",
+        "target_look": "写实硬核/悬疑惊悚",
+        "art_mother": "密闭空间/心理悬疑/超现实/微恐怖",
+        "main_style": "写实",
+        "linework": "清晰/写实/注重形体结构（如描述尸体、房间尺寸的精确感）",
+        "coloring_texture": "厚涂/质感写实（强调血腥、腐烂、封闭空间的物质感）",
+        "lighting": "低键/封闭空间人工光/冷调",
+        "color_palette": "低饱和/灰暗/冷色调为主，辅以血腥红色点缀",
+        "clarity_detail": "高清细节（强调环境细节如墙线、尸体腐烂、枪械结构、角色微表情）"
+      }
+    }
+  ],
+  "style_anchor": {
+    "anchor_line": "以硬边线稿与结构硬朗的造型，运用低饱和灰调并点缀暗红，在低键冷光下突出高清锐利的厚涂写实质感。",
+    "dimensions": {
+      "main_style": "厚涂写实",
+      "art_mother": "未指定",
+      "linework": "硬边线稿",
+      "coloring_texture": "厚涂质感",
+      "lighting": "低键冷光",
+      "color_palette": "低饱和灰调点缀暗红",
+      "clarity_detail": "高清锐利"
+    },
+    "confidence": 0.95,
+    "source_scope": "sampled_chapters=[0, 5, 9]",
+    "violations": [
+      "混写互斥风格：'厚涂写实质感'与'硬边线稿'存在一定冲突，厚涂通常强调笔触与颜料堆积感，而硬边线稿更偏向清晰轮廓的插画或设计类表现，两者结合可能产生风格拉扯。"
+    ],
+    "fix_suggestions": [
+      "若强调'厚涂写实'，可改为'在硬朗结构基础上，运用低饱和灰调并点缀暗红，通过低键冷光突出厚重扎实的写实质感'，弱化线稿描述；若强调'硬边线稿'，可改为'以硬边线稿与结构硬朗的造型为基础，运用低饱和灰调并点缀暗红，在低键冷光下呈现清晰锐利的插画质感'。"
+    ]
+  },
+  "errors": []
+}
