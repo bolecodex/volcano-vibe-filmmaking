@@ -224,12 +224,32 @@ class LLMConfig:
                     params["max_tokens"] = self.max_tokens
                 return ChatOpenAI(**params)
             
-            # 否则让 deepagents 自动处理
-            return model_name
+            # 使用 ChatOpenAI
+            from langchain_openai import ChatOpenAI
+            params = {
+                "model": model_name,
+                "temperature": self.temperature,
+                **self.extra_params,
+            }
+            if self.api_key:
+                params["api_key"] = self.api_key
+            if self.max_tokens:
+                params["max_tokens"] = self.max_tokens
+            return ChatOpenAI(**params)
         
         elif self.provider == "anthropic":
-            # Anthropic 直接返回模型名称，让 deepagents 自动处理
-            return model_name
+            # 使用 ChatAnthropic
+            from langchain_anthropic import ChatAnthropic
+            params = {
+                "model": model_name,
+                "temperature": self.temperature,
+                **self.extra_params,
+            }
+            if self.api_key:
+                params["api_key"] = self.api_key
+            if self.max_tokens:
+                params["max_tokens"] = self.max_tokens
+            return ChatAnthropic(**params)
         
         else:
             raise ValueError(f"未知的提供商: {self.provider}")
