@@ -14,8 +14,8 @@ from .agent import NovelChapterAgent
 
 def organize_novel(
     input_source: str,
-    output_dir: str = "./data/chapters",
-    output_subdir: Optional[str] = None,
+    work_dir: str = "./data/chapters",
+    project_name: Optional[str] = None,
     quick_mode: bool = True,
     verbose: bool = True
 ) -> Dict[str, Any]:
@@ -24,8 +24,8 @@ def organize_novel(
     
     Args:
         input_source: 输入源（文件路径或纯文本）
-        output_dir: 输出目录
-        output_subdir: 输出子目录名称
+        work_dir: 工作目录
+        project_name: 项目名称
         quick_mode: 是否使用快速模式（不经过 Agent 决策）
         verbose: 是否输出详细日志
         
@@ -43,14 +43,23 @@ def organize_novel(
         result = organize_novel("这是小说的内容...")
     """
     agent = NovelChapterAgent(
-        output_dir=output_dir,
+        work_dir=work_dir,
         verbose=verbose
     )
     
+    # 确定项目名称
+    if project_name is None:
+        # 从输入源推断项目名称
+        from pathlib import Path
+        if Path(input_source).exists():
+            project_name = Path(input_source).stem
+        else:
+            project_name = "novel"
+    
     if quick_mode:
-        return agent.process_quick(input_source, output_subdir)
+        return agent.process_quick(novel_file=input_source, project_name=project_name)
     else:
-        return agent.process(input_source, output_subdir)
+        return agent.process(novel_file=input_source, project_name=project_name)
 
 
 def main():
@@ -58,7 +67,7 @@ def main():
     if len(sys.argv) < 2:
         print("📖 小说章节整理 DeepAgent")
         print("=" * 40)
-        print("\n用法: python -m agents.novel_agent <输入源> [输出子目录] [选项]")
+        print("\n用法: python -m agents.novel_agent <输入源> [项目名称] [选项]")
         print("\n输入源可以是:")
         print("  - 单个文件: novel.txt")
         print("  - 多个文件: part1.txt,part2.txt")
@@ -72,7 +81,7 @@ def main():
         sys.exit(0)
     
     input_source = sys.argv[1]
-    output_subdir = None
+    project_name = None
     quick_mode = True
     verbose = True
     
@@ -82,11 +91,11 @@ def main():
         elif arg == "--quiet":
             verbose = False
         elif not arg.startswith("--"):
-            output_subdir = arg
+            project_name = arg
     
     result = organize_novel(
         input_source=input_source,
-        output_subdir=output_subdir,
+        project_name=project_name,
         quick_mode=quick_mode,
         verbose=verbose
     )

@@ -51,6 +51,7 @@ class ArtifactType(Enum):
     CHAPTERS = "chapters"
     CHAPTERS_METADATA = "chapters_metadata"
     CHARACTERS = "characters"
+    STYLE_ANCHOR = "style_anchor"
     PLOT_STRUCTURE = "plot_structure"
     WORLDBUILDING = "worldbuilding"
     STORYLINES = "storylines"
@@ -143,6 +144,7 @@ class OutputManager:
         ArtifactType.CHAPTERS: OutputPhase.ANALYSIS,
         ArtifactType.CHAPTERS_METADATA: OutputPhase.ANALYSIS,
         ArtifactType.CHARACTERS: OutputPhase.ANALYSIS,
+        ArtifactType.STYLE_ANCHOR: OutputPhase.ANALYSIS,
         ArtifactType.PLOT_STRUCTURE: OutputPhase.ANALYSIS,
         ArtifactType.WORLDBUILDING: OutputPhase.ANALYSIS,
         ArtifactType.STORYLINES: OutputPhase.ANALYSIS,

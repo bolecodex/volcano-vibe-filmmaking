@@ -162,6 +162,13 @@ class CharacterExtractor:
     def _call_llm(self, prompt: str, system_prompt: str = None) -> str:
         """调用 LLM 并返回响应文本"""
         self._ensure_llm()
+
+        try:
+            from langchain_core.messages import HumanMessage, SystemMessage  # type: ignore
+        except Exception as e:
+            raise ImportError(
+                "缺少依赖：langchain-core。请安装后再使用 LLM 能力（例如：pip install langchain-core）。"
+            ) from e
         
         messages = []
         if system_prompt:
