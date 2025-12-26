@@ -64,6 +64,14 @@ from .narrative_agent import (
     POVStructure,
 )
 
+# Summary Agent (章节概要)
+from .summary_agent import (
+    SummaryAgent,
+    ChapterSummary,
+    OverallSummary,
+    SummaryState,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -116,5 +124,10 @@ __all__ = [
     'CharacterArc',
     'TimelineEvent',
     'POVStructure',
+    # Summary Agent
+    'SummaryAgent',
+    'ChapterSummary',
+    'OverallSummary',
+    'SummaryState',
 ]
 
