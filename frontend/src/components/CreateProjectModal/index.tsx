@@ -80,11 +80,41 @@ export default function CreateProjectModal({ onClose, onSuccess, draftsPath }: C
     }
 
     setStatus('uploading');
-    setStatusMessage('正在上传小说文件...');
+    setStatusMessage('正在创建项目...');
     setError('');
 
     try {
-      // 上传文件
+      // 步骤1: 创建项目目录
+      // 使用文件名（去掉扩展名）作为项目名
+      const fileName = selectedFile.name;
+      const projectName = fileName.replace(/\.(txt|md)$/i, '');
+      
+      // 确定项目路径
+      let projectPath: string;
+      if (draftsPath) {
+        // 如果有草稿目录，在草稿目录下创建
+        projectPath = `${draftsPath}/${projectName}`;
+      } else {
+        // 否则尝试获取默认草稿目录
+        const defaultPath = await window.electron?.app?.getDefaultDraftsPath?.();
+        if (defaultPath) {
+          projectPath = `${defaultPath}/${projectName}`;
+        } else {
+          // 最后的备选方案
+          const homeDir = await window.electron?.app?.getPath?.('documents') || '/tmp';
+          projectPath = `${homeDir}/NovelProjects/${projectName}`;
+        }
+      }
+
+      // 打开/创建项目
+      const openResult = await api.openProject(projectPath);
+      if (!openResult.success) {
+        throw new Error(openResult.message || '创建项目失败');
+      }
+
+      setStatusMessage('正在上传小说文件...');
+
+      // 步骤2: 上传文件
       let uploadResult;
       
       if ((selectedFile as any).fullPath) {
@@ -102,7 +132,7 @@ export default function CreateProjectModal({ onClose, onSuccess, draftsPath }: C
       setStatus('splitting');
       setStatusMessage('正在切割章节，请稍候...');
 
-      // 切割章节
+      // 步骤3: 切割章节
       const splitResult = await api.splitChapters();
       
       if (!splitResult.success) {
@@ -114,15 +144,13 @@ export default function CreateProjectModal({ onClose, onSuccess, draftsPath }: C
 
       // 延迟后跳转
       setTimeout(() => {
-        if (uploadResult.project_path) {
-          onSuccess(uploadResult.project_path);
-        }
+        onSuccess(projectPath);
       }, 1500);
       
     } catch (err: any) {
       console.error('创建项目失败:', err);
       setStatus('error');
-      setError(err.message || '创建项目失败，请重试');
+      setError(err.response?.data?.detail || err.message || '创建项目失败，请重试');
     }
   };
 

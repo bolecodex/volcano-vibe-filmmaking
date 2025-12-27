@@ -265,15 +265,18 @@ class ProjectService:
             # 如果是不同项目，自动关闭当前项目
             self.close_project()
         
-        # 检查目录是否存在
+        # 检查目录是否存在，如果不存在则创建
         if not project_path.exists():
-            return {
-                "success": False,
-                "message": f"目录不存在: {path}",
-                "project": None,
-                "is_empty": True,
-                "has_data": False
-            }
+            try:
+                project_path.mkdir(parents=True, exist_ok=True)
+            except Exception as e:
+                return {
+                    "success": False,
+                    "message": f"创建目录失败: {path}, 错误: {str(e)}",
+                    "project": None,
+                    "is_empty": True,
+                    "has_data": False
+                }
         
         # 检查目录是否为空
         existing_files = list(project_path.iterdir())
