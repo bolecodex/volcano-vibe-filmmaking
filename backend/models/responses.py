@@ -369,18 +369,21 @@ class NarrativeCharacterArcInfo(BaseModel):
     arc_type: str = Field("", description="弧光类型")
     start_state: str = Field("", description="起始状态")
     end_state: str = Field("", description="结束状态")
-    turning_points: List[Dict[str, Any]] = Field(default_factory=list, description="转折点")
+    turning_points: List[str] = Field(default_factory=list, description="转折点列表")
     growth_description: str = Field("", description="成长描述")
+    catalyst_events: List[str] = Field(default_factory=list, description="触发事件")
 
 
 class NarrativeTimelineEventInfo(BaseModel):
     """时间线事件信息"""
-    event_name: str = Field(..., description="事件名称")
-    time_description: str = Field("", description="时间描述")
+    event_name: str = Field("", description="事件名称")
+    time_description: str = Field("", description="时间描述/时间标记")
     chapter: Optional[int] = Field(None, description="对应章节")
     duration: Optional[str] = Field(None, description="持续时间")
     is_flashback: bool = Field(False, description="是否为闪回")
-    related_events: List[str] = Field(default_factory=list, description="相关事件")
+    related_events: List[str] = Field(default_factory=list, description="相关故事线/事件")
+    related_characters: List[str] = Field(default_factory=list, description="相关人物")
+    importance: int = Field(5, description="重要程度 1-10")
 
 
 class NarrativeRunResponse(BaseModel):

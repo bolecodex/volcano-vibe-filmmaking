@@ -678,7 +678,8 @@ async def get_character_arcs():
                 start_state=ca.get("initial_state", ""),
                 end_state=ca.get("final_state", ""),
                 turning_points=ca.get("transformation_points", []),
-                growth_description=ca.get("growth_description", "")
+                growth_description=ca.get("growth_description", ""),
+                catalyst_events=ca.get("catalyst_events", [])
             ))
         
         return NarrativeCharacterArcsListResponse(
@@ -711,12 +712,14 @@ async def get_timeline():
         timeline = []
         for te in result.get("timeline", []):
             timeline.append(NarrativeTimelineEventInfo(
-                event_name=te.get("event_name", ""),
-                time_description=te.get("time_marker", ""),
+                event_name=te.get("event_name") or "",
+                time_description=te.get("time_marker") or "",
                 chapter=te.get("chapter"),
                 duration=te.get("duration"),
                 is_flashback=te.get("is_flashback", False),
-                related_events=te.get("related_storylines", [])
+                related_events=te.get("related_storylines") or [],
+                related_characters=te.get("related_characters") or [],
+                importance=te.get("importance") or 5
             ))
         
         return NarrativeTimelineResponse(

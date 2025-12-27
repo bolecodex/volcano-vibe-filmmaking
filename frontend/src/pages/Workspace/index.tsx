@@ -14,6 +14,8 @@ import ChapterGrid from './components/ChapterGrid';
 import ChapterSlidePanel, { PanelHandle } from './components/ChapterSlidePanel';
 import ProcessingOverlay from './components/ProcessingOverlay';
 import CharacterPanel from './components/CharacterPanel';
+import WorldbuildingPanel from './components/WorldbuildingPanel';
+import NarrativePanel from './components/NarrativePanel';
 
 // Hooks
 import { useWorkflow } from './hooks/useWorkflow';
@@ -35,6 +37,12 @@ export default function WorkspacePage() {
   
   // 控制角色面板显示
   const [isCharacterPanelOpen, setIsCharacterPanelOpen] = useState(false);
+  
+  // 控制世界观面板显示
+  const [isWorldbuildingPanelOpen, setIsWorldbuildingPanelOpen] = useState(false);
+  
+  // 控制叙事结构面板显示
+  const [isNarrativePanelOpen, setIsNarrativePanelOpen] = useState(false);
 
   // 获取当前项目信息
   const { data: currentProject, isLoading: projectLoading } = useQuery({
@@ -118,10 +126,15 @@ export default function WorkspacePage() {
 
   // 点击子任务查看详情
   const handleSubTaskClick = useCallback((stepId: string, subTaskId: string) => {
-    if (stepId === 'content-analysis' && subTaskId === 'characters') {
-      setIsCharacterPanelOpen(true);
+    if (stepId === 'content-analysis') {
+      if (subTaskId === 'characters') {
+        setIsCharacterPanelOpen(true);
+      } else if (subTaskId === 'worldbuilding') {
+        setIsWorldbuildingPanelOpen(true);
+      } else if (subTaskId === 'narrative') {
+        setIsNarrativePanelOpen(true);
+      }
     }
-    // TODO: 添加世界观和叙事结构的面板
   }, []);
 
   // 检查是否需要显示初始化界面
@@ -377,6 +390,20 @@ export default function WorkspacePage() {
       <CharacterPanel
         isOpen={isCharacterPanelOpen}
         onClose={() => setIsCharacterPanelOpen(false)}
+        projectPath={projectPath}
+      />
+
+      {/* 世界观管理面板 */}
+      <WorldbuildingPanel
+        isOpen={isWorldbuildingPanelOpen}
+        onClose={() => setIsWorldbuildingPanelOpen(false)}
+        projectPath={projectPath}
+      />
+
+      {/* 叙事结构面板 */}
+      <NarrativePanel
+        isOpen={isNarrativePanelOpen}
+        onClose={() => setIsNarrativePanelOpen(false)}
         projectPath={projectPath}
       />
     </div>

@@ -23,6 +23,66 @@ import type {
   CharacterStatusResponse,
   CharacterRunResponse,
 } from '@/types/character';
+import type {
+  NarrativeStatusResponse,
+  NarrativeStructureResponse,
+  NarrativeSummaryResponse,
+  NarrativeActsListResponse,
+  NarrativeStorylinesResponse,
+  NarrativePlotPointsListResponse,
+  NarrativeCharacterArcsListResponse,
+  NarrativeTimelineResponse,
+  NarrativeConflictsListResponse,
+  NarrativeChapterAnalysesResponse,
+  NarrativeGroupAnalysesResponse,
+  NarrativeRunResponse,
+} from '@/types/narrative';
+import type {
+  WorldbuildingResponse,
+  WorldbuildingSummaryResponse,
+  WorldbuildingStatusResponse,
+  WorldbuildingRunResponse,
+  FactionsListResponse,
+  LocationsListResponse,
+  ArtifactsListResponse,
+  CreaturesListResponse,
+  FactionInfo,
+  LocationInfo,
+  ArtifactInfo,
+  CreatureInfo,
+  PowerLevel,
+  HistoricalEvent,
+  SocialClass,
+  CulturalPractice,
+  HonorificInfo,
+  TermInfo,
+  EraInfo,
+  PowerSystemInfo,
+  VisualGuidelinesInfo,
+  FactionCreateRequest,
+  FactionUpdateRequest,
+  LocationCreateRequest,
+  LocationUpdateRequest,
+  ArtifactCreateRequest,
+  ArtifactUpdateRequest,
+  CreatureCreateRequest,
+  CreatureUpdateRequest,
+  PowerLevelCreateRequest,
+  PowerLevelUpdateRequest,
+  PowerSystemUpdateRequest,
+  HistoricalEventCreateRequest,
+  HistoricalEventUpdateRequest,
+  EraUpdateRequest,
+  VisualGuidelinesUpdateRequest,
+  SocialClassCreateRequest,
+  SocialClassUpdateRequest,
+  CulturalPracticeCreateRequest,
+  CulturalPracticeUpdateRequest,
+  HonorificCreateRequest,
+  HonorificUpdateRequest,
+  TermCreateRequest,
+  TermUpdateRequest,
+} from '@/types/worldbuilding';
 
 const API_BASE = 'http://127.0.0.1:8765';
 
@@ -288,8 +348,8 @@ class ApiService {
   /**
    * 运行世界观分析
    */
-  async runWorldbuildingExtraction() {
-    const { data } = await this.client.post('/worldbuilding/run', null, {
+  async runWorldbuildingExtraction(): Promise<WorldbuildingRunResponse> {
+    const { data } = await this.client.post<WorldbuildingRunResponse>('/worldbuilding/run', null, {
       timeout: 600000,
     });
     return data;
@@ -302,6 +362,458 @@ class ApiService {
     const { data } = await this.client.post('/narrative/run', null, {
       timeout: 600000,
     });
+    return data;
+  }
+
+  // ========== 世界观管理 ==========
+
+  /**
+   * 获取完整世界观数据
+   */
+  async getWorldbuilding(): Promise<WorldbuildingResponse> {
+    const { data } = await this.client.get<WorldbuildingResponse>('/worldbuilding');
+    return data;
+  }
+
+  /**
+   * 获取世界观摘要
+   */
+  async getWorldbuildingSummary(): Promise<WorldbuildingSummaryResponse> {
+    const { data } = await this.client.get<WorldbuildingSummaryResponse>('/worldbuilding/summary');
+    return data;
+  }
+
+  /**
+   * 获取时代设定
+   */
+  async getEra(): Promise<{ success: boolean; message: string; era: EraInfo }> {
+    const { data } = await this.client.get('/worldbuilding/era');
+    return data;
+  }
+
+  /**
+   * 更新时代设定
+   */
+  async updateEra(updateData: EraUpdateRequest): Promise<{ success: boolean; message: string; era: EraInfo }> {
+    const { data } = await this.client.put('/worldbuilding/era', updateData);
+    return data;
+  }
+
+  /**
+   * 获取历史事件列表
+   */
+  async getHistoricalEvents(): Promise<{ success: boolean; message: string; events: HistoricalEvent[]; total_count: number }> {
+    const { data } = await this.client.get('/worldbuilding/era/events');
+    return data;
+  }
+
+  /**
+   * 创建历史事件
+   */
+  async createHistoricalEvent(eventData: HistoricalEventCreateRequest): Promise<{ success: boolean; message: string; event: HistoricalEvent }> {
+    const { data } = await this.client.post('/worldbuilding/era/events', eventData);
+    return data;
+  }
+
+  /**
+   * 更新历史事件
+   */
+  async updateHistoricalEvent(name: string, updateData: HistoricalEventUpdateRequest): Promise<{ success: boolean; message: string; event: HistoricalEvent }> {
+    const { data } = await this.client.put(`/worldbuilding/era/events/${encodeURIComponent(name)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除历史事件
+   */
+  async deleteHistoricalEvent(name: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/era/events/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 获取力量体系
+   */
+  async getPowerSystem(): Promise<{ success: boolean; message: string; power_system: PowerSystemInfo }> {
+    const { data } = await this.client.get('/worldbuilding/power-system');
+    return data;
+  }
+
+  /**
+   * 更新力量体系
+   */
+  async updatePowerSystem(updateData: PowerSystemUpdateRequest): Promise<{ success: boolean; message: string; power_system: PowerSystemInfo }> {
+    const { data } = await this.client.put('/worldbuilding/power-system', updateData);
+    return data;
+  }
+
+  /**
+   * 获取力量等级列表
+   */
+  async getPowerLevels(): Promise<{ success: boolean; message: string; levels: PowerLevel[]; total_count: number }> {
+    const { data } = await this.client.get('/worldbuilding/power-system/levels');
+    return data;
+  }
+
+  /**
+   * 创建力量等级
+   */
+  async createPowerLevel(levelData: PowerLevelCreateRequest): Promise<{ success: boolean; message: string; level: PowerLevel }> {
+    const { data } = await this.client.post('/worldbuilding/power-system/levels', levelData);
+    return data;
+  }
+
+  /**
+   * 更新力量等级
+   */
+  async updatePowerLevel(name: string, updateData: PowerLevelUpdateRequest): Promise<{ success: boolean; message: string; level: PowerLevel }> {
+    const { data } = await this.client.put(`/worldbuilding/power-system/levels/${encodeURIComponent(name)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除力量等级
+   */
+  async deletePowerLevel(name: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/power-system/levels/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 获取势力列表
+   */
+  async getFactions(): Promise<FactionsListResponse> {
+    const { data } = await this.client.get<FactionsListResponse>('/worldbuilding/factions');
+    return data;
+  }
+
+  /**
+   * 获取势力详情
+   */
+  async getFactionDetail(name: string): Promise<{ success: boolean; message: string; faction: FactionInfo }> {
+    const { data } = await this.client.get(`/worldbuilding/factions/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 创建势力
+   */
+  async createFaction(factionData: FactionCreateRequest): Promise<{ success: boolean; message: string; faction: FactionInfo }> {
+    const { data } = await this.client.post('/worldbuilding/factions', factionData);
+    return data;
+  }
+
+  /**
+   * 更新势力
+   */
+  async updateFaction(name: string, updateData: FactionUpdateRequest): Promise<{ success: boolean; message: string; faction: FactionInfo }> {
+    const { data } = await this.client.put(`/worldbuilding/factions/${encodeURIComponent(name)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除势力
+   */
+  async deleteFaction(name: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/factions/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 获取地点列表
+   */
+  async getLocations(): Promise<LocationsListResponse> {
+    const { data } = await this.client.get<LocationsListResponse>('/worldbuilding/locations');
+    return data;
+  }
+
+  /**
+   * 创建地点
+   */
+  async createLocation(locationData: LocationCreateRequest): Promise<{ success: boolean; message: string; location: LocationInfo }> {
+    const { data } = await this.client.post('/worldbuilding/locations', locationData);
+    return data;
+  }
+
+  /**
+   * 更新地点
+   */
+  async updateLocation(name: string, updateData: LocationUpdateRequest): Promise<{ success: boolean; message: string; location: LocationInfo }> {
+    const { data } = await this.client.put(`/worldbuilding/locations/${encodeURIComponent(name)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除地点
+   */
+  async deleteLocation(name: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/locations/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 获取物品列表
+   */
+  async getArtifacts(): Promise<ArtifactsListResponse> {
+    const { data } = await this.client.get<ArtifactsListResponse>('/worldbuilding/artifacts');
+    return data;
+  }
+
+  /**
+   * 创建物品
+   */
+  async createArtifact(artifactData: ArtifactCreateRequest): Promise<{ success: boolean; message: string; artifact: ArtifactInfo }> {
+    const { data } = await this.client.post('/worldbuilding/artifacts', artifactData);
+    return data;
+  }
+
+  /**
+   * 更新物品
+   */
+  async updateArtifact(name: string, updateData: ArtifactUpdateRequest): Promise<{ success: boolean; message: string; artifact: ArtifactInfo }> {
+    const { data } = await this.client.put(`/worldbuilding/artifacts/${encodeURIComponent(name)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除物品
+   */
+  async deleteArtifact(name: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/artifacts/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 获取生物列表
+   */
+  async getCreatures(): Promise<CreaturesListResponse> {
+    const { data } = await this.client.get<CreaturesListResponse>('/worldbuilding/creatures');
+    return data;
+  }
+
+  /**
+   * 创建生物
+   */
+  async createCreature(creatureData: CreatureCreateRequest): Promise<{ success: boolean; message: string; creature: CreatureInfo }> {
+    const { data } = await this.client.post('/worldbuilding/creatures', creatureData);
+    return data;
+  }
+
+  /**
+   * 更新生物
+   */
+  async updateCreature(name: string, updateData: CreatureUpdateRequest): Promise<{ success: boolean; message: string; creature: CreatureInfo }> {
+    const { data } = await this.client.put(`/worldbuilding/creatures/${encodeURIComponent(name)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除生物
+   */
+  async deleteCreature(name: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/creatures/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 获取视觉指南
+   */
+  async getVisualGuidelines(): Promise<{ success: boolean; message: string; visual_guidelines: VisualGuidelinesInfo }> {
+    const { data } = await this.client.get('/worldbuilding/visual-guidelines');
+    return data;
+  }
+
+  /**
+   * 更新视觉指南
+   */
+  async updateVisualGuidelines(updateData: VisualGuidelinesUpdateRequest): Promise<{ success: boolean; message: string; visual_guidelines: VisualGuidelinesInfo }> {
+    const { data } = await this.client.put('/worldbuilding/visual-guidelines', updateData);
+    return data;
+  }
+
+  /**
+   * 添加美学关键词
+   */
+  async addAestheticKeyword(keyword: string): Promise<{ success: boolean; message: string; aesthetic_keywords: string[] }> {
+    const { data } = await this.client.post('/worldbuilding/visual-guidelines/keywords', null, {
+      params: { keyword }
+    });
+    return data;
+  }
+
+  /**
+   * 删除美学关键词
+   */
+  async removeAestheticKeyword(keyword: string): Promise<{ success: boolean; message: string; aesthetic_keywords: string[] }> {
+    const { data } = await this.client.delete(`/worldbuilding/visual-guidelines/keywords/${encodeURIComponent(keyword)}`);
+    return data;
+  }
+
+  /**
+   * 获取语言术语
+   */
+  async getLanguageTerms(): Promise<{ success: boolean; message: string; language_and_terms: { honorifics: HonorificInfo[]; special_terms: TermInfo[]; speech_style: string } }> {
+    const { data } = await this.client.get('/worldbuilding/language-terms');
+    return data;
+  }
+
+  /**
+   * 获取称谓列表
+   */
+  async getHonorifics(): Promise<{ success: boolean; message: string; honorifics: HonorificInfo[]; total_count: number }> {
+    const { data } = await this.client.get('/worldbuilding/language-terms/honorifics');
+    return data;
+  }
+
+  /**
+   * 创建称谓
+   */
+  async createHonorific(honorificData: HonorificCreateRequest): Promise<{ success: boolean; message: string; honorific: HonorificInfo }> {
+    const { data } = await this.client.post('/worldbuilding/language-terms/honorifics', honorificData);
+    return data;
+  }
+
+  /**
+   * 更新称谓
+   */
+  async updateHonorific(term: string, updateData: HonorificUpdateRequest): Promise<{ success: boolean; message: string; honorific: HonorificInfo }> {
+    const { data } = await this.client.put(`/worldbuilding/language-terms/honorifics/${encodeURIComponent(term)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除称谓
+   */
+  async deleteHonorific(term: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/language-terms/honorifics/${encodeURIComponent(term)}`);
+    return data;
+  }
+
+  /**
+   * 获取专有名词列表
+   */
+  async getTerms(): Promise<{ success: boolean; message: string; terms: TermInfo[]; total_count: number }> {
+    const { data } = await this.client.get('/worldbuilding/language-terms/terms');
+    return data;
+  }
+
+  /**
+   * 创建专有名词
+   */
+  async createTerm(termData: TermCreateRequest): Promise<{ success: boolean; message: string; term: TermInfo }> {
+    const { data } = await this.client.post('/worldbuilding/language-terms/terms', termData);
+    return data;
+  }
+
+  /**
+   * 更新专有名词
+   */
+  async updateTerm(term: string, updateData: TermUpdateRequest): Promise<{ success: boolean; message: string; term: TermInfo }> {
+    const { data } = await this.client.put(`/worldbuilding/language-terms/terms/${encodeURIComponent(term)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除专有名词
+   */
+  async deleteTerm(term: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/language-terms/terms/${encodeURIComponent(term)}`);
+    return data;
+  }
+
+  /**
+   * 更新语言风格
+   */
+  async updateSpeechStyle(speechStyle: string): Promise<{ success: boolean; message: string; speech_style: string }> {
+    const { data } = await this.client.put('/worldbuilding/language-terms/speech-style', { speech_style: speechStyle });
+    return data;
+  }
+
+  /**
+   * 获取社会阶层列表
+   */
+  async getSocialClasses(): Promise<{ success: boolean; message: string; classes: SocialClass[]; total_count: number }> {
+    const { data } = await this.client.get('/worldbuilding/society/classes');
+    return data;
+  }
+
+  /**
+   * 创建社会阶层
+   */
+  async createSocialClass(classData: SocialClassCreateRequest): Promise<{ success: boolean; message: string; social_class: SocialClass }> {
+    const { data } = await this.client.post('/worldbuilding/society/classes', classData);
+    return data;
+  }
+
+  /**
+   * 更新社会阶层
+   */
+  async updateSocialClass(name: string, updateData: SocialClassUpdateRequest): Promise<{ success: boolean; message: string; social_class: SocialClass }> {
+    const { data } = await this.client.put(`/worldbuilding/society/classes/${encodeURIComponent(name)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除社会阶层
+   */
+  async deleteSocialClass(name: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/society/classes/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 获取文化习俗列表
+   */
+  async getCulturalPractices(): Promise<{ success: boolean; message: string; practices: CulturalPractice[]; total_count: number }> {
+    const { data } = await this.client.get('/worldbuilding/society/practices');
+    return data;
+  }
+
+  /**
+   * 创建文化习俗
+   */
+  async createCulturalPractice(practiceData: CulturalPracticeCreateRequest): Promise<{ success: boolean; message: string; cultural_practice: CulturalPractice }> {
+    const { data } = await this.client.post('/worldbuilding/society/practices', practiceData);
+    return data;
+  }
+
+  /**
+   * 更新文化习俗
+   */
+  async updateCulturalPractice(name: string, updateData: CulturalPracticeUpdateRequest): Promise<{ success: boolean; message: string; cultural_practice: CulturalPractice }> {
+    const { data } = await this.client.put(`/worldbuilding/society/practices/${encodeURIComponent(name)}`, updateData);
+    return data;
+  }
+
+  /**
+   * 删除文化习俗
+   */
+  async deleteCulturalPractice(name: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/worldbuilding/society/practices/${encodeURIComponent(name)}`);
+    return data;
+  }
+
+  /**
+   * 更新社会体系基本信息
+   */
+  async updateSociety(politicalStructure: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.put('/worldbuilding/society', { political_structure: politicalStructure });
+    return data;
+  }
+
+  /**
+   * 获取地理设定
+   */
+  async getGeography(): Promise<{ success: boolean; message: string; geography: { world_scope: string; main_regions: any[]; special_locations: string[] } }> {
+    const { data } = await this.client.get('/worldbuilding/geography');
+    return data;
+  }
+
+  /**
+   * 获取社会体系
+   */
+  async getSociety(): Promise<{ success: boolean; message: string; society: { political_structure: string; social_classes: SocialClass[]; economy: any; cultural_practices: CulturalPractice[] } }> {
+    const { data } = await this.client.get('/worldbuilding/society');
     return data;
   }
 
@@ -374,6 +886,106 @@ class ApiService {
     };
 
     return eventSource;
+  }
+
+  // ========== 叙事结构管理 ==========
+
+  /**
+   * 获取叙事分析状态
+   */
+  async getNarrativeStatus(): Promise<NarrativeStatusResponse> {
+    const { data } = await this.client.get<NarrativeStatusResponse>('/narrative/status');
+    return data;
+  }
+
+  /**
+   * 获取完整叙事结构
+   */
+  async getNarrativeStructure(): Promise<NarrativeStructureResponse> {
+    const { data } = await this.client.get<NarrativeStructureResponse>('/narrative');
+    return data;
+  }
+
+  /**
+   * 获取叙事摘要
+   */
+  async getNarrativeSummary(): Promise<NarrativeSummaryResponse> {
+    const { data } = await this.client.get<NarrativeSummaryResponse>('/narrative/summary');
+    return data;
+  }
+
+  /**
+   * 获取幕结构列表
+   */
+  async getNarrativeActs(): Promise<NarrativeActsListResponse> {
+    const { data } = await this.client.get<NarrativeActsListResponse>('/narrative/acts');
+    return data;
+  }
+
+  /**
+   * 获取故事线
+   */
+  async getNarrativeStorylines(): Promise<NarrativeStorylinesResponse> {
+    const { data } = await this.client.get<NarrativeStorylinesResponse>('/narrative/storylines');
+    return data;
+  }
+
+  /**
+   * 获取情节节点
+   */
+  async getNarrativePlotPoints(): Promise<NarrativePlotPointsListResponse> {
+    const { data } = await this.client.get<NarrativePlotPointsListResponse>('/narrative/plot-points');
+    return data;
+  }
+
+  /**
+   * 获取人物弧光
+   */
+  async getNarrativeCharacterArcs(): Promise<NarrativeCharacterArcsListResponse> {
+    const { data } = await this.client.get<NarrativeCharacterArcsListResponse>('/narrative/character-arcs');
+    return data;
+  }
+
+  /**
+   * 获取时间线
+   */
+  async getNarrativeTimeline(): Promise<NarrativeTimelineResponse> {
+    const { data } = await this.client.get<NarrativeTimelineResponse>('/narrative/timeline');
+    return data;
+  }
+
+  /**
+   * 获取冲突列表
+   */
+  async getNarrativeConflicts(): Promise<NarrativeConflictsListResponse> {
+    const { data } = await this.client.get<NarrativeConflictsListResponse>('/narrative/conflicts');
+    return data;
+  }
+
+  /**
+   * 获取章节分析列表
+   */
+  async getNarrativeChapterAnalyses(): Promise<NarrativeChapterAnalysesResponse> {
+    const { data } = await this.client.get<NarrativeChapterAnalysesResponse>('/narrative/chapter-analyses');
+    return data;
+  }
+
+  /**
+   * 获取分组分析列表
+   */
+  async getNarrativeGroupAnalyses(): Promise<NarrativeGroupAnalysesResponse> {
+    const { data } = await this.client.get<NarrativeGroupAnalysesResponse>('/narrative/group-analyses');
+    return data;
+  }
+
+  /**
+   * 运行叙事分析（异步任务）
+   */
+  async runNarrativeExtraction(): Promise<NarrativeRunResponse> {
+    const { data } = await this.client.post<NarrativeRunResponse>('/narrative/run', null, {
+      timeout: 600000,
+    });
+    return data;
   }
 }
 
