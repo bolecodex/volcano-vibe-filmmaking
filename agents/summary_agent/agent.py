@@ -132,7 +132,7 @@ class SummaryAgent:
         if not self.output_manager.is_initialized:
             return {
                 "success": False,
-                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
+                "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"
             }
         
         # 重置状态

@@ -34,7 +34,7 @@ class StyleAnchorExtractor:
     def load_chapters_from_project(self) -> Dict[str, Any]:
         chapters_dir = self.output_manager.root_dir / "phase1_analysis" / "chapters"
         if not chapters_dir.exists():
-            raise ValueError(f"章节目录不存在: {chapters_dir}，请先使用 NovelChapterAgent 分割章节")
+            raise ValueError(f"章节目录不存在: {chapters_dir}，请先使用 ChapterSplitterAgent 分割章节")
         return self.load_chapters_dir(str(chapters_dir))
 
     def load_chapters_dir(self, chapters_dir: str) -> Dict[str, Any]:

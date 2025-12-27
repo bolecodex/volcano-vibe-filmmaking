@@ -9,7 +9,7 @@
 import sys
 from typing import Optional, Dict, Any
 
-from .agent import NovelChapterAgent
+from .agent import ChapterSplitterAgent
 
 
 def organize_novel(
@@ -20,7 +20,7 @@ def organize_novel(
     verbose: bool = True
 ) -> Dict[str, Any]:
     """
-    整理小说章节的便捷函数
+    分割小说章节的便捷函数
     
     Args:
         input_source: 输入源（文件路径或纯文本）
@@ -42,7 +42,7 @@ def organize_novel(
         # 处理纯文本
         result = organize_novel("这是小说的内容...")
     """
-    agent = NovelChapterAgent(
+    agent = ChapterSplitterAgent(
         work_dir=work_dir,
         verbose=verbose
     )
@@ -65,9 +65,9 @@ def organize_novel(
 def main():
     """命令行入口"""
     if len(sys.argv) < 2:
-        print("📖 小说章节整理 DeepAgent")
+        print("📖 小说章节分割 Agent")
         print("=" * 40)
-        print("\n用法: python -m agents.novel_agent <输入源> [项目名称] [选项]")
+        print("\n用法: python -m agents.splitter_agent <输入源> [项目名称] [选项]")
         print("\n输入源可以是:")
         print("  - 单个文件: novel.txt")
         print("  - 多个文件: part1.txt,part2.txt")
@@ -76,8 +76,8 @@ def main():
         print("  --agent   使用 Agent 模式（默认使用快速模式）")
         print("  --quiet   静默模式")
         print("\n示例:")
-        print("  python -m agents.novel_agent novel.txt my_novel")
-        print("  python -m agents.novel_agent novel.txt my_novel --agent")
+        print("  python -m agents.splitter_agent novel.txt my_novel")
+        print("  python -m agents.splitter_agent novel.txt my_novel --agent")
         sys.exit(0)
     
     input_source = sys.argv[1]

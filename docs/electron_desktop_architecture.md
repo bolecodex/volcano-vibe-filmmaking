@@ -410,7 +410,7 @@ novel-to-anime-desktop/
 │   │   └── export.py                  # 导出 API
 │   │
 │   ├── agents/                        # Agent 定义 (现有代码)
-│   │   ├── novel_agent/
+│   │   ├── splitter_agent/
 │   │   ├── character_agent/
 │   │   ├── narrative_agent/
 │   │   ├── worldbuilding_agent/

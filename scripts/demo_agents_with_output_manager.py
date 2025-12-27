@@ -2,7 +2,7 @@
 """
 演示 Agent 与 OutputManager 集成使用
 
-展示如何使用统一输出管理器管理 NovelChapterAgent 和 CharacterAgent 的输出
+展示如何使用统一输出管理器管理 ChapterSplitterAgent 和 CharacterAgent 的输出
 """
 import sys
 import os
@@ -13,13 +13,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from schemas import OutputManager, OutputPhase, ArtifactType
 
 
-def demo_novel_agent_with_output_manager():
-    """演示 NovelChapterAgent 使用 OutputManager"""
+def demo_splitter_agent_with_output_manager():
+    """演示 ChapterSplitterAgent 使用 OutputManager"""
     print("=" * 60)
-    print("📖 NovelChapterAgent + OutputManager 演示")
+    print("📖 ChapterSplitterAgent + OutputManager 演示")
     print("=" * 60)
     
-    from agents.novel_agent import NovelChapterAgent
+    from agents.splitter_agent import ChapterSplitterAgent
     
     # 1. 创建 OutputManager 并初始化项目
     output_mgr = OutputManager("./output")
@@ -29,7 +29,7 @@ def demo_novel_agent_with_output_manager():
     )
     
     # 2. 创建 Agent（必须传入 OutputManager）
-    agent = NovelChapterAgent(output_manager=output_mgr, verbose=True)
+    agent = ChapterSplitterAgent(output_manager=output_mgr, verbose=True)
     
     # 3. 处理小说（使用快速模式）
     novel_path = "./dog.md"
@@ -131,7 +131,7 @@ def main():
         print("\n使用方法:")
         print("""
 from schemas import OutputManager, OutputPhase
-from agents.novel_agent import NovelChapterAgent
+from agents.splitter_agent import ChapterSplitterAgent
 from agents.character_agent import CharacterAgent
 
 # 1. 创建 OutputManager 并初始化项目（必需）
@@ -139,8 +139,8 @@ output_mgr = OutputManager("./output")
 project_id = output_mgr.create_project("my_novel", source_novel="novel.txt")
 
 # 2. 创建 Agent（必须传入 output_manager）
-novel_agent = NovelChapterAgent(output_manager=output_mgr)
-result = novel_agent.process_quick("./novel.txt")
+splitter_agent = ChapterSplitterAgent(output_manager=output_mgr)
+result = splitter_agent.process_quick("./novel.txt")
 
 # 3. 继续使用同一个 OutputManager
 character_agent = CharacterAgent(output_manager=output_mgr)
@@ -156,7 +156,7 @@ output_mgr.save_review(OutputPhase.ANALYSIS, "approved", "分析完成")
         return
     
     # 运行演示
-    output_mgr, project_id = demo_novel_agent_with_output_manager()
+    output_mgr, project_id = demo_splitter_agent_with_output_manager()
     demo_character_agent_with_output_manager(output_mgr)
     demo_review_and_checkpoint(output_mgr)
     show_project_summary(output_mgr)

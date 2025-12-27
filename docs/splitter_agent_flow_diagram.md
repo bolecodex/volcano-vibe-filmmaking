@@ -1,4 +1,4 @@
-# 📖 Novel Agent 数据流程图
+# 📖 Splitter Agent 数据流程图
 
 ## 1. 整体架构图
 
@@ -7,11 +7,11 @@ flowchart TB
     subgraph "入口层 Entry Layer"
         CLI["💻 CLI<br/>命令行入口"]
         API["🔌 API<br/>organize_novel()"]
-        DIRECT["📦 Direct<br/>NovelChapterAgent"]
+        DIRECT["📦 Direct<br/>ChapterSplitterAgent"]
     end
 
     subgraph "Agent 层"
-        AGENT["🤖 NovelChapterAgent<br/>主控制器"]
+        AGENT["🤖 ChapterSplitterAgent<br/>主控制器"]
         LLM["🧠 LLM<br/>语言模型"]
         TOOLS["🔧 Agent Tools<br/>工具集"]
     end
@@ -117,7 +117,7 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     participant User as 👤 用户
-    participant Agent as 🤖 NovelChapterAgent
+    participant Agent as 🤖 ChapterSplitterAgent
     participant LLM as 🧠 LLM
     participant Tools as 🔧 Tools
     participant Splitter as ✂️ ChapterSplitter
@@ -166,7 +166,7 @@ sequenceDiagram
 
 ```mermaid
 classDiagram
-    class NovelChapterAgent {
+    class ChapterSplitterAgent {
         +OutputManager output_manager
         +ChapterSplitter splitter
         +SplitState state
@@ -231,8 +231,8 @@ classDiagram
         FINALIZED
     }
     
-    NovelChapterAgent --> ChapterSplitter
-    NovelChapterAgent --> SplitState
+    ChapterSplitterAgent --> ChapterSplitter
+    ChapterSplitterAgent --> SplitState
     ChapterSplitter --> SplitState
     SplitState --> ChapterInfo
     ChapterInfo --> ChapterStatus
@@ -356,7 +356,7 @@ flowchart TD
 
 ## 总结
 
-`novel_agent` 是一个智能小说章节整理工具，核心流程为：
+`splitter_agent` 是一个智能小说章节分割工具，核心流程为：
 
 1. **输入检测** → 支持单文件、多文件、目录、纯文本
 2. **内容加载** → 自动处理编码问题

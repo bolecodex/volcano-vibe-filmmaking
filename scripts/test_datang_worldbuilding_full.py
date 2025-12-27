@@ -405,13 +405,13 @@ class TestRunner:
         Returns:
             步骤结果
         """
-        self.reporter.print_step_start("Step 1: 分割章节 (NovelChapterAgent)")
+        self.reporter.print_step_start("Step 1: 分割章节 (ChapterSplitterAgent)")
         start_time = time.time()
         
         try:
-            from agents.novel_agent import NovelChapterAgent
+            from agents.splitter_agent import ChapterSplitterAgent
             
-            agent = NovelChapterAgent(
+            agent = ChapterSplitterAgent(
                 output_manager=self.output_manager,
                 verbose=True
             )

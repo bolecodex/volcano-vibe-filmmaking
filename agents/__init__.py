@@ -20,9 +20,9 @@ from .llm_config import (
     list_model_presets,
 )
 
-# Novel Chapter Agent (DeepAgent 实现)
-from .novel_agent import (
-    NovelChapterAgent,
+# Chapter Splitter Agent (DeepAgent 实现)
+from .splitter_agent import (
+    ChapterSplitterAgent,
     ChapterSplitter,
     organize_novel,
     InputType,
@@ -89,8 +89,8 @@ __all__ = [
     'MODEL_PRESETS',
     'register_model_preset',
     'list_model_presets',
-    # Novel Chapter Agent
-    'NovelChapterAgent',
+    # Chapter Splitter Agent
+    'ChapterSplitterAgent',
     'ChapterSplitter',
     'organize_novel',
     'InputType',

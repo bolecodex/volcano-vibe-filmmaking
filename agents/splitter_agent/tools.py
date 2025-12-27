@@ -1,7 +1,7 @@
 """
 🔧 Agent 工具定义
 
-定义 NovelChapterAgent 使用的所有工具函数
+定义 ChapterSplitterAgent 使用的所有工具函数
 """
 
 import json
@@ -18,15 +18,15 @@ except Exception:  # pragma: no cover
         return func
 
 if TYPE_CHECKING:
-    from .agent import NovelChapterAgent
+    from .agent import ChapterSplitterAgent
 
 
-def create_agent_tools(agent: "NovelChapterAgent"):
+def create_agent_tools(agent: "ChapterSplitterAgent"):
     """
     创建 Agent 工具集
     
     Args:
-        agent: NovelChapterAgent 实例
+        agent: ChapterSplitterAgent 实例
         
     Returns:
         工具列表
@@ -276,7 +276,7 @@ def create_agent_tools(agent: "NovelChapterAgent"):
     @tool
     def generate_summary() -> str:
         """
-        生成整理总结报告
+        生成分割总结报告
         
         Returns:
             总结报告（JSON格式）
@@ -372,5 +372,6 @@ def create_agent_tools(agent: "NovelChapterAgent"):
         save_chapters,
         get_chapter_detail,
         generate_summary,
-        resplit_with_pattern,  # 新增：重新切割工具
+        resplit_with_pattern,  # 重新切割工具
     ]
+

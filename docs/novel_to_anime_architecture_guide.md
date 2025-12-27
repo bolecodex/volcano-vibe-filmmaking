@@ -81,7 +81,7 @@
 │  📖 Phase 1         │   │  ✍️ Phase 2         │   │  🎨 Phase 3         │
 │  文本分析阶段        │   │  剧本创作阶段        │   │  视觉/配音阶段       │
 ├─────────────────────┤   ├─────────────────────┤   ├─────────────────────┤
-│ ✅ NovelChapterAgent│   │ ✅ ScreenplayAgent  │   │ ✅ VoiceAgent       │
+│ ✅ ChapterSplitter  │   │ ✅ ScreenplayAgent  │   │ ✅ VoiceAgent       │
 │    (章节切割)        │   │   (剧本编剧)         │   │    (配音描述)        │
 │ ✅ CharacterAgent   │   │   • 场景提取         │   │ ✅ StyleAnchorAgent │
 │    (人物提取)        │   │   • 对白优化         │   │    (风格锚点)        │
@@ -282,8 +282,8 @@ novel_split/                         # 实际项目目录
 │   ├── llm_config.py                # LLM 配置管理
 │   ├── demo_agents.py               # Agent 演示脚本
 │   │
-│   ├── novel_agent/                 # ✅ 章节切割 Agent
-│   │   ├── agent.py                 # NovelChapterAgent
+│   ├── splitter_agent/              # ✅ 章节分割 Agent
+│   │   ├── agent.py                 # ChapterSplitterAgent
 │   │   ├── splitter.py              # 章节切割器
 │   │   ├── models.py                # 数据模型
 │   │   ├── prompts.py               # 提示词

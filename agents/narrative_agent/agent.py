@@ -152,7 +152,7 @@ class NarrativeAgent:
         if not self.output_manager.is_initialized:
             return {
                 "success": False,
-                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
+                "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"
             }
         
         # 重置状态
@@ -208,7 +208,7 @@ class NarrativeAgent:
         if not self.output_manager.is_initialized:
             return {
                 "success": False,
-                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
+                "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"
             }
         
         # 重置状态
@@ -273,7 +273,7 @@ class NarrativeAgent:
         
         # 检查项目是否已初始化
         if not self.output_manager.is_initialized:
-            yield {"error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"}
+            yield {"error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"}
             return
         
         # 重置状态

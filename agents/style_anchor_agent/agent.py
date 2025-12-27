@@ -70,7 +70,7 @@ class StyleAnchorAgent:
         self._log("=" * 60)
 
         if not self.output_manager.is_initialized:
-            return {"success": False, "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"}
+            return {"success": False, "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"}
 
         self.extractor.state = StyleAnchorState()
         self.messages = []
@@ -101,8 +101,8 @@ class StyleAnchorAgent:
         self._log("=" * 60)
 
         if not self.output_manager.is_initialized:
-            self._log("❌ 项目未初始化，请先使用 NovelChapterAgent 分割章节")
-            return {"success": False, "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"}
+            self._log("❌ 项目未初始化，请先使用 ChapterSplitterAgent 分割章节")
+            return {"success": False, "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"}
 
         self.extractor.state = StyleAnchorState()
         self.messages = []

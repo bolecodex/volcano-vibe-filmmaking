@@ -105,7 +105,7 @@ def main():
     
     if not output_manager.is_initialized:
         print(f"❌ 错误: 项目未初始化")
-        print(f"   请先使用 NovelChapterAgent 分割章节")
+        print(f"   请先使用 ChapterSplitterAgent 分割章节")
         sys.exit(1)
     
     # 创建 Agent

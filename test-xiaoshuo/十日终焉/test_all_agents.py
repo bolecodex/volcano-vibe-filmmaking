@@ -100,16 +100,16 @@ def load_json(filepath):
 # Agent 测试函数
 # ============================================================================
 
-def test_novel_agent():
-    """测试 NovelChapterAgent - 章节分割"""
-    from agents.novel_agent import NovelChapterAgent
+def test_splitter_agent():
+    """测试 ChapterSplitterAgent - 章节分割"""
+    from agents.splitter_agent import ChapterSplitterAgent
     
-    log_step("Step 1: NovelChapterAgent - 章节分割")
+    log_step("Step 1: ChapterSplitterAgent - 章节分割")
     print(f"   输入文件: {NOVEL_FILE}")
     
     start_time = time.time()
     try:
-        agent = NovelChapterAgent(work_dir=str(WORK_DIR), llm_config=llm_config)
+        agent = ChapterSplitterAgent(work_dir=str(WORK_DIR), llm_config=llm_config)
         result = agent.process_quick(
             novel_file=str(NOVEL_FILE),
             project_name=PROJECT_NAME
@@ -676,7 +676,7 @@ def main():
     log_section("Phase 1: 分析阶段")
     
     # 1. 章节分割（必须首先执行）
-    if not test_novel_agent():
+    if not test_splitter_agent():
         log_error("章节分割失败，无法继续后续测试")
         generate_markdown_reports()
         return

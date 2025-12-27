@@ -868,7 +868,7 @@ class ChapterSplitter:
                 artifact_type=ArtifactType.CHAPTERS,
                 filename=filename,
                 content=file_content,
-                agent_name="novel_agent"
+                agent_name="splitter_agent"
             )
             
             saved_files.append({
@@ -884,7 +884,7 @@ class ChapterSplitter:
         artifact = self.output_manager.save_artifact(
             artifact_type=ArtifactType.CHAPTERS_METADATA,
             data=metadata,
-            agent_name="novel_agent",
+            agent_name="splitter_agent",
             metadata={
                 "chapter_count": len(chapters),
                 "total_chars": metadata["total_chars"],
@@ -901,3 +901,4 @@ class ChapterSplitter:
             "artifact_id": artifact.id,
             "artifact_version": artifact.version,
         }
+

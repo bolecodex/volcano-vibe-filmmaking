@@ -49,15 +49,15 @@
 使用以下命令测试分割器：
 
 ```bash
-python -m agents.novel_agent.cli test_novels/chinese_numeral/chapters/chinese_numeral_chapters.txt
+python -m agents.splitter_agent.cli test_novels/chinese_numeral/chapters/chinese_numeral_chapters.txt
 ```
 
 或者使用Python脚本：
 
 ```python
-from agents.novel_agent.agent import NovelChapterAgent
+from agents.splitter_agent.agent import ChapterSplitterAgent
 
-agent = NovelChapterAgent()
+agent = ChapterSplitterAgent()
 result = agent.process_quick("test_novels/chinese_numeral/chapters/chinese_numeral_chapters.txt")
 print(result)
 ```
