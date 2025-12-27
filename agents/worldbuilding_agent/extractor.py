@@ -11,8 +11,10 @@ import os
 import json
 import math
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Optional, List, Dict, Any, Tuple, Callable
 
 from langsmith import traceable
 
@@ -186,15 +188,18 @@ class WorldbuildingExtractor:
         if not self.output_manager:
             raise ValueError("需要 output_manager")
         
-        narrative_file = self.output_manager.get_phase_dir(OutputPhase.ANALYSIS) / "narrative.json"
+        # 使用 plot_structure.json，与 narrative_agent 的输出保持一致
+        narrative_file = self.output_manager.get_phase_dir(OutputPhase.ANALYSIS) / "plot_structure.json"
         
         if not narrative_file.exists():
             self.state.narrative = None
-            return {"has_narrative": False, "message": "未找到叙事数据文件"}
+            print(f"[DEBUG] 叙事文件不存在: {narrative_file}", flush=True)
+            return {"has_narrative": False, "message": "未找到叙事数据文件 (plot_structure.json)"}
         
         with open(narrative_file, 'r', encoding='utf-8') as f:
             self.state.narrative = json.load(f)
         
+        print(f"[DEBUG] 已加载叙事数据: {narrative_file}", flush=True)
         return {
             "has_narrative": True,
             "file": str(narrative_file)
@@ -239,11 +244,17 @@ class WorldbuildingExtractor:
     @traceable(name="WorldbuildingExtractor.detect_novel_type")
     def detect_novel_type(self) -> Dict[str, Any]:
         """检测小说类型"""
+        import traceback
+        
+        print("[DEBUG] detect_novel_type() 开始", flush=True)
+        
         if not self.llm:
+            print("[DEBUG]   LLM 未初始化!", flush=True)
             return {"error": "LLM 未初始化"}
         
         # 准备章节标题
         chapter_titles = [ch.get("title", f"第{ch['index']}章") for ch in self._chapter_list[:30]]
+        print(f"[DEBUG]   章节标题数: {len(chapter_titles)}", flush=True)
         
         # 准备人物信息
         characters_info = ""
@@ -256,8 +267,10 @@ class WorldbuildingExtractor:
                 affiliation = c.get("affiliation", "")
                 chars_list.append(f"- {name}: 能力[{', '.join(abilities[:3])}], 势力[{affiliation}]")
             characters_info = "\n".join(chars_list)
+            print(f"[DEBUG]   人物数: {len(chars)}", flush=True)
         else:
             characters_info = "（未加载人物数据）"
+            print("[DEBUG]   无人物数据", flush=True)
         
         # 读取部分章节内容作为样本
         sample_summaries = []
@@ -265,25 +278,33 @@ class WorldbuildingExtractor:
             content = self.read_chapter_content(ch["index"])
             if not content.startswith("[错误"):
                 sample_summaries.append(f"第{ch['index']}章: {content[:500]}...")
+        print(f"[DEBUG]   样本章节数: {len(sample_summaries)}", flush=True)
         
         prompt = NOVEL_TYPE_DETECTION_PROMPT.format(
             chapter_titles="\n".join(chapter_titles),
             sample_summaries="\n\n".join(sample_summaries),
             characters_info=characters_info
         )
+        print(f"[DEBUG]   Prompt 长度: {len(prompt)} 字符", flush=True)
         
         try:
+            print("[DEBUG]   调用 LLM...", flush=True)
             response = self.llm.invoke(prompt)
             result_text = response.content if hasattr(response, 'content') else str(response)
+            print(f"[DEBUG]   LLM 响应长度: {len(result_text)} 字符", flush=True)
             
             result = self._extract_json(result_text)
             if result:
                 self.state.detected_novel_type = result.get("novel_type", "其他")
+                print(f"[DEBUG]   检测结果: {self.state.detected_novel_type}", flush=True)
                 return result
             else:
+                print(f"[DEBUG]   无法解析响应: {result_text[:200]}", flush=True)
                 return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
                 
         except Exception as e:
+            print(f"[DEBUG]   异常: {e}", flush=True)
+            print(f"[DEBUG]   {traceback.format_exc()}", flush=True)
             return {"error": str(e)}
     
     # ========================================================================
@@ -302,6 +323,11 @@ class WorldbuildingExtractor:
         Returns:
             章节线索提取结果
         """
+        import traceback
+        import time
+        
+        start_time = time.time()
+        
         if not self.llm:
             return {"error": "LLM 未初始化"}
         
@@ -324,10 +350,14 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            # 使用重试机制
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context=f"章节{chapter_id}"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 clues = ChapterWorldbuildingClues(
                     chapter_id=chapter_id,
@@ -344,12 +374,18 @@ class WorldbuildingExtractor:
                 )
                 
                 self.state.add_chapter_clues(clues)
+                elapsed = time.time() - start_time
+                # 仅输出较慢的章节的详细信息
+                if elapsed > 5:
+                    print(f"[DEBUG]     章节{chapter_id} LLM调用耗时: {elapsed:.1f}s", flush=True)
                 
                 return clues.to_dict()
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                print(f"[DEBUG]     章节{chapter_id} 3次重试均失败: {result_text[:100]}", flush=True)
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
+            print(f"[DEBUG]     章节{chapter_id} 异常: {e}", flush=True)
             return {"error": str(e)}
     
     # ========================================================================
@@ -421,10 +457,14 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            # 使用重试机制
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context=f"分组{group_id}"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 group_data = GroupWorldbuildingData(
                     group_id=group_id,
@@ -443,7 +483,8 @@ class WorldbuildingExtractor:
                 
                 return group_data.to_dict()
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                print(f"[DEBUG]     分组{group_id} 3次重试均失败", flush=True)
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -470,14 +511,17 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context="时代合成"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 return result
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -500,14 +544,17 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context="地理合成"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 return result
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -542,14 +589,17 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context="社会合成"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 return result
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -584,14 +634,17 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context="力量体系合成"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 return result
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -626,14 +679,17 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context="势力合成"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 return result
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -657,14 +713,17 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context="物品生物合成"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 return result
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -698,14 +757,17 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context="语言术语合成"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 return result
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -743,14 +805,17 @@ class WorldbuildingExtractor:
         )
         
         try:
-            response = self.llm.invoke(prompt)
-            result_text = response.content if hasattr(response, 'content') else str(response)
+            result, result_text = self._retry_llm_call(
+                prompt=prompt,
+                parse_func=self._extract_json,
+                max_retries=3,
+                context="视觉指南合成"
+            )
             
-            result = self._extract_json(result_text)
             if result:
                 return result
             else:
-                return {"error": "无法解析 LLM 响应", "raw": result_text[:500]}
+                return {"error": "无法解析 LLM 响应 (3次重试)", "raw": result_text[:500]}
                 
         except Exception as e:
             return {"error": str(e)}
@@ -758,59 +823,88 @@ class WorldbuildingExtractor:
     @traceable(name="WorldbuildingExtractor.synthesize_worldbuilding")
     def synthesize_worldbuilding(self) -> Dict[str, Any]:
         """
-        执行完整的第三层全局合成
+        执行完整的第三层全局合成（并发版本）
+        
+        8个合成任务并发执行，大幅提升效率
         """
+        total_steps = 8
+        
+        # 定义合成任务
+        synthesis_tasks = [
+            ("时代设定", "era", self.synthesize_era),
+            ("地理设定", "geography", self.synthesize_geography),
+            ("社会体系", "society", self.synthesize_society),
+            ("力量体系", "power", self.synthesize_power_system),
+            ("势力组织", "factions", self.synthesize_factions),
+            ("物品生物", "artifacts_creatures", self.synthesize_artifacts_creatures),
+            ("语言术语", "language", self.synthesize_language_terms),
+            ("视觉指南", "visual", self.synthesize_visual_guidelines),
+        ]
+        
+        results = {}
+        errors = []
+        start_times = {}
+        
+        print(f"[DEBUG]   🚀 并发执行 {total_steps} 个合成任务...", flush=True)
+        overall_start = time.time()
+        
+        def run_synthesis(task_info):
+            """执行单个合成任务"""
+            name, key, func = task_info
+            task_start = time.time()
+            try:
+                result = func()
+                duration = time.time() - task_start
+                return key, name, result, duration, None
+            except Exception as e:
+                duration = time.time() - task_start
+                return key, name, None, duration, str(e)
+        
         try:
-            # 1. 合成时代设定
-            era_result = self.synthesize_era()
-            if "error" in era_result:
-                return {"error": f"时代设定合成失败: {era_result['error']}"}
+            # 使用线程池并发执行所有合成任务
+            with ThreadPoolExecutor(max_workers=8) as executor:
+                # 提交所有任务
+                futures = {executor.submit(run_synthesis, task): task for task in synthesis_tasks}
+                
+                # 收集结果
+                completed_count = 0
+                for future in as_completed(futures):
+                    key, name, result, duration, error = future.result()
+                    completed_count += 1
+                    
+                    if error:
+                        print(f"[DEBUG]   [{completed_count}/{total_steps}] ✗ {name}失败 ({duration:.1f}s): {error}", flush=True)
+                        errors.append(f"{name}合成失败: {error}")
+                    elif result and "error" in result:
+                        print(f"[DEBUG]   [{completed_count}/{total_steps}] ✗ {name}失败 ({duration:.1f}s): {result['error']}", flush=True)
+                        errors.append(f"{name}合成失败: {result['error']}")
+                    else:
+                        print(f"[DEBUG]   [{completed_count}/{total_steps}] ✓ {name}完成 ({duration:.1f}s)", flush=True)
+                        results[key] = result
             
-            # 2. 合成地理设定
-            geography_result = self.synthesize_geography()
-            if "error" in geography_result:
-                return {"error": f"地理设定合成失败: {geography_result['error']}"}
+            overall_duration = time.time() - overall_start
+            print(f"[DEBUG]   ⏱️  并发合成总耗时: {overall_duration:.1f}s", flush=True)
             
-            # 3. 合成社会体系
-            society_result = self.synthesize_society()
-            if "error" in society_result:
-                return {"error": f"社会体系合成失败: {society_result['error']}"}
+            # 检查是否有错误
+            if errors:
+                return {"error": "; ".join(errors)}
             
-            # 4. 合成力量体系
-            power_result = self.synthesize_power_system()
-            if "error" in power_result:
-                return {"error": f"力量体系合成失败: {power_result['error']}"}
-            
-            # 5. 合成势力组织
-            factions_result = self.synthesize_factions()
-            if "error" in factions_result:
-                return {"error": f"势力组织合成失败: {factions_result['error']}"}
-            
-            # 6. 合成物品和生物
-            artifacts_creatures_result = self.synthesize_artifacts_creatures()
-            if "error" in artifacts_creatures_result:
-                return {"error": f"物品生物合成失败: {artifacts_creatures_result['error']}"}
-            
-            # 7. 合成语言术语
-            language_result = self.synthesize_language_terms()
-            if "error" in language_result:
-                return {"error": f"语言术语合成失败: {language_result['error']}"}
-            
-            # 8. 合成视觉指南
-            visual_result = self.synthesize_visual_guidelines()
-            if "error" in visual_result:
-                return {"error": f"视觉指南合成失败: {visual_result['error']}"}
+            # 检查是否所有结果都已收集
+            required_keys = ["era", "geography", "society", "power", "factions", "artifacts_creatures", "language", "visual"]
+            missing = [k for k in required_keys if k not in results]
+            if missing:
+                return {"error": f"缺少合成结果: {missing}"}
             
             # 构建 WorldbuildingData
             worldbuilding = self._build_worldbuilding_data(
-                era_result,
-                geography_result,
-                society_result,
-                power_result,
-                factions_result,
-                artifacts_creatures_result,
-                language_result,
-                visual_result
+                results["era"],
+                results["geography"],
+                results["society"],
+                results["power"],
+                results["factions"],
+                results["artifacts_creatures"],
+                results["language"],
+                results["visual"]
             )
             
             self.state.worldbuilding_data = worldbuilding
@@ -1065,6 +1159,11 @@ class WorldbuildingExtractor:
         if not self.output_manager:
             return {"error": "需要 output_manager"}
         
+        # 调试: 确认 StateArtifactType 可以正常访问
+        print(f"[DEBUG] StateArtifactType: {StateArtifactType}", flush=True)
+        print(f"[DEBUG] StateArtifactType.WORLDBUILDING: {StateArtifactType.WORLDBUILDING}", flush=True)
+        print(f"[DEBUG] self.state type: {type(self.state)}", flush=True)
+        
         # 构建结果数据
         result_data = {
             "chapter_count": self.state.chapter_count,
@@ -1080,7 +1179,7 @@ class WorldbuildingExtractor:
         
         # 使用 OutputManager 统一保存
         artifact = self.output_manager.save_artifact(
-            artifact_type=ArtifactType.WORLDBUILDING,
+            artifact_type=StateArtifactType.WORLDBUILDING,
             data=result_data,
             agent_name="worldbuilding_agent",
             metadata={
@@ -1108,6 +1207,10 @@ class WorldbuildingExtractor:
         """执行完整分析流程"""
         from concurrent.futures import ThreadPoolExecutor, as_completed
         import time
+        import traceback
+        
+        print("\n[DEBUG] ========== run_full_analysis() 开始 ==========", flush=True)
+        start_time = time.time()
         
         results = {
             "layer1": {"status": "pending"},
@@ -1118,13 +1221,22 @@ class WorldbuildingExtractor:
         
         try:
             # 检测小说类型
+            print("\n[DEBUG] 🔍 检测小说类型...", flush=True)
+            type_start = time.time()
             type_result = self.detect_novel_type()
             if "error" not in type_result:
                 results["novel_type"] = self.state.detected_novel_type
+                print(f"[DEBUG]   类型: {self.state.detected_novel_type} (耗时: {time.time()-type_start:.2f}s)", flush=True)
+            else:
+                print(f"[DEBUG]   类型检测失败: {type_result.get('error')}", flush=True)
             
             # 第一层：并发提取所有章节线索
+            print("\n[DEBUG] 📖 第一层: 提取章节线索...", flush=True)
+            layer1_start = time.time()
             self.state.current_layer = 1
             chapters = self.get_chapter_list()
+            total_chapters = len(chapters)
+            print(f"[DEBUG]   共 {total_chapters} 个章节需要处理", flush=True)
             
             def extract_clues(chapter_id):
                 return self.extract_chapter_clues(chapter_id)
@@ -1132,24 +1244,35 @@ class WorldbuildingExtractor:
             with ThreadPoolExecutor(max_workers=30) as executor:
                 futures = {executor.submit(extract_clues, ch["index"]): ch["index"] for ch in chapters}
                 processed = 0
+                failed = 0
                 for future in as_completed(futures):
                     chapter_id = futures[future]
                     try:
                         result = future.result()
                         if "error" not in result:
                             processed += 1
-                    except Exception:
-                        pass
+                            print(f"[DEBUG]   ✓ 章节 {chapter_id} 完成 ({processed}/{total_chapters})", flush=True)
+                        else:
+                            failed += 1
+                            print(f"[DEBUG]   ✗ 章节 {chapter_id} 失败: {result.get('error', '未知错误')[:50]}", flush=True)
+                    except Exception as e:
+                        failed += 1
+                        print(f"[DEBUG]   ✗ 章节 {chapter_id} 异常: {str(e)[:50]}", flush=True)
             
             results["layer1"] = {
                 "status": "completed",
                 "processed": processed,
-                "total": len(chapters)
+                "failed": failed,
+                "total": total_chapters
             }
+            print(f"[DEBUG]   第一层完成: {processed}/{total_chapters} 成功 (耗时: {time.time()-layer1_start:.2f}s)", flush=True)
             
             # 第二层：并发整合所有分组
+            print("\n[DEBUG] 📊 第二层: 整合分组...", flush=True)
+            layer2_start = time.time()
             self.state.current_layer = 2
             num_groups = self.state.num_groups
+            print(f"[DEBUG]   共 {num_groups} 个分组需要处理", flush=True)
             
             def consolidate(group_id):
                 return self.consolidate_group(group_id)
@@ -1157,36 +1280,54 @@ class WorldbuildingExtractor:
             with ThreadPoolExecutor(max_workers=10) as executor:
                 futures = {executor.submit(consolidate, gid): gid for gid in range(num_groups)}
                 processed = 0
+                failed = 0
                 for future in as_completed(futures):
                     group_id = futures[future]
                     try:
                         result = future.result()
                         if "error" not in result:
                             processed += 1
-                    except Exception:
-                        pass
+                            print(f"[DEBUG]   ✓ 分组 {group_id} 完成 ({processed}/{num_groups})", flush=True)
+                        else:
+                            failed += 1
+                            print(f"[DEBUG]   ✗ 分组 {group_id} 失败: {result.get('error', '未知错误')[:50]}", flush=True)
+                    except Exception as e:
+                        failed += 1
+                        print(f"[DEBUG]   ✗ 分组 {group_id} 异常: {str(e)[:50]}", flush=True)
             
             results["layer2"] = {
                 "status": "completed",
                 "processed": processed,
+                "failed": failed,
                 "total": num_groups
             }
+            print(f"[DEBUG]   第二层完成: {processed}/{num_groups} 成功 (耗时: {time.time()-layer2_start:.2f}s)", flush=True)
             
             # 第三层：全局合成
+            print("\n[DEBUG] 🌍 第三层: 全局合成...", flush=True)
+            layer3_start = time.time()
             self.state.current_layer = 3
             synth_result = self.synthesize_worldbuilding()
             
             if "error" in synth_result:
                 results["layer3"] = {"status": "failed", "error": synth_result["error"]}
+                print(f"[DEBUG]   ✗ 全局合成失败: {synth_result['error'][:100]}", flush=True)
             else:
                 results["layer3"] = {"status": "completed"}
+                print(f"[DEBUG]   ✓ 全局合成完成 (耗时: {time.time()-layer3_start:.2f}s)", flush=True)
             
             # 保存
+            print("\n[DEBUG] 💾 保存结果...", flush=True)
+            save_start = time.time()
             save_result = self.save_results()
             results["save"] = {
                 "status": "completed",
                 "output_file": save_result.get("output_file")
             }
+            print(f"[DEBUG]   ✓ 保存完成: {save_result.get('output_file')} (耗时: {time.time()-save_start:.2f}s)", flush=True)
+            
+            total_time = time.time() - start_time
+            print(f"\n[DEBUG] ========== run_full_analysis() 完成 (总耗时: {total_time:.2f}s) ==========", flush=True)
             
             return {
                 "success": True,
@@ -1195,6 +1336,8 @@ class WorldbuildingExtractor:
             }
             
         except Exception as e:
+            print(f"\n[DEBUG] ❌ run_full_analysis() 异常: {e}", flush=True)
+            print(f"[DEBUG] 完整错误:\n{traceback.format_exc()}", flush=True)
             return {
                 "success": False,
                 "error": str(e),
@@ -1204,6 +1347,54 @@ class WorldbuildingExtractor:
     # ========================================================================
     # 辅助方法
     # ========================================================================
+    
+    def _retry_llm_call(
+        self, 
+        prompt: str, 
+        parse_func: Callable[[str], Optional[Dict]], 
+        max_retries: int = 3,
+        context: str = ""
+    ) -> Tuple[Optional[Dict], str]:
+        """
+        带重试的 LLM 调用
+        
+        Args:
+            prompt: LLM 提示词
+            parse_func: 解析函数，接收 LLM 响应文本，返回解析后的字典或 None
+            max_retries: 最大重试次数
+            context: 上下文信息，用于日志
+            
+        Returns:
+            (解析结果, 原始响应文本)
+        """
+        last_error = ""
+        last_response = ""
+        
+        for attempt in range(max_retries):
+            try:
+                response = self.llm.invoke(prompt)
+                result_text = response.content if hasattr(response, 'content') else str(response)
+                last_response = result_text
+                
+                # 尝试解析
+                result = parse_func(result_text)
+                if result:
+                    if attempt > 0:
+                        print(f"[DEBUG]     {context} 重试成功 (第{attempt + 1}次)", flush=True)
+                    return result, result_text
+                
+                last_error = "JSON 解析返回 None"
+                if attempt < max_retries - 1:
+                    print(f"[DEBUG]     {context} 解析失败，重试中 ({attempt + 1}/{max_retries})...", flush=True)
+                    time.sleep(1)  # 短暂等待后重试
+                    
+            except Exception as e:
+                last_error = str(e)
+                if attempt < max_retries - 1:
+                    print(f"[DEBUG]     {context} 调用异常: {last_error[:50]}，重试中 ({attempt + 1}/{max_retries})...", flush=True)
+                    time.sleep(1)
+        
+        return None, last_response
     
     def _extract_json(self, text: str) -> Optional[Dict]:
         """从文本中提取 JSON"""
@@ -2213,5 +2404,869 @@ class WorldbuildingExtractor:
                 "visual_keywords": wb.visual_guidelines.aesthetic_keywords if wb.visual_guidelines else [],
                 "overall_aesthetic": wb.visual_guidelines.overall_aesthetic if wb.visual_guidelines else ""
             }
+        }
+    
+    # ========================================================================
+    # CRUD 管理方法 - 力量体系
+    # ========================================================================
+    
+    def list_power_levels(self) -> Dict[str, Any]:
+        """列出所有力量等级"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "levels": []}
+        
+        ps = self.state.worldbuilding_data.power_system
+        levels = [l.to_dict() for l in ps.levels] if ps else []
+        return {
+            "success": True,
+            "total": len(levels),
+            "system_name": ps.system_name if ps else "",
+            "system_type": ps.system_type.value if ps else "",
+            "power_source": ps.power_source if ps else "",
+            "levels": levels
+        }
+    
+    def get_power_level(self, name: str) -> Dict[str, Any]:
+        """获取指定力量等级详情"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        ps = self.state.worldbuilding_data.power_system
+        if not ps:
+            return {"success": False, "error": "力量体系未定义"}
+        
+        for l in ps.levels:
+            if l.name == name:
+                return {"success": True, "level": l.to_dict()}
+        
+        return {"success": False, "error": f"力量等级不存在: {name}"}
+    
+    def create_power_level(
+        self,
+        name: str,
+        level_number: int = 0,
+        description: str = "",
+        abilities: Optional[List[str]] = None,
+        requirements: str = ""
+    ) -> Dict[str, Any]:
+        """创建新力量等级"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        ps = self.state.worldbuilding_data.power_system
+        
+        # 检查重名
+        for l in ps.levels:
+            if l.name == name:
+                return {"success": False, "error": f"力量等级已存在: {name}"}
+        
+        new_level = PowerLevel(
+            level_number=level_number,
+            name=name,
+            description=description,
+            abilities=abilities or [],
+            requirements=requirements
+        )
+        
+        ps.levels.append(new_level)
+        # 按等级序号排序
+        ps.levels.sort(key=lambda x: x.level_number)
+        
+        return {
+            "success": True,
+            "message": f"成功创建力量等级 '{name}'",
+            "level": new_level.to_dict()
+        }
+    
+    def update_power_level(self, name: str, **kwargs) -> Dict[str, Any]:
+        """更新力量等级信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        ps = self.state.worldbuilding_data.power_system
+        if not ps:
+            return {"success": False, "error": "力量体系未定义"}
+        
+        for i, l in enumerate(ps.levels):
+            if l.name == name:
+                level_dict = l.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in level_dict:
+                        level_dict[key] = value
+                
+                updated_level = PowerLevel(
+                    level_number=level_dict.get("level_number", 0),
+                    name=level_dict.get("name", name),
+                    description=level_dict.get("description", ""),
+                    abilities=level_dict.get("abilities", []),
+                    requirements=level_dict.get("requirements", "")
+                )
+                
+                ps.levels[i] = updated_level
+                ps.levels.sort(key=lambda x: x.level_number)
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新力量等级 '{name}'",
+                    "level": updated_level.to_dict()
+                }
+        
+        return {"success": False, "error": f"力量等级不存在: {name}"}
+    
+    def delete_power_level(self, name: str) -> Dict[str, Any]:
+        """删除力量等级"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        ps = self.state.worldbuilding_data.power_system
+        if not ps:
+            return {"success": False, "error": "力量体系未定义"}
+        
+        for i, l in enumerate(ps.levels):
+            if l.name == name:
+                deleted = ps.levels.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除力量等级 '{name}'",
+                    "deleted_level": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"力量等级不存在: {name}"}
+    
+    def update_power_system(
+        self,
+        system_name: str = None,
+        system_type: str = None,
+        power_source: str = None,
+        rules_and_limits: List[str] = None
+    ) -> Dict[str, Any]:
+        """更新力量体系基本信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        ps = self.state.worldbuilding_data.power_system
+        if not ps:
+            return {"success": False, "error": "力量体系未定义"}
+        
+        if system_name is not None:
+            ps.system_name = system_name
+        if power_source is not None:
+            ps.power_source = power_source
+        if rules_and_limits is not None:
+            ps.rules_and_limits = rules_and_limits
+        if system_type is not None:
+            try:
+                ps.system_type = PowerSystemType(system_type)
+            except ValueError:
+                pass
+        
+        return {
+            "success": True,
+            "message": "成功更新力量体系",
+            "power_system": ps.to_dict()
+        }
+    
+    # ========================================================================
+    # CRUD 管理方法 - 历史事件
+    # ========================================================================
+    
+    def list_historical_events(self) -> Dict[str, Any]:
+        """列出所有历史事件"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "events": []}
+        
+        era = self.state.worldbuilding_data.era
+        events = [e.to_dict() for e in era.historical_events] if era else []
+        return {
+            "success": True,
+            "total": len(events),
+            "period_name": era.period_name if era else "",
+            "events": events
+        }
+    
+    def get_historical_event(self, name: str) -> Dict[str, Any]:
+        """获取指定历史事件详情"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        era = self.state.worldbuilding_data.era
+        if not era:
+            return {"success": False, "error": "时代设定未定义"}
+        
+        for e in era.historical_events:
+            if e.name == name:
+                return {"success": True, "event": e.to_dict()}
+        
+        return {"success": False, "error": f"历史事件不存在: {name}"}
+    
+    def create_historical_event(
+        self,
+        name: str,
+        time: str = "",
+        description: str = "",
+        impact: str = ""
+    ) -> Dict[str, Any]:
+        """创建新历史事件"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        era = self.state.worldbuilding_data.era
+        
+        # 检查重名
+        for e in era.historical_events:
+            if e.name == name:
+                return {"success": False, "error": f"历史事件已存在: {name}"}
+        
+        new_event = HistoricalEvent(
+            name=name,
+            time=time,
+            description=description,
+            impact=impact
+        )
+        
+        era.historical_events.append(new_event)
+        
+        return {
+            "success": True,
+            "message": f"成功创建历史事件 '{name}'",
+            "event": new_event.to_dict()
+        }
+    
+    def update_historical_event(self, name: str, **kwargs) -> Dict[str, Any]:
+        """更新历史事件信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        era = self.state.worldbuilding_data.era
+        if not era:
+            return {"success": False, "error": "时代设定未定义"}
+        
+        for i, e in enumerate(era.historical_events):
+            if e.name == name:
+                event_dict = e.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in event_dict:
+                        event_dict[key] = value
+                
+                updated_event = HistoricalEvent(
+                    name=event_dict.get("name", name),
+                    time=event_dict.get("time", ""),
+                    description=event_dict.get("description", ""),
+                    impact=event_dict.get("impact", "")
+                )
+                
+                era.historical_events[i] = updated_event
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新历史事件 '{name}'",
+                    "event": updated_event.to_dict()
+                }
+        
+        return {"success": False, "error": f"历史事件不存在: {name}"}
+    
+    def delete_historical_event(self, name: str) -> Dict[str, Any]:
+        """删除历史事件"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        era = self.state.worldbuilding_data.era
+        if not era:
+            return {"success": False, "error": "时代设定未定义"}
+        
+        for i, e in enumerate(era.historical_events):
+            if e.name == name:
+                deleted = era.historical_events.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除历史事件 '{name}'",
+                    "deleted_event": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"历史事件不存在: {name}"}
+    
+    # ========================================================================
+    # CRUD 管理方法 - 时代设定
+    # ========================================================================
+    
+    def get_era(self) -> Dict[str, Any]:
+        """获取时代设定"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        era = self.state.worldbuilding_data.era
+        if not era:
+            return {"success": False, "error": "时代设定未定义"}
+        
+        return {
+            "success": True,
+            "era": era.to_dict()
+        }
+    
+    def update_era(
+        self,
+        period_type: str = None,
+        period_name: str = None,
+        time_description: str = None
+    ) -> Dict[str, Any]:
+        """更新时代设定基本信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        era = self.state.worldbuilding_data.era
+        if not era:
+            return {"success": False, "error": "时代设定未定义"}
+        
+        if period_name is not None:
+            era.period_name = period_name
+        if time_description is not None:
+            era.time_description = time_description
+        if period_type is not None:
+            try:
+                era.period_type = PeriodType(period_type)
+            except ValueError:
+                pass
+        
+        return {
+            "success": True,
+            "message": "成功更新时代设定",
+            "era": era.to_dict()
+        }
+    
+    # ========================================================================
+    # CRUD 管理方法 - 语言术语 (称谓)
+    # ========================================================================
+    
+    def list_honorifics(self) -> Dict[str, Any]:
+        """列出所有称谓"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "honorifics": []}
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        honorifics = [h.to_dict() for h in lt.honorifics] if lt else []
+        return {
+            "success": True,
+            "total": len(honorifics),
+            "speech_style": lt.speech_style if lt else "",
+            "honorifics": honorifics
+        }
+    
+    def create_honorific(
+        self,
+        term: str,
+        usage: str = "",
+        social_level: str = ""
+    ) -> Dict[str, Any]:
+        """创建新称谓"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        
+        # 检查重名
+        for h in lt.honorifics:
+            if h.term == term:
+                return {"success": False, "error": f"称谓已存在: {term}"}
+        
+        new_honorific = Honorific(
+            term=term,
+            usage=usage,
+            social_level=social_level
+        )
+        
+        lt.honorifics.append(new_honorific)
+        
+        return {
+            "success": True,
+            "message": f"成功创建称谓 '{term}'",
+            "honorific": new_honorific.to_dict()
+        }
+    
+    def update_honorific(self, term: str, **kwargs) -> Dict[str, Any]:
+        """更新称谓信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        if not lt:
+            return {"success": False, "error": "语言术语未定义"}
+        
+        for i, h in enumerate(lt.honorifics):
+            if h.term == term:
+                honorific_dict = h.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in honorific_dict:
+                        honorific_dict[key] = value
+                
+                updated_honorific = Honorific(
+                    term=honorific_dict.get("term", term),
+                    usage=honorific_dict.get("usage", ""),
+                    social_level=honorific_dict.get("social_level", "")
+                )
+                
+                lt.honorifics[i] = updated_honorific
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新称谓 '{term}'",
+                    "honorific": updated_honorific.to_dict()
+                }
+        
+        return {"success": False, "error": f"称谓不存在: {term}"}
+    
+    def delete_honorific(self, term: str) -> Dict[str, Any]:
+        """删除称谓"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        if not lt:
+            return {"success": False, "error": "语言术语未定义"}
+        
+        for i, h in enumerate(lt.honorifics):
+            if h.term == term:
+                deleted = lt.honorifics.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除称谓 '{term}'",
+                    "deleted_honorific": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"称谓不存在: {term}"}
+    
+    # ========================================================================
+    # CRUD 管理方法 - 语言术语 (专有名词)
+    # ========================================================================
+    
+    def list_terms(self) -> Dict[str, Any]:
+        """列出所有专有名词"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "terms": []}
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        terms = [t.to_dict() for t in lt.special_terms] if lt else []
+        return {
+            "success": True,
+            "total": len(terms),
+            "terms": terms
+        }
+    
+    def create_term(
+        self,
+        term: str,
+        meaning: str = ""
+    ) -> Dict[str, Any]:
+        """创建新专有名词"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        
+        # 检查重名
+        for t in lt.special_terms:
+            if t.term == term:
+                return {"success": False, "error": f"专有名词已存在: {term}"}
+        
+        new_term = Term(
+            term=term,
+            meaning=meaning
+        )
+        
+        lt.special_terms.append(new_term)
+        
+        return {
+            "success": True,
+            "message": f"成功创建专有名词 '{term}'",
+            "term": new_term.to_dict()
+        }
+    
+    def update_term(self, term: str, **kwargs) -> Dict[str, Any]:
+        """更新专有名词信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        if not lt:
+            return {"success": False, "error": "语言术语未定义"}
+        
+        for i, t in enumerate(lt.special_terms):
+            if t.term == term:
+                term_dict = t.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in term_dict:
+                        term_dict[key] = value
+                
+                updated_term = Term(
+                    term=term_dict.get("term", term),
+                    meaning=term_dict.get("meaning", "")
+                )
+                
+                lt.special_terms[i] = updated_term
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新专有名词 '{term}'",
+                    "term": updated_term.to_dict()
+                }
+        
+        return {"success": False, "error": f"专有名词不存在: {term}"}
+    
+    def delete_term(self, term: str) -> Dict[str, Any]:
+        """删除专有名词"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        if not lt:
+            return {"success": False, "error": "语言术语未定义"}
+        
+        for i, t in enumerate(lt.special_terms):
+            if t.term == term:
+                deleted = lt.special_terms.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除专有名词 '{term}'",
+                    "deleted_term": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"专有名词不存在: {term}"}
+    
+    def update_speech_style(self, speech_style: str) -> Dict[str, Any]:
+        """更新语言风格"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        lt = self.state.worldbuilding_data.language_and_terms
+        if not lt:
+            return {"success": False, "error": "语言术语未定义"}
+        
+        lt.speech_style = speech_style
+        
+        return {
+            "success": True,
+            "message": "成功更新语言风格",
+            "speech_style": speech_style
+        }
+    
+    # ========================================================================
+    # CRUD 管理方法 - 视觉指南
+    # ========================================================================
+    
+    def get_visual_guidelines(self) -> Dict[str, Any]:
+        """获取视觉指南"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        vg = self.state.worldbuilding_data.visual_guidelines
+        if not vg:
+            return {"success": False, "error": "视觉指南未定义"}
+        
+        return {
+            "success": True,
+            "visual_guidelines": vg.to_dict()
+        }
+    
+    def update_visual_guidelines(
+        self,
+        overall_aesthetic: str = None,
+        architecture_style: str = None,
+        clothing_style: str = None,
+        weapon_style: str = None,
+        color_palette: List[str] = None,
+        lighting_atmosphere: str = None,
+        reference_inspirations: List[str] = None,
+        aesthetic_keywords: List[str] = None
+    ) -> Dict[str, Any]:
+        """更新视觉指南"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        vg = self.state.worldbuilding_data.visual_guidelines
+        if not vg:
+            return {"success": False, "error": "视觉指南未定义"}
+        
+        if overall_aesthetic is not None:
+            vg.overall_aesthetic = overall_aesthetic
+        if architecture_style is not None:
+            vg.architecture_style = architecture_style
+        if clothing_style is not None:
+            vg.clothing_style = clothing_style
+        if weapon_style is not None:
+            vg.weapon_style = weapon_style
+        if color_palette is not None:
+            vg.color_palette = color_palette
+        if lighting_atmosphere is not None:
+            vg.lighting_atmosphere = lighting_atmosphere
+        if reference_inspirations is not None:
+            vg.reference_inspirations = reference_inspirations
+        if aesthetic_keywords is not None:
+            vg.aesthetic_keywords = aesthetic_keywords
+        
+        return {
+            "success": True,
+            "message": "成功更新视觉指南",
+            "visual_guidelines": vg.to_dict()
+        }
+    
+    def add_aesthetic_keyword(self, keyword: str) -> Dict[str, Any]:
+        """添加美学关键词"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        vg = self.state.worldbuilding_data.visual_guidelines
+        if not vg:
+            return {"success": False, "error": "视觉指南未定义"}
+        
+        if keyword in vg.aesthetic_keywords:
+            return {"success": False, "error": f"关键词已存在: {keyword}"}
+        
+        vg.aesthetic_keywords.append(keyword)
+        
+        return {
+            "success": True,
+            "message": f"成功添加美学关键词 '{keyword}'",
+            "aesthetic_keywords": vg.aesthetic_keywords
+        }
+    
+    def remove_aesthetic_keyword(self, keyword: str) -> Dict[str, Any]:
+        """删除美学关键词"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        vg = self.state.worldbuilding_data.visual_guidelines
+        if not vg:
+            return {"success": False, "error": "视觉指南未定义"}
+        
+        if keyword not in vg.aesthetic_keywords:
+            return {"success": False, "error": f"关键词不存在: {keyword}"}
+        
+        vg.aesthetic_keywords.remove(keyword)
+        
+        return {
+            "success": True,
+            "message": f"成功删除美学关键词 '{keyword}'",
+            "aesthetic_keywords": vg.aesthetic_keywords
+        }
+    
+    # ========================================================================
+    # CRUD 管理方法 - 社会体系 (社会阶层)
+    # ========================================================================
+    
+    def list_social_classes(self) -> Dict[str, Any]:
+        """列出所有社会阶层"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "social_classes": []}
+        
+        soc = self.state.worldbuilding_data.society
+        classes = [sc.to_dict() for sc in soc.social_classes] if soc else []
+        return {
+            "success": True,
+            "total": len(classes),
+            "political_structure": soc.political_structure if soc else "",
+            "social_classes": classes
+        }
+    
+    def create_social_class(
+        self,
+        name: str,
+        characteristics: str = "",
+        population_ratio: str = ""
+    ) -> Dict[str, Any]:
+        """创建新社会阶层"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        soc = self.state.worldbuilding_data.society
+        
+        # 检查重名
+        for sc in soc.social_classes:
+            if sc.name == name:
+                return {"success": False, "error": f"社会阶层已存在: {name}"}
+        
+        new_class = SocialClass(
+            name=name,
+            characteristics=characteristics,
+            population_ratio=population_ratio
+        )
+        
+        soc.social_classes.append(new_class)
+        
+        return {
+            "success": True,
+            "message": f"成功创建社会阶层 '{name}'",
+            "social_class": new_class.to_dict()
+        }
+    
+    def update_social_class(self, name: str, **kwargs) -> Dict[str, Any]:
+        """更新社会阶层信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        soc = self.state.worldbuilding_data.society
+        if not soc:
+            return {"success": False, "error": "社会体系未定义"}
+        
+        for i, sc in enumerate(soc.social_classes):
+            if sc.name == name:
+                class_dict = sc.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in class_dict:
+                        class_dict[key] = value
+                
+                updated_class = SocialClass(
+                    name=class_dict.get("name", name),
+                    characteristics=class_dict.get("characteristics", ""),
+                    population_ratio=class_dict.get("population_ratio", "")
+                )
+                
+                soc.social_classes[i] = updated_class
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新社会阶层 '{name}'",
+                    "social_class": updated_class.to_dict()
+                }
+        
+        return {"success": False, "error": f"社会阶层不存在: {name}"}
+    
+    def delete_social_class(self, name: str) -> Dict[str, Any]:
+        """删除社会阶层"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        soc = self.state.worldbuilding_data.society
+        if not soc:
+            return {"success": False, "error": "社会体系未定义"}
+        
+        for i, sc in enumerate(soc.social_classes):
+            if sc.name == name:
+                deleted = soc.social_classes.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除社会阶层 '{name}'",
+                    "deleted_class": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"社会阶层不存在: {name}"}
+    
+    # ========================================================================
+    # CRUD 管理方法 - 社会体系 (文化习俗)
+    # ========================================================================
+    
+    def list_cultural_practices(self) -> Dict[str, Any]:
+        """列出所有文化习俗"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "cultural_practices": []}
+        
+        soc = self.state.worldbuilding_data.society
+        practices = [cp.to_dict() for cp in soc.cultural_practices] if soc else []
+        return {
+            "success": True,
+            "total": len(practices),
+            "cultural_practices": practices
+        }
+    
+    def create_cultural_practice(
+        self,
+        name: str,
+        practice_type: str = "custom",
+        description: str = ""
+    ) -> Dict[str, Any]:
+        """创建新文化习俗"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        soc = self.state.worldbuilding_data.society
+        
+        # 检查重名
+        for cp in soc.cultural_practices:
+            if cp.name == name:
+                return {"success": False, "error": f"文化习俗已存在: {name}"}
+        
+        new_practice = CulturalPractice(
+            name=name,
+            practice_type=practice_type,
+            description=description
+        )
+        
+        soc.cultural_practices.append(new_practice)
+        
+        return {
+            "success": True,
+            "message": f"成功创建文化习俗 '{name}'",
+            "cultural_practice": new_practice.to_dict()
+        }
+    
+    def update_cultural_practice(self, name: str, **kwargs) -> Dict[str, Any]:
+        """更新文化习俗信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        soc = self.state.worldbuilding_data.society
+        if not soc:
+            return {"success": False, "error": "社会体系未定义"}
+        
+        for i, cp in enumerate(soc.cultural_practices):
+            if cp.name == name:
+                practice_dict = cp.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in practice_dict:
+                        practice_dict[key] = value
+                
+                updated_practice = CulturalPractice(
+                    name=practice_dict.get("name", name),
+                    practice_type=practice_dict.get("type", "custom"),
+                    description=practice_dict.get("description", "")
+                )
+                
+                soc.cultural_practices[i] = updated_practice
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新文化习俗 '{name}'",
+                    "cultural_practice": updated_practice.to_dict()
+                }
+        
+        return {"success": False, "error": f"文化习俗不存在: {name}"}
+    
+    def delete_cultural_practice(self, name: str) -> Dict[str, Any]:
+        """删除文化习俗"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        soc = self.state.worldbuilding_data.society
+        if not soc:
+            return {"success": False, "error": "社会体系未定义"}
+        
+        for i, cp in enumerate(soc.cultural_practices):
+            if cp.name == name:
+                deleted = soc.cultural_practices.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除文化习俗 '{name}'",
+                    "deleted_practice": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"文化习俗不存在: {name}"}
+    
+    def update_society(
+        self,
+        political_structure: str = None
+    ) -> Dict[str, Any]:
+        """更新社会体系基本信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        soc = self.state.worldbuilding_data.society
+        if not soc:
+            return {"success": False, "error": "社会体系未定义"}
+        
+        if political_structure is not None:
+            soc.political_structure = political_structure
+        
+        return {
+            "success": True,
+            "message": "成功更新社会体系",
+            "society": soc.to_dict()
         }
 

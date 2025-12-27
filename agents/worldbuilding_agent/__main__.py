@@ -24,10 +24,15 @@
 import argparse
 import json
 import sys
+import traceback
 from pathlib import Path
+
+# 立即输出，确保能看到程序启动
+print("[DEBUG] 🚀 世界观构建Agent 启动中...", flush=True)
 
 
 def main():
+    print("[DEBUG] 进入 main() 函数", flush=True)
     parser = argparse.ArgumentParser(
         description="世界观构建 Agent",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -83,51 +88,77 @@ def main():
         help="输出结果到指定 JSON 文件"
     )
     
+    print("[DEBUG] 解析命令行参数...", flush=True)
     args = parser.parse_args()
+    print(f"[DEBUG] 参数: work_dir={args.work_dir}, direct={args.direct}, model={args.model}", flush=True)
     
     # 检查工作目录
     work_dir = Path(args.work_dir).resolve()
+    print(f"[DEBUG] 解析后的工作目录: {work_dir}", flush=True)
+    
     if not work_dir.exists():
-        print(f"❌ 错误: 目录不存在: {work_dir}")
+        print(f"❌ 错误: 目录不存在: {work_dir}", flush=True)
         sys.exit(1)
+    print(f"[DEBUG] 目录存在 ✓", flush=True)
     
     # 导入必要的模块
+    print("[DEBUG] 开始导入模块...", flush=True)
     try:
+        print("[DEBUG]   导入 WorldbuildingAgent...", flush=True)
         from agents.worldbuilding_agent import WorldbuildingAgent
+        print("[DEBUG]   导入 OutputManager...", flush=True)
         from schemas import OutputManager
+        print("[DEBUG] 模块导入完成 ✓", flush=True)
     except ImportError as e:
-        print(f"❌ 导入错误: {e}")
-        print("请确保在项目根目录运行，且已安装所有依赖")
+        print(f"❌ 导入错误: {e}", flush=True)
+        print(f"[DEBUG] 完整错误信息:\n{traceback.format_exc()}", flush=True)
+        print("请确保在项目根目录运行，且已安装所有依赖", flush=True)
         sys.exit(1)
     
     # 创建输出管理器
+    print(f"[DEBUG] 创建 OutputManager...", flush=True)
     output_manager = OutputManager(str(work_dir))
+    print(f"[DEBUG] OutputManager 创建完成, is_initialized={output_manager.is_initialized}", flush=True)
     
     if not output_manager.is_initialized:
-        print(f"❌ 错误: 项目未初始化")
-        print(f"   请先使用 ChapterSplitterAgent 分割章节")
+        print(f"❌ 错误: 项目未初始化", flush=True)
+        print(f"   请先使用 ChapterSplitterAgent 分割章节", flush=True)
         sys.exit(1)
     
     # 创建 Agent
-    print(f"\n🌍 世界观构建 Agent")
-    print(f"   工作目录: {work_dir}")
-    print(f"   模型: {args.model or '默认'}")
-    print(f"   每组章节数: {args.chapters_per_group}")
-    print(f"   模式: {'直接模式' if args.direct else 'Agent 模式'}")
-    print()
+    print(f"\n🌍 世界观构建 Agent", flush=True)
+    print(f"   工作目录: {work_dir}", flush=True)
+    print(f"   模型: {args.model or '默认'}", flush=True)
+    print(f"   每组章节数: {args.chapters_per_group}", flush=True)
+    print(f"   模式: {'直接模式' if args.direct else 'Agent 模式'}", flush=True)
+    print(flush=True)
     
-    agent = WorldbuildingAgent(
-        output_manager=output_manager,
-        model=args.model,
-        verbose=not args.quiet,
-        chapters_per_group=args.chapters_per_group
-    )
+    print("[DEBUG] 创建 WorldbuildingAgent...", flush=True)
+    try:
+        agent = WorldbuildingAgent(
+            output_manager=output_manager,
+            model=args.model,
+            verbose=not args.quiet,
+            chapters_per_group=args.chapters_per_group
+        )
+        print("[DEBUG] Agent 创建完成 ✓", flush=True)
+    except Exception as e:
+        print(f"❌ Agent 创建失败: {e}", flush=True)
+        print(f"[DEBUG] 完整错误信息:\n{traceback.format_exc()}", flush=True)
+        sys.exit(1)
     
     # 执行分析
-    if args.direct:
-        result = agent.process_direct()
-    else:
-        result = agent.process()
+    print(f"[DEBUG] 开始执行分析 (模式: {'直接' if args.direct else 'Agent'})...", flush=True)
+    try:
+        if args.direct:
+            result = agent.process_direct()
+        else:
+            result = agent.process()
+        print(f"[DEBUG] 分析执行完成", flush=True)
+    except Exception as e:
+        print(f"❌ 分析执行失败: {e}", flush=True)
+        print(f"[DEBUG] 完整错误信息:\n{traceback.format_exc()}", flush=True)
+        sys.exit(1)
     
     # 输出结果
     if result.get("success"):
@@ -162,5 +193,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n[DEBUG] 用户中断", flush=True)
+        sys.exit(130)
+    except Exception as e:
+        print(f"\n❌ 未捕获的异常: {e}", flush=True)
+        print(f"[DEBUG] 完整错误信息:\n{traceback.format_exc()}", flush=True)
+        sys.exit(1)
 
