@@ -172,3 +172,20 @@ ipcMain.handle('app:getAppPath', () => {
   return app.getAppPath();
 });
 
+// 获取默认草稿储存路径
+ipcMain.handle('app:getDefaultDraftsPath', () => {
+  if (is.dev) {
+    // 开发环境：使用项目根目录下的 drafts 文件夹
+    const appPath = app.getAppPath(); // 返回 /xxx/novel_split/frontend
+    return join(appPath, '..', 'drafts');
+  } else {
+    // 生产环境：使用系统应用数据目录
+    return join(app.getPath('userData'), 'Drafts');
+  }
+});
+
+// 检查是否为开发环境
+ipcMain.handle('app:isDev', () => {
+  return is.dev;
+});
+

@@ -31,6 +31,8 @@ const api = {
     getPath: (name: 'home' | 'appData' | 'userData' | 'desktop' | 'documents') => 
       ipcRenderer.invoke('app:getPath', name),
     getAppPath: () => ipcRenderer.invoke('app:getAppPath'),
+    getDefaultDraftsPath: () => ipcRenderer.invoke('app:getDefaultDraftsPath'),
+    isDev: () => ipcRenderer.invoke('app:isDev'),
   },
 };
 

@@ -38,3 +38,6 @@ my_novel_project/
 tests/output/
 tests/reports/
 
+# Drafts storage (development)
+drafts/
+

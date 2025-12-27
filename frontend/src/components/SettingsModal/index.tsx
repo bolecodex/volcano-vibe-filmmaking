@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { X, FolderOpen, RotateCcw, Check } from 'lucide-react';
+import { X, FolderOpen } from 'lucide-react';
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -11,19 +11,30 @@ interface SettingsModalProps {
 export default function SettingsModal({ onClose, onSave, currentPath }: SettingsModalProps) {
   const [draftsPath, setDraftsPath] = useState(currentPath);
   const [defaultPath, setDefaultPath] = useState('');
-  const [hasChanges, setHasChanges] = useState(false);
 
   // 获取默认路径
   useEffect(() => {
     const getDefaultPath = async () => {
       try {
-        const userDataPath = await window.electron.app.getPath('userData');
-        setDefaultPath(userDataPath);
+        // 使用新的 API 获取默认草稿路径
+        const path = await window.electron.app.getDefaultDraftsPath();
+        setDefaultPath(path);
         if (!currentPath) {
-          setDraftsPath(userDataPath);
+          setDraftsPath(path);
         }
       } catch (err) {
         console.error('获取默认路径失败:', err);
+        // 降级方案
+        try {
+          const userDataPath = await window.electron.app.getPath('userData');
+          const fallbackPath = `${userDataPath}/Drafts`;
+          setDefaultPath(fallbackPath);
+          if (!currentPath) {
+            setDraftsPath(fallbackPath);
+          }
+        } catch (e) {
+          console.error('降级获取路径也失败:', e);
+        }
       }
     };
     getDefaultPath();
@@ -35,17 +46,10 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
       const folderPath = await window.electron.file.openFolder();
       if (folderPath) {
         setDraftsPath(folderPath);
-        setHasChanges(true);
       }
     } catch (err) {
       console.error('选择文件夹失败:', err);
     }
-  };
-
-  // 重置为默认路径
-  const handleResetToDefault = () => {
-    setDraftsPath(defaultPath);
-    setHasChanges(true);
   };
 
   // 保存设置
@@ -53,11 +57,13 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
     onSave(draftsPath);
   };
 
-  // 在文件管理器中显示
-  const handleShowInFinder = () => {
-    if (draftsPath) {
-      window.electron.shell.showItemInFolder(draftsPath);
-    }
+  // 截断路径显示
+  const truncatePath = (path: string) => {
+    if (!path) return '';
+    if (path.length <= 35) return path;
+    const parts = path.split('/');
+    if (parts.length <= 2) return path;
+    return `${parts[0]}/${parts[1]}/...${parts[parts.length - 1]}`;
   };
 
   return (
@@ -74,7 +80,7 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
         exit={{ scale: 0.95, opacity: 0, y: 10 }}
         transition={{ type: 'spring', duration: 0.3 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-[#18181c] rounded-2xl shadow-2xl border border-white/[0.06] overflow-hidden"
+        className="w-full max-w-md bg-[#1e1e22] rounded-xl shadow-2xl overflow-hidden"
       >
         {/* 标题栏 */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.06]">
@@ -89,65 +95,45 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
 
         {/* 内容区 */}
         <div className="p-5">
-          {/* 草稿储存路径 */}
-          <div className="space-y-3">
-            <label className="text-sm font-medium text-gray-300">草稿储存路径</label>
+          {/* 草稿位置 */}
+          <div className="flex items-center gap-3">
+            <label className="text-sm text-gray-400 whitespace-nowrap">草稿位置</label>
             
-            {/* 路径显示 */}
-            <div 
-              onClick={handleShowInFinder}
-              className="p-3.5 bg-[#0d0d0f] border border-white/[0.06] rounded-xl cursor-pointer
-                        hover:border-violet-500/30 hover:bg-[#101014] transition-all group"
-            >
-              <p className="text-sm text-gray-400 group-hover:text-gray-300 truncate transition-colors">
-                {draftsPath || defaultPath || '加载中...'}
-              </p>
-            </div>
-
-            {/* 操作按钮 */}
-            <div className="flex gap-2">
+            {/* 路径输入框 */}
+            <div className="flex-1 flex items-center gap-2">
+              <div className="flex-1 px-3 py-2 bg-[#2a2a2e] rounded-md">
+                <p className="text-sm text-gray-300 truncate" title={draftsPath || defaultPath}>
+                  {truncatePath(draftsPath || defaultPath || '加载中...')}
+                </p>
+              </div>
+              
+              {/* 选择文件夹按钮 */}
               <button
                 onClick={handleSelectFolder}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 
-                          bg-[#1e1e24] hover:bg-[#252530] border border-white/[0.06]
-                          text-sm text-gray-300 rounded-xl transition-all"
+                className="p-2 text-gray-400 hover:text-white hover:bg-white/[0.06] rounded-md transition-all"
+                title="选择文件夹"
               >
-                <FolderOpen size={16} />
-                选择文件夹
-              </button>
-              <button
-                onClick={handleResetToDefault}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 
-                          bg-[#1e1e24] hover:bg-[#252530] border border-white/[0.06]
-                          text-sm text-gray-300 rounded-xl transition-all"
-              >
-                <RotateCcw size={16} />
-                重置
+                <FolderOpen size={18} />
               </button>
             </div>
           </div>
         </div>
 
         {/* 底部按钮 */}
-        <div className="flex gap-3 px-5 py-4 border-t border-white/[0.06] bg-[#141417]">
+        <div className="flex gap-3 px-5 py-4 border-t border-white/[0.06]">
           <button
             onClick={onClose}
-            className="flex-1 py-2.5 bg-transparent hover:bg-white/[0.04] border border-white/[0.08]
-                      text-sm text-gray-400 rounded-xl transition-all"
+            className="flex-1 py-2.5 bg-[#2a2a2e] hover:bg-[#333338] 
+                      border border-white/[0.08] hover:border-white/[0.12]
+                      text-sm text-gray-300 rounded-md transition-all"
           >
             取消
           </button>
           <button
             onClick={handleSave}
-            disabled={!hasChanges && draftsPath === currentPath}
-            className="flex-1 py-2.5 bg-gradient-to-r from-violet-600 to-purple-600 
-                       hover:from-violet-500 hover:to-purple-500 
-                       text-sm text-white font-medium rounded-xl transition-all
-                       disabled:opacity-40 disabled:cursor-not-allowed
-                       flex items-center justify-center gap-2
-                       shadow-lg shadow-violet-500/20"
+            className="flex-1 py-2.5 bg-[#2dd4bf] hover:bg-[#14b8a6]
+                      text-sm text-black font-medium rounded-md transition-all"
           >
-            <Check size={16} />
             保存
           </button>
         </div>
