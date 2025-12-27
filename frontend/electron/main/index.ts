@@ -1,6 +1,14 @@
-import { app, shell, BrowserWindow, dialog, ipcMain, session } from 'electron';
+import { app, shell, BrowserWindow, dialog, ipcMain, session, nativeImage } from 'electron';
 import { join } from 'path';
 import { electronApp, is } from '@electron-toolkit/utils';
+
+// 获取图标路径
+function getIconPath(): string {
+  if (is.dev) {
+    return join(__dirname, '../../build/icon.png');
+  }
+  return join(__dirname, '../../build/icon.png');
+}
 
 function createWindow(): void {
   // 创建浏览器窗口
@@ -12,6 +20,7 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     title: 'AI影视',
+    icon: getIconPath(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -77,8 +86,20 @@ app.whenReady().then(() => {
     });
   });
 
+  // 设置应用名称
+  app.setName('AI影视');
+  
   // 设置应用用户模型 ID (Windows)
   electronApp.setAppUserModelId('com.sutui.aimovie');
+
+  // 设置 macOS Dock 图标
+  if (process.platform === 'darwin' && app.dock) {
+    const iconPath = getIconPath();
+    const icon = nativeImage.createFromPath(iconPath);
+    if (!icon.isEmpty()) {
+      app.dock.setIcon(icon);
+    }
+  }
 
   // 默认情况下，macOS 应用在点击 dock 图标时会重新创建窗口
   app.on('activate', function () {

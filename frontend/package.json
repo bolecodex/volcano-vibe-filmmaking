@@ -6,11 +6,19 @@
   "build": {
     "appId": "com.sutui.aimovie",
     "productName": "AI影视",
+    "directories": {
+      "buildResources": "build"
+    },
     "mac": {
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns"
     },
     "win": {
-      "target": ["nsis"]
+      "target": ["nsis"],
+      "icon": "build/icon.ico"
+    },
+    "linux": {
+      "icon": "build/icon.png"
     }
   },
   "main": "out/main/index.js",
