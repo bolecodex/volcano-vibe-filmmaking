@@ -1,27 +1,26 @@
-import React, { useEffect, useState, useRef } from 'react';
+/**
+ * 工作区页面
+ * 整合工作流侧边栏、章节网格、推拉门面板、AI处理蒙层
+ */
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
-import StatusBar from '@/components/StatusBar';
-import ChapterManager from '@/components/ChapterManager';
-import type { ProjectInfo } from '@/types/project';
-import { 
-  Upload, 
-  FileText, 
-  Loader2, 
-  Folder, 
-  Calendar, 
-  Clock, 
-  Hash, 
-  CheckCircle, 
-  ArrowRight, 
-  BookOpen, 
-  Layers,
-  Settings,
-  RefreshCw,
-  List,
-  Eye
-} from 'lucide-react';
+import { Upload, Loader2 } from 'lucide-react';
+
+// 组件
+import WorkflowSidebar from './components/WorkflowSidebar';
+import ChapterGrid from './components/ChapterGrid';
+import ChapterSlidePanel, { PanelHandle } from './components/ChapterSlidePanel';
+import ProcessingOverlay from './components/ProcessingOverlay';
+
+// Hooks
+import { useWorkflow } from './hooks/useWorkflow';
+import { useSlidePanel } from './hooks/useSlidePanel';
+import { useTaskProgress } from './hooks/useTaskProgress';
+
+// Types
+import type { ChapterItem } from '@/types/workflow';
 
 export default function WorkspacePage() {
   const [searchParams] = useSearchParams();
@@ -29,15 +28,31 @@ export default function WorkspacePage() {
   const projectPath = searchParams.get('path');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
-  const [isChapterManagerOpen, setIsChapterManagerOpen] = useState(false);
+  
+  // 控制是否显示初始化界面
+  const [showInitView, setShowInitView] = useState(false);
 
   // 获取当前项目信息
-  const { data: currentProject, isLoading } = useQuery({
+  const { data: currentProject, isLoading: projectLoading } = useQuery({
     queryKey: ['currentProject'],
     queryFn: () => api.getCurrentProject(),
     enabled: !!projectPath,
-    refetchInterval: 5000,
+    refetchInterval: 10000,
   });
+
+  // 工作流状态
+  const workflow = useWorkflow({
+    projectPath,
+    enabled: !!currentProject?.project,
+  });
+
+  // 推拉门状态
+  const slidePanel = useSlidePanel({
+    totalChapters: workflow.chapters.length,
+  });
+
+  // 任务进度
+  const taskProgress = useTaskProgress();
 
   // 上传文件 mutation
   const uploadMutation = useMutation({
@@ -45,7 +60,6 @@ export default function WorkspacePage() {
       return api.uploadNovel(file, encoding);
     },
     onSuccess: async () => {
-      // 上传成功后刷新项目信息
       await queryClient.invalidateQueries({ queryKey: ['currentProject'] });
     },
   });
@@ -56,394 +70,286 @@ export default function WorkspacePage() {
       return api.splitChapters();
     },
     onSuccess: async () => {
-      // 切割成功后刷新项目信息
       await queryClient.invalidateQueries({ queryKey: ['currentProject'] });
+      await workflow.refetch();
     },
   });
 
-  // 重新切割章节 mutation
-  const reSplitMutation = useMutation({
-    mutationFn: async () => {
-      return api.resplitChapters();
-    },
-    onSuccess: async () => {
-      // 切割成功后刷新项目信息
-      await queryClient.invalidateQueries({ queryKey: ['currentProject'] });
-    },
-  });
+  // 重新切割章节
+  const handleResplit = useCallback(async () => {
+    if (confirm('确定要重新切割章节吗？这将覆盖当前的切割结果。')) {
+      try {
+        await api.resplitChapters();
+        await queryClient.invalidateQueries({ queryKey: ['currentProject'] });
+        await workflow.refetch();
+      } catch (error: any) {
+        alert(`重新切割失败: ${error.response?.data?.detail || error.message}`);
+      }
+    }
+  }, [queryClient, workflow]);
 
+  // 开始内容分析
+  const handleStartAnalysis = useCallback(async () => {
+    // 启动三个并行任务
+    await taskProgress.startMultipleTasks(['characters', 'worldbuilding', 'narrative']);
+    // 完成后刷新状态
+    await workflow.refetch();
+  }, [taskProgress, workflow]);
+
+  // 重新执行步骤
+  const handleRerun = useCallback(async (stepId: string, subTaskId?: string) => {
+    if (stepId === 'chapter-split') {
+      await handleResplit();
+    } else if (stepId === 'content-analysis') {
+      if (subTaskId) {
+        // 重新执行单个子任务
+        await taskProgress.startTask(subTaskId);
+        await workflow.refetch();
+      } else {
+        // 重新执行所有分析
+        await handleStartAnalysis();
+      }
+    }
+  }, [handleResplit, handleStartAnalysis, taskProgress, workflow]);
+
+  // 检查是否需要显示初始化界面
   useEffect(() => {
-    // 如果没有项目路径，返回首页
+    if (currentProject && !currentProject.project) {
+      setShowInitView(true);
+    } else {
+      setShowInitView(false);
+    }
+  }, [currentProject]);
+
+  // 如果没有项目路径，返回首页
+  useEffect(() => {
     if (!projectPath) {
       navigate('/');
     }
   }, [projectPath, navigate]);
 
-  if (isLoading) {
+  // 加载中
+  if (projectLoading) {
     return (
-      <div className="h-full flex items-center justify-center bg-bg-primary">
-        <div className="text-text-secondary">加载中...</div>
+      <div className="h-full flex items-center justify-center bg-[#1a1a1d]">
+        <div className="text-center">
+          <Loader2 size={32} className="animate-spin text-violet-500 mx-auto mb-4" />
+          <div className="text-sm text-zinc-500">加载中...</div>
+        </div>
       </div>
     );
   }
 
-  // 如果没有项目路径，返回首页
+  // 如果没有项目路径
   if (!currentProject?.project_path) {
     return (
-      <div className="h-full flex flex-col bg-bg-primary">
+      <div className="h-full flex flex-col bg-[#1a1a1d]">
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
-            <div className="text-text-secondary mb-4">项目未打开或不存在</div>
+            <div className="text-zinc-500 mb-4">项目未打开或不存在</div>
             <button
               onClick={() => navigate('/')}
-              className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors"
+              className="px-4 py-2 bg-violet-500 text-white rounded-lg hover:bg-violet-600 transition-colors"
             >
               返回首页
             </button>
           </div>
         </div>
-        <StatusBar />
       </div>
     );
   }
 
-  // 如果项目路径存在但没有项目信息（可能是新目录或未初始化的项目）
-  if (!currentProject?.project) {
+  // 项目初始化界面（未上传小说）
+  if (showInitView || !currentProject?.project) {
     return (
-      <div className="h-full flex flex-col bg-bg-primary">
-      {/* 头部 - 可拖拽区域 */}
-      <div className="h-16 border-b border-border flex items-center justify-between px-6 window-drag-region">
-        {/* macOS 红绿灯按钮区域预留空间 */}
-        <div className="w-20 flex-shrink-0" />
-        <div className="flex items-center gap-4 flex-1">
-          <h1 className="text-lg font-semibold text-text-primary">📖✨ 小说影视化智能助手</h1>
-          <span className="text-text-secondary">|</span>
-          <span className="text-text-secondary">📁 {currentProject.project_path.split('/').pop() || '未命名项目'}</span>
-        </div>
-        <div className="flex items-center gap-2 window-no-drag">
+      <div className="h-full flex flex-col bg-[#1a1a1d]">
+        {/* 简单头部 */}
+        <div className="h-14 border-b border-white/[0.08] flex items-center px-6 window-drag-region">
+          <div className="w-20 flex-shrink-0" />
+          <div className="flex items-center gap-4 flex-1">
+            <span className="text-sm text-zinc-400">
+              📁 {currentProject.project_path.split('/').pop() || '未命名项目'}
+            </span>
+          </div>
           <button
             onClick={() => navigate('/')}
-            className="px-3 py-1.5 text-sm text-text-secondary hover:text-text-primary transition-colors"
+            className="px-3 py-1.5 text-xs text-zinc-500 hover:text-white transition-colors window-no-drag"
           >
-            切换项目 ▼
+            切换项目
           </button>
         </div>
-      </div>
 
-        {/* 主内容区 - 初始化提示 */}
-        <div className="flex-1 overflow-hidden">
-          <div className="h-full p-6">
-            <div className="bg-bg-secondary rounded-lg p-6 border border-border">
-              <h2 className="text-xl font-semibold mb-4 text-text-primary">项目初始化</h2>
-              <div className="space-y-4 text-text-secondary">
-                <div>
-                  <p className="mb-2">这是一个新的项目目录，请先上传小说文件来初始化项目。</p>
-                  <p className="text-sm text-text-muted">项目路径：<span className="font-mono text-xs">{currentProject.project_path}</span></p>
-                </div>
-                
-                {/* 文件上传区域 */}
-                <div className="mt-6">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".txt,.md"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
+        {/* 初始化内容 */}
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="max-w-md w-full">
+            <div className="bg-[#222225] rounded-2xl p-8 border border-white/[0.08]">
+              <h2 className="text-xl font-semibold mb-4 text-white">项目初始化</h2>
+              <p className="text-sm text-zinc-400 mb-2">
+                这是一个新的项目目录，请先上传小说文件来初始化项目。
+              </p>
+              <p className="text-xs text-zinc-600 font-mono mb-6 break-all">
+                {currentProject.project_path}
+              </p>
 
-                      try {
-                        // 上传文件
-                        await uploadMutation.mutateAsync({ file, encoding: 'utf-8' });
-                        
-                        // 上传成功后自动开始切割章节
-                        await splitMutation.mutateAsync();
-                      } catch (error: any) {
-                        alert(`操作失败: ${error.response?.data?.detail || error.message || '未知错误'}`);
-                      } finally {
-                        // 清空文件选择
-                        if (fileInputRef.current) {
-                          fileInputRef.current.value = '';
-                        }
-                      }
-                    }}
-                  />
-                  
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadMutation.isPending || splitMutation.isPending}
-                    className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                  >
-                    {uploadMutation.isPending || splitMutation.isPending ? (
-                      <>
-                        <Loader2 className="animate-spin" size={16} />
-                        <span>
-                          {uploadMutation.isPending ? '上传中...' : '切割章节中...'}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload size={16} />
-                        <span>上传小说文件</span>
-                      </>
-                    )}
-                  </button>
-                  
-                  {uploadMutation.isError && (
-                    <div className="mt-2 text-sm text-red-500">
-                      上传失败: {uploadMutation.error instanceof Error ? uploadMutation.error.message : '未知错误'}
-                    </div>
-                  )}
-                  
-                  {splitMutation.isError && (
-                    <div className="mt-2 text-sm text-red-500">
-                      切割失败: {splitMutation.error instanceof Error ? splitMutation.error.message : '未知错误'}
-                    </div>
-                  )}
-                  
-                  {splitMutation.isSuccess && (
-                    <div className="mt-2 text-sm text-green-500">
-                      {splitMutation.data.message}
-                      {splitMutation.data.chapter_count && ` (共 ${splitMutation.data.chapter_count} 章)`}
-                    </div>
-                  )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".txt,.md"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+
+                  try {
+                    await uploadMutation.mutateAsync({ file, encoding: 'utf-8' });
+                    await splitMutation.mutateAsync();
+                  } catch (error: any) {
+                    alert(`操作失败: ${error.response?.data?.detail || error.message || '未知错误'}`);
+                  } finally {
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = '';
+                    }
+                  }
+                }}
+              />
+
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadMutation.isPending || splitMutation.isPending}
+                className="w-full px-4 py-3 bg-violet-500 text-white rounded-lg hover:bg-violet-600 
+                         transition-colors disabled:opacity-50 disabled:cursor-not-allowed 
+                         flex items-center justify-center gap-2"
+              >
+                {uploadMutation.isPending || splitMutation.isPending ? (
+                  <>
+                    <Loader2 className="animate-spin" size={18} />
+                    <span>{uploadMutation.isPending ? '上传中...' : '切割章节中...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload size={18} />
+                    <span>上传小说文件</span>
+                  </>
+                )}
+              </button>
+
+              {(uploadMutation.isError || splitMutation.isError) && (
+                <div className="mt-4 text-sm text-red-400 bg-red-500/10 p-3 rounded-lg border border-red-500/20">
+                  {uploadMutation.isError
+                    ? `上传失败: ${uploadMutation.error instanceof Error ? uploadMutation.error.message : '未知错误'}`
+                    : `切割失败: ${splitMutation.error instanceof Error ? splitMutation.error.message : '未知错误'}`}
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
-
-        <StatusBar />
       </div>
     );
   }
 
   const project = currentProject.project;
+  const hasChapters = workflow.chapters.length > 0;
+
+  // 转换章节数据格式
+  const chapterItems: ChapterItem[] = workflow.chapters.map((ch) => ({
+    index: ch.index,
+    title: ch.title,
+    char_count: ch.char_count,
+    content_preview: ch.content_preview,
+    status: slidePanel.selectedChapterId === ch.index ? 'selected' : 
+            ch.char_count < 1000 ? 'warning' : 'normal',
+  }));
 
   return (
-    <div className="h-full flex flex-col bg-bg-primary">
-      {/* 头部 - 可拖拽区域 */}
-      <div className="h-16 border-b border-border flex items-center justify-between px-6 window-drag-region">
-        {/* macOS 红绿灯按钮区域预留空间 */}
-        <div className="w-20 flex-shrink-0" />
-        <div className="flex items-center gap-4 flex-1">
-          <h1 className="text-lg font-semibold text-text-primary">📖✨ 小说影视化智能助手</h1>
-          <span className="text-text-secondary">|</span>
-          <span className="text-text-secondary">📁 {project.name}</span>
-        </div>
-        <div className="flex items-center gap-2 window-no-drag">
-          <button
-            onClick={() => navigate('/')}
-            className="px-3 py-1.5 text-sm text-text-secondary hover:text-text-primary transition-colors"
-          >
-            切换项目 ▼
-          </button>
-          <button className="p-2 text-text-secondary hover:text-text-primary transition-colors">
-            <Settings size={20} />
-          </button>
-        </div>
-      </div>
+    <div className="h-full flex bg-[#1a1a1d] overflow-hidden">
+      {/* 左侧工作流导航 */}
+      <WorkflowSidebar
+        projectName={project.name}
+        projectPath={project.path}
+        steps={workflow.steps}
+        onRerun={handleRerun}
+        disabled={taskProgress.isProcessing}
+      />
 
       {/* 主内容区 */}
-      <div className="flex-1 overflow-hidden">
-        <div className="h-full p-6 overflow-y-auto max-w-5xl mx-auto">
-          {/* 项目信息卡片 */}
-          <div className="bg-bg-secondary rounded-xl p-6 border border-border mb-6 shadow-sm">
-            <div className="flex items-center gap-2 mb-6">
-              <BookOpen className="text-primary" size={24} />
-              <h2 className="text-xl font-semibold text-text-primary">项目信息</h2>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
-              <InfoItem 
-                icon={<Folder size={18} />}
-                label="项目名称"
-                value={project.name}
-              />
-              <InfoItem 
-                icon={<Layers size={18} />}
-                label="当前阶段"
-                value={
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-light text-primary border border-primary/20">
-                    {project.current_phase}
-                  </span>
-                }
-              />
-              <InfoItem 
-                icon={<FileText size={18} />}
-                label="源小说文件"
-                value={project.source_novel ? project.source_novel.replace('source/', '') : '-'}
-              />
-               <InfoItem 
-                icon={<Hash size={18} />}
-                label="章节数量"
-                value={project.artifact_count > 0 ? `${project.artifact_count} 章` : '-'}
-              />
-              <div className="col-span-1 md:col-span-2">
-                <InfoItem 
-                  icon={<Folder size={18} />}
-                  label="项目路径"
-                  value={<span className="font-mono text-sm break-all">{project.path}</span>}
-                />
-              </div>
-              <InfoItem 
-                icon={<Calendar size={18} />}
-                label="创建时间"
-                value={project.created_at ? new Date(project.created_at).toLocaleString('zh-CN') : '-'}
-              />
-              <InfoItem 
-                icon={<Clock size={18} />}
-                label="更新时间"
-                value={project.updated_at ? new Date(project.updated_at).toLocaleString('zh-CN') : '-'}
-              />
+      <main className="flex-1 flex flex-col overflow-hidden relative">
+        {hasChapters ? (
+          <ChapterGrid
+            chapters={chapterItems}
+            totalChars={workflow.totalChars}
+            selectedChapterId={slidePanel.selectedChapterId}
+            isLoading={workflow.isLoading}
+            onChapterClick={slidePanel.openPanel}
+            onResplit={handleResplit}
+            onStartAnalysis={handleStartAnalysis}
+            canStartAnalysis={hasChapters && !taskProgress.isProcessing}
+            isAnalyzing={taskProgress.isProcessing}
+          />
+        ) : (
+          // 空状态 - 等待章节切割
+          <div className="flex-1 flex items-center justify-center">
+            <div className="text-center">
+              {workflow.isLoading ? (
+                <>
+                  <Loader2 size={32} className="animate-spin text-violet-500 mx-auto mb-4" />
+                  <div className="text-sm text-zinc-500">加载章节中...</div>
+                </>
+              ) : (
+                <>
+                  <div className="w-20 h-20 rounded-2xl bg-[#222225] flex items-center justify-center mx-auto mb-4">
+                    <Upload size={32} className="text-zinc-600" />
+                  </div>
+                  <p className="text-sm text-zinc-500 mb-4">章节尚未切割</p>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await splitMutation.mutateAsync();
+                      } catch (error: any) {
+                        alert(`切割失败: ${error.response?.data?.detail || error.message}`);
+                      }
+                    }}
+                    disabled={splitMutation.isPending}
+                    className="px-4 py-2 bg-violet-500 text-white rounded-lg hover:bg-violet-600 
+                             transition-colors disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {splitMutation.isPending ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        切割中...
+                      </>
+                    ) : (
+                      '开始切割章节'
+                    )}
+                  </button>
+                </>
+              )}
             </div>
           </div>
+        )}
 
-          {/* 操作区域 */}
-          {project.current_phase === 'phase1_analysis' && project.source_novel && (
-            <div className="bg-bg-secondary rounded-xl p-6 border border-border shadow-sm">
-              <div className="flex items-center gap-2 mb-6">
-                <ArrowRight className="text-primary" size={24} />
-                <h2 className="text-xl font-semibold text-text-primary">下一步操作</h2>
-              </div>
-              
-              <div className="space-y-3">
-                {project.artifact_count === 0 ? (
-                  <div className="bg-bg-tertiary rounded-lg p-6 border border-border/50">
-                    <p className="text-text-secondary mb-4">小说文件已上传，请开始切割章节以进行后续分析。</p>
-                    <button
-                      onClick={async () => {
-                        try {
-                          await splitMutation.mutateAsync();
-                        } catch (error: any) {
-                          alert(`切割失败: ${error.response?.data?.detail || error.message || '未知错误'}`);
-                        }
-                      }}
-                      disabled={splitMutation.isPending}
-                      className="px-6 py-2.5 bg-primary text-white rounded-lg hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-medium shadow-lg shadow-primary/20"
-                    >
-                      {splitMutation.isPending ? (
-                        <>
-                          <Loader2 className="animate-spin" size={18} />
-                          <span>正在智能切割章节...</span>
-                        </>
-                      ) : (
-                        <>
-                          <FileText size={18} />
-                          <span>开始智能切割章节</span>
-                        </>
-                      )}
-                    </button>
-                    {splitMutation.isError && (
-                      <div className="mt-3 text-sm text-red-500 bg-red-500/10 p-2 rounded border border-red-500/20">
-                        切割失败: {splitMutation.error instanceof Error ? splitMutation.error.message : '未知错误'}
-                      </div>
-                    )}
-                    {splitMutation.isSuccess && (
-                      <div className="mt-3 text-sm text-green-500 bg-green-500/10 p-2 rounded border border-green-500/20 flex items-center gap-2">
-                         <CheckCircle size={16} />
-                        <span>{splitMutation.data.message}</span>
-                        {splitMutation.data.chapter_count && <span className="font-semibold">(共 {splitMutation.data.chapter_count} 章)</span>}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="bg-green-500/5 rounded-lg p-6 border border-green-500/20">
-                    <div className="flex items-start gap-4">
-                      <div className="p-3 bg-green-500/10 rounded-full text-green-500">
-                        <CheckCircle size={32} />
-                      </div>
-                      <div className="flex-1">
-                         <h3 className="text-lg font-semibold text-text-primary mb-2">章节切割完成</h3>
-                         <p className="text-text-secondary mb-4">
-                           已成功识别并切割 <span className="text-green-500 font-bold">{project.artifact_count}</span> 个章节。
-                         </p>
-                         
-                         {/* 章节管理按钮 */}
-                         <div className="flex items-center gap-3 mb-4">
-                           <button
-                             onClick={() => setIsChapterManagerOpen(true)}
-                             className="px-4 py-2.5 bg-primary text-white rounded-lg hover:bg-primary-hover transition-all flex items-center gap-2 font-medium shadow-lg shadow-primary/20"
-                           >
-                             <Eye size={18} />
-                             <span>查看章节内容</span>
-                           </button>
-                           <button
-                             onClick={() => setIsChapterManagerOpen(true)}
-                             className="px-4 py-2.5 bg-bg-tertiary text-text-primary rounded-lg hover:bg-bg-secondary transition-all flex items-center gap-2 border border-border"
-                           >
-                             <List size={18} />
-                             <span>章节管理</span>
-                           </button>
-                         </div>
-                         
-                         <div className="flex items-center gap-2 text-sm text-text-muted bg-bg-primary/50 p-3 rounded border border-border/50">
-                           <ArrowRight size={14} />
-                           <span>建议下一步：进行角色提取、世界观分析等深入处理。</span>
-                         </div>
-                         
-                         <div className="mt-4 pt-4 border-t border-green-500/10">
-                           <button
-                             onClick={async () => {
-                               if (confirm('确定要重新切割章节吗？这将覆盖当前的切割结果。')) {
-                                 try {
-                                   await reSplitMutation.mutateAsync();
-                                 } catch (error: any) {
-                                   alert(`切割失败: ${error.response?.data?.detail || error.message || '未知错误'}`);
-                                 }
-                               }
-                             }}
-                             disabled={reSplitMutation.isPending}
-                             className="text-xs text-text-secondary hover:text-primary transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-                           >
-                             {reSplitMutation.isPending ? (
-                               <Loader2 className="animate-spin" size={12} />
-                             ) : (
-                               <RefreshCw size={12} />
-                             )}
-                             <span>如果不满意，可以重新切割章节</span>
-                           </button>
-                           {reSplitMutation.isError && (
-                             <div className="mt-2 text-xs text-red-500">
-                               重新切割失败: {reSplitMutation.error instanceof Error ? reSplitMutation.error.message : '未知错误'}
-                             </div>
-                           )}
-                           {reSplitMutation.isSuccess && (
-                             <div className="mt-2 text-xs text-green-500">
-                               章节重新切割完成，共 {reSplitMutation.data.chapter_count} 章
-                             </div>
-                           )}
-                         </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+        {/* 推拉门把手（面板关闭时显示） */}
+        {!slidePanel.isOpen && hasChapters && (
+          <PanelHandle onClick={() => {
+            // 打开最后选中的章节，或第一章
+            slidePanel.openPanel(slidePanel.selectedChapterId ?? 0);
+          }} />
+        )}
+      </main>
 
-      <StatusBar />
-
-      {/* 章节管理侧边栏 */}
-      <ChapterManager 
-        isOpen={isChapterManagerOpen}
-        onClose={() => setIsChapterManagerOpen(false)}
+      {/* 推拉门章节详情面板 */}
+      <ChapterSlidePanel
+        isOpen={slidePanel.isOpen}
+        chapterId={slidePanel.selectedChapterId}
+        chapterDetail={slidePanel.chapterDetail}
+        isLoading={slidePanel.isDetailLoading}
+        totalChapters={workflow.chapters.length}
+        onClose={slidePanel.closePanel}
+        onPrev={slidePanel.goToPrev}
+        onNext={slidePanel.goToNext}
       />
+
+      {/* AI处理蒙层 */}
+      <ProcessingOverlay state={taskProgress} />
     </div>
   );
 }
-
-function InfoItem({ icon, label, value }: { icon: React.ReactNode, label: string, value: React.ReactNode }) {
-  return (
-    <div className="flex items-start gap-3">
-      <div className="mt-0.5 text-text-muted">{icon}</div>
-      <div className="flex-1">
-        <div className="text-sm text-text-muted mb-1">{label}</div>
-        <div className="text-text-primary font-medium">{value}</div>
-      </div>
-    </div>
-  );
-}
-

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import type { ChapterInfo } from '@/types/project';
@@ -11,7 +11,6 @@ import {
   ChevronLeft,
   X,
   Eye,
-  List,
   BarChart3,
   AlertCircle
 } from 'lucide-react';

@@ -134,6 +134,135 @@ class ApiService {
     const { data } = await this.client.get<ChapterDetailResponse>(`/projects/chapters/${chapterIndex}`);
     return data;
   }
+
+  // ========== 分析状态 ==========
+
+  /**
+   * 获取角色分析状态
+   */
+  async getCharactersStatus() {
+    const { data } = await this.client.get('/characters/status');
+    return data;
+  }
+
+  /**
+   * 获取世界观分析状态
+   */
+  async getWorldbuildingStatus() {
+    const { data } = await this.client.get('/worldbuilding/status');
+    return data;
+  }
+
+  /**
+   * 获取叙事分析状态
+   */
+  async getNarrativeStatus() {
+    const { data } = await this.client.get('/narrative/status');
+    return data;
+  }
+
+  // ========== 分析任务 ==========
+
+  /**
+   * 运行角色提取
+   */
+  async runCharacterExtraction() {
+    const { data } = await this.client.post('/characters/run', null, {
+      timeout: 600000, // 10分钟超时
+    });
+    return data;
+  }
+
+  /**
+   * 运行世界观分析
+   */
+  async runWorldbuildingExtraction() {
+    const { data } = await this.client.post('/worldbuilding/run', null, {
+      timeout: 600000,
+    });
+    return data;
+  }
+
+  /**
+   * 运行叙事分析
+   */
+  async runNarrativeExtraction() {
+    const { data } = await this.client.post('/narrative/run', null, {
+      timeout: 600000,
+    });
+    return data;
+  }
+
+  // ========== 任务管理 ==========
+
+  /**
+   * 获取任务状态
+   */
+  async getTaskStatus(taskId: string) {
+    const { data } = await this.client.get(`/tasks/${taskId}`);
+    return data;
+  }
+
+  /**
+   * 取消任务
+   */
+  async cancelTask(taskId: string) {
+    const { data } = await this.client.post(`/tasks/${taskId}/cancel`);
+    return data;
+  }
+
+  /**
+   * 订阅任务进度（SSE）
+   */
+  subscribeTaskProgress(taskId: string, callbacks: {
+    onProgress: (data: { progress: number; current_step: string; status?: string }) => void;
+    onComplete: (data: any) => void;
+    onError: (error: string) => void;
+  }): EventSource {
+    const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
+
+    eventSource.addEventListener('status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress(data);
+      } catch {}
+    });
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress(data);
+      } catch {}
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onComplete(data);
+      } catch {
+        callbacks.onComplete({});
+      }
+    });
+
+    eventSource.addEventListener('error', (e: any) => {
+      if (e.data) {
+        try {
+          const data = JSON.parse(e.data);
+          callbacks.onError(data.error || '任务失败');
+        } catch {
+          callbacks.onError('任务失败');
+        }
+      } else {
+        callbacks.onError('连接错误');
+      }
+    });
+
+    eventSource.onerror = () => {
+      // 连接错误时不立即报错，可能是正常关闭
+    };
+
+    return eventSource;
+  }
 }
 
 export const api = new ApiService();
