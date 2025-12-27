@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from langchain_core.messages import HumanMessage
 
-from .models import ChapterCharacter
+from core.domain import ChapterCharacter
 from .prompts import CHAPTER_EXTRACT_PROMPT
 
 

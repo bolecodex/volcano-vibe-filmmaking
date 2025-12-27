@@ -26,10 +26,10 @@ def main():
     
     # Step 1: 章节切割
     print(f"\n📖 Step 1: 章节切割")
-    from agents.novel_agent import NovelChapterAgent
+    from agents.splitter_agent import ChapterSplitterAgent
     
     try:
-        chapter_agent = NovelChapterAgent(work_dir=str(work_dir))
+        chapter_agent = ChapterSplitterAgent(work_dir=str(work_dir))
         result = chapter_agent.process_quick(novel_file=str(novel_file))
         print(f"  ✓ 章节切割完成")
     except Exception as e:

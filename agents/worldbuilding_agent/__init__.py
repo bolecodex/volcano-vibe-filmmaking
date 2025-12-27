@@ -8,6 +8,8 @@
 - 势力组织分析：宗门、势力关系
 - 视觉指南生成：风格、色彩、氛围
 
+模型已迁移至 core/domain/worldbuilding.py
+
 使用示例:
     from agents.worldbuilding_agent import WorldbuildingAgent
     
@@ -20,7 +22,9 @@
 
 from .agent import WorldbuildingAgent
 from .extractor import WorldbuildingExtractor
-from .models import (
+
+# 领域模型从 core.domain 导入
+from core.domain import (
     # ====== 状态管理 ======
     WorldbuildingState,
     
@@ -39,7 +43,7 @@ from .models import (
     RegionType,
     LocationType,
     FactionType,
-    ArtifactType,
+    WorldArtifactType as ArtifactType,
     CreatureType,
     PowerSystemType,
     
@@ -67,7 +71,7 @@ from .models import (
     Faction,
     
     # ====== 物品模型 ======
-    Artifact,
+    WorldArtifact as Artifact,
     
     # ====== 生物模型 ======
     Creature,
@@ -145,4 +149,3 @@ __all__ = [
     # ====== 视觉指南模型 ======
     "VisualGuidelines",
 ]
-

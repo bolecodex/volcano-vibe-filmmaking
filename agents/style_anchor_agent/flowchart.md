@@ -3,7 +3,7 @@
 ```mermaid
 flowchart TD
   A[Start: StyleAnchorAgent.process_quick] --> B{项目已初始化?}
-  B -- 否 --> B1[返回错误: 先运行 NovelChapterAgent 分章] --> Z[End]
+  B -- 否 --> B1[返回错误: 先运行 ChapterSplitterAgent 分章] --> Z[End]
   B -- 是 --> C[Phase1: load_chapters_from_project]
 
   C --> D[Phase2: 章节抽样/分段读取]

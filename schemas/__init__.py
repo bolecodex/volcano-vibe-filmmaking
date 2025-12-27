@@ -1,9 +1,13 @@
 """
 Schemas 模块
 包含状态定义和输出管理器
+
+已迁移至 core/state/
+此文件保留用于向后兼容，新代码应使用 from core.state import ...
 """
 
-from .output_manager import (
+# 全部从 core.state 导入（保持向后兼容）
+from core.state import (
     # 核心类
     OutputManager,
     OutputPhase,
@@ -15,32 +19,9 @@ from .output_manager import (
     # 工厂函数
     create_output_manager,
     get_output_manager,
-)
-
-from .state import (
-    # 枚举
+    
+    # 工作流状态
     WorkflowPhase,
-    ReviewStatus as StateReviewStatus,
-    
-    # 子状态类型
-    ChapterInfo,
-    CharacterInfo,
-    PlotPoint,
-    Storyline,
-    WorldElement,
-    SceneInfo,
-    DialogueInfo,
-    EpisodeInfo,
-    StoryboardFrame,
-    CharacterDesign,
-    SceneRender,
-    
-    # 报告类型
-    AnalysisReport,
-    ScreenplayReport,
-    VisualReport,
-    
-    # 主状态
     NovelToAnimeState,
     AnalysisState,
     ScreenplayState,
@@ -61,6 +42,9 @@ from .state import (
     complete_review,
 )
 
+# 为了兼容性保留的别名
+StateReviewStatus = ReviewStatus
+
 __all__ = [
     # OutputManager
     "OutputManager",
@@ -75,20 +59,6 @@ __all__ = [
     # State
     "WorkflowPhase",
     "StateReviewStatus",
-    "ChapterInfo",
-    "CharacterInfo",
-    "PlotPoint",
-    "Storyline",
-    "WorldElement",
-    "SceneInfo",
-    "DialogueInfo",
-    "EpisodeInfo",
-    "StoryboardFrame",
-    "CharacterDesign",
-    "SceneRender",
-    "AnalysisReport",
-    "ScreenplayReport",
-    "VisualReport",
     "NovelToAnimeState",
     "AnalysisState",
     "ScreenplayState",
@@ -104,4 +74,3 @@ __all__ = [
     "request_review",
     "complete_review",
 ]
-

@@ -14,10 +14,9 @@ from typing import Optional, Dict, Any
 
 from langsmith import traceable
 
-from agents.llm_config import LLMConfig, get_llm_config, create_llm
-from schemas import OutputManager, ArtifactType
-
-from .models import WorldbuildingState
+from core.config import LLMConfig, get_llm_config, create_llm
+from core.state import OutputManager, ArtifactType
+from core.domain import WorldbuildingState
 from .extractor import WorldbuildingExtractor
 from .tools import create_agent_tools
 from .prompts import AGENT_SYSTEM_PROMPT
@@ -155,7 +154,7 @@ class WorldbuildingAgent:
         if not self.output_manager.is_initialized:
             return {
                 "success": False,
-                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
+                "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"
             }
         
         # 重置状态
@@ -212,7 +211,7 @@ class WorldbuildingAgent:
         if not self.output_manager.is_initialized:
             return {
                 "success": False,
-                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
+                "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"
             }
         
         # 重置状态
@@ -284,7 +283,7 @@ class WorldbuildingAgent:
         
         # 检查项目是否已初始化
         if not self.output_manager.is_initialized:
-            yield {"error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"}
+            yield {"error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"}
             return
         
         # 重置状态

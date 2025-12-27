@@ -19,9 +19,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from langsmith import traceable
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from schemas import OutputManager, ArtifactType
-
-from .models import (
+from core.state import OutputManager, ArtifactType
+from core.domain import (
     ScreenplayConfig,
     ScreenplayState,
     ProcessingStrategy,
@@ -107,10 +106,12 @@ class ScreenplayExtractor:
             "total_chars": 0,
         }
         
-        # 加载章节
+        # 加载章节 - 支持 .txt 和 .md 两种格式
         chapters_dir = self.output_manager.root_dir / "phase1_analysis" / "chapters"
         if chapters_dir.exists():
             chapter_files = list(chapters_dir.glob("chapter_*.txt"))
+            if not chapter_files:
+                chapter_files = list(chapters_dir.glob("chapter_*.md"))
             results["chapters"] = True
             results["chapter_count"] = len(chapter_files)
             self.state.chapters_dir = str(chapters_dir)
@@ -154,7 +155,10 @@ class ScreenplayExtractor:
         if not self.state.chapters_dir:
             return None
         
+        # 支持 .txt 和 .md 两种格式
         chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.txt"
+        if not chapter_file.exists():
+            chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.md"
         if not chapter_file.exists():
             return None
         
@@ -169,8 +173,12 @@ class ScreenplayExtractor:
         chapters = []
         path = Path(self.state.chapters_dir)
         
-        for chapter_file in sorted(path.glob("chapter_*.txt")):
-            match = re.search(r'chapter_(\d+)\.txt', chapter_file.name)
+        # 支持 .txt 和 .md 两种格式
+        chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(path.glob("chapter_*.md"))
+        for chapter_file in chapter_files:
+            match = re.search(r'chapter_(\d+)\.(txt|md)', chapter_file.name)
             if match:
                 index = int(match.group(1))
                 with open(chapter_file, 'r', encoding='utf-8') as f:

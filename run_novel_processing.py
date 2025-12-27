@@ -6,10 +6,10 @@
 """
 
 import os
-from schemas import OutputManager
-from agents.novel_agent import NovelChapterAgent
+from core.state import OutputManager
+from core.config import LLMConfig
+from agents.splitter_agent import ChapterSplitterAgent
 from agents.character_agent import CharacterAgent
-from agents.llm_config import LLMConfig
 
 # 配置 LLM（使用 OpenRouter 作为 OpenAI 兼容接口）
 llm_config = LLMConfig(
@@ -28,7 +28,7 @@ print(f"🔗 API地址: {llm_config.base_url}")
 
 # 1. 在工作目录中初始化项目并分割章节
 print("\n🔹 Step 1: 初始化项目并分割章节")
-agent1 = NovelChapterAgent(work_dir="./my_novel_project", llm_config=llm_config)
+agent1 = ChapterSplitterAgent(work_dir="./my_novel_project", llm_config=llm_config)
 result1 = agent1.process_quick(novel_file="./novel.txt", project_name="我的小说")
 
 if result1["success"]:

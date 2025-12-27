@@ -649,6 +649,34 @@ def create_agent_tools(agent: "WorldbuildingAgent"):
         return json.dumps({"error": "世界观设定尚未生成"}, ensure_ascii=False)
     
     @tool
+    def load_worldbuilding() -> str:
+        """
+        从文件加载已有的世界观数据
+        
+        用于在已完成分析后，重新加载数据进行编辑。
+        
+        Returns:
+            加载结果信息（JSON格式）
+        """
+        result = agent.extractor.load_worldbuilding_from_file()
+        if result.get("success"):
+            agent._log(f"📂 已加载世界观数据: {result.get('file')}")
+        else:
+            agent._log(f"❌ 加载失败: {result.get('error')}")
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_worldbuilding_summary() -> str:
+        """
+        获取世界观摘要
+        
+        Returns:
+            世界观摘要信息（JSON格式）
+        """
+        result = agent.extractor.get_worldbuilding_summary()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
     def list_all_clues_summary() -> str:
         """
         列出所有章节的线索摘要
@@ -668,6 +696,547 @@ def create_agent_tools(agent: "WorldbuildingAgent"):
                 "confidence": clues.confidence
             })
         return json.dumps(summaries, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 势力
+    # ========================================================================
+    
+    @tool
+    def list_factions() -> str:
+        """
+        列出所有势力组织
+        
+        Returns:
+            势力列表（JSON格式）
+        """
+        result = agent.extractor.list_factions()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_faction_detail(name: str) -> str:
+        """
+        获取指定势力的详细信息
+        
+        Args:
+            name: 势力名称
+            
+        Returns:
+            势力详情（JSON格式）
+        """
+        result = agent.extractor.get_faction(name)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_faction(
+        name: str,
+        faction_type: str = "organization",
+        description: str = "",
+        power_level: str = "",
+        territory: str = "",
+        leader: str = "",
+        key_members: str = "",
+        allies: str = "",
+        enemies: str = ""
+    ) -> str:
+        """
+        创建新势力
+        
+        Args:
+            name: 势力名称（必需）
+            faction_type: 势力类型 (sect/clan/guild/gang/family/government/organization)
+            description: 描述
+            power_level: 势力等级
+            territory: 领地
+            leader: 领导者
+            key_members: 核心成员（逗号分隔）
+            allies: 盟友（逗号分隔）
+            enemies: 敌人（逗号分隔）
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        key_members_list = [m.strip() for m in key_members.split(",") if m.strip()] if key_members else []
+        allies_list = [a.strip() for a in allies.split(",") if a.strip()] if allies else []
+        enemies_list = [e.strip() for e in enemies.split(",") if e.strip()] if enemies else []
+        
+        result = agent.extractor.create_faction(
+            name=name,
+            faction_type=faction_type,
+            description=description,
+            power_level=power_level,
+            territory=territory,
+            leader=leader,
+            key_members=key_members_list,
+            allies=allies_list,
+            enemies=enemies_list
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建势力: {name}")
+        else:
+            agent._log(f"❌ 创建势力失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_faction(
+        name: str,
+        description: str = "",
+        power_level: str = "",
+        territory: str = "",
+        leader: str = ""
+    ) -> str:
+        """
+        更新势力信息
+        
+        Args:
+            name: 势力名称（用于定位）
+            description: 新的描述
+            power_level: 新的势力等级
+            territory: 新的领地
+            leader: 新的领导者
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if description:
+            kwargs["description"] = description
+        if power_level:
+            kwargs["power_level"] = power_level
+        if territory:
+            kwargs["territory"] = territory
+        if leader:
+            kwargs["leader"] = leader
+        
+        result = agent.extractor.update_faction(name, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新势力: {name}")
+        else:
+            agent._log(f"❌ 更新势力失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_faction(name: str) -> str:
+        """
+        删除势力
+        
+        Args:
+            name: 势力名称
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_faction(name)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除势力: {name}")
+        else:
+            agent._log(f"❌ 删除势力失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 地点
+    # ========================================================================
+    
+    @tool
+    def list_locations() -> str:
+        """
+        列出所有重要地点
+        
+        Returns:
+            地点列表（JSON格式）
+        """
+        result = agent.extractor.list_locations()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_location_detail(name: str) -> str:
+        """
+        获取指定地点的详细信息
+        
+        Args:
+            name: 地点名称
+            
+        Returns:
+            地点详情（JSON格式）
+        """
+        result = agent.extractor.get_location(name)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_location(
+        name: str,
+        location_type: str = "landmark",
+        region: str = "",
+        description: str = "",
+        visual_description: str = "",
+        atmosphere: str = "",
+        significance: str = ""
+    ) -> str:
+        """
+        创建新地点
+        
+        Args:
+            name: 地点名称（必需）
+            location_type: 地点类型 (city/village/sect/mountain/river/forest/landmark/building/dimension)
+            region: 所属区域
+            description: 描述
+            visual_description: 视觉描述
+            atmosphere: 氛围
+            significance: 重要性说明
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        result = agent.extractor.create_location(
+            name=name,
+            location_type=location_type,
+            region=region,
+            description=description,
+            visual_description=visual_description,
+            atmosphere=atmosphere,
+            significance=significance
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建地点: {name}")
+        else:
+            agent._log(f"❌ 创建地点失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_location(
+        name: str,
+        description: str = "",
+        visual_description: str = "",
+        atmosphere: str = "",
+        significance: str = ""
+    ) -> str:
+        """
+        更新地点信息
+        
+        Args:
+            name: 地点名称（用于定位）
+            description: 新的描述
+            visual_description: 新的视觉描述
+            atmosphere: 新的氛围
+            significance: 新的重要性说明
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if description:
+            kwargs["description"] = description
+        if visual_description:
+            kwargs["visual_description"] = visual_description
+        if atmosphere:
+            kwargs["atmosphere"] = atmosphere
+        if significance:
+            kwargs["significance"] = significance
+        
+        result = agent.extractor.update_location(name, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新地点: {name}")
+        else:
+            agent._log(f"❌ 更新地点失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_location(name: str) -> str:
+        """
+        删除地点
+        
+        Args:
+            name: 地点名称
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_location(name)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除地点: {name}")
+        else:
+            agent._log(f"❌ 删除地点失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 物品
+    # ========================================================================
+    
+    @tool
+    def list_artifacts() -> str:
+        """
+        列出所有重要物品
+        
+        Returns:
+            物品列表（JSON格式）
+        """
+        result = agent.extractor.list_artifacts()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_artifact_detail(name: str) -> str:
+        """
+        获取指定物品的详细信息
+        
+        Args:
+            name: 物品名称
+            
+        Returns:
+            物品详情（JSON格式）
+        """
+        result = agent.extractor.get_artifact(name)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_artifact(
+        name: str,
+        artifact_type: str = "treasure",
+        rarity: str = "",
+        description: str = "",
+        visual_description: str = "",
+        abilities: str = "",
+        owner: str = "",
+        significance: str = ""
+    ) -> str:
+        """
+        创建新物品
+        
+        Args:
+            name: 物品名称（必需）
+            artifact_type: 物品类型 (weapon/armor/treasure/tool/elixir/material/book/currency)
+            rarity: 稀有度
+            description: 描述
+            visual_description: 视觉描述
+            abilities: 能力（逗号分隔）
+            owner: 拥有者
+            significance: 重要性说明
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        abilities_list = [a.strip() for a in abilities.split(",") if a.strip()] if abilities else []
+        
+        result = agent.extractor.create_artifact(
+            name=name,
+            artifact_type=artifact_type,
+            rarity=rarity,
+            description=description,
+            visual_description=visual_description,
+            abilities=abilities_list,
+            owner=owner,
+            significance=significance
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建物品: {name}")
+        else:
+            agent._log(f"❌ 创建物品失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_artifact(
+        name: str,
+        description: str = "",
+        visual_description: str = "",
+        owner: str = "",
+        significance: str = ""
+    ) -> str:
+        """
+        更新物品信息
+        
+        Args:
+            name: 物品名称（用于定位）
+            description: 新的描述
+            visual_description: 新的视觉描述
+            owner: 新的拥有者
+            significance: 新的重要性说明
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if description:
+            kwargs["description"] = description
+        if visual_description:
+            kwargs["visual_description"] = visual_description
+        if owner:
+            kwargs["owner"] = owner
+        if significance:
+            kwargs["significance"] = significance
+        
+        result = agent.extractor.update_artifact(name, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新物品: {name}")
+        else:
+            agent._log(f"❌ 更新物品失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_artifact(name: str) -> str:
+        """
+        删除物品
+        
+        Args:
+            name: 物品名称
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_artifact(name)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除物品: {name}")
+        else:
+            agent._log(f"❌ 删除物品失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 生物种族
+    # ========================================================================
+    
+    @tool
+    def list_creatures() -> str:
+        """
+        列出所有生物种族
+        
+        Returns:
+            生物列表（JSON格式）
+        """
+        result = agent.extractor.list_creatures()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_creature_detail(name: str) -> str:
+        """
+        获取指定生物种族的详细信息
+        
+        Args:
+            name: 生物名称
+            
+        Returns:
+            生物详情（JSON格式）
+        """
+        result = agent.extractor.get_creature(name)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_creature(
+        name: str,
+        creature_type: str = "beast",
+        description: str = "",
+        visual_description: str = "",
+        abilities: str = "",
+        habitat: str = "",
+        relation_to_humans: str = ""
+    ) -> str:
+        """
+        创建新生物种族
+        
+        Args:
+            name: 生物名称（必需）
+            creature_type: 生物类型 (beast/monster/spirit/demon/divine/plant/undead)
+            description: 描述
+            visual_description: 视觉描述
+            abilities: 能力（逗号分隔）
+            habitat: 栖息地
+            relation_to_humans: 与人类的关系
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        abilities_list = [a.strip() for a in abilities.split(",") if a.strip()] if abilities else []
+        
+        result = agent.extractor.create_creature(
+            name=name,
+            creature_type=creature_type,
+            description=description,
+            visual_description=visual_description,
+            abilities=abilities_list,
+            habitat=habitat,
+            relation_to_humans=relation_to_humans
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建生物: {name}")
+        else:
+            agent._log(f"❌ 创建生物失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_creature(
+        name: str,
+        description: str = "",
+        visual_description: str = "",
+        habitat: str = "",
+        relation_to_humans: str = ""
+    ) -> str:
+        """
+        更新生物信息
+        
+        Args:
+            name: 生物名称（用于定位）
+            description: 新的描述
+            visual_description: 新的视觉描述
+            habitat: 新的栖息地
+            relation_to_humans: 新的与人类关系
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if description:
+            kwargs["description"] = description
+        if visual_description:
+            kwargs["visual_description"] = visual_description
+        if habitat:
+            kwargs["habitat"] = habitat
+        if relation_to_humans:
+            kwargs["relation_to_humans"] = relation_to_humans
+        
+        result = agent.extractor.update_creature(name, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新生物: {name}")
+        else:
+            agent._log(f"❌ 更新生物失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_creature(name: str) -> str:
+        """
+        删除生物
+        
+        Args:
+            name: 生物名称
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_creature(name)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除生物: {name}")
+        else:
+            agent._log(f"❌ 删除生物失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
     
     # ========================================================================
     # 保存工具
@@ -726,6 +1295,7 @@ def create_agent_tools(agent: "WorldbuildingAgent"):
         load_chapters,
         load_characters,
         load_narrative,
+        load_worldbuilding,
         detect_novel_type,
         get_analysis_status,
         
@@ -752,7 +1322,36 @@ def create_agent_tools(agent: "WorldbuildingAgent"):
         get_chapter_clues,
         get_group_data,
         get_worldbuilding_data,
+        get_worldbuilding_summary,
         list_all_clues_summary,
+        
+        # CRUD - 势力
+        list_factions,
+        get_faction_detail,
+        create_faction,
+        update_faction,
+        delete_faction,
+        
+        # CRUD - 地点
+        list_locations,
+        get_location_detail,
+        create_location,
+        update_location,
+        delete_location,
+        
+        # CRUD - 物品
+        list_artifacts,
+        get_artifact_detail,
+        create_artifact,
+        update_artifact,
+        delete_artifact,
+        
+        # CRUD - 生物
+        list_creatures,
+        get_creature_detail,
+        create_creature,
+        update_creature,
+        delete_creature,
         
         # 保存
         save_results,

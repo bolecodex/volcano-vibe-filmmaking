@@ -1,7 +1,7 @@
 """
-📖 小说章节整理 DeepAgent (Novel Chapter Organizer)
+📖 小说章节分割 Agent (Chapter Splitter Agent)
 
-使用 LangChain DeepAgent 实现的智能小说章节整理工具。
+使用 LangChain DeepAgent 实现的智能小说章节分割工具。
 
 功能：
 1. 支持多种输入格式（单txt、多txt、纯文本）
@@ -15,24 +15,25 @@
     输入识别 → 章节切割 → Agent审核 → 自动修正 → 保存输出 → 总结报告
 
 模块结构：
-    - models.py    数据模型定义
+    - models.py    数据模型定义 (已迁移至 core/domain/chapter.py)
     - splitter.py  章节切割核心逻辑
     - tools.py     Agent 工具定义
     - agent.py     主 Agent 类
     - cli.py       命令行入口
 
 使用示例:
-    from agents.novel_agent import NovelChapterAgent, organize_novel
+    from agents.splitter_agent import ChapterSplitterAgent, organize_novel
     
     # 方式1: 使用便捷函数
     result = organize_novel("./novel.txt", output_subdir="my_novel")
     
     # 方式2: 使用 Agent 类
-    agent = NovelChapterAgent(output_dir="./data/chapters")
+    agent = ChapterSplitterAgent(output_dir="./data/chapters")
     result = agent.process_quick("./novel.txt")
 """
 
-from .models import (
+# 领域模型从 core.domain 导入
+from core.domain import (
     InputType,
     ChapterStatus,
     ChapterInfo,
@@ -41,10 +42,9 @@ from .models import (
 
 from .splitter import ChapterSplitter
 
-from .agent import NovelChapterAgent
+from .agent import ChapterSplitterAgent
 
 from .cli import organize_novel, main
-
 
 __all__ = [
     # 数据模型
@@ -54,9 +54,8 @@ __all__ = [
     "SplitState",
     # 核心类
     "ChapterSplitter",
-    "NovelChapterAgent",
+    "ChapterSplitterAgent",
     # 便捷函数
     "organize_novel",
     "main",
 ]
-

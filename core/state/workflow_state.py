@@ -41,20 +41,29 @@ class ChapterInfo(TypedDict):
 
 
 class CharacterInfo(TypedDict):
-    """角色信息"""
+    """角色信息（与 core.domain.Character 保持一致）"""
     id: str
     name: str
-    aliases: List[str]                   # 别名
-    description: str                     # 外貌描述
-    personality: str                     # 性格特点
-    background: str                      # 背景故事
-    relationships: List[Dict]            # 人物关系
-    first_appearance: int                # 首次出场章节
+    aliases: List[str]                   # 别名列表
+    type: str                            # 角色类型: protagonist/deuteragonist/antagonist/supporting/minor
+    gender: Optional[str]                # 性别
+    species: Optional[str]               # 种族
+    affiliation: Optional[str]           # 所属势力
+    title: Optional[str]                 # 头衔/职位
+    appearance: Optional[str]            # 外貌描述
+    personality: List[str]               # 性格特点（列表）
+    abilities: List[str]                 # 技能/能力
+    background: Optional[str]            # 背景故事
+    is_refined: bool                     # 是否已精炼
+    first_appearance: Optional[int]      # 首次出场章节
+    last_appearance: Optional[int]       # 最后出场章节
+    appearance_count: int                # 出场章节数
     appearance_chapters: List[int]       # 出场章节列表
-    key_dialogues: List[str]             # 关键台词
-    importance: str                      # 重要程度: main/supporting/minor
-    design_prompt: Optional[str]         # 设计提示词
-    design_image: Optional[str]          # 设计图路径
+    dialogue_count: int                  # 对白数量
+    key_dialogues: List[Dict]            # 关键台词
+    character_arc: Optional[str]         # 角色发展弧线
+    design_prompt: Optional[str]         # 角色设计提示词
+    design_notes: Optional[str]          # 设计备注
 
 
 class PlotPoint(TypedDict):

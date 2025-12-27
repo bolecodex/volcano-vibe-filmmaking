@@ -5,7 +5,7 @@
 | 脚本 | 说明 | 用法 |
 |------|------|------|
 | `test_datang_summary.py` | 测试 SummaryAgent 章节概要生成 | `python scripts/test_datang_summary.py --test [load\|single\|concurrent\|overall\|full]` |
-| `test_novel_agents.py` | 测试 NovelChapterAgent 章节分割 | `python scripts/test_novel_agents.py` |
+| `test_splitter_agent.py` | 测试 ChapterSplitterAgent 章节分割 | `python scripts/test_splitter_agent.py` |
 
 ## 演示脚本
 
@@ -34,8 +34,8 @@ python scripts/test_datang_summary.py --test concurrent --chapters 10  # 并发�
 python scripts/test_datang_summary.py --test overall    # 测试总概要
 python scripts/test_datang_summary.py --test full       # 完整流程
 
-# 测试 NovelChapterAgent
-python scripts/test_novel_agents.py
+# 测试 ChapterSplitterAgent
+python scripts/test_splitter_agent.py
 
 # 检查环境
 python scripts/check_environment.py

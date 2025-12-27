@@ -1,0 +1,480 @@
+"""
+异步任务管理器
+
+使用 SQLite 持久化存储任务状态，支持：
+- 任务创建、查询、更新、取消
+- 进度追踪
+- SSE 实时推送
+"""
+import asyncio
+import sqlite3
+import json
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, Any, Optional, List, Callable, AsyncGenerator
+from enum import Enum
+from contextlib import contextmanager
+from dataclasses import dataclass, asdict
+import threading
+
+
+class TaskStatus(str, Enum):
+    """任务状态"""
+    PENDING = "pending"         # 等待执行
+    RUNNING = "running"         # 正在运行
+    COMPLETED = "completed"     # 已完成
+    FAILED = "failed"           # 失败
+    CANCELLED = "cancelled"     # 已取消
+
+
+class TaskType(str, Enum):
+    """任务类型"""
+    CHAPTER_SPLITTING = "chapter_splitting"
+    CHARACTER_EXTRACTION = "character_extraction"
+    NARRATIVE_EXTRACTION = "narrative_extraction"
+    WORLDBUILDING_EXTRACTION = "worldbuilding_extraction"
+    SCREENPLAY_GENERATION = "screenplay_generation"
+    ANALYSIS_PHASE = "analysis_phase"  # 完整分析阶段
+
+
+@dataclass
+class TaskInfo:
+    """任务信息"""
+    task_id: str
+    task_type: str
+    project_path: str
+    status: str
+    progress: int
+    current_step: str
+    result: Optional[Dict] = None
+    error: Optional[str] = None
+    created_at: Optional[str] = None
+    started_at: Optional[str] = None
+    completed_at: Optional[str] = None
+    
+    def to_dict(self) -> Dict:
+        return asdict(self)
+
+
+class TaskManager:
+    """
+    任务管理器
+    
+    单例模式，管理所有异步任务的生命周期
+    """
+    _instance = None
+    _lock = threading.Lock()
+    
+    def __new__(cls, db_path: Optional[str] = None):
+        if cls._instance is None:
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = super().__new__(cls)
+                    cls._instance._initialized = False
+        return cls._instance
+    
+    def __init__(self, db_path: Optional[str] = None):
+        if self._initialized:
+            return
+            
+        # 默认存储在用户目录下
+        if db_path is None:
+            db_dir = Path.home() / ".novel_split"
+            db_dir.mkdir(exist_ok=True)
+            db_path = str(db_dir / "tasks.db")
+        
+        self.db_path = db_path
+        self._init_db()
+        
+        # SSE 订阅者管理 {task_id: [asyncio.Queue, ...]}
+        self._subscribers: Dict[str, List[asyncio.Queue]] = {}
+        self._subscribers_lock = threading.Lock()
+        
+        # 运行中的任务 {task_id: asyncio.Task}
+        self._running_tasks: Dict[str, asyncio.Task] = {}
+        
+        # 取消标记 {task_id: bool}
+        self._cancel_flags: Dict[str, bool] = {}
+        
+        self._initialized = True
+    
+    @contextmanager
+    def _get_connection(self):
+        """获取数据库连接"""
+        conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+    
+    def _init_db(self):
+        """初始化数据库表"""
+        with self._get_connection() as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS tasks (
+                    task_id TEXT PRIMARY KEY,
+                    task_type TEXT NOT NULL,
+                    project_path TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    progress INTEGER DEFAULT 0,
+                    current_step TEXT DEFAULT '',
+                    result TEXT,
+                    error TEXT,
+                    created_at TEXT,
+                    started_at TEXT,
+                    completed_at TEXT
+                )
+            """)
+            
+            # 创建索引
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_tasks_project 
+                ON tasks(project_path)
+            """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_tasks_status 
+                ON tasks(status)
+            """)
+    
+    def create_task(
+        self,
+        task_type: TaskType,
+        project_path: str
+    ) -> str:
+        """
+        创建新任务
+        
+        Args:
+            task_type: 任务类型
+            project_path: 项目路径
+            
+        Returns:
+            task_id: 任务ID
+        """
+        task_id = f"task_{uuid.uuid4().hex[:12]}"
+        created_at = datetime.now().isoformat()
+        
+        with self._get_connection() as conn:
+            conn.execute("""
+                INSERT INTO tasks (task_id, task_type, project_path, status, created_at)
+                VALUES (?, ?, ?, ?, ?)
+            """, (task_id, task_type.value, project_path, TaskStatus.PENDING.value, created_at))
+        
+        self._cancel_flags[task_id] = False
+        return task_id
+    
+    def get_task(self, task_id: str) -> Optional[TaskInfo]:
+        """获取任务信息"""
+        with self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM tasks WHERE task_id = ?",
+                (task_id,)
+            ).fetchone()
+            
+            if row is None:
+                return None
+            
+            return TaskInfo(
+                task_id=row["task_id"],
+                task_type=row["task_type"],
+                project_path=row["project_path"],
+                status=row["status"],
+                progress=row["progress"],
+                current_step=row["current_step"],
+                result=json.loads(row["result"]) if row["result"] else None,
+                error=row["error"],
+                created_at=row["created_at"],
+                started_at=row["started_at"],
+                completed_at=row["completed_at"]
+            )
+    
+    def get_project_tasks(
+        self,
+        project_path: str,
+        status: Optional[TaskStatus] = None,
+        limit: int = 50
+    ) -> List[TaskInfo]:
+        """获取项目的所有任务"""
+        with self._get_connection() as conn:
+            if status:
+                rows = conn.execute("""
+                    SELECT * FROM tasks 
+                    WHERE project_path = ? AND status = ?
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                """, (project_path, status.value, limit)).fetchall()
+            else:
+                rows = conn.execute("""
+                    SELECT * FROM tasks 
+                    WHERE project_path = ?
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                """, (project_path, limit)).fetchall()
+            
+            return [
+                TaskInfo(
+                    task_id=row["task_id"],
+                    task_type=row["task_type"],
+                    project_path=row["project_path"],
+                    status=row["status"],
+                    progress=row["progress"],
+                    current_step=row["current_step"],
+                    result=json.loads(row["result"]) if row["result"] else None,
+                    error=row["error"],
+                    created_at=row["created_at"],
+                    started_at=row["started_at"],
+                    completed_at=row["completed_at"]
+                )
+                for row in rows
+            ]
+    
+    def get_running_task(
+        self,
+        project_path: str,
+        task_type: TaskType
+    ) -> Optional[TaskInfo]:
+        """获取项目中指定类型的运行中任务"""
+        with self._get_connection() as conn:
+            row = conn.execute("""
+                SELECT * FROM tasks 
+                WHERE project_path = ? AND task_type = ? AND status IN ('pending', 'running')
+                ORDER BY created_at DESC
+                LIMIT 1
+            """, (project_path, task_type.value)).fetchone()
+            
+            if row is None:
+                return None
+            
+            return TaskInfo(
+                task_id=row["task_id"],
+                task_type=row["task_type"],
+                project_path=row["project_path"],
+                status=row["status"],
+                progress=row["progress"],
+                current_step=row["current_step"],
+                result=json.loads(row["result"]) if row["result"] else None,
+                error=row["error"],
+                created_at=row["created_at"],
+                started_at=row["started_at"],
+                completed_at=row["completed_at"]
+            )
+    
+    def update_progress(
+        self,
+        task_id: str,
+        progress: int,
+        current_step: str = ""
+    ):
+        """更新任务进度"""
+        with self._get_connection() as conn:
+            conn.execute("""
+                UPDATE tasks 
+                SET progress = ?, current_step = ?, status = ?
+                WHERE task_id = ?
+            """, (progress, current_step, TaskStatus.RUNNING.value, task_id))
+        
+        # 推送 SSE 事件
+        self._notify_subscribers(task_id, {
+            "event": "progress",
+            "data": {
+                "task_id": task_id,
+                "progress": progress,
+                "current_step": current_step
+            }
+        })
+    
+    def start_task(self, task_id: str):
+        """标记任务开始"""
+        started_at = datetime.now().isoformat()
+        with self._get_connection() as conn:
+            conn.execute("""
+                UPDATE tasks 
+                SET status = ?, started_at = ?
+                WHERE task_id = ?
+            """, (TaskStatus.RUNNING.value, started_at, task_id))
+        
+        self._notify_subscribers(task_id, {
+            "event": "started",
+            "data": {"task_id": task_id, "started_at": started_at}
+        })
+    
+    def complete_task(self, task_id: str, result: Dict):
+        """标记任务完成"""
+        completed_at = datetime.now().isoformat()
+        with self._get_connection() as conn:
+            conn.execute("""
+                UPDATE tasks 
+                SET status = ?, progress = 100, result = ?, completed_at = ?
+                WHERE task_id = ?
+            """, (TaskStatus.COMPLETED.value, json.dumps(result, ensure_ascii=False), completed_at, task_id))
+        
+        self._notify_subscribers(task_id, {
+            "event": "completed",
+            "data": {"task_id": task_id, "result": result, "completed_at": completed_at}
+        })
+        
+        # 清理
+        self._cleanup_task(task_id)
+    
+    def fail_task(self, task_id: str, error: str):
+        """标记任务失败"""
+        completed_at = datetime.now().isoformat()
+        with self._get_connection() as conn:
+            conn.execute("""
+                UPDATE tasks 
+                SET status = ?, error = ?, completed_at = ?
+                WHERE task_id = ?
+            """, (TaskStatus.FAILED.value, error, completed_at, task_id))
+        
+        self._notify_subscribers(task_id, {
+            "event": "error",
+            "data": {"task_id": task_id, "error": error}
+        })
+        
+        # 清理
+        self._cleanup_task(task_id)
+    
+    def cancel_task(self, task_id: str) -> bool:
+        """
+        取消任务
+        
+        Returns:
+            是否成功取消
+        """
+        task = self.get_task(task_id)
+        if task is None:
+            return False
+        
+        if task.status in [TaskStatus.COMPLETED.value, TaskStatus.FAILED.value, TaskStatus.CANCELLED.value]:
+            return False
+        
+        # 设置取消标记
+        self._cancel_flags[task_id] = True
+        
+        # 如果有运行中的 asyncio.Task，尝试取消
+        if task_id in self._running_tasks:
+            self._running_tasks[task_id].cancel()
+        
+        # 更新数据库状态
+        completed_at = datetime.now().isoformat()
+        with self._get_connection() as conn:
+            conn.execute("""
+                UPDATE tasks 
+                SET status = ?, completed_at = ?
+                WHERE task_id = ?
+            """, (TaskStatus.CANCELLED.value, completed_at, task_id))
+        
+        self._notify_subscribers(task_id, {
+            "event": "cancelled",
+            "data": {"task_id": task_id}
+        })
+        
+        self._cleanup_task(task_id)
+        return True
+    
+    def is_cancelled(self, task_id: str) -> bool:
+        """检查任务是否被取消"""
+        return self._cancel_flags.get(task_id, False)
+    
+    def register_running_task(self, task_id: str, task: asyncio.Task):
+        """注册运行中的 asyncio.Task"""
+        self._running_tasks[task_id] = task
+    
+    def _cleanup_task(self, task_id: str):
+        """清理任务相关资源"""
+        if task_id in self._running_tasks:
+            del self._running_tasks[task_id]
+        if task_id in self._cancel_flags:
+            del self._cancel_flags[task_id]
+        
+        # 关闭所有 SSE 订阅
+        with self._subscribers_lock:
+            if task_id in self._subscribers:
+                for queue in self._subscribers[task_id]:
+                    queue.put_nowait(None)  # 发送结束信号
+                del self._subscribers[task_id]
+    
+    # ========== SSE 订阅管理 ==========
+    
+    def subscribe(self, task_id: str) -> asyncio.Queue:
+        """订阅任务事件"""
+        queue = asyncio.Queue()
+        with self._subscribers_lock:
+            if task_id not in self._subscribers:
+                self._subscribers[task_id] = []
+            self._subscribers[task_id].append(queue)
+        return queue
+    
+    def unsubscribe(self, task_id: str, queue: asyncio.Queue):
+        """取消订阅"""
+        with self._subscribers_lock:
+            if task_id in self._subscribers:
+                try:
+                    self._subscribers[task_id].remove(queue)
+                except ValueError:
+                    pass
+    
+    def _notify_subscribers(self, task_id: str, message: Dict):
+        """通知所有订阅者"""
+        with self._subscribers_lock:
+            if task_id in self._subscribers:
+                for queue in self._subscribers[task_id]:
+                    try:
+                        queue.put_nowait(message)
+                    except asyncio.QueueFull:
+                        pass
+    
+    # ========== 清理过期任务 ==========
+    
+    def cleanup_old_tasks(self, days: int = 7):
+        """清理过期任务"""
+        from datetime import timedelta
+        cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+        
+        with self._get_connection() as conn:
+            conn.execute("""
+                DELETE FROM tasks 
+                WHERE completed_at IS NOT NULL AND completed_at < ?
+            """, (cutoff,))
+
+
+# 全局单例
+_task_manager: Optional[TaskManager] = None
+
+
+def get_task_manager() -> TaskManager:
+    """获取任务管理器单例"""
+    global _task_manager
+    if _task_manager is None:
+        _task_manager = TaskManager()
+    return _task_manager
+
+
+def create_progress_callback(task_id: str) -> Callable[[Dict], None]:
+    """
+    创建进度回调函数
+    
+    用于 AgentRunner 的 progress_callback 参数
+    """
+    manager = get_task_manager()
+    
+    def callback(data: Dict):
+        progress = data.get("progress", 0)
+        message = data.get("message", "")
+        step = data.get("step", "")
+        
+        current_step = message or step
+        manager.update_progress(task_id, progress, current_step)
+        
+        # 检查是否被取消
+        if manager.is_cancelled(task_id):
+            raise asyncio.CancelledError("任务已被取消")
+    
+    return callback
+

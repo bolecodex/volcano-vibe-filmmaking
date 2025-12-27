@@ -13,10 +13,9 @@ from typing import Optional, Dict, Any
 
 from langsmith import traceable
 
-from agents.llm_config import LLMConfig, get_llm_config, create_llm
-from schemas import OutputManager, ArtifactType
-
-from .models import CharacterState
+from core.config import LLMConfig, get_llm_config, create_llm
+from core.state import OutputManager, ArtifactType
+from core.domain import CharacterState
 from .extractor import CharacterExtractor
 from .tools import create_agent_tools
 from .prompts import AGENT_SYSTEM_PROMPT
@@ -51,7 +50,8 @@ class CharacterAgent:
         work_dir: Optional[str] = None,
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
-        verbose: bool = True
+        verbose: bool = True,
+        progress_callback: Optional[callable] = None
     ):
         """
         初始化人物提取 Agent
@@ -62,8 +62,10 @@ class CharacterAgent:
             model: 模型名称（可选，优先使用 llm_config）
             llm_config: LLM 配置（可选，默认使用全局配置）
             verbose: 是否输出详细日志
+            progress_callback: 进度回调函数，用于更新任务进度
         """
         self.verbose = verbose
+        self.progress_callback = progress_callback
         
         # 处理输出管理器
         if output_manager:
@@ -83,8 +85,11 @@ class CharacterAgent:
         else:
             self.llm = create_llm()
         
-        # 创建提取器并设置 LLM
-        self.extractor = CharacterExtractor(output_manager=self.output_manager)
+        # 创建提取器并设置 LLM 和进度回调
+        self.extractor = CharacterExtractor(
+            output_manager=self.output_manager,
+            progress_callback=progress_callback
+        )
         self.extractor.set_llm(self.llm)
         
         # 消息日志
@@ -142,7 +147,7 @@ class CharacterAgent:
         if not self.output_manager.is_initialized:
             return {
                 "success": False,
-                "error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"
+                "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"
             }
         
         # 重置状态
@@ -198,7 +203,7 @@ class CharacterAgent:
         
         # 检查项目是否已初始化
         if not self.output_manager.is_initialized:
-            yield {"error": "项目未初始化，请先使用 NovelChapterAgent 分割章节"}
+            yield {"error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"}
             return
         
         # 重置状态

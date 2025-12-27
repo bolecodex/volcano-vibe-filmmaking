@@ -13,9 +13,9 @@
 from typing import Dict, Any, List, Optional
 from functools import wraps
 
-from schemas import OutputManager
+from core.state import OutputManager
 from .extractor import ScreenplayExtractor
-from .models import ScreenplayConfig, ScreenplayState
+from core.domain import ScreenplayConfig, ScreenplayState
 
 
 # 全局提取器实例（将由 Agent 设置）

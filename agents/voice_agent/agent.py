@@ -11,10 +11,9 @@ from typing import Optional, Dict, Any
 
 from langsmith import traceable
 
-from agents.llm_config import LLMConfig, get_llm_config, create_llm
-from schemas import OutputManager
-
-from .models import VoiceState
+from core.config import LLMConfig, get_llm_config, create_llm
+from core.state import OutputManager
+from core.domain import VoiceState
 from .extractor import VoiceExtractor
 from .tools import create_agent_tools
 from .prompts import AGENT_SYSTEM_PROMPT

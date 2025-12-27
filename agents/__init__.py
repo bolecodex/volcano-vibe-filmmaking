@@ -1,7 +1,8 @@
 # Novel to Anime Agents
 # 小说改编动漫系统 - Agent模块
 
-from .llm_config import (
+# LLM 配置从 core 导入
+from core.config import (
     # 配置类
     LLMConfig,
     # 全局配置管理
@@ -20,36 +21,30 @@ from .llm_config import (
     list_model_presets,
 )
 
-# Novel Chapter Agent (DeepAgent 实现)
-from .novel_agent import (
-    NovelChapterAgent,
+# 为了向后兼容，也从本地 llm_config 重新导出（将在未来版本移除）
+# 注意：新代码应该使用 from core.config import ...
+
+# Chapter Splitter Agent (DeepAgent 实现)
+from .splitter_agent import (
+    ChapterSplitterAgent,
     ChapterSplitter,
     organize_novel,
+)
+
+# 领域模型从 core.domain 导入
+from core.domain import (
+    # Chapter
     InputType,
     ChapterStatus,
     ChapterInfo,
     SplitState,
-)
-
-# Character Agent (人物提取)
-from .character_agent import (
-    CharacterAgent,
-    CharacterExtractor,
-    Character,
-    Relationship,
+    # Character
     CharacterType,
     RelationType,
+    Character,
+    Relationship,
     CharacterState,
-)
-
-# Narrative Agent (叙事结构分析)
-from .narrative_agent import (
-    NarrativeAgent,
-    NarrativeExtractor,
-    NarrativeState,
-    NarrativeStructure,
-    ChapterAnalysis,
-    BatchNarrativeAnalysis,
+    # Narrative
     ActType,
     Act,
     ConflictType,
@@ -62,14 +57,31 @@ from .narrative_agent import (
     CharacterArc,
     TimelineEvent,
     POVStructure,
+    ChapterAnalysis,
+    BatchNarrativeAnalysis,
+    NarrativeStructure,
+    NarrativeState,
+    # Summary
+    ChapterSummary,
+    OverallSummary,
+    SummaryState,
+)
+
+# Character Agent (人物提取)
+from .character_agent import (
+    CharacterAgent,
+    CharacterExtractor,
+)
+
+# Narrative Agent (叙事结构分析)
+from .narrative_agent import (
+    NarrativeAgent,
+    NarrativeExtractor,
 )
 
 # Summary Agent (章节概要)
 from .summary_agent import (
     SummaryAgent,
-    ChapterSummary,
-    OverallSummary,
-    SummaryState,
 )
 
 __all__ = [
@@ -89,8 +101,8 @@ __all__ = [
     'MODEL_PRESETS',
     'register_model_preset',
     'list_model_presets',
-    # Novel Chapter Agent
-    'NovelChapterAgent',
+    # Chapter Splitter Agent
+    'ChapterSplitterAgent',
     'ChapterSplitter',
     'organize_novel',
     'InputType',
@@ -130,4 +142,3 @@ __all__ = [
     'OverallSummary',
     'SummaryState',
 ]
-

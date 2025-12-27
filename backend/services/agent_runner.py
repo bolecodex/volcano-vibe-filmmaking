@@ -12,7 +12,7 @@ import traceback
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from schemas.output_manager import OutputManager, ArtifactType, OutputPhase
+from core.state import OutputManager, ArtifactType, OutputPhase
 
 
 class AgentRunner:
@@ -106,15 +106,15 @@ class AgentRunner:
         })
         
         try:
-            from agents.novel_agent import NovelChapterAgent
+            from agents.splitter_agent import ChapterSplitterAgent
             
             # 获取源小说路径
             source_path = self._get_source_novel_path()
             if not source_path:
                 raise ValueError("未找到源小说文件")
             
-            # 创建 NovelChapterAgent
-            agent = NovelChapterAgent(
+            # 创建 ChapterSplitterAgent
+            agent = ChapterSplitterAgent(
                 output_manager=self.output_manager,
                 llm_config=None,  # 使用全局 LLM 配置
                 verbose=False  # 后端模式不需要详细日志输出
@@ -164,6 +164,8 @@ class AgentRunner:
         """
         运行角色提取
         
+        使用 CharacterAgent (DeepAgent) 进行 LLM 驱动的角色提取。
+        
         Returns:
             提取结果
         """
@@ -171,49 +173,61 @@ class AgentRunner:
             "type": "progress",
             "phase": "analysis",
             "step": "characters",
-            "message": "正在提取角色信息...",
+            "message": "正在启动角色提取 Agent...",
             "progress": 25
         })
         
         try:
-            from agents.character_agent import CharacterExtractor
+            from agents.character_agent import CharacterAgent
             
-            # 创建提取器
-            extractor = CharacterExtractor(
+            # 创建 CharacterAgent (DeepAgent)，传递进度回调
+            agent = CharacterAgent(
                 output_manager=self.output_manager,
-                llm=self._get_llm()
+                llm_config=None,  # 使用全局 LLM 配置
+                verbose=False,  # 后端模式不需要详细日志输出
+                progress_callback=self.progress_callback  # 传递进度回调
             )
             
-            # 加载章节
-            load_result = extractor.load_chapters_from_project()
-            
             self._report_progress({
                 "type": "progress",
                 "phase": "analysis",
                 "step": "characters",
-                "message": f"正在从 {load_result['chapter_count']} 章中提取角色...",
-                "progress": 30
+                "message": "正在使用 LLM 提取角色信息...",
+                "progress": 28
             })
             
-            # 执行提取
-            extract_result = extractor.extract_all()
+            # 使用 Agent 的 process 方法执行完整的角色提取流程
+            # 这会自动执行: 加载章节 -> LLM提取 -> 过滤 -> 精炼 -> 去重 -> 分类 -> 保存
+            # 进度将通过 progress_callback 实时更新 (30% - 95%)
+            result = agent.process()
             
-            # 保存结果
-            save_result = extractor.save_results()
+            if not result.get("success"):
+                raise ValueError(result.get("error", "角色提取失败"))
+            
+            # 从 agent 状态中获取结果
+            state = result.get("state", {})
+            summary = state.get("summary", {})
+            
+            character_count = summary.get("total_characters", 0)
+            relationship_count = summary.get("total_relationships", 0)
+            output_file = state.get("output_file")
             
             self._report_progress({
                 "type": "progress",
                 "phase": "analysis",
                 "step": "characters",
-                "message": f"角色提取完成，共 {save_result['character_count']} 个角色",
-                "progress": 40
+                "message": f"角色提取完成，共 {character_count} 个角色，{relationship_count} 个关系",
+                "progress": 98
             })
             
             return {
                 "success": True,
-                "character_count": save_result.get("character_count", 0),
-                "relationship_count": save_result.get("relationship_count", 0),
-                "output_file": save_result.get("output_file")
+                "character_count": character_count,
+                "relationship_count": relationship_count,
+                "output_file": output_file,
+                "main_characters": summary.get("main_characters", 0),
+                "minor_characters": summary.get("minor_characters", 0),
+                "filtered_count": len(state.get("filtered_characters", []))
             }
             
         except Exception as e:
@@ -230,6 +244,8 @@ class AgentRunner:
         """
         运行世界观提取
         
+        使用 WorldbuildingAgent (DeepAgent) 进行 LLM 驱动的世界观构建。
+        
         Returns:
             提取结果
         """
@@ -237,56 +253,59 @@ class AgentRunner:
             "type": "progress",
             "phase": "analysis",
             "step": "worldbuilding",
-            "message": "正在分析世界观...",
+            "message": "正在启动世界观构建 Agent...",
             "progress": 45
         })
         
         try:
-            from agents.worldbuilding_agent import WorldbuildingExtractor
+            from agents.worldbuilding_agent import WorldbuildingAgent
             
-            # 创建提取器
-            extractor = WorldbuildingExtractor(output_manager=self.output_manager)
-            extractor.set_llm(self._get_llm())
-            
-            # 加载章节
-            load_result = extractor.load_chapters_from_project()
+            # 创建 WorldbuildingAgent (DeepAgent)
+            agent = WorldbuildingAgent(
+                output_manager=self.output_manager,
+                llm_config=None,  # 使用全局 LLM 配置
+                verbose=False  # 后端模式不需要详细日志输出
+            )
             
             self._report_progress({
                 "type": "progress",
                 "phase": "analysis",
                 "step": "worldbuilding",
-                "message": f"正在从 {load_result['chapter_count']} 章中分析世界观...",
+                "message": "正在使用 LLM 构建世界观设定...",
                 "progress": 50
             })
             
-            # 加载角色数据（如果有）
-            try:
-                extractor.load_characters()
-            except Exception:
-                pass  # 角色数据可选
+            # 使用 Agent 的 process 方法执行完整的世界观构建流程
+            # 这会自动执行: 加载章节 -> 加载人物 -> 检测类型 -> 分层分析 -> 全局合成 -> 保存
+            result = agent.process()
             
-            # 执行提取（使用 run_full_analysis 方法）
-            extract_result = extractor.run_full_analysis()
+            if not result.get("success"):
+                raise ValueError(result.get("error", "世界观构建失败"))
             
-            # 保存结果
-            save_result = extractor.save_results()
+            # 从 agent 状态中获取结果
+            state = result.get("state", {})
+            summary = state.get("summary", {})
             
             self._report_progress({
                 "type": "progress",
                 "phase": "analysis",
                 "step": "worldbuilding",
-                "message": "世界观分析完成",
+                "message": "世界观构建完成",
                 "progress": 60
             })
             
             return {
                 "success": True,
-                "output_file": save_result.get("output_file"),
-                **extract_result
+                "output_file": state.get("output_file"),
+                "detected_novel_type": summary.get("detected_novel_type"),
+                "has_result": summary.get("has_result", False),
+                "result_summary": summary.get("result", {}),
+                "chapter_clues_count": summary.get("chapter_clues_count", 0),
+                "group_data_count": summary.get("group_data_count", 0)
             }
             
         except Exception as e:
-            error_msg = f"世界观提取失败: {str(e)}"
+            error_msg = f"世界观构建失败: {str(e)}"
             self._report_progress({
                 "type": "error",
                 "code": "WORLDBUILDING_EXTRACTION_ERROR",
@@ -299,6 +318,8 @@ class AgentRunner:
         """
         运行叙事结构分析
         
+        使用 NarrativeAgent (DeepAgent) 进行 LLM 驱动的叙事结构分析。
+        
         Returns:
             提取结果
         """
@@ -306,39 +327,38 @@ class AgentRunner:
             "type": "progress",
             "phase": "analysis",
             "step": "narrative",
-            "message": "正在分析叙事结构...",
+            "message": "正在启动叙事分析 Agent...",
             "progress": 65
         })
         
         try:
-            from agents.narrative_agent import NarrativeExtractor
+            from agents.narrative_agent import NarrativeAgent
             
-            # 创建提取器
-            extractor = NarrativeExtractor(output_manager=self.output_manager)
-            extractor.set_llm(self._get_llm())
-            
-            # 加载章节
-            load_result = extractor.load_chapters_from_project()
+            # 创建 NarrativeAgent (DeepAgent)
+            agent = NarrativeAgent(
+                output_manager=self.output_manager,
+                llm_config=None,  # 使用全局 LLM 配置
+                verbose=False  # 后端模式不需要详细日志输出
+            )
             
             self._report_progress({
                 "type": "progress",
                 "phase": "analysis",
                 "step": "narrative",
-                "message": f"正在从 {load_result['chapter_count']} 章中分析叙事结构...",
+                "message": "正在使用 LLM 分析叙事结构...",
                 "progress": 70
             })
             
-            # 加载角色数据（如果有）
-            try:
-                extractor.load_characters()
-            except Exception:
-                pass  # 角色数据可选
+            # 使用 Agent 的 process 方法执行完整的叙事分析流程
+            # 这会自动执行: 加载章节 -> 加载人物 -> 分层分析 -> 全局合成 -> 保存
+            result = agent.process()
             
-            # 执行提取（使用 run_full_analysis 方法）
-            extract_result = extractor.run_full_analysis()
+            if not result.get("success"):
+                raise ValueError(result.get("error", "叙事分析失败"))
             
-            # 保存结果
-            save_result = extractor.save_results()
+            # 从 agent 状态中获取结果
+            state = result.get("state", {})
+            summary = state.get("summary", {})
             
             self._report_progress({
                 "type": "progress",
@@ -350,8 +370,11 @@ class AgentRunner:
             
             return {
                 "success": True,
-                "output_file": save_result.get("output_file"),
-                **extract_result
+                "output_file": state.get("output_file"),
+                "has_result": summary.get("has_result", False),
+                "result_summary": summary.get("result", {}),
+                "chapter_analyses_count": summary.get("chapter_analyses_count", 0),
+                "group_analyses_count": summary.get("group_analyses_count", 0)
             }
             
         except Exception as e:
@@ -431,6 +454,8 @@ class AgentRunner:
         """
         运行剧本生成
         
+        使用 ScreenplayAgent 进行剧本创作。
+        
         Args:
             target_episodes: 目标集数
             episode_duration: 每集时长（分钟）
@@ -443,12 +468,12 @@ class AgentRunner:
             "type": "progress",
             "phase": "screenplay",
             "step": "loading",
-            "message": "正在加载分析数据...",
+            "message": "正在启动剧本编剧 Agent...",
             "progress": 0
         })
         
         try:
-            from agents.screenplay_agent import ScreenplayExtractor
+            from agents.screenplay_agent import ScreenplayAgent
             from agents.screenplay_agent.models import ScreenplayConfig
             
             # 创建配置
@@ -459,41 +484,47 @@ class AgentRunner:
                 output_format=["json", "fountain"]
             )
             
-            # 创建提取器
-            extractor = ScreenplayExtractor(
+            # 创建 ScreenplayAgent
+            agent = ScreenplayAgent(
                 output_manager=self.output_manager,
-                llm=self._get_llm()
+                llm_config=None,  # 使用全局 LLM 配置
+                verbose=False  # 后端模式不需要详细日志输出
             )
-            
-            # 加载数据
-            load_result = extractor.load_input_data()
             
             self._report_progress({
                 "type": "progress",
                 "phase": "screenplay",
-                "step": "strategy",
-                "message": "正在选择处理策略...",
+                "step": "processing",
+                "message": "正在生成剧本...",
                 "progress": 10
             })
             
-            # 设置配置并执行
-            results = extractor.process_all(config)
+            # 使用 Agent 的 process 方法执行完整的剧本创作流程
+            # 这会自动执行: 加载数据 -> 选择策略 -> 提取场景 -> 全局优化 -> 划分集数 -> 保存
+            result = agent.process(screenplay_config=config)
+            
+            if not result.get("success"):
+                raise ValueError(result.get("error", "剧本生成失败"))
+            
+            # 从 agent 状态中获取结果
+            summary = result.get("state", {})
             
             self._report_progress({
                 "type": "phase_complete",
                 "phase": "screenplay",
                 "result_summary": {
-                    "episodes": results.get("layer3_divide", {}).get("episodes_count", 0),
-                    "scenes": results.get("layer2_optimize", {}).get("total_scenes", 0),
+                    "episodes": summary.get("episodes_count", 0),
+                    "scenes": summary.get("total_scenes", 0),
                 }
             })
             
             return {
                 "success": True,
-                "episodes_count": results.get("layer3_divide", {}).get("episodes_count", 0),
-                "total_scenes": results.get("layer2_optimize", {}).get("total_scenes", 0),
-                "output_files": results.get("layer4_output", {}).get("screenplay_files", {}),
-                "details": results
+                "episodes_count": summary.get("episodes_count", 0),
+                "total_scenes": summary.get("total_scenes", 0),
+                "output_file": summary.get("output_file"),
+                "strategy": summary.get("selected_strategy"),
+                "summary": summary
             }
             
         except Exception as e:

@@ -712,6 +712,383 @@ def create_agent_tools(agent: "NarrativeAgent"):
         
         return json.dumps(result, ensure_ascii=False, indent=2)
     
+    # ========================================================================
+    # 产物管理工具：加载与持久化
+    # ========================================================================
+    
+    @tool
+    def load_existing_data() -> str:
+        """
+        从文件加载已有的叙事分析数据
+        
+        用于恢复之前的分析状态或进行增量更新。
+        
+        Returns:
+            加载结果信息（JSON格式）
+        """
+        result = agent.extractor.load_from_file()
+        
+        if result.get("success"):
+            agent._log(f"📂 已加载叙事数据:")
+            agent._log(f"   章节分析: {result.get('chapter_analyses_count', 0)}")
+            agent._log(f"   分组分析: {result.get('group_analyses_count', 0)}")
+            agent._log(f"   叙事结构: {'有' if result.get('has_narrative_structure') else '无'}")
+        else:
+            agent._log(f"❌ 加载失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # 产物管理工具：章节分析 CRUD
+    # ========================================================================
+    
+    @tool
+    def list_chapter_analyses() -> str:
+        """
+        列出所有章节分析的摘要
+        
+        Returns:
+            章节分析摘要列表（JSON格式）
+        """
+        result = agent.extractor.list_chapter_analyses()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_chapter_analysis_detail(chapter_id: int) -> str:
+        """
+        获取单个章节的详细分析
+        
+        Args:
+            chapter_id: 章节编号
+            
+        Returns:
+            章节分析详情（JSON格式）
+        """
+        result = agent.extractor.get_chapter_analysis_detail(chapter_id)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_chapter_analysis(chapter_id: int, summary: str = None, emotional_tone: str = None, tension_level: int = None) -> str:
+        """
+        更新章节分析
+        
+        Args:
+            chapter_id: 章节编号
+            summary: 新的摘要（可选）
+            emotional_tone: 新的情感基调（可选）
+            tension_level: 新的紧张度（可选，1-10）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        update_data = {}
+        if summary is not None:
+            update_data["summary"] = summary
+        if emotional_tone is not None:
+            update_data["emotional_tone"] = emotional_tone
+        if tension_level is not None:
+            update_data["tension_level"] = tension_level
+        
+        result = agent.extractor.update_chapter_analysis(chapter_id, update_data)
+        
+        if result.get("success"):
+            agent._log(f"✅ 章节 {chapter_id} 分析已更新")
+        else:
+            agent._log(f"❌ 更新失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_chapter_analysis(chapter_id: int) -> str:
+        """
+        删除章节分析
+        
+        Args:
+            chapter_id: 章节编号
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_chapter_analysis(chapter_id)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 章节 {chapter_id} 分析已删除")
+        else:
+            agent._log(f"❌ 删除失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # 产物管理工具：分组分析 CRUD
+    # ========================================================================
+    
+    @tool
+    def list_group_analyses() -> str:
+        """
+        列出所有分组分析的摘要
+        
+        Returns:
+            分组分析摘要列表（JSON格式）
+        """
+        result = agent.extractor.list_group_analyses()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_group_analysis_detail(group_id: int) -> str:
+        """
+        获取单个分组的详细分析
+        
+        Args:
+            group_id: 分组编号
+            
+        Returns:
+            分组分析详情（JSON格式）
+        """
+        result = agent.extractor.get_group_analysis_detail(group_id)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_group_analysis(group_id: int, group_summary: str = None, local_act_guess: str = None) -> str:
+        """
+        更新分组分析
+        
+        Args:
+            group_id: 分组编号
+            group_summary: 新的分组摘要（可选）
+            local_act_guess: 新的幕猜测（可选）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        update_data = {}
+        if group_summary is not None:
+            update_data["group_summary"] = group_summary
+        if local_act_guess is not None:
+            update_data["local_act_guess"] = local_act_guess
+        
+        result = agent.extractor.update_group_analysis(group_id, update_data)
+        
+        if result.get("success"):
+            agent._log(f"✅ 分组 {group_id} 分析已更新")
+        else:
+            agent._log(f"❌ 更新失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_group_analysis(group_id: int) -> str:
+        """
+        删除分组分析
+        
+        Args:
+            group_id: 分组编号
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_group_analysis(group_id)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 分组 {group_id} 分析已删除")
+        else:
+            agent._log(f"❌ 删除失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # 产物管理工具：叙事结构组件
+    # ========================================================================
+    
+    @tool
+    def get_acts() -> str:
+        """
+        获取幕结构列表
+        
+        Returns:
+            幕结构列表（JSON格式）
+        """
+        result = agent.extractor.get_acts()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_act(act_number: int, summary: str = None, start_chapter: int = None, end_chapter: int = None) -> str:
+        """
+        更新幕结构
+        
+        Args:
+            act_number: 幕编号
+            summary: 新的摘要（可选）
+            start_chapter: 新的起始章节（可选）
+            end_chapter: 新的结束章节（可选）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        update_data = {}
+        if summary is not None:
+            update_data["summary"] = summary
+        if start_chapter is not None:
+            update_data["start_chapter"] = start_chapter
+        if end_chapter is not None:
+            update_data["end_chapter"] = end_chapter
+        
+        result = agent.extractor.update_act(act_number, update_data)
+        
+        if result.get("success"):
+            agent._log(f"✅ 幕 {act_number} 已更新")
+        else:
+            agent._log(f"❌ 更新失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_storylines() -> str:
+        """
+        获取故事线（主线和支线）
+        
+        Returns:
+            故事线列表（JSON格式）
+        """
+        result = agent.extractor.get_storylines()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_storyline(storyline_name: str, description: str = None, is_main: bool = False) -> str:
+        """
+        更新故事线
+        
+        Args:
+            storyline_name: 故事线名称
+            description: 新的描述（可选）
+            is_main: 是否是主线（默认 False）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        update_data = {}
+        if description is not None:
+            update_data["description"] = description
+        
+        result = agent.extractor.update_storyline(storyline_name, update_data, is_main)
+        
+        if result.get("success"):
+            agent._log(f"✅ 故事线 '{storyline_name}' 已更新")
+        else:
+            agent._log(f"❌ 更新失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_plot_points() -> str:
+        """
+        获取情节节点列表
+        
+        Returns:
+            情节节点列表（JSON格式）
+        """
+        result = agent.extractor.get_plot_points()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_plot_point(index: int, description: str = None, impact: str = None) -> str:
+        """
+        更新情节节点
+        
+        Args:
+            index: 节点索引
+            description: 新的描述（可选）
+            impact: 新的影响描述（可选）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        update_data = {}
+        if description is not None:
+            update_data["description"] = description
+        if impact is not None:
+            update_data["impact"] = impact
+        
+        result = agent.extractor.update_plot_point(index, update_data)
+        
+        if result.get("success"):
+            agent._log(f"✅ 情节节点 {index} 已更新")
+        else:
+            agent._log(f"❌ 更新失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_character_arcs_list() -> str:
+        """
+        获取人物弧光列表
+        
+        Returns:
+            人物弧光列表（JSON格式）
+        """
+        result = agent.extractor.get_character_arcs()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_character_arc(character_name: str, initial_state: str = None, final_state: str = None) -> str:
+        """
+        更新人物弧光
+        
+        Args:
+            character_name: 角色名称
+            initial_state: 新的初始状态（可选）
+            final_state: 新的最终状态（可选）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        update_data = {}
+        if initial_state is not None:
+            update_data["initial_state"] = initial_state
+        if final_state is not None:
+            update_data["final_state"] = final_state
+        
+        result = agent.extractor.update_character_arc(character_name, update_data)
+        
+        if result.get("success"):
+            agent._log(f"✅ 角色 '{character_name}' 弧光已更新")
+        else:
+            agent._log(f"❌ 更新失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_timeline_events() -> str:
+        """
+        获取时间线事件列表
+        
+        Returns:
+            时间线事件列表（JSON格式）
+        """
+        result = agent.extractor.get_timeline()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_conflicts_list() -> str:
+        """
+        获取冲突列表
+        
+        Returns:
+            冲突列表（JSON格式）
+        """
+        result = agent.extractor.get_conflicts()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_narrative_summary() -> str:
+        """
+        获取叙事分析摘要
+        
+        Returns:
+            摘要信息（JSON格式）
+        """
+        result = agent.extractor.get_summary()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
     # 返回所有工具
     return [
         # 初始化
@@ -741,7 +1118,7 @@ def create_agent_tools(agent: "NarrativeAgent"):
         # 验证
         verify_plot_point,
         
-        # 查询
+        # 查询（原有）
         get_chapter_analysis,
         get_group_analysis,
         get_narrative_structure,
@@ -752,5 +1129,33 @@ def create_agent_tools(agent: "NarrativeAgent"):
         
         # 完整流程
         run_full_analysis,
+        
+        # 产物管理：加载
+        load_existing_data,
+        
+        # 产物管理：章节分析 CRUD
+        list_chapter_analyses,
+        get_chapter_analysis_detail,
+        update_chapter_analysis,
+        delete_chapter_analysis,
+        
+        # 产物管理：分组分析 CRUD
+        list_group_analyses,
+        get_group_analysis_detail,
+        update_group_analysis,
+        delete_group_analysis,
+        
+        # 产物管理：叙事结构组件
+        get_acts,
+        update_act,
+        get_storylines,
+        update_storyline,
+        get_plot_points,
+        update_plot_point,
+        get_character_arcs_list,
+        update_character_arc,
+        get_timeline_events,
+        get_conflicts_list,
+        get_narrative_summary,
     ]
 

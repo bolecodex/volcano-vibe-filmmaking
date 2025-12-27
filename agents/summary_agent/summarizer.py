@@ -17,9 +17,8 @@ import time
 from langsmith import traceable
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from schemas import OutputManager, ArtifactType
-
-from .models import (
+from core.state import OutputManager, ArtifactType
+from core.domain import (
     ChapterSummary,
     OverallSummary,
     SectionSummary,
@@ -81,7 +80,10 @@ class Summarizer:
         if not path.exists():
             raise ValueError(f"目录不存在: {chapters_dir}")
         
+        # 支持 .txt 和 .md 两种格式
         chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(path.glob("chapter_*.md"))
         if not chapter_files:
             raise ValueError(f"未找到章节文件: {chapters_dir}")
         
@@ -98,7 +100,10 @@ class Summarizer:
         if not self.state.chapters_dir:
             return None
         
+        # 支持 .txt 和 .md 两种格式
         chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.txt"
+        if not chapter_file.exists():
+            chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.md"
         if not chapter_file.exists():
             return None
         
@@ -113,8 +118,12 @@ class Summarizer:
         chapters = []
         path = Path(self.state.chapters_dir)
         
-        for chapter_file in sorted(path.glob("chapter_*.txt")):
-            match = re.search(r'chapter_(\d+)\.txt', chapter_file.name)
+        # 支持 .txt 和 .md 两种格式
+        chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(path.glob("chapter_*.md"))
+        for chapter_file in chapter_files:
+            match = re.search(r'chapter_(\d+)\.(txt|md)', chapter_file.name)
             if match:
                 index = int(match.group(1))
                 with open(chapter_file, 'r', encoding='utf-8') as f:
@@ -525,13 +534,18 @@ class Summarizer:
         """保存结果到文件"""
         output_data = self.state.to_dict()
         
-        # 保存到 phase1_analysis 目录
-        output_file = self.output_manager.root_dir / "phase1_analysis" / "summaries.json"
-        output_file.parent.mkdir(parents=True, exist_ok=True)
+        # 使用 OutputManager 统一保存
+        artifact = self.output_manager.save_artifact(
+            artifact_type=ArtifactType.STORYLINES,
+            data=output_data,
+            agent_name="summary_agent",
+            metadata={
+                "chapter_count": len(self.state.chapter_summaries),
+                "has_overall_summary": self.state.overall_summary is not None
+            }
+        )
         
-        with open(output_file, 'w', encoding='utf-8') as f:
-            json.dump(output_data, f, ensure_ascii=False, indent=2)
-        
+        output_file = self.output_manager.root_dir / artifact.filepath
         self.state.output_file = str(output_file)
         
         return {

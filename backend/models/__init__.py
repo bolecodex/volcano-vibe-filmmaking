@@ -1,5 +1,184 @@
 """
-数据模型模块
-"""
-from .schemas import *
+Backend 数据模型模块
 
+包含：
+- types.py: 枚举类型定义
+- requests.py: API 请求模型
+- responses.py: API 响应模型
+- schemas.py: 兼容性重新导出（建议新代码直接从子模块导入）
+"""
+
+# 从子模块导入所有模型
+from .types import (
+    ProjectPhase,
+    CharacterTypeEnum,
+    RelationTypeEnum,
+    TaskStatusEnum,
+    TaskTypeEnum,
+)
+
+from .requests import (
+    ProjectCreate,
+    ProjectOpen,
+    ChapterCreate,
+    ChapterUpdate,
+    ChapterMerge,
+    ChapterSplit,
+    ChapterReorder,
+    ChapterBatchDeleteRequest,
+    CharacterUpdate,
+    RelationshipUpdate,
+    Settings,
+)
+
+from .responses import (
+    # 健康检查
+    HealthResponse,
+    # 项目
+    ProjectStatus,
+    ProjectInfo,
+    ProjectResponse,
+    RecentProjectsResponse,
+    # 文件上传
+    UploadResponse,
+    SplitChaptersResponse,
+    # 章节
+    ChapterInfo,
+    ChaptersListResponse,
+    ChapterDetailResponse,
+    ChapterOperationResponse,
+    # 角色
+    KeyDialogue,
+    CharacterInfo,
+    CharacterSummary,
+    CharactersListResponse,
+    CharacterDetailResponse,
+    CharacterUpdateResponse,
+    RelationshipInfo,
+    RelationshipsListResponse,
+    RelationshipUpdateResponse,
+    CharacterRunResponse,
+    # 设置
+    SettingsResponse,
+    # 叙事
+    NarrativeActInfo,
+    NarrativeConflictInfo,
+    NarrativePlotPointInfo,
+    NarrativeStorylineInfo,
+    NarrativeCharacterArcInfo,
+    NarrativeTimelineEventInfo,
+    NarrativeRunResponse,
+    NarrativeStructureResponse,
+    NarrativeSummaryResponse,
+    NarrativeActsListResponse,
+    NarrativeConflictsListResponse,
+    NarrativePlotPointsListResponse,
+    NarrativeStorylinesResponse,
+    NarrativeCharacterArcsListResponse,
+    NarrativeTimelineResponse,
+    # 世界观
+    WorldbuildingEraInfo,
+    WorldbuildingGeographyInfo,
+    WorldbuildingSocietyInfo,
+    WorldbuildingPowerSystemInfo,
+    WorldbuildingFactionInfo,
+    WorldbuildingLocationInfo,
+    WorldbuildingArtifactInfo,
+    WorldbuildingCreatureInfo,
+    WorldbuildingVisualGuidelinesInfo,
+    WorldbuildingLanguageTermsInfo,
+    WorldbuildingRunResponse,
+    WorldbuildingResponse,
+    WorldbuildingSummaryResponse,
+    WorldbuildingFactionsListResponse,
+    WorldbuildingLocationsListResponse,
+    WorldbuildingArtifactsListResponse,
+    WorldbuildingCreaturesListResponse,
+    # 任务
+    TaskInfo,
+    TaskCreateResponse,
+    TaskStatusResponse,
+    TaskListResponse,
+    TaskCancelResponse,
+)
+
+__all__ = [
+    # 枚举类型
+    "ProjectPhase",
+    "CharacterTypeEnum",
+    "RelationTypeEnum",
+    "TaskStatusEnum",
+    "TaskTypeEnum",
+    # 请求模型
+    "ProjectCreate",
+    "ProjectOpen",
+    "ChapterCreate",
+    "ChapterUpdate",
+    "ChapterMerge",
+    "ChapterSplit",
+    "ChapterReorder",
+    "ChapterBatchDeleteRequest",
+    "CharacterUpdate",
+    "RelationshipUpdate",
+    "Settings",
+    # 响应模型
+    "HealthResponse",
+    "ProjectStatus",
+    "ProjectInfo",
+    "ProjectResponse",
+    "RecentProjectsResponse",
+    "UploadResponse",
+    "SplitChaptersResponse",
+    "ChapterInfo",
+    "ChaptersListResponse",
+    "ChapterDetailResponse",
+    "ChapterOperationResponse",
+    "KeyDialogue",
+    "CharacterInfo",
+    "CharacterSummary",
+    "CharactersListResponse",
+    "CharacterDetailResponse",
+    "CharacterUpdateResponse",
+    "RelationshipInfo",
+    "RelationshipsListResponse",
+    "RelationshipUpdateResponse",
+    "CharacterRunResponse",
+    "SettingsResponse",
+    "NarrativeActInfo",
+    "NarrativeConflictInfo",
+    "NarrativePlotPointInfo",
+    "NarrativeStorylineInfo",
+    "NarrativeCharacterArcInfo",
+    "NarrativeTimelineEventInfo",
+    "NarrativeRunResponse",
+    "NarrativeStructureResponse",
+    "NarrativeSummaryResponse",
+    "NarrativeActsListResponse",
+    "NarrativeConflictsListResponse",
+    "NarrativePlotPointsListResponse",
+    "NarrativeStorylinesResponse",
+    "NarrativeCharacterArcsListResponse",
+    "NarrativeTimelineResponse",
+    "WorldbuildingEraInfo",
+    "WorldbuildingGeographyInfo",
+    "WorldbuildingSocietyInfo",
+    "WorldbuildingPowerSystemInfo",
+    "WorldbuildingFactionInfo",
+    "WorldbuildingLocationInfo",
+    "WorldbuildingArtifactInfo",
+    "WorldbuildingCreatureInfo",
+    "WorldbuildingVisualGuidelinesInfo",
+    "WorldbuildingLanguageTermsInfo",
+    "WorldbuildingRunResponse",
+    "WorldbuildingResponse",
+    "WorldbuildingSummaryResponse",
+    "WorldbuildingFactionsListResponse",
+    "WorldbuildingLocationsListResponse",
+    "WorldbuildingArtifactsListResponse",
+    "WorldbuildingCreaturesListResponse",
+    "TaskInfo",
+    "TaskCreateResponse",
+    "TaskStatusResponse",
+    "TaskListResponse",
+    "TaskCancelResponse",
+]

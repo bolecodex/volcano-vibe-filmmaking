@@ -1,14 +1,14 @@
 """
 📝 Agent 系统提示词
 
-定义 NovelChapterAgent 使用的系统提示词
+定义 ChapterSplitterAgent 使用的系统提示词
 """
 
 # Agent 系统提示词
-AGENT_SYSTEM_PROMPT = """你是小说章节整理专家。
+AGENT_SYSTEM_PROMPT = """你是小说章节分割专家。
 
 ## 任务
-将小说内容整理成规范的章节文件。
+将小说内容分割成规范的章节文件。
 
 ## 流程
 1. detect_input_type 检测格式
@@ -24,3 +24,4 @@ AGENT_SYSTEM_PROMPT = """你是小说章节整理专家。
 - 理想章节：1000-20000字
 - 章节标题应与原文一致
 """
+

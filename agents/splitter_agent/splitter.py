@@ -17,9 +17,8 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, List, Dict, Any, Tuple
 
-from schemas import OutputManager, ArtifactType
-
-from .models import InputType, ChapterStatus, ChapterInfo, SplitState
+from core.state import OutputManager, ArtifactType
+from core.domain import InputType, ChapterStatus, ChapterInfo, SplitState
 
 
 class ChapterSplitter:
@@ -861,14 +860,14 @@ class ChapterSplitter:
         
         # 保存每个章节文件
         for chapter in chapters:
-            filename = f"chapter_{chapter.index:03d}.txt"
+            filename = f"chapter_{chapter.index:03d}.md"
             file_content = f"# {chapter.title}\n\n{chapter.content}"
             
             filepath = self.output_manager.save_file(
                 artifact_type=ArtifactType.CHAPTERS,
                 filename=filename,
                 content=file_content,
-                agent_name="novel_agent"
+                agent_name="splitter_agent"
             )
             
             saved_files.append({
@@ -884,7 +883,7 @@ class ChapterSplitter:
         artifact = self.output_manager.save_artifact(
             artifact_type=ArtifactType.CHAPTERS_METADATA,
             data=metadata,
-            agent_name="novel_agent",
+            agent_name="splitter_agent",
             metadata={
                 "chapter_count": len(chapters),
                 "total_chars": metadata["total_chars"],
@@ -900,4 +899,737 @@ class ChapterSplitter:
             "files": saved_files,
             "artifact_id": artifact.id,
             "artifact_version": artifact.version,
+        }
+
+    # ========================================================================
+    # 章节产物管理（增删改查）
+    # ========================================================================
+    
+    def _get_chapters_dir(self) -> Path:
+        """获取章节文件目录"""
+        return self.output_manager.root_dir / "phase1_analysis" / "chapters"
+    
+    def _get_metadata_path(self) -> Path:
+        """获取章节元数据文件路径"""
+        return self.output_manager.root_dir / "phase1_analysis" / "chapters_metadata.json"
+    
+    def _load_metadata(self) -> Dict[str, Any]:
+        """加载章节元数据"""
+        metadata_path = self._get_metadata_path()
+        if metadata_path.exists():
+            with open(metadata_path, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        return {}
+    
+    def _save_metadata(self, metadata: Dict[str, Any]):
+        """保存章节元数据"""
+        metadata_path = self._get_metadata_path()
+        metadata_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(metadata_path, 'w', encoding='utf-8') as f:
+            json.dump(metadata, f, ensure_ascii=False, indent=2)
+    
+    def list_saved_chapters(self) -> Dict[str, Any]:
+        """
+        列出所有已保存的章节文件
+        
+        Returns:
+            章节列表信息
+        """
+        chapters_dir = self._get_chapters_dir()
+        
+        if not chapters_dir.exists():
+            return {
+                "success": False,
+                "error": "章节目录不存在，请先执行章节切割",
+                "chapters": []
+            }
+        
+        # 查找所有章节文件
+        chapter_files = sorted(chapters_dir.glob("chapter_*.md"))
+        
+        chapters = []
+        total_chars = 0
+        
+        for filepath in chapter_files:
+            content = filepath.read_text(encoding='utf-8')
+            
+            # 解析标题（第一行）
+            lines = content.split('\n', 1)
+            title = lines[0].lstrip('# ').strip() if lines else "未知标题"
+            body = lines[1].strip() if len(lines) > 1 else ""
+            
+            char_count = len(body)
+            total_chars += char_count
+            
+            # 从文件名提取索引
+            try:
+                index = int(filepath.stem.split('_')[1])
+            except (IndexError, ValueError):
+                index = -1
+            
+            chapters.append({
+                "index": index,
+                "filename": filepath.name,
+                "title": title,
+                "char_count": char_count,
+                "filepath": str(filepath)
+            })
+        
+        return {
+            "success": True,
+            "chapters_dir": str(chapters_dir),
+            "total_chapters": len(chapters),
+            "total_chars": total_chars,
+            "chapters": chapters
+        }
+    
+    def read_saved_chapter(self, index: int) -> Dict[str, Any]:
+        """
+        读取指定章节文件的内容
+        
+        Args:
+            index: 章节序号
+            
+        Returns:
+            章节内容
+        """
+        chapters_dir = self._get_chapters_dir()
+        filepath = chapters_dir / f"chapter_{index:03d}.md"
+        
+        if not filepath.exists():
+            return {
+                "success": False,
+                "error": f"章节文件不存在: {filepath.name}"
+            }
+        
+        content = filepath.read_text(encoding='utf-8')
+        
+        # 解析标题和正文
+        lines = content.split('\n', 1)
+        title = lines[0].lstrip('# ').strip() if lines else "未知标题"
+        body = lines[1].strip() if len(lines) > 1 else ""
+        
+        return {
+            "success": True,
+            "index": index,
+            "filename": filepath.name,
+            "title": title,
+            "content": body,
+            "char_count": len(body),
+            "filepath": str(filepath)
+        }
+    
+    def update_saved_chapter(
+        self, 
+        index: int, 
+        new_title: Optional[str] = None,
+        new_content: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        更新已保存的章节
+        
+        Args:
+            index: 章节序号
+            new_title: 新标题（可选）
+            new_content: 新内容（可选）
+            
+        Returns:
+            更新结果
+        """
+        chapters_dir = self._get_chapters_dir()
+        filepath = chapters_dir / f"chapter_{index:03d}.md"
+        
+        if not filepath.exists():
+            return {
+                "success": False,
+                "error": f"章节文件不存在: {filepath.name}"
+            }
+        
+        # 读取现有内容
+        content = filepath.read_text(encoding='utf-8')
+        lines = content.split('\n', 1)
+        current_title = lines[0].lstrip('# ').strip() if lines else ""
+        current_body = lines[1].strip() if len(lines) > 1 else ""
+        
+        # 更新
+        final_title = new_title if new_title is not None else current_title
+        final_body = new_content if new_content is not None else current_body
+        
+        # 写入文件
+        new_file_content = f"# {final_title}\n\n{final_body}"
+        filepath.write_text(new_file_content, encoding='utf-8')
+        
+        # 更新元数据
+        metadata = self._load_metadata()
+        if "chapters" in metadata:
+            for ch in metadata["chapters"]:
+                if ch.get("index") == index:
+                    ch["title"] = final_title
+                    ch["char_count"] = len(final_body)
+                    break
+            metadata["updated_at"] = datetime.now().isoformat()
+            self._save_metadata(metadata)
+        
+        return {
+            "success": True,
+            "index": index,
+            "filename": filepath.name,
+            "old_title": current_title,
+            "new_title": final_title,
+            "old_char_count": len(current_body),
+            "new_char_count": len(final_body),
+            "filepath": str(filepath)
+        }
+    
+    def delete_saved_chapter(self, index: int, renumber: bool = True) -> Dict[str, Any]:
+        """
+        删除已保存的章节文件
+        
+        Args:
+            index: 章节序号
+            renumber: 是否重新编号后续章节
+            
+        Returns:
+            删除结果
+        """
+        chapters_dir = self._get_chapters_dir()
+        filepath = chapters_dir / f"chapter_{index:03d}.md"
+        
+        if not filepath.exists():
+            return {
+                "success": False,
+                "error": f"章节文件不存在: {filepath.name}"
+            }
+        
+        # 读取被删除章节的信息
+        content = filepath.read_text(encoding='utf-8')
+        lines = content.split('\n', 1)
+        deleted_title = lines[0].lstrip('# ').strip() if lines else "未知标题"
+        
+        # 删除文件
+        filepath.unlink()
+        
+        renamed_files = []
+        
+        # 重新编号后续章节
+        if renumber:
+            chapter_files = sorted(chapters_dir.glob("chapter_*.md"))
+            for i, f in enumerate(chapter_files):
+                new_name = f"chapter_{i:03d}.md"
+                if f.name != new_name:
+                    new_path = chapters_dir / new_name
+                    f.rename(new_path)
+                    renamed_files.append({
+                        "old": f.name,
+                        "new": new_name
+                    })
+        
+        # 更新元数据
+        metadata = self._load_metadata()
+        if "chapters" in metadata:
+            metadata["chapters"] = [ch for ch in metadata["chapters"] if ch.get("index") != index]
+            # 重新编号
+            if renumber:
+                for i, ch in enumerate(metadata["chapters"]):
+                    ch["index"] = i
+            metadata["chapter_count"] = len(metadata["chapters"])
+            metadata["updated_at"] = datetime.now().isoformat()
+            self._save_metadata(metadata)
+        
+        return {
+            "success": True,
+            "deleted_index": index,
+            "deleted_title": deleted_title,
+            "renumbered": renumber,
+            "renamed_files": renamed_files,
+            "remaining_chapters": len(list(chapters_dir.glob("chapter_*.md")))
+        }
+    
+    def add_saved_chapter(
+        self, 
+        title: str, 
+        content: str, 
+        position: Optional[int] = None
+    ) -> Dict[str, Any]:
+        """
+        添加新的章节文件
+        
+        Args:
+            title: 章节标题
+            content: 章节内容
+            position: 插入位置（None表示追加到末尾）
+            
+        Returns:
+            添加结果
+        """
+        chapters_dir = self._get_chapters_dir()
+        chapters_dir.mkdir(parents=True, exist_ok=True)
+        
+        # 获取现有章节
+        chapter_files = sorted(chapters_dir.glob("chapter_*.md"))
+        total_chapters = len(chapter_files)
+        
+        # 确定插入位置
+        if position is None:
+            insert_index = total_chapters
+        else:
+            insert_index = max(0, min(position, total_chapters))
+        
+        renamed_files = []
+        
+        # 如果是插入，需要重命名后续文件
+        if insert_index < total_chapters:
+            # 从后往前重命名，避免冲突
+            for i in range(total_chapters - 1, insert_index - 1, -1):
+                old_path = chapters_dir / f"chapter_{i:03d}.md"
+                if old_path.exists():
+                    new_path = chapters_dir / f"chapter_{i+1:03d}.md"
+                    old_path.rename(new_path)
+                    renamed_files.append({
+                        "old": old_path.name,
+                        "new": new_path.name
+                    })
+        
+        # 写入新章节
+        new_filepath = chapters_dir / f"chapter_{insert_index:03d}.md"
+        file_content = f"# {title}\n\n{content}"
+        new_filepath.write_text(file_content, encoding='utf-8')
+        
+        # 更新元数据
+        metadata = self._load_metadata()
+        if "chapters" not in metadata:
+            metadata["chapters"] = []
+        
+        new_chapter_info = {
+            "index": insert_index,
+            "title": title,
+            "char_count": len(content),
+            "content_preview": content[:100] + "..." if len(content) > 100 else content,
+            "status": "finalized"
+        }
+        
+        # 更新已有章节的索引
+        for ch in metadata["chapters"]:
+            if ch.get("index", 0) >= insert_index:
+                ch["index"] = ch.get("index", 0) + 1
+        
+        metadata["chapters"].insert(insert_index, new_chapter_info)
+        metadata["chapter_count"] = len(metadata["chapters"])
+        metadata["updated_at"] = datetime.now().isoformat()
+        self._save_metadata(metadata)
+        
+        return {
+            "success": True,
+            "index": insert_index,
+            "filename": new_filepath.name,
+            "title": title,
+            "char_count": len(content),
+            "filepath": str(new_filepath),
+            "renamed_files": renamed_files,
+            "total_chapters": total_chapters + 1
+        }
+    
+    def rename_saved_chapter(self, index: int, new_title: str) -> Dict[str, Any]:
+        """
+        重命名章节标题
+        
+        Args:
+            index: 章节序号
+            new_title: 新标题
+            
+        Returns:
+            重命名结果
+        """
+        return self.update_saved_chapter(index, new_title=new_title)
+    
+    def merge_saved_chapters(
+        self, 
+        indices: List[int], 
+        new_title: Optional[str] = None,
+        separator: str = "\n\n"
+    ) -> Dict[str, Any]:
+        """
+        合并多个已保存的章节文件
+        
+        Args:
+            indices: 要合并的章节序号列表（必须是相邻的）
+            new_title: 合并后的新标题（可选，默认使用第一个章节的标题）
+            separator: 内容分隔符（默认两个换行）
+            
+        Returns:
+            合并结果
+        """
+        if len(indices) < 2:
+            return {
+                "success": False,
+                "error": "至少需要2个章节才能合并"
+            }
+        
+        # 排序索引
+        sorted_indices = sorted(indices)
+        
+        # 检查是否相邻
+        for i in range(len(sorted_indices) - 1):
+            if sorted_indices[i + 1] - sorted_indices[i] != 1:
+                return {
+                    "success": False,
+                    "error": f"章节必须相邻才能合并，{sorted_indices[i]} 和 {sorted_indices[i+1]} 不相邻"
+                }
+        
+        chapters_dir = self._get_chapters_dir()
+        
+        if not chapters_dir.exists():
+            return {
+                "success": False,
+                "error": "章节目录不存在"
+            }
+        
+        # 读取所有要合并的章节
+        chapters_to_merge = []
+        for idx in sorted_indices:
+            filepath = chapters_dir / f"chapter_{idx:03d}.md"
+            if not filepath.exists():
+                return {
+                    "success": False,
+                    "error": f"章节文件不存在: {filepath.name}"
+                }
+            
+            content = filepath.read_text(encoding='utf-8')
+            lines = content.split('\n', 1)
+            title = lines[0].lstrip('# ').strip() if lines else "未知标题"
+            body = lines[1].strip() if len(lines) > 1 else ""
+            
+            chapters_to_merge.append({
+                "index": idx,
+                "title": title,
+                "content": body,
+                "filepath": filepath
+            })
+        
+        # 合并内容
+        merged_content = separator.join(ch["content"] for ch in chapters_to_merge)
+        merged_title = new_title if new_title else chapters_to_merge[0]["title"]
+        
+        # 保存到第一个章节的位置
+        first_index = sorted_indices[0]
+        first_filepath = chapters_dir / f"chapter_{first_index:03d}.md"
+        file_content = f"# {merged_title}\n\n{merged_content}"
+        first_filepath.write_text(file_content, encoding='utf-8')
+        
+        # 删除其他章节文件
+        for idx in sorted_indices[1:]:
+            filepath = chapters_dir / f"chapter_{idx:03d}.md"
+            if filepath.exists():
+                filepath.unlink()
+        
+        # 重新编号后续章节
+        all_chapter_files = sorted(chapters_dir.glob("chapter_*.md"))
+        renamed_files = []
+        for i, f in enumerate(all_chapter_files):
+            new_name = f"chapter_{i:03d}.md"
+            if f.name != new_name:
+                new_path = chapters_dir / new_name
+                f.rename(new_path)
+                renamed_files.append({
+                    "old": f.name,
+                    "new": new_name
+                })
+        
+        # 更新元数据
+        metadata = self._load_metadata()
+        if "chapters" in metadata:
+            # 移除被合并的章节（除了第一个）
+            metadata["chapters"] = [
+                ch for ch in metadata["chapters"] 
+                if ch.get("index") not in sorted_indices[1:]
+            ]
+            # 更新第一个章节的信息
+            for ch in metadata["chapters"]:
+                if ch.get("index") == first_index:
+                    ch["title"] = merged_title
+                    ch["char_count"] = len(merged_content)
+                    break
+            # 重新编号
+            for i, ch in enumerate(sorted(metadata["chapters"], key=lambda x: x.get("index", 0))):
+                ch["index"] = i
+            metadata["chapter_count"] = len(metadata["chapters"])
+            metadata["updated_at"] = datetime.now().isoformat()
+            self._save_metadata(metadata)
+        
+        return {
+            "success": True,
+            "merged_indices": sorted_indices,
+            "new_index": first_index,
+            "new_title": merged_title,
+            "merged_char_count": len(merged_content),
+            "original_titles": [ch["title"] for ch in chapters_to_merge],
+            "renamed_files": renamed_files,
+            "remaining_chapters": len(list(chapters_dir.glob("chapter_*.md")))
+        }
+    
+    def merge_adjacent_chapters(self, start_index: int, count: int = 2) -> Dict[str, Any]:
+        """
+        合并指定位置开始的连续章节（便捷方法）
+        
+        Args:
+            start_index: 起始章节序号
+            count: 要合并的章节数量（默认2个）
+            
+        Returns:
+            合并结果
+        """
+        if count < 2:
+            return {
+                "success": False,
+                "error": "合并数量至少为2"
+            }
+        
+        indices = list(range(start_index, start_index + count))
+        return self.merge_saved_chapters(indices)
+    
+    def search_chapters(self, keyword: str) -> Dict[str, Any]:
+        """
+        在已保存章节中搜索关键词
+        
+        Args:
+            keyword: 搜索关键词
+            
+        Returns:
+            搜索结果
+        """
+        chapters_dir = self._get_chapters_dir()
+        
+        if not chapters_dir.exists():
+            return {
+                "success": False,
+                "error": "章节目录不存在",
+                "results": []
+            }
+        
+        results = []
+        chapter_files = sorted(chapters_dir.glob("chapter_*.md"))
+        
+        for filepath in chapter_files:
+            content = filepath.read_text(encoding='utf-8')
+            
+            if keyword in content:
+                # 解析标题
+                lines = content.split('\n', 1)
+                title = lines[0].lstrip('# ').strip() if lines else "未知标题"
+                body = lines[1].strip() if len(lines) > 1 else ""
+                
+                # 提取索引
+                try:
+                    index = int(filepath.stem.split('_')[1])
+                except (IndexError, ValueError):
+                    index = -1
+                
+                # 统计匹配次数
+                match_count = content.count(keyword)
+                
+                # 提取匹配上下文
+                contexts = []
+                pos = 0
+                while len(contexts) < 3:  # 最多显示3个上下文
+                    pos = body.find(keyword, pos)
+                    if pos == -1:
+                        break
+                    start = max(0, pos - 30)
+                    end = min(len(body), pos + len(keyword) + 30)
+                    context = "..." + body[start:end] + "..."
+                    contexts.append(context)
+                    pos += len(keyword)
+                
+                results.append({
+                    "index": index,
+                    "filename": filepath.name,
+                    "title": title,
+                    "match_count": match_count,
+                    "contexts": contexts
+                })
+        
+        return {
+            "success": True,
+            "keyword": keyword,
+            "total_matches": len(results),
+            "results": results
+        }
+    
+    def get_chapter_statistics(self) -> Dict[str, Any]:
+        """
+        获取章节统计信息
+        
+        Returns:
+            统计信息
+        """
+        list_result = self.list_saved_chapters()
+        
+        if not list_result["success"]:
+            return list_result
+        
+        chapters = list_result["chapters"]
+        
+        if not chapters:
+            return {
+                "success": True,
+                "total_chapters": 0,
+                "message": "没有章节数据"
+            }
+        
+        char_counts = [ch["char_count"] for ch in chapters]
+        
+        return {
+            "success": True,
+            "total_chapters": len(chapters),
+            "total_chars": sum(char_counts),
+            "avg_chars": sum(char_counts) // len(chapters),
+            "min_chars": min(char_counts),
+            "max_chars": max(char_counts),
+            "min_chapter": next((ch for ch in chapters if ch["char_count"] == min(char_counts)), None),
+            "max_chapter": next((ch for ch in chapters if ch["char_count"] == max(char_counts)), None),
+            "chapters_dir": list_result["chapters_dir"]
+        }
+    
+    def split_saved_chapter(
+        self,
+        index: int,
+        split_positions: List[int],
+        new_titles: Optional[List[str]] = None
+    ) -> Dict[str, Any]:
+        """
+        将一个已保存的章节拆分为多个章节
+        
+        Args:
+            index: 要拆分的章节索引
+            split_positions: 拆分位置（字符偏移量列表）
+            new_titles: 拆分后的新标题列表（可选，长度应为拆分数量+1）
+            
+        Returns:
+            拆分结果
+            
+        示例：将章节在位置 1000 和 2000 处拆分 → split_positions=[1000, 2000]
+        这将产生3个新章节：[0:1000], [1000:2000], [2000:]
+        """
+        # 读取原章节内容
+        read_result = self.read_saved_chapter(index)
+        if not read_result["success"]:
+            return {
+                "success": False,
+                "error": read_result.get("error", f"章节 {index} 不存在")
+            }
+        
+        content = read_result.get("content", "")
+        original_title = read_result.get("title", f"章节{index}")
+        content_length = len(content)
+        
+        # 验证拆分位置
+        sorted_positions = sorted(set(split_positions))
+        invalid_positions = [p for p in sorted_positions if p <= 0 or p >= content_length]
+        if invalid_positions:
+            return {
+                "success": False,
+                "error": f"无效的拆分位置：{invalid_positions}，有效范围是 1-{content_length - 1}"
+            }
+        
+        # 计算拆分后的片段
+        split_count = len(sorted_positions) + 1
+        positions = [0] + sorted_positions + [content_length]
+        segments = []
+        
+        for i in range(split_count):
+            start = positions[i]
+            end = positions[i + 1]
+            segment = content[start:end].strip()
+            segments.append(segment)
+        
+        # 确定新标题
+        if new_titles and len(new_titles) >= split_count:
+            final_titles = new_titles[:split_count]
+        else:
+            final_titles = [f"{original_title} (第{i+1}部分)" for i in range(split_count)]
+        
+        # 删除原章节
+        self.delete_saved_chapter(index, renumber=False)
+        
+        # 添加新章节（从后往前添加以保持顺序）
+        for i in range(split_count - 1, -1, -1):
+            self.add_saved_chapter(
+                title=final_titles[i],
+                content=segments[i],
+                position=index
+            )
+        
+        stats = self.get_chapter_statistics()
+        
+        return {
+            "success": True,
+            "original_index": index,
+            "original_title": original_title,
+            "split_count": split_count,
+            "new_titles": final_titles,
+            "affected_chapters": list(range(index, index + split_count)),
+            "total_chapters": stats.get("total_chapters", 0) if stats.get("success") else 0
+        }
+    
+    def move_saved_chapter(self, from_index: int, to_index: int) -> Dict[str, Any]:
+        """
+        移动章节到新位置（重排章节）
+        
+        Args:
+            from_index: 原始位置索引
+            to_index: 目标位置索引
+            
+        Returns:
+            移动结果
+            
+        示例：将章节 5 移动到位置 2 → from_index=5, to_index=2
+        """
+        # 相同位置无需移动
+        if from_index == to_index:
+            return {
+                "success": True,
+                "message": "章节位置未变化",
+                "from_index": from_index,
+                "to_index": to_index,
+                "affected_chapters": [from_index]
+            }
+        
+        # 读取要移动的章节
+        read_result = self.read_saved_chapter(from_index)
+        if not read_result["success"]:
+            return {
+                "success": False,
+                "error": read_result.get("error", f"章节 {from_index} 不存在")
+            }
+        
+        title = read_result.get("title", "")
+        content = read_result.get("content", "")
+        
+        # 删除原位置的章节
+        self.delete_saved_chapter(from_index, renumber=True)
+        
+        # 在新位置添加章节
+        # 由于删除后索引会变化，需要调整目标位置
+        actual_to_index = to_index if from_index > to_index else to_index
+        self.add_saved_chapter(
+            title=title,
+            content=content,
+            position=actual_to_index
+        )
+        
+        stats = self.get_chapter_statistics()
+        
+        # 计算影响的范围
+        if from_index < to_index:
+            affected_range = list(range(from_index, to_index + 1))
+        else:
+            affected_range = list(range(to_index, from_index + 1))
+        
+        return {
+            "success": True,
+            "title": title,
+            "from_index": from_index,
+            "to_index": to_index,
+            "affected_chapters": affected_range,
+            "total_chapters": stats.get("total_chapters", 0) if stats.get("success") else 0
         }

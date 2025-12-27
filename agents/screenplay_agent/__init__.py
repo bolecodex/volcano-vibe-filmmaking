@@ -3,6 +3,8 @@
 
 将小说分析结果转换为动漫剧本格式。
 
+模型已迁移至 core/domain/screenplay.py
+
 主要组件:
 - ScreenplayAgent: 剧本编剧主 Agent
 - ScreenplayExtractor: 场景提取器核心逻辑
@@ -30,7 +32,8 @@
     scenes = agent.get_scenes()
 """
 
-from .models import (
+# 领域模型从 core.domain 导入
+from core.domain import (
     # 枚举
     ProcessingStrategy,
     BatchMode,
@@ -132,4 +135,3 @@ __all__ = [
     "SCREENPLAY_TOOLS",
     "get_tools_descriptions",
 ]
-
