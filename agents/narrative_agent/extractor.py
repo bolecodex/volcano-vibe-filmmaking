@@ -1012,13 +1012,16 @@ class NarrativeExtractor:
         """
         从文件加载已有的叙事分析数据
         
+        统一使用 plot_structure.json，与 save_results() 保持一致。
+        
         Returns:
             加载结果
         """
         if not self.output_manager:
             return {"success": False, "error": "需要 output_manager"}
         
-        narrative_file = self.output_manager.get_phase_dir(OutputPhase.ANALYSIS) / "narrative_structure.json"
+        # 统一使用 plot_structure.json，与 save_results() 中 ArtifactType.PLOT_STRUCTURE 一致
+        narrative_file = self.output_manager.get_phase_dir(OutputPhase.ANALYSIS) / "plot_structure.json"
         
         if not narrative_file.exists():
             return {

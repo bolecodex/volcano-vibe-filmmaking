@@ -111,9 +111,10 @@ def _get_project_path() -> Path:
 
 
 def _get_narrative_file_path() -> Path:
-    """获取当前项目的 narrative_structure.json 文件路径"""
+    """获取当前项目的 plot_structure.json 文件路径（叙事分析结果）"""
     project_path = _get_project_path()
-    narrative_file = project_path / "phase1_analysis" / "narrative_structure.json"
+    # 统一使用 plot_structure.json，与 NarrativeExtractor.save_results() 保持一致
+    narrative_file = project_path / "phase1_analysis" / "plot_structure.json"
     return narrative_file
 
 
@@ -121,11 +122,14 @@ def _get_narrative_extractor() -> Tuple[NarrativeExtractor, dict]:
     """
     获取 NarrativeExtractor 实例并加载已有数据
     
+    统一通过 NarrativeExtractor 的方法加载数据，保持与 Agent 工具层一致。
+    
     Returns:
         (extractor, raw_data): 提取器实例和原始JSON数据
     """
     project_path = _get_project_path()
-    narrative_file = project_path / "phase1_analysis" / "narrative_structure.json"
+    # 统一使用 plot_structure.json，与 NarrativeExtractor.save_results() 保持一致
+    narrative_file = project_path / "phase1_analysis" / "plot_structure.json"
     
     if not narrative_file.exists():
         raise HTTPException(
@@ -137,7 +141,7 @@ def _get_narrative_extractor() -> Tuple[NarrativeExtractor, dict]:
     output_manager = OutputManager(str(project_path))
     extractor = NarrativeExtractor(output_manager=output_manager)
     
-    # 加载已有数据到 extractor 的 state
+    # 通过 extractor 的 load_from_file 方法加载数据，保持一致性
     try:
         result = extractor.load_from_file()
         
