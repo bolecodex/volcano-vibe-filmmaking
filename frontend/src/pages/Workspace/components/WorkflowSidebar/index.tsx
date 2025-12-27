@@ -3,7 +3,7 @@
  * 显示项目信息和工作流程步骤
  */
 import { useNavigate } from 'react-router-dom';
-import { RefreshCw, Check, AlertCircle } from 'lucide-react';
+import { RefreshCw, Check, AlertCircle, Play } from 'lucide-react';
 import type { WorkflowStep, SubTask, StepStatus } from '@/types/workflow';
 
 interface WorkflowSidebarProps {
@@ -13,6 +13,7 @@ interface WorkflowSidebarProps {
   onRerun: (stepId: string, subTaskId?: string) => void;
   onSubTaskClick?: (stepId: string, subTaskId: string) => void;
   onStepClick?: (stepId: string) => void;
+  onStartStep?: (stepId: string) => void;
   disabled?: boolean;
 }
 
@@ -23,9 +24,18 @@ export default function WorkflowSidebar({
   onRerun,
   onSubTaskClick,
   onStepClick,
+  onStartStep,
   disabled = false,
 }: WorkflowSidebarProps) {
   const navigate = useNavigate();
+
+  // 检查前置步骤是否完成
+  const canStartStep = (stepId: string, stepIndex: number): boolean => {
+    if (stepIndex === 0) return true;
+    // 检查前一个步骤是否完成
+    const prevStep = steps[stepIndex - 1];
+    return prevStep?.status === 'completed';
+  };
 
   return (
     <aside className="w-52 bg-[#222225] border-r border-white/[0.08] flex flex-col flex-shrink-0">
@@ -59,6 +69,8 @@ export default function WorkflowSidebar({
               onRerun={onRerun}
               onSubTaskClick={onSubTaskClick}
               onStepClick={onStepClick}
+              onStartStep={onStartStep}
+              canStart={canStartStep(step.id, index)}
               disabled={disabled}
             />
           ))}
@@ -75,6 +87,8 @@ function WorkflowStepItem({
   onRerun,
   onSubTaskClick,
   onStepClick,
+  onStartStep,
+  canStart,
   disabled,
 }: {
   step: WorkflowStep;
@@ -82,6 +96,8 @@ function WorkflowStepItem({
   onRerun: (stepId: string, subTaskId?: string) => void;
   onSubTaskClick?: (stepId: string, subTaskId: string) => void;
   onStepClick?: (stepId: string) => void;
+  onStartStep?: (stepId: string) => void;
+  canStart: boolean;
   disabled: boolean;
 }) {
   const isPending = step.status === 'pending';
@@ -91,6 +107,13 @@ function WorkflowStepItem({
   
   // 如果步骤已完成且没有子任务，可以点击查看详情
   const canClickStep = isCompleted && !step.subTasks && onStepClick;
+  
+  // 检查该步骤是否可以启动（处于 pending 状态且前置条件满足）
+  const canStartThisStep = isPending && canStart && !disabled && onStartStep;
+  
+  // 需要显示启动按钮的步骤（剧情改编和分镜生成）
+  const showStartButton = canStartThisStep && 
+    (step.id === 'screenplay-adaptation' || step.id === 'storyboard-generation');
 
   return (
     <div className="relative">
@@ -106,7 +129,8 @@ function WorkflowStepItem({
           w-full text-left pl-8 pr-2 py-2 rounded-lg transition-all relative
           ${isInProgress ? 'bg-violet-500/10 border border-violet-500/20' : ''}
           ${isCompleted ? 'bg-green-500/5 border border-green-500/10' : ''}
-          ${isPending ? 'opacity-40' : ''}
+          ${isPending && !showStartButton ? 'opacity-40' : ''}
+          ${isPending && showStartButton ? 'opacity-80 border border-dashed border-cyan-500/30' : ''}
           ${isError ? 'bg-red-500/5 border border-red-500/20' : ''}
           ${canClickStep ? 'cursor-pointer hover:bg-green-500/10' : ''}
         `}
@@ -118,7 +142,8 @@ function WorkflowStepItem({
             flex items-center justify-center
             ${isCompleted ? 'bg-green-500' : ''}
             ${isInProgress ? 'bg-violet-500' : ''}
-            ${isPending ? 'bg-[#2a2a2e] border border-white/[0.08]' : ''}
+            ${isPending && !showStartButton ? 'bg-[#2a2a2e] border border-white/[0.08]' : ''}
+            ${isPending && showStartButton ? 'bg-cyan-500/20 border border-cyan-500/50' : ''}
             ${isError ? 'bg-red-500' : ''}
           `}
         >
@@ -127,7 +152,9 @@ function WorkflowStepItem({
             <span className="text-[8px] font-bold text-[#1a1a1d]">{step.stepNumber}</span>
           )}
           {isPending && (
-            <span className="text-[8px] font-bold text-zinc-500">{step.stepNumber}</span>
+            <span className={`text-[8px] font-bold ${showStartButton ? 'text-cyan-400' : 'text-zinc-500'}`}>
+              {step.stepNumber}
+            </span>
           )}
           {isError && <AlertCircle size={10} className="text-white" />}
         </div>
@@ -172,6 +199,22 @@ function WorkflowStepItem({
               />
             ))}
           </div>
+        )}
+        
+        {/* 启动按钮 - 对于可启动的步骤显示 */}
+        {showStartButton && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onStartStep?.(step.id);
+            }}
+            className="mt-2 w-full px-2 py-1.5 bg-cyan-500/20 hover:bg-cyan-500/30 
+                       text-cyan-400 text-[10px] rounded-md flex items-center justify-center gap-1.5
+                       transition-colors border border-cyan-500/30 hover:border-cyan-500/50"
+          >
+            <Play size={10} />
+            开始{step.name}
+          </button>
         )}
       </div>
     </div>

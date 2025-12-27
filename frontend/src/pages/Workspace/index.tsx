@@ -17,6 +17,7 @@ import CharacterPanel from './components/CharacterPanel';
 import WorldbuildingPanel from './components/WorldbuildingPanel';
 import NarrativePanel from './components/NarrativePanel';
 import ScreenplayPanel from './components/ScreenplayPanel';
+import StoryboardPanel from './components/StoryboardPanel';
 
 // Hooks
 import { useWorkflow } from './hooks/useWorkflow';
@@ -47,6 +48,9 @@ export default function WorkspacePage() {
   
   // 控制剧情改编面板显示
   const [isScreenplayPanelOpen, setIsScreenplayPanelOpen] = useState(false);
+  
+  // 控制分镜面板显示
+  const [isStoryboardPanelOpen, setIsStoryboardPanelOpen] = useState(false);
 
   // 获取当前项目信息
   const { data: currentProject, isLoading: projectLoading } = useQuery({
@@ -118,6 +122,12 @@ export default function WorkspacePage() {
     await workflow.refetch();
   }, [taskProgress, workflow]);
 
+  // 开始分镜生成
+  const handleStartStoryboard = useCallback(async () => {
+    await taskProgress.startTask('storyboard');
+    await workflow.refetch();
+  }, [taskProgress, workflow]);
+
   // 重新执行步骤
   const handleRerun = useCallback(async (stepId: string, subTaskId?: string) => {
     if (stepId === 'chapter-split') {
@@ -134,8 +144,11 @@ export default function WorkspacePage() {
     } else if (stepId === 'screenplay-adaptation') {
       // 重新执行剧情改编
       await handleStartScreenplay();
+    } else if (stepId === 'storyboard-generation') {
+      // 重新执行分镜生成
+      await handleStartStoryboard();
     }
-  }, [handleResplit, handleStartAnalysis, handleStartScreenplay, taskProgress, workflow]);
+  }, [handleResplit, handleStartAnalysis, handleStartScreenplay, handleStartStoryboard, taskProgress, workflow]);
 
   // 点击子任务查看详情
   const handleSubTaskClick = useCallback((stepId: string, subTaskId: string) => {
@@ -154,8 +167,19 @@ export default function WorkspacePage() {
   const handleStepClick = useCallback((stepId: string) => {
     if (stepId === 'screenplay-adaptation') {
       setIsScreenplayPanelOpen(true);
+    } else if (stepId === 'storyboard-generation') {
+      setIsStoryboardPanelOpen(true);
     }
   }, []);
+
+  // 启动步骤
+  const handleStartStep = useCallback(async (stepId: string) => {
+    if (stepId === 'screenplay-adaptation') {
+      await handleStartScreenplay();
+    } else if (stepId === 'storyboard-generation') {
+      await handleStartStoryboard();
+    }
+  }, [handleStartScreenplay, handleStartStoryboard]);
 
   // 检查是否需要显示初始化界面
   useEffect(() => {
@@ -323,6 +347,7 @@ export default function WorkspacePage() {
           onRerun={handleRerun}
           onSubTaskClick={handleSubTaskClick}
           onStepClick={handleStepClick}
+          onStartStep={handleStartStep}
           disabled={taskProgress.isProcessing}
         />
 
@@ -432,6 +457,13 @@ export default function WorkspacePage() {
       <ScreenplayPanel
         isOpen={isScreenplayPanelOpen}
         onClose={() => setIsScreenplayPanelOpen(false)}
+        projectPath={projectPath}
+      />
+
+      {/* 分镜面板 */}
+      <StoryboardPanel
+        isOpen={isStoryboardPanelOpen}
+        onClose={() => setIsStoryboardPanelOpen(false)}
         projectPath={projectPath}
       />
     </div>

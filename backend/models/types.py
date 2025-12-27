@@ -61,5 +61,6 @@ class TaskTypeEnum(str, Enum):
     NARRATIVE_EXTRACTION = "narrative_extraction"
     WORLDBUILDING_EXTRACTION = "worldbuilding_extraction"
     SCREENPLAY_GENERATION = "screenplay_generation"
+    STORYBOARD = "storyboard_generation"  # 分镜生成
     ANALYSIS_PHASE = "analysis_phase"
 

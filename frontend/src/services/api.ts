@@ -93,6 +93,28 @@ import type {
   ScreenplayRunResponse,
   ScreenplayGenerateRequest,
 } from '@/types/screenplay';
+import type {
+  StoryboardSummaryResponse,
+  StoryboardStatusResponse,
+  EpisodesListResponse as StoryboardEpisodesListResponse,
+  EpisodeDetailResponse as StoryboardEpisodeDetailResponse,
+  ScenesListResponse as StoryboardScenesListResponse,
+  SceneDetailResponse as StoryboardSceneDetailResponse,
+  FramesListResponse,
+  FrameDetailResponse,
+  FrameOperationResponse,
+  FrameSplitResponse,
+  FrameMergeResponse,
+  StoryboardRunResponse,
+  StoryboardResponse,
+  FrameCreateRequest,
+  FrameUpdateRequest,
+  SceneMetadataUpdateRequest,
+  FrameReorderRequest,
+  FrameMergeRequest,
+  FrameSplitRequest,
+  BatchFrameUpdateRequest,
+} from '@/types/storyboard';
 
 const API_BASE = 'http://127.0.0.1:8765';
 
@@ -1076,6 +1098,247 @@ class ApiService {
    */
   async deleteScreenplay(): Promise<{ success: boolean; message: string }> {
     const { data } = await this.client.delete('/screenplay');
+    return data;
+  }
+
+  // ========== 分镜管理 ==========
+
+  /**
+   * 获取分镜汇总
+   */
+  async getStoryboardSummary(): Promise<StoryboardSummaryResponse> {
+    const { data } = await this.client.get<StoryboardSummaryResponse>('/storyboard/summary');
+    return data;
+  }
+
+  /**
+   * 获取分镜状态（检查是否有分镜数据）
+   */
+  async getStoryboardStatus(): Promise<StoryboardStatusResponse> {
+    try {
+      const summaryData = await this.getStoryboardSummary();
+      if (summaryData.success && summaryData.data) {
+        return {
+          exists: true,
+          total_episodes: summaryData.data.total_episodes,
+          total_scenes: summaryData.data.total_scenes,
+          total_frames: summaryData.data.total_frames,
+          total_duration: summaryData.data.total_duration,
+        };
+      }
+      return { exists: false };
+    } catch {
+      return { exists: false };
+    }
+  }
+
+  /**
+   * 获取所有集列表
+   */
+  async getStoryboardEpisodes(): Promise<StoryboardEpisodesListResponse> {
+    const { data } = await this.client.get<StoryboardEpisodesListResponse>('/storyboard/episodes');
+    return data;
+  }
+
+  /**
+   * 获取指定集详情
+   */
+  async getStoryboardEpisode(episodeNumber: number): Promise<StoryboardEpisodeDetailResponse> {
+    const { data } = await this.client.get<StoryboardEpisodeDetailResponse>(`/storyboard/episodes/${episodeNumber}`);
+    return data;
+  }
+
+  /**
+   * 获取场景列表
+   */
+  async getStoryboardScenes(episodeNumber: number): Promise<StoryboardScenesListResponse> {
+    const { data } = await this.client.get<StoryboardScenesListResponse>(`/storyboard/episodes/${episodeNumber}/scenes`);
+    return data;
+  }
+
+  /**
+   * 获取场景详情
+   */
+  async getStoryboardScene(episodeNumber: number, sceneNumber: number): Promise<StoryboardSceneDetailResponse> {
+    const { data } = await this.client.get<StoryboardSceneDetailResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}`
+    );
+    return data;
+  }
+
+  /**
+   * 获取帧列表
+   */
+  async getStoryboardFrames(episodeNumber: number, sceneNumber: number): Promise<FramesListResponse> {
+    const { data } = await this.client.get<FramesListResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames`
+    );
+    return data;
+  }
+
+  /**
+   * 获取帧详情
+   */
+  async getStoryboardFrame(episodeNumber: number, sceneNumber: number, frameNumber: number): Promise<FrameDetailResponse> {
+    const { data } = await this.client.get<FrameDetailResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames/${frameNumber}`
+    );
+    return data;
+  }
+
+  /**
+   * 更新帧
+   */
+  async updateStoryboardFrame(
+    episodeNumber: number,
+    sceneNumber: number,
+    frameNumber: number,
+    updateData: FrameUpdateRequest
+  ): Promise<FrameOperationResponse> {
+    const { data } = await this.client.put<FrameOperationResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames/${frameNumber}`,
+      updateData
+    );
+    return data;
+  }
+
+  /**
+   * 删除帧
+   */
+  async deleteStoryboardFrame(
+    episodeNumber: number,
+    sceneNumber: number,
+    frameNumber: number
+  ): Promise<FrameOperationResponse> {
+    const { data } = await this.client.delete<FrameOperationResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames/${frameNumber}`
+    );
+    return data;
+  }
+
+  /**
+   * 添加帧
+   */
+  async createStoryboardFrame(
+    episodeNumber: number,
+    sceneNumber: number,
+    frameData: FrameCreateRequest,
+    position?: number
+  ): Promise<FrameOperationResponse> {
+    const { data } = await this.client.post<FrameOperationResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames`,
+      frameData,
+      { params: position !== undefined ? { position } : undefined }
+    );
+    return data;
+  }
+
+  /**
+   * 复制帧
+   */
+  async copyStoryboardFrame(
+    episodeNumber: number,
+    sceneNumber: number,
+    frameNumber: number,
+    targetPosition?: number
+  ): Promise<FrameOperationResponse> {
+    const { data } = await this.client.post<FrameOperationResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames/${frameNumber}/copy`,
+      null,
+      { params: targetPosition !== undefined ? { target_position: targetPosition } : undefined }
+    );
+    return data;
+  }
+
+  /**
+   * 重排序帧
+   */
+  async reorderStoryboardFrames(
+    episodeNumber: number,
+    sceneNumber: number,
+    frameOrder: number[]
+  ): Promise<StoryboardResponse> {
+    const { data } = await this.client.post<StoryboardResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames/reorder`,
+      { frame_order: frameOrder } as FrameReorderRequest
+    );
+    return data;
+  }
+
+  /**
+   * 拆分帧
+   */
+  async splitStoryboardFrame(
+    episodeNumber: number,
+    sceneNumber: number,
+    frameNumber: number,
+    splitAtDuration?: number
+  ): Promise<FrameSplitResponse> {
+    const { data } = await this.client.post<FrameSplitResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames/${frameNumber}/split`,
+      { split_at_duration: splitAtDuration } as FrameSplitRequest
+    );
+    return data;
+  }
+
+  /**
+   * 合并帧
+   */
+  async mergeStoryboardFrames(
+    episodeNumber: number,
+    sceneNumber: number,
+    frameNumbers: number[]
+  ): Promise<FrameMergeResponse> {
+    const { data } = await this.client.post<FrameMergeResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames/merge`,
+      { frame_numbers: frameNumbers } as FrameMergeRequest
+    );
+    return data;
+  }
+
+  /**
+   * 更新场景元数据
+   */
+  async updateStoryboardSceneMetadata(
+    episodeNumber: number,
+    sceneNumber: number,
+    updateData: SceneMetadataUpdateRequest
+  ): Promise<StoryboardResponse> {
+    const { data } = await this.client.put<StoryboardResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/metadata`,
+      updateData
+    );
+    return data;
+  }
+
+  /**
+   * 批量更新帧
+   */
+  async batchUpdateStoryboardFrames(
+    episodeNumber: number,
+    sceneNumber: number,
+    updates: BatchFrameUpdateRequest
+  ): Promise<StoryboardResponse> {
+    const { data } = await this.client.post<StoryboardResponse>(
+      `/storyboard/episodes/${episodeNumber}/scenes/${sceneNumber}/frames/batch-update`,
+      updates
+    );
+    return data;
+  }
+
+  /**
+   * 运行分镜生成（异步任务）
+   */
+  async runStoryboardGeneration(): Promise<StoryboardRunResponse> {
+    const { data } = await this.client.post<StoryboardRunResponse>('/storyboard/run');
+    return data;
+  }
+
+  /**
+   * 验证分镜数据
+   */
+  async validateStoryboard(): Promise<StoryboardResponse> {
+    const { data } = await this.client.post<StoryboardResponse>('/storyboard/validate');
     return data;
   }
 }

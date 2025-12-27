@@ -52,6 +52,14 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
     staleTime: 30000,
   });
 
+  // 获取分镜状态
+  const { data: storyboardStatus, refetch: refetchStoryboard } = useQuery({
+    queryKey: ['storyboardStatus', projectPath],
+    queryFn: () => api.getStoryboardStatus(),
+    enabled: enabled && !!projectPath && chaptersData?.success,
+    staleTime: 30000,
+  });
+
   // 刷新所有状态
   const refetchAll = useCallback(async () => {
     await Promise.all([
@@ -60,8 +68,9 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
       refetchWorldbuilding(),
       refetchNarrative(),
       refetchScreenplay(),
+      refetchStoryboard(),
     ]);
-  }, [refetchChapters, refetchCharacters, refetchWorldbuilding, refetchNarrative, refetchScreenplay]);
+  }, [refetchChapters, refetchCharacters, refetchWorldbuilding, refetchNarrative, refetchScreenplay, refetchStoryboard]);
 
   // 计算工作流步骤
   const steps = useMemo((): WorkflowStep[] => {
@@ -101,11 +110,17 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
     const screenplayScenes = screenplayStatus?.total_scenes || 0;
     const step3Status: StepStatus = screenplayExists ? 'completed' : 'pending';
 
-    // 第四步：风格提取（暂时标记为待开始）
-    const step4Status: StepStatus = 'pending';
+    // 第四步：分镜生成
+    const storyboardExists = storyboardStatus?.exists === true;
+    const storyboardEpisodes = storyboardStatus?.total_episodes || 0;
+    const storyboardFrames = storyboardStatus?.total_frames || 0;
+    const step4Status: StepStatus = storyboardExists ? 'completed' : 'pending';
 
-    // 第五步：配音角色（暂时标记为待开始）
+    // 第五步：风格提取（暂时标记为待开始）
     const step5Status: StepStatus = 'pending';
+
+    // 第六步：配音角色（暂时标记为待开始）
+    const step6Status: StepStatus = 'pending';
 
     const result: WorkflowStep[] = [
       {
@@ -157,23 +172,33 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
         canRerun: screenplayExists,
       },
       {
-        id: 'style-extraction',
+        id: 'storyboard-generation',
         stepNumber: 4,
-        name: '风格提取',
+        name: '分镜生成',
         status: step4Status,
+        result: storyboardExists ? {
+          stats: `${storyboardEpisodes}集 · ${storyboardFrames}帧`,
+        } : undefined,
+        canRerun: storyboardExists,
+      },
+      {
+        id: 'style-extraction',
+        stepNumber: 5,
+        name: '风格提取',
+        status: step5Status,
         canRerun: false,
       },
       {
         id: 'voice-extraction',
-        stepNumber: 5,
+        stepNumber: 6,
         name: '配音角色',
-        status: step5Status,
+        status: step6Status,
         canRerun: false,
       },
     ];
 
     return result;
-  }, [chaptersData, charactersStatus, worldbuildingStatus, narrativeStatus, screenplayStatus]);
+  }, [chaptersData, charactersStatus, worldbuildingStatus, narrativeStatus, screenplayStatus, storyboardStatus]);
 
   // 计算当前步骤
   const currentStep = useMemo(() => {

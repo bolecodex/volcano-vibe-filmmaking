@@ -4,7 +4,7 @@
  */
 import React, { useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FileText, Users, Globe, BookOpen, Palette, Mic } from 'lucide-react';
+import { FileText, Users, Globe, BookOpen, Palette, Mic, Film, Video } from 'lucide-react';
 import type { ProcessingState, LogEntry } from '@/types/workflow';
 
 interface ProcessingOverlayProps {
@@ -17,6 +17,8 @@ const TASK_ICONS: Record<string, React.ReactNode> = {
   'character': <Users size={16} className="text-violet-400" />,
   'worldbuilding': <Globe size={16} className="text-violet-400" />,
   'narrative': <BookOpen size={16} className="text-violet-400" />,
+  'screenplay': <Film size={16} className="text-violet-400" />,
+  'storyboard': <Video size={16} className="text-cyan-400" />,
   'style': <Palette size={16} className="text-violet-400" />,
   'voice': <Mic size={16} className="text-violet-400" />,
 };
@@ -190,6 +192,8 @@ function getTaskIcon(taskName: string): React.ReactNode {
   if (name.includes('角色')) return TASK_ICONS['character'];
   if (name.includes('世界观')) return TASK_ICONS['worldbuilding'];
   if (name.includes('叙事')) return TASK_ICONS['narrative'];
+  if (name.includes('剧') || name.includes('改编')) return TASK_ICONS['screenplay'];
+  if (name.includes('分镜')) return TASK_ICONS['storyboard'];
   if (name.includes('风格')) return TASK_ICONS['style'];
   if (name.includes('配音')) return TASK_ICONS['voice'];
   return TASK_ICONS['chapter'];

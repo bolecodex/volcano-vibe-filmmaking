@@ -38,14 +38,20 @@ from .prompts import (
 class StoryboardGenerator:
     """分镜脚本生成器"""
     
-    def __init__(self, output_manager: Optional[OutputManager] = None):
+    def __init__(
+        self, 
+        output_manager: Optional[OutputManager] = None,
+        progress_callback: Optional[callable] = None
+    ):
         """
         初始化生成器
         
         Args:
             output_manager: 输出管理器
+            progress_callback: 进度回调函数 (progress: int, message: str) -> None
         """
         self.output_manager = output_manager
+        self.progress_callback = progress_callback
         self.llm = None
         self.state = StoryboardState()
         self.config = StoryboardConfig()
@@ -58,6 +64,18 @@ class StoryboardGenerator:
         """设置配置"""
         self.config = config
         self.state.config = config
+    
+    def set_progress_callback(self, callback: callable):
+        """设置进度回调"""
+        self.progress_callback = callback
+    
+    def _report_progress(self, progress: int, message: str):
+        """报告进度"""
+        if self.progress_callback:
+            try:
+                self.progress_callback(progress, message)
+            except Exception:
+                pass  # 忽略回调错误
     
     # ========================================================================
     # 数据加载
@@ -345,7 +363,7 @@ class StoryboardGenerator:
         episode_data: Dict[str, Any]
     ) -> EpisodeStoryboard:
         """
-        生成单集的分镜脚本
+        生成单集的分镜脚本（带场景级进度）
         
         Args:
             episode_data: 集数据
@@ -358,20 +376,40 @@ class StoryboardGenerator:
         self.state.add_message(f"开始处理第 {episode_number} 集...")
         
         scenes = episode_data.get("scenes", [])
+        total_scenes = len(scenes)
         scene_storyboards = []
+        completed_scenes = 0
         
-        # 并发生成场景分镜
-        tasks = []
-        for scene_data in scenes:
+        # 并发生成场景分镜（带进度跟踪）
+        async def process_scene_with_tracking(scene_data, scene_idx):
+            nonlocal completed_scenes
             scene_info = self._parse_scene(scene_data, episode_number)
-            tasks.append(self.generate_scene_storyboard(scene_info))
+            scene_number = scene_info.get("scene_number", scene_idx + 1)
+            
+            try:
+                result = await self.generate_scene_storyboard(scene_info)
+                completed_scenes += 1
+                # 在每个场景完成时记录消息
+                self.state.add_message(
+                    f"  第{episode_number}集 场景{scene_number}/{total_scenes} 完成: {len(result.frames)} 帧"
+                )
+                return result
+            except Exception as e:
+                completed_scenes += 1
+                self.state.add_warning(f"  第{episode_number}集 场景{scene_number} 失败: {str(e)}")
+                return e
+        
+        tasks = [
+            process_scene_with_tracking(scene_data, idx) 
+            for idx, scene_data in enumerate(scenes)
+        ]
         
         # 并发执行
         if tasks:
-            scene_storyboards = await asyncio.gather(*tasks, return_exceptions=True)
+            results = await asyncio.gather(*tasks, return_exceptions=True)
             # 过滤异常
             scene_storyboards = [
-                s for s in scene_storyboards 
+                s for s in results 
                 if isinstance(s, SceneStoryboard)
             ]
         
@@ -395,27 +433,67 @@ class StoryboardGenerator:
     @traceable(name="StoryboardGenerator.generate_all_storyboards")
     async def generate_all_storyboards(self) -> List[EpisodeStoryboard]:
         """
-        并发生成所有集的分镜脚本
+        并发生成所有集的分镜脚本（带细粒度进度更新）
         
         Returns:
             所有集分镜列表
         """
         self.state.add_message("开始并发生成所有分镜...")
+        total_episodes = len(self.state.episodes_data)
         
-        # 创建所有集的任务
-        tasks = []
-        for episode_data in self.state.episodes_data:
-            tasks.append(self.generate_episode_storyboard(episode_data))
+        # 进度范围: 35% - 70%（共35%）
+        progress_start = 35
+        progress_range = 35
+        
+        self._report_progress(progress_start, f"开始生成 {total_episodes} 集分镜...")
+        
+        # 用于跟踪完成的集数
+        completed_episodes = 0
+        episode_results = []
         
         # 并发执行（限制并发数）
         semaphore = asyncio.Semaphore(self.config.max_concurrent_episodes)
         
-        async def limited_task(task):
+        async def process_episode_with_progress(episode_data, episode_idx):
+            nonlocal completed_episodes
+            
             async with semaphore:
-                return await task
+                episode_number = episode_data.get("episode_number", episode_idx + 1)
+                scenes_count = len(episode_data.get("scenes", []))
+                
+                self._report_progress(
+                    progress_start + int((episode_idx / total_episodes) * progress_range * 0.5),
+                    f"正在生成第 {episode_number}/{total_episodes} 集 ({scenes_count} 场景)..."
+                )
+                
+                try:
+                    result = await self.generate_episode_storyboard(episode_data)
+                    completed_episodes += 1
+                    
+                    # 每完成一集更新一次进度
+                    current_progress = progress_start + int((completed_episodes / total_episodes) * progress_range)
+                    self._report_progress(
+                        current_progress,
+                        f"已完成 {completed_episodes}/{total_episodes} 集 (第{episode_number}集: {result.total_frames} 帧)"
+                    )
+                    
+                    return result
+                except Exception as e:
+                    completed_episodes += 1
+                    self._report_progress(
+                        progress_start + int((completed_episodes / total_episodes) * progress_range),
+                        f"第 {episode_number} 集生成失败: {str(e)}"
+                    )
+                    return e
         
-        limited_tasks = [limited_task(t) for t in tasks]
-        results = await asyncio.gather(*limited_tasks, return_exceptions=True)
+        # 创建所有任务
+        tasks = [
+            process_episode_with_progress(episode_data, idx) 
+            for idx, episode_data in enumerate(self.state.episodes_data)
+        ]
+        
+        # 并发执行
+        results = await asyncio.gather(*tasks, return_exceptions=True)
         
         # 过滤异常
         self.state.episode_storyboards = [
@@ -427,6 +505,11 @@ class StoryboardGenerator:
         for i, r in enumerate(results):
             if isinstance(r, Exception):
                 self.state.add_error(f"第 {i+1} 集生成失败: {str(r)}")
+        
+        self._report_progress(
+            progress_start + progress_range,
+            f"分镜生成完成: {len(self.state.episode_storyboards)} 集, {self.state.total_frames} 帧"
+        )
         
         self.state.add_message(
             f"分镜生成完成: {len(self.state.episode_storyboards)} 集, "
