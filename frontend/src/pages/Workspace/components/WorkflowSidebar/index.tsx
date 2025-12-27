@@ -12,6 +12,7 @@ interface WorkflowSidebarProps {
   steps: WorkflowStep[];
   onRerun: (stepId: string, subTaskId?: string) => void;
   onSubTaskClick?: (stepId: string, subTaskId: string) => void;
+  onStepClick?: (stepId: string) => void;
   disabled?: boolean;
 }
 
@@ -21,6 +22,7 @@ export default function WorkflowSidebar({
   steps,
   onRerun,
   onSubTaskClick,
+  onStepClick,
   disabled = false,
 }: WorkflowSidebarProps) {
   const navigate = useNavigate();
@@ -56,6 +58,7 @@ export default function WorkflowSidebar({
               isLast={index === steps.length - 1}
               onRerun={onRerun}
               onSubTaskClick={onSubTaskClick}
+              onStepClick={onStepClick}
               disabled={disabled}
             />
           ))}
@@ -71,18 +74,23 @@ function WorkflowStepItem({
   isLast,
   onRerun,
   onSubTaskClick,
+  onStepClick,
   disabled,
 }: {
   step: WorkflowStep;
   isLast: boolean;
   onRerun: (stepId: string, subTaskId?: string) => void;
   onSubTaskClick?: (stepId: string, subTaskId: string) => void;
+  onStepClick?: (stepId: string) => void;
   disabled: boolean;
 }) {
   const isPending = step.status === 'pending';
   const isInProgress = step.status === 'in_progress';
   const isCompleted = step.status === 'completed';
   const isError = step.status === 'error';
+  
+  // 如果步骤已完成且没有子任务，可以点击查看详情
+  const canClickStep = isCompleted && !step.subTasks && onStepClick;
 
   return (
     <div className="relative">
@@ -93,12 +101,14 @@ function WorkflowStepItem({
 
       {/* 步骤按钮 */}
       <div
+        onClick={canClickStep ? () => onStepClick(step.id) : undefined}
         className={`
           w-full text-left pl-8 pr-2 py-2 rounded-lg transition-all relative
           ${isInProgress ? 'bg-violet-500/10 border border-violet-500/20' : ''}
           ${isCompleted ? 'bg-green-500/5 border border-green-500/10' : ''}
           ${isPending ? 'opacity-40' : ''}
           ${isError ? 'bg-red-500/5 border border-red-500/20' : ''}
+          ${canClickStep ? 'cursor-pointer hover:bg-green-500/10' : ''}
         `}
       >
         {/* 状态指示器 */}

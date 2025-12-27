@@ -12,6 +12,7 @@ const TASK_NAMES: Record<string, string> = {
   'characters': '角色提取',
   'worldbuilding': '世界观分析',
   'narrative': '叙事结构分析',
+  'screenplay': '剧情改编',
   'style': '风格提取',
   'voice': '配音角色提取',
 };
@@ -22,6 +23,7 @@ const TASK_DESCRIPTIONS: Record<string, string> = {
   'characters': '正在提取角色信息和关系...',
   'worldbuilding': '正在分析世界观设定...',
   'narrative': '正在分析叙事结构...',
+  'screenplay': '正在生成剧本改编...',
   'style': '正在提取文风特征...',
   'voice': '正在生成配音角色档案...',
 };
@@ -119,6 +121,11 @@ export function useTaskProgress(): UseTaskProgressReturn {
         case 'narrative':
           const narrativeResult = await api.runNarrativeExtraction();
           taskId = narrativeResult.task_id;
+          break;
+
+        case 'screenplay':
+          const screenplayResult = await api.runScreenplayGeneration();
+          taskId = screenplayResult.task_id!;
           break;
 
         default:

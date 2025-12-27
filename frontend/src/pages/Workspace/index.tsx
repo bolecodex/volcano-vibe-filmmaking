@@ -16,6 +16,7 @@ import ProcessingOverlay from './components/ProcessingOverlay';
 import CharacterPanel from './components/CharacterPanel';
 import WorldbuildingPanel from './components/WorldbuildingPanel';
 import NarrativePanel from './components/NarrativePanel';
+import ScreenplayPanel from './components/ScreenplayPanel';
 
 // Hooks
 import { useWorkflow } from './hooks/useWorkflow';
@@ -43,6 +44,9 @@ export default function WorkspacePage() {
   
   // 控制叙事结构面板显示
   const [isNarrativePanelOpen, setIsNarrativePanelOpen] = useState(false);
+  
+  // 控制剧情改编面板显示
+  const [isScreenplayPanelOpen, setIsScreenplayPanelOpen] = useState(false);
 
   // 获取当前项目信息
   const { data: currentProject, isLoading: projectLoading } = useQuery({
@@ -108,6 +112,12 @@ export default function WorkspacePage() {
     await workflow.refetch();
   }, [taskProgress, workflow]);
 
+  // 开始剧情改编
+  const handleStartScreenplay = useCallback(async () => {
+    await taskProgress.startTask('screenplay');
+    await workflow.refetch();
+  }, [taskProgress, workflow]);
+
   // 重新执行步骤
   const handleRerun = useCallback(async (stepId: string, subTaskId?: string) => {
     if (stepId === 'chapter-split') {
@@ -121,8 +131,11 @@ export default function WorkspacePage() {
         // 重新执行所有分析
         await handleStartAnalysis();
       }
+    } else if (stepId === 'screenplay-adaptation') {
+      // 重新执行剧情改编
+      await handleStartScreenplay();
     }
-  }, [handleResplit, handleStartAnalysis, taskProgress, workflow]);
+  }, [handleResplit, handleStartAnalysis, handleStartScreenplay, taskProgress, workflow]);
 
   // 点击子任务查看详情
   const handleSubTaskClick = useCallback((stepId: string, subTaskId: string) => {
@@ -134,6 +147,13 @@ export default function WorkspacePage() {
       } else if (subTaskId === 'narrative') {
         setIsNarrativePanelOpen(true);
       }
+    }
+  }, []);
+
+  // 点击步骤查看详情
+  const handleStepClick = useCallback((stepId: string) => {
+    if (stepId === 'screenplay-adaptation') {
+      setIsScreenplayPanelOpen(true);
     }
   }, []);
 
@@ -302,6 +322,7 @@ export default function WorkspacePage() {
           steps={workflow.steps}
           onRerun={handleRerun}
           onSubTaskClick={handleSubTaskClick}
+          onStepClick={handleStepClick}
           disabled={taskProgress.isProcessing}
         />
 
@@ -404,6 +425,13 @@ export default function WorkspacePage() {
       <NarrativePanel
         isOpen={isNarrativePanelOpen}
         onClose={() => setIsNarrativePanelOpen(false)}
+        projectPath={projectPath}
+      />
+
+      {/* 剧情改编面板 */}
+      <ScreenplayPanel
+        isOpen={isScreenplayPanelOpen}
+        onClose={() => setIsScreenplayPanelOpen(false)}
         projectPath={projectPath}
       />
     </div>

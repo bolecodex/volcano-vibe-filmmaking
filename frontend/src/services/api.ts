@@ -83,6 +83,16 @@ import type {
   TermCreateRequest,
   TermUpdateRequest,
 } from '@/types/worldbuilding';
+import type {
+  ScreenplaySummaryResponse,
+  ScreenplayEpisodesListResponse,
+  ScreenplayEpisodeDetailResponse,
+  ScreenplayScenesListResponse,
+  ScreenplayCharactersStatsResponse,
+  ScreenplayLocationsStatsResponse,
+  ScreenplayRunResponse,
+  ScreenplayGenerateRequest,
+} from '@/types/screenplay';
 
 const API_BASE = 'http://127.0.0.1:8765';
 
@@ -985,6 +995,87 @@ class ApiService {
     const { data } = await this.client.post<NarrativeRunResponse>('/narrative/run', null, {
       timeout: 600000,
     });
+    return data;
+  }
+
+  // ========== 剧情改编管理 ==========
+
+  /**
+   * 获取剧本摘要
+   */
+  async getScreenplaySummary(): Promise<ScreenplaySummaryResponse> {
+    const { data } = await this.client.get<ScreenplaySummaryResponse>('/screenplay/summary');
+    return data;
+  }
+
+  /**
+   * 获取剧本状态（检查是否已有剧本数据）
+   */
+  async getScreenplayStatus(): Promise<ScreenplaySummaryResponse> {
+    const { data } = await this.client.get<ScreenplaySummaryResponse>('/screenplay/summary');
+    return data;
+  }
+
+  /**
+   * 获取集数列表
+   */
+  async getScreenplayEpisodes(): Promise<ScreenplayEpisodesListResponse> {
+    const { data } = await this.client.get<ScreenplayEpisodesListResponse>('/screenplay/episodes');
+    return data;
+  }
+
+  /**
+   * 获取单集详情
+   */
+  async getScreenplayEpisodeDetail(episodeNumber: number): Promise<ScreenplayEpisodeDetailResponse> {
+    const { data } = await this.client.get<ScreenplayEpisodeDetailResponse>(`/screenplay/episodes/${episodeNumber}`);
+    return data;
+  }
+
+  /**
+   * 获取场景列表
+   */
+  async getScreenplayScenes(params?: {
+    episode_number?: number;
+    importance?: string;
+    character?: string;
+    location?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<ScreenplayScenesListResponse> {
+    const { data } = await this.client.get<ScreenplayScenesListResponse>('/screenplay/scenes', { params });
+    return data;
+  }
+
+  /**
+   * 获取剧本角色统计
+   */
+  async getScreenplayCharacters(): Promise<ScreenplayCharactersStatsResponse> {
+    const { data } = await this.client.get<ScreenplayCharactersStatsResponse>('/screenplay/characters');
+    return data;
+  }
+
+  /**
+   * 获取剧本地点统计
+   */
+  async getScreenplayLocations(): Promise<ScreenplayLocationsStatsResponse> {
+    const { data } = await this.client.get<ScreenplayLocationsStatsResponse>('/screenplay/locations');
+    return data;
+  }
+
+  /**
+   * 运行剧本生成（异步任务）
+   */
+  async runScreenplayGeneration(config?: ScreenplayGenerateRequest): Promise<ScreenplayRunResponse> {
+    const { data } = await this.client.post<ScreenplayRunResponse>('/screenplay/run', config || {});
+    return data;
+  }
+
+  /**
+   * 删除剧本数据
+   */
+  async deleteScreenplay(): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete('/screenplay');
     return data;
   }
 }

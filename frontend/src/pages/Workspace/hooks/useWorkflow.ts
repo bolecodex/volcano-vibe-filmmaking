@@ -44,6 +44,14 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
     staleTime: 30000,
   });
 
+  // 获取剧情改编状态
+  const { data: screenplayStatus, refetch: refetchScreenplay } = useQuery({
+    queryKey: ['screenplayStatus', projectPath],
+    queryFn: () => api.getScreenplayStatus(),
+    enabled: enabled && !!projectPath && chaptersData?.success,
+    staleTime: 30000,
+  });
+
   // 刷新所有状态
   const refetchAll = useCallback(async () => {
     await Promise.all([
@@ -51,8 +59,9 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
       refetchCharacters(),
       refetchWorldbuilding(),
       refetchNarrative(),
+      refetchScreenplay(),
     ]);
-  }, [refetchChapters, refetchCharacters, refetchWorldbuilding, refetchNarrative]);
+  }, [refetchChapters, refetchCharacters, refetchWorldbuilding, refetchNarrative, refetchScreenplay]);
 
   // 计算工作流步骤
   const steps = useMemo((): WorkflowStep[] => {
@@ -86,11 +95,17 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
       step2Status = 'in_progress';
     }
 
-    // 第三步：风格提取（暂时标记为待开始）
-    const step3Status: StepStatus = 'pending';
+    // 第三步：剧情改编
+    const screenplayExists = screenplayStatus?.has_data === true;
+    const screenplayEpisodes = screenplayStatus?.episodes_count || 0;
+    const screenplayScenes = screenplayStatus?.total_scenes || 0;
+    const step3Status: StepStatus = screenplayExists ? 'completed' : 'pending';
 
-    // 第四步：配音角色（暂时标记为待开始）
+    // 第四步：风格提取（暂时标记为待开始）
     const step4Status: StepStatus = 'pending';
+
+    // 第五步：配音角色（暂时标记为待开始）
+    const step5Status: StepStatus = 'pending';
 
     const result: WorkflowStep[] = [
       {
@@ -132,23 +147,33 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
         canRerun: allAnalysisComplete,
       },
       {
-        id: 'style-extraction',
+        id: 'screenplay-adaptation',
         stepNumber: 3,
-        name: '风格提取',
+        name: '剧情改编',
         status: step3Status,
+        result: screenplayExists ? {
+          stats: `${screenplayEpisodes}集 · ${screenplayScenes}场景`,
+        } : undefined,
+        canRerun: screenplayExists,
+      },
+      {
+        id: 'style-extraction',
+        stepNumber: 4,
+        name: '风格提取',
+        status: step4Status,
         canRerun: false,
       },
       {
         id: 'voice-extraction',
-        stepNumber: 4,
+        stepNumber: 5,
         name: '配音角色',
-        status: step4Status,
+        status: step5Status,
         canRerun: false,
       },
     ];
 
     return result;
-  }, [chaptersData, charactersStatus, worldbuildingStatus, narrativeStatus]);
+  }, [chaptersData, charactersStatus, worldbuildingStatus, narrativeStatus, screenplayStatus]);
 
   // 计算当前步骤
   const currentStep = useMemo(() => {
