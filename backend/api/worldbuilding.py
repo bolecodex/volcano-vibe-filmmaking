@@ -215,6 +215,11 @@ class TermUpdate(BaseModel):
     meaning: Optional[str] = None
 
 
+class SpeechStyleUpdate(BaseModel):
+    """更新语言风格请求"""
+    speech_style: str
+
+
 class VisualGuidelinesUpdate(BaseModel):
     """更新视觉指南请求"""
     overall_aesthetic: Optional[str] = None
@@ -2123,14 +2128,16 @@ async def delete_term(
 
 
 @router.put("/language-terms/speech-style", summary="更新语言风格")
-async def update_speech_style(speech_style: str = Query(..., description="语言风格描述")):
+async def update_speech_style(update_data: SpeechStyleUpdate):
     """
     更新语言风格
+    
+    - **speech_style**: 语言风格描述
     """
     try:
         extractor, _ = _get_worldbuilding_extractor()
         
-        result = extractor.update_speech_style(speech_style)
+        result = extractor.update_speech_style(update_data.speech_style)
         
         if not result.get("success"):
             raise HTTPException(status_code=400, detail=result.get("error"))
