@@ -142,6 +142,122 @@ class CreatureUpdate(BaseModel):
     relation_to_humans: Optional[str] = None
 
 
+# ============ 新增请求模型 ============
+
+class PowerLevelCreate(BaseModel):
+    """创建力量等级请求"""
+    name: str
+    level_number: int = 0
+    description: str = ""
+    abilities: List[str] = []
+    requirements: str = ""
+
+
+class PowerLevelUpdate(BaseModel):
+    """更新力量等级请求"""
+    level_number: Optional[int] = None
+    description: Optional[str] = None
+    abilities: Optional[List[str]] = None
+    requirements: Optional[str] = None
+
+
+class PowerSystemUpdate(BaseModel):
+    """更新力量体系请求"""
+    system_name: Optional[str] = None
+    system_type: Optional[str] = None
+    power_source: Optional[str] = None
+    rules_and_limits: Optional[List[str]] = None
+
+
+class HistoricalEventCreate(BaseModel):
+    """创建历史事件请求"""
+    name: str
+    time: str = ""
+    description: str = ""
+    impact: str = ""
+
+
+class HistoricalEventUpdate(BaseModel):
+    """更新历史事件请求"""
+    time: Optional[str] = None
+    description: Optional[str] = None
+    impact: Optional[str] = None
+
+
+class EraUpdate(BaseModel):
+    """更新时代设定请求"""
+    period_type: Optional[str] = None
+    period_name: Optional[str] = None
+    time_description: Optional[str] = None
+
+
+class HonorificCreate(BaseModel):
+    """创建称谓请求"""
+    term: str
+    usage: str = ""
+    social_level: str = ""
+
+
+class HonorificUpdate(BaseModel):
+    """更新称谓请求"""
+    usage: Optional[str] = None
+    social_level: Optional[str] = None
+
+
+class TermCreate(BaseModel):
+    """创建专有名词请求"""
+    term: str
+    meaning: str = ""
+
+
+class TermUpdate(BaseModel):
+    """更新专有名词请求"""
+    meaning: Optional[str] = None
+
+
+class VisualGuidelinesUpdate(BaseModel):
+    """更新视觉指南请求"""
+    overall_aesthetic: Optional[str] = None
+    architecture_style: Optional[str] = None
+    clothing_style: Optional[str] = None
+    weapon_style: Optional[str] = None
+    color_palette: Optional[List[str]] = None
+    lighting_atmosphere: Optional[str] = None
+    reference_inspirations: Optional[List[str]] = None
+    aesthetic_keywords: Optional[List[str]] = None
+
+
+class SocialClassCreate(BaseModel):
+    """创建社会阶层请求"""
+    name: str
+    characteristics: str = ""
+    population_ratio: str = ""
+
+
+class SocialClassUpdate(BaseModel):
+    """更新社会阶层请求"""
+    characteristics: Optional[str] = None
+    population_ratio: Optional[str] = None
+
+
+class CulturalPracticeCreate(BaseModel):
+    """创建文化习俗请求"""
+    name: str
+    practice_type: str = "custom"
+    description: str = ""
+
+
+class CulturalPracticeUpdate(BaseModel):
+    """更新文化习俗请求"""
+    practice_type: Optional[str] = None
+    description: Optional[str] = None
+
+
+class SocietyUpdate(BaseModel):
+    """更新社会体系请求"""
+    political_structure: Optional[str] = None
+
+
 def _get_project_path() -> Path:
     """获取当前项目路径"""
     service = get_project_service()
@@ -1410,4 +1526,988 @@ async def delete_creature_item(
             status_code=500,
             detail=f"删除生物失败: {str(e)}"
         )
+
+
+# ============ 力量体系 CRUD 接口 ============
+
+@router.get("/power-system/levels", summary="获取力量等级列表")
+async def get_power_levels():
+    """
+    获取力量等级列表
+    
+    返回力量体系的所有等级信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        result = extractor.list_power_levels()
+        
+        return {
+            "success": True,
+            "message": "获取力量等级列表成功",
+            **result
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取力量等级失败: {str(e)}")
+
+
+@router.get("/power-system/levels/{level_name}", summary="获取力量等级详情")
+async def get_power_level_detail(
+    level_name: str = PathParam(..., description="等级名称")
+):
+    """
+    获取指定力量等级的详细信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        result = extractor.get_power_level(level_name)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        return {
+            "success": True,
+            "message": "获取力量等级详情成功",
+            "level": result.get("level")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取力量等级详情失败: {str(e)}")
+
+
+@router.post("/power-system/levels", summary="创建力量等级")
+async def create_power_level(level_data: PowerLevelCreate):
+    """
+    创建新力量等级
+    
+    - **name**: 等级名称（必需）
+    - **level_number**: 等级序号（用于排序）
+    - **description**: 描述
+    - **abilities**: 该等级能力列表
+    - **requirements**: 晋级条件
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_power_level(
+            name=level_data.name,
+            level_number=level_data.level_number,
+            description=level_data.description,
+            abilities=level_data.abilities,
+            requirements=level_data.requirements
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "level": result.get("level")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建力量等级失败: {str(e)}")
+
+
+@router.put("/power-system/levels/{level_name}", summary="更新力量等级")
+async def update_power_level(
+    level_name: str = PathParam(..., description="等级名称"),
+    update_data: PowerLevelUpdate = None
+):
+    """
+    更新力量等级信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            kwargs = update_data.model_dump(exclude_none=True)
+        
+        result = extractor.update_power_level(level_name, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "level": result.get("level")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新力量等级失败: {str(e)}")
+
+
+@router.delete("/power-system/levels/{level_name}", summary="删除力量等级")
+async def delete_power_level(
+    level_name: str = PathParam(..., description="等级名称")
+):
+    """
+    删除力量等级
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_power_level(level_name)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_level": result.get("deleted_level")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除力量等级失败: {str(e)}")
+
+
+@router.put("/power-system", summary="更新力量体系基本信息")
+async def update_power_system(update_data: PowerSystemUpdate):
+    """
+    更新力量体系基本信息
+    
+    - **system_name**: 体系名称
+    - **system_type**: 体系类型 (cultivation/magic/technology/martial/none)
+    - **power_source**: 力量来源
+    - **rules_and_limits**: 规则与限制列表
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.update_power_system(
+            system_name=update_data.system_name,
+            system_type=update_data.system_type,
+            power_source=update_data.power_source,
+            rules_and_limits=update_data.rules_and_limits
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "power_system": result.get("power_system")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新力量体系失败: {str(e)}")
+
+
+# ============ 历史事件 CRUD 接口 ============
+
+@router.get("/era/events", summary="获取历史事件列表")
+async def get_historical_events():
+    """
+    获取历史事件列表
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        result = extractor.list_historical_events()
+        
+        return {
+            "success": True,
+            "message": "获取历史事件列表成功",
+            **result
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取历史事件失败: {str(e)}")
+
+
+@router.get("/era/events/{event_name}", summary="获取历史事件详情")
+async def get_historical_event_detail(
+    event_name: str = PathParam(..., description="事件名称")
+):
+    """
+    获取指定历史事件的详细信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        result = extractor.get_historical_event(event_name)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        return {
+            "success": True,
+            "message": "获取历史事件详情成功",
+            "event": result.get("event")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取历史事件详情失败: {str(e)}")
+
+
+@router.post("/era/events", summary="创建历史事件")
+async def create_historical_event(event_data: HistoricalEventCreate):
+    """
+    创建新历史事件
+    
+    - **name**: 事件名称（必需）
+    - **time**: 发生时间
+    - **description**: 事件描述
+    - **impact**: 对世界的影响
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_historical_event(
+            name=event_data.name,
+            time=event_data.time,
+            description=event_data.description,
+            impact=event_data.impact
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "event": result.get("event")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建历史事件失败: {str(e)}")
+
+
+@router.put("/era/events/{event_name}", summary="更新历史事件")
+async def update_historical_event(
+    event_name: str = PathParam(..., description="事件名称"),
+    update_data: HistoricalEventUpdate = None
+):
+    """
+    更新历史事件信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            kwargs = update_data.model_dump(exclude_none=True)
+        
+        result = extractor.update_historical_event(event_name, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "event": result.get("event")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新历史事件失败: {str(e)}")
+
+
+@router.delete("/era/events/{event_name}", summary="删除历史事件")
+async def delete_historical_event(
+    event_name: str = PathParam(..., description="事件名称")
+):
+    """
+    删除历史事件
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_historical_event(event_name)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_event": result.get("deleted_event")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除历史事件失败: {str(e)}")
+
+
+@router.put("/era", summary="更新时代设定")
+async def update_era(update_data: EraUpdate):
+    """
+    更新时代设定基本信息
+    
+    - **period_type**: 时代类型 (ancient/medieval/modern/future/fantasy)
+    - **period_name**: 时代名称
+    - **time_description**: 时间描述
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.update_era(
+            period_type=update_data.period_type,
+            period_name=update_data.period_name,
+            time_description=update_data.time_description
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "era": result.get("era")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新时代设定失败: {str(e)}")
+
+
+# ============ 语言术语 - 称谓 CRUD 接口 ============
+
+@router.get("/language-terms/honorifics", summary="获取称谓列表")
+async def get_honorifics():
+    """
+    获取称谓列表
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        result = extractor.list_honorifics()
+        
+        return {
+            "success": True,
+            "message": "获取称谓列表成功",
+            **result
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取称谓失败: {str(e)}")
+
+
+@router.post("/language-terms/honorifics", summary="创建称谓")
+async def create_honorific(honorific_data: HonorificCreate):
+    """
+    创建新称谓
+    
+    - **term**: 称谓（必需）
+    - **usage**: 使用场景
+    - **social_level**: 对应社会等级
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_honorific(
+            term=honorific_data.term,
+            usage=honorific_data.usage,
+            social_level=honorific_data.social_level
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "honorific": result.get("honorific")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建称谓失败: {str(e)}")
+
+
+@router.put("/language-terms/honorifics/{term}", summary="更新称谓")
+async def update_honorific(
+    term: str = PathParam(..., description="称谓"),
+    update_data: HonorificUpdate = None
+):
+    """
+    更新称谓信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            kwargs = update_data.model_dump(exclude_none=True)
+        
+        result = extractor.update_honorific(term, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "honorific": result.get("honorific")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新称谓失败: {str(e)}")
+
+
+@router.delete("/language-terms/honorifics/{term}", summary="删除称谓")
+async def delete_honorific(
+    term: str = PathParam(..., description="称谓")
+):
+    """
+    删除称谓
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_honorific(term)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_honorific": result.get("deleted_honorific")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除称谓失败: {str(e)}")
+
+
+# ============ 语言术语 - 专有名词 CRUD 接口 ============
+
+@router.get("/language-terms/terms", summary="获取专有名词列表")
+async def get_terms():
+    """
+    获取专有名词列表
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        result = extractor.list_terms()
+        
+        return {
+            "success": True,
+            "message": "获取专有名词列表成功",
+            **result
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取专有名词失败: {str(e)}")
+
+
+@router.post("/language-terms/terms", summary="创建专有名词")
+async def create_term(term_data: TermCreate):
+    """
+    创建新专有名词
+    
+    - **term**: 术语（必需）
+    - **meaning**: 含义
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_term(
+            term=term_data.term,
+            meaning=term_data.meaning
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "term": result.get("term")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建专有名词失败: {str(e)}")
+
+
+@router.put("/language-terms/terms/{term}", summary="更新专有名词")
+async def update_term(
+    term: str = PathParam(..., description="术语"),
+    update_data: TermUpdate = None
+):
+    """
+    更新专有名词信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            kwargs = update_data.model_dump(exclude_none=True)
+        
+        result = extractor.update_term(term, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "term": result.get("term")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新专有名词失败: {str(e)}")
+
+
+@router.delete("/language-terms/terms/{term}", summary="删除专有名词")
+async def delete_term(
+    term: str = PathParam(..., description="术语")
+):
+    """
+    删除专有名词
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_term(term)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_term": result.get("deleted_term")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除专有名词失败: {str(e)}")
+
+
+@router.put("/language-terms/speech-style", summary="更新语言风格")
+async def update_speech_style(speech_style: str = Query(..., description="语言风格描述")):
+    """
+    更新语言风格
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.update_speech_style(speech_style)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "speech_style": result.get("speech_style")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新语言风格失败: {str(e)}")
+
+
+# ============ 视觉指南 CRUD 接口 ============
+
+@router.put("/visual-guidelines", summary="更新视觉指南")
+async def update_visual_guidelines(update_data: VisualGuidelinesUpdate):
+    """
+    更新视觉指南
+    
+    - **overall_aesthetic**: 整体美学风格
+    - **architecture_style**: 建筑风格
+    - **clothing_style**: 服饰风格
+    - **weapon_style**: 武器风格
+    - **color_palette**: 主色调列表
+    - **lighting_atmosphere**: 光影氛围
+    - **reference_inspirations**: 参考灵感来源列表
+    - **aesthetic_keywords**: 美学关键词列表
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.update_visual_guidelines(
+            overall_aesthetic=update_data.overall_aesthetic,
+            architecture_style=update_data.architecture_style,
+            clothing_style=update_data.clothing_style,
+            weapon_style=update_data.weapon_style,
+            color_palette=update_data.color_palette,
+            lighting_atmosphere=update_data.lighting_atmosphere,
+            reference_inspirations=update_data.reference_inspirations,
+            aesthetic_keywords=update_data.aesthetic_keywords
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "visual_guidelines": result.get("visual_guidelines")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新视觉指南失败: {str(e)}")
+
+
+@router.post("/visual-guidelines/keywords", summary="添加美学关键词")
+async def add_aesthetic_keyword(keyword: str = Query(..., description="关键词")):
+    """
+    添加美学关键词
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.add_aesthetic_keyword(keyword)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "aesthetic_keywords": result.get("aesthetic_keywords")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"添加美学关键词失败: {str(e)}")
+
+
+@router.delete("/visual-guidelines/keywords/{keyword}", summary="删除美学关键词")
+async def remove_aesthetic_keyword(
+    keyword: str = PathParam(..., description="关键词")
+):
+    """
+    删除美学关键词
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.remove_aesthetic_keyword(keyword)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "aesthetic_keywords": result.get("aesthetic_keywords")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除美学关键词失败: {str(e)}")
+
+
+# ============ 社会体系 - 社会阶层 CRUD 接口 ============
+
+@router.get("/society/classes", summary="获取社会阶层列表")
+async def get_social_classes():
+    """
+    获取社会阶层列表
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        result = extractor.list_social_classes()
+        
+        return {
+            "success": True,
+            "message": "获取社会阶层列表成功",
+            **result
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取社会阶层失败: {str(e)}")
+
+
+@router.post("/society/classes", summary="创建社会阶层")
+async def create_social_class(class_data: SocialClassCreate):
+    """
+    创建新社会阶层
+    
+    - **name**: 阶层名称（必需）
+    - **characteristics**: 特征描述
+    - **population_ratio**: 大致比例
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_social_class(
+            name=class_data.name,
+            characteristics=class_data.characteristics,
+            population_ratio=class_data.population_ratio
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "social_class": result.get("social_class")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建社会阶层失败: {str(e)}")
+
+
+@router.put("/society/classes/{class_name}", summary="更新社会阶层")
+async def update_social_class(
+    class_name: str = PathParam(..., description="阶层名称"),
+    update_data: SocialClassUpdate = None
+):
+    """
+    更新社会阶层信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            kwargs = update_data.model_dump(exclude_none=True)
+        
+        result = extractor.update_social_class(class_name, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "social_class": result.get("social_class")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新社会阶层失败: {str(e)}")
+
+
+@router.delete("/society/classes/{class_name}", summary="删除社会阶层")
+async def delete_social_class(
+    class_name: str = PathParam(..., description="阶层名称")
+):
+    """
+    删除社会阶层
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_social_class(class_name)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_class": result.get("deleted_class")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除社会阶层失败: {str(e)}")
+
+
+# ============ 社会体系 - 文化习俗 CRUD 接口 ============
+
+@router.get("/society/practices", summary="获取文化习俗列表")
+async def get_cultural_practices():
+    """
+    获取文化习俗列表
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        result = extractor.list_cultural_practices()
+        
+        return {
+            "success": True,
+            "message": "获取文化习俗列表成功",
+            **result
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取文化习俗失败: {str(e)}")
+
+
+@router.post("/society/practices", summary="创建文化习俗")
+async def create_cultural_practice(practice_data: CulturalPracticeCreate):
+    """
+    创建新文化习俗
+    
+    - **name**: 习俗名称（必需）
+    - **practice_type**: 类型 (festival/ritual/taboo/custom)
+    - **description**: 描述
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_cultural_practice(
+            name=practice_data.name,
+            practice_type=practice_data.practice_type,
+            description=practice_data.description
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "cultural_practice": result.get("cultural_practice")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建文化习俗失败: {str(e)}")
+
+
+@router.put("/society/practices/{practice_name}", summary="更新文化习俗")
+async def update_cultural_practice(
+    practice_name: str = PathParam(..., description="习俗名称"),
+    update_data: CulturalPracticeUpdate = None
+):
+    """
+    更新文化习俗信息
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            kwargs = update_data.model_dump(exclude_none=True)
+        
+        result = extractor.update_cultural_practice(practice_name, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "cultural_practice": result.get("cultural_practice")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新文化习俗失败: {str(e)}")
+
+
+@router.delete("/society/practices/{practice_name}", summary="删除文化习俗")
+async def delete_cultural_practice(
+    practice_name: str = PathParam(..., description="习俗名称")
+):
+    """
+    删除文化习俗
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_cultural_practice(practice_name)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=404, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_practice": result.get("deleted_practice")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除文化习俗失败: {str(e)}")
+
+
+@router.put("/society", summary="更新社会体系基本信息")
+async def update_society(update_data: SocietyUpdate):
+    """
+    更新社会体系基本信息
+    
+    - **political_structure**: 政治结构描述
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.update_society(
+            political_structure=update_data.political_structure
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=400, detail=result.get("error"))
+        
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "society": result.get("society")
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新社会体系失败: {str(e)}")
 

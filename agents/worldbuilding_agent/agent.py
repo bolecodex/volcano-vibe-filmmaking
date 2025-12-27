@@ -67,15 +67,19 @@ class WorldbuildingAgent:
             verbose: 是否输出详细日志
             chapters_per_group: 每组章节数（默认 10）
         """
+        print("[DEBUG] WorldbuildingAgent.__init__() 开始", flush=True)
         self.verbose = verbose
         
         # 处理输出管理器
+        print("[DEBUG] 设置 OutputManager...", flush=True)
         if output_manager:
             self.output_manager = output_manager
         else:
             self.output_manager = OutputManager(work_dir)
+        print(f"[DEBUG] OutputManager root_dir: {self.output_manager.root_dir}", flush=True)
         
         # 创建 LLM
+        print("[DEBUG] 创建 LLM...", flush=True)
         if llm_config:
             if model:
                 llm_config.model = model
@@ -86,23 +90,29 @@ class WorldbuildingAgent:
             self.llm = config.create_llm()
         else:
             self.llm = create_llm()
+        print(f"[DEBUG] LLM 创建完成: {type(self.llm).__name__}", flush=True)
         
         # 初始化状态
+        print("[DEBUG] 初始化状态...", flush=True)
         self.state = WorldbuildingState()
         self.state.chapters_per_group = chapters_per_group
         
         # 创建提取器并设置 LLM
+        print("[DEBUG] 创建 WorldbuildingExtractor...", flush=True)
         self.extractor = WorldbuildingExtractor(
             output_manager=self.output_manager,
             state=self.state
         )
         self.extractor.set_llm(self.llm)
+        print("[DEBUG] Extractor 创建完成", flush=True)
         
         # 消息日志
         self.messages: list = []
         
         # 创建 DeepAgent
+        print("[DEBUG] 创建 DeepAgent...", flush=True)
         self._create_agent()
+        print("[DEBUG] WorldbuildingAgent.__init__() 完成", flush=True)
     
     def _log(self, message: str):
         """输出日志"""
@@ -113,22 +123,37 @@ class WorldbuildingAgent:
     
     def _create_agent(self):
         """创建 DeepAgent"""
-        from deepagents import create_deep_agent
-        from deepagents.backends import FilesystemBackend
+        import traceback
         
-        # 创建工具
-        tools = create_agent_tools(self)
-        
-        # 配置后端
-        backend = FilesystemBackend(root_dir=str(self.output_manager.root_dir))
-        
-        # 创建 agent
-        self.agent = create_deep_agent(
-            model=self.llm,
-            tools=tools,
-            system_prompt=AGENT_SYSTEM_PROMPT,
-            backend=backend
-        )
+        print("[DEBUG] _create_agent() 开始", flush=True)
+        try:
+            print("[DEBUG]   导入 deepagents...", flush=True)
+            from deepagents import create_deep_agent
+            from deepagents.backends import FilesystemBackend
+            print("[DEBUG]   deepagents 导入成功", flush=True)
+            
+            # 创建工具
+            print("[DEBUG]   创建工具...", flush=True)
+            tools = create_agent_tools(self)
+            print(f"[DEBUG]   工具数量: {len(tools)}", flush=True)
+            
+            # 配置后端
+            print("[DEBUG]   配置后端...", flush=True)
+            backend = FilesystemBackend(root_dir=str(self.output_manager.root_dir))
+            
+            # 创建 agent
+            print("[DEBUG]   创建 deep_agent...", flush=True)
+            self.agent = create_deep_agent(
+                model=self.llm,
+                tools=tools,
+                system_prompt=AGENT_SYSTEM_PROMPT,
+                backend=backend
+            )
+            print("[DEBUG] _create_agent() 完成", flush=True)
+        except Exception as e:
+            print(f"[DEBUG] _create_agent() 异常: {e}", flush=True)
+            print(f"[DEBUG] 完整错误:\n{traceback.format_exc()}", flush=True)
+            raise
     
     # ========================================================================
     # 公共接口
@@ -203,11 +228,16 @@ class WorldbuildingAgent:
         Returns:
             处理结果
         """
+        import traceback
+        
+        print("[DEBUG] process_direct() 开始执行", flush=True)
+        
         self._log("\n" + "=" * 60)
         self._log("🌍 世界观构建 - 直接模式")
         self._log("=" * 60)
         
         # 检查项目是否已初始化
+        print(f"[DEBUG] 检查项目初始化状态: {self.output_manager.is_initialized}", flush=True)
         if not self.output_manager.is_initialized:
             return {
                 "success": False,
@@ -215,6 +245,7 @@ class WorldbuildingAgent:
             }
         
         # 重置状态
+        print("[DEBUG] 重置状态...", flush=True)
         self.state = WorldbuildingState()
         self.state.chapters_per_group = 10
         self.extractor.state = self.state
@@ -224,23 +255,31 @@ class WorldbuildingAgent:
         
         try:
             # 1. 加载章节
+            print("[DEBUG] 步骤1: 加载章节...", flush=True)
             self._log("\n📂 加载章节...")
             load_result = self.extractor.load_chapters_from_project()
             self._log(f"   共 {load_result['chapter_count']} 个章节，分 {load_result['num_groups']} 组")
+            print(f"[DEBUG] 章节加载完成: {load_result}", flush=True)
             
             # 2. 加载人物数据
+            print("[DEBUG] 步骤2: 加载人物数据...", flush=True)
             self._log("\n👤 加载人物数据...")
             char_result = self.extractor.load_characters()
             self._log(f"   共 {char_result['character_count']} 个角色")
+            print(f"[DEBUG] 人物加载完成: {char_result.get('character_count')} 个角色", flush=True)
             
             # 3. 加载叙事数据（可选）
+            print("[DEBUG] 步骤3: 加载叙事数据...", flush=True)
             self._log("\n📖 加载叙事数据...")
             narr_result = self.extractor.load_narrative()
             self._log(f"   叙事数据: {'已加载' if narr_result.get('has_narrative') else '未找到'}")
+            print(f"[DEBUG] 叙事数据: has_narrative={narr_result.get('has_narrative')}", flush=True)
             
             # 4. 执行完整分析
+            print("[DEBUG] 步骤4: 执行分层分析...", flush=True)
             self._log("\n🔄 执行分层分析...")
             analysis_result = self.extractor.run_full_analysis()
+            print(f"[DEBUG] 分析结果: success={analysis_result.get('success')}", flush=True)
             
             if analysis_result.get("success"):
                 self._log("\n✅ 分析完成！")
@@ -259,6 +298,7 @@ class WorldbuildingAgent:
             
             self._log("\n" + "=" * 60)
             
+            print("[DEBUG] process_direct() 执行完成", flush=True)
             return {
                 "success": analysis_result.get("success", False),
                 "state": self.state.to_dict(),
@@ -266,6 +306,8 @@ class WorldbuildingAgent:
             }
             
         except Exception as e:
+            print(f"[DEBUG] process_direct() 异常: {e}", flush=True)
+            print(f"[DEBUG] 完整错误信息:\n{traceback.format_exc()}", flush=True)
             self._log(f"\n❌ 执行出错: {str(e)}")
             return {
                 "success": False,

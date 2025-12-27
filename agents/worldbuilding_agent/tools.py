@@ -1239,6 +1239,850 @@ def create_agent_tools(agent: "WorldbuildingAgent"):
         return json.dumps(result, ensure_ascii=False, indent=2)
     
     # ========================================================================
+    # CRUD 管理工具 - 力量体系
+    # ========================================================================
+    
+    @tool
+    def list_power_levels() -> str:
+        """
+        列出所有力量等级
+        
+        Returns:
+            力量等级列表（JSON格式）
+        """
+        result = agent.extractor.list_power_levels()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_power_level_detail(name: str) -> str:
+        """
+        获取指定力量等级的详细信息
+        
+        Args:
+            name: 力量等级名称
+            
+        Returns:
+            力量等级详情（JSON格式）
+        """
+        result = agent.extractor.get_power_level(name)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_power_level(
+        name: str,
+        level_number: int = 0,
+        description: str = "",
+        abilities: str = "",
+        requirements: str = ""
+    ) -> str:
+        """
+        创建新力量等级
+        
+        Args:
+            name: 等级名称（必需）
+            level_number: 等级序号（用于排序）
+            description: 描述
+            abilities: 该等级能力（逗号分隔）
+            requirements: 晋级条件
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        abilities_list = [a.strip() for a in abilities.split(",") if a.strip()] if abilities else []
+        
+        result = agent.extractor.create_power_level(
+            name=name,
+            level_number=level_number,
+            description=description,
+            abilities=abilities_list,
+            requirements=requirements
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建力量等级: {name}")
+        else:
+            agent._log(f"❌ 创建力量等级失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_power_level(
+        name: str,
+        level_number: int = None,
+        description: str = "",
+        requirements: str = ""
+    ) -> str:
+        """
+        更新力量等级信息
+        
+        Args:
+            name: 等级名称（用于定位）
+            level_number: 新的等级序号
+            description: 新的描述
+            requirements: 新的晋级条件
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if level_number is not None:
+            kwargs["level_number"] = level_number
+        if description:
+            kwargs["description"] = description
+        if requirements:
+            kwargs["requirements"] = requirements
+        
+        result = agent.extractor.update_power_level(name, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新力量等级: {name}")
+        else:
+            agent._log(f"❌ 更新力量等级失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_power_level(name: str) -> str:
+        """
+        删除力量等级
+        
+        Args:
+            name: 等级名称
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_power_level(name)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除力量等级: {name}")
+        else:
+            agent._log(f"❌ 删除力量等级失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_power_system(
+        system_name: str = "",
+        system_type: str = "",
+        power_source: str = "",
+        rules_and_limits: str = ""
+    ) -> str:
+        """
+        更新力量体系基本信息
+        
+        Args:
+            system_name: 体系名称
+            system_type: 体系类型 (cultivation/magic/technology/martial/none)
+            power_source: 力量来源
+            rules_and_limits: 规则与限制（逗号分隔）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        rules_list = [r.strip() for r in rules_and_limits.split(",") if r.strip()] if rules_and_limits else None
+        
+        result = agent.extractor.update_power_system(
+            system_name=system_name if system_name else None,
+            system_type=system_type if system_type else None,
+            power_source=power_source if power_source else None,
+            rules_and_limits=rules_list
+        )
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新力量体系")
+        else:
+            agent._log(f"❌ 更新力量体系失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 历史事件
+    # ========================================================================
+    
+    @tool
+    def list_historical_events() -> str:
+        """
+        列出所有历史事件
+        
+        Returns:
+            历史事件列表（JSON格式）
+        """
+        result = agent.extractor.list_historical_events()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_historical_event_detail(name: str) -> str:
+        """
+        获取指定历史事件的详细信息
+        
+        Args:
+            name: 事件名称
+            
+        Returns:
+            事件详情（JSON格式）
+        """
+        result = agent.extractor.get_historical_event(name)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_historical_event(
+        name: str,
+        time: str = "",
+        description: str = "",
+        impact: str = ""
+    ) -> str:
+        """
+        创建新历史事件
+        
+        Args:
+            name: 事件名称（必需）
+            time: 发生时间
+            description: 事件描述
+            impact: 对世界的影响
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        result = agent.extractor.create_historical_event(
+            name=name,
+            time=time,
+            description=description,
+            impact=impact
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建历史事件: {name}")
+        else:
+            agent._log(f"❌ 创建历史事件失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_historical_event(
+        name: str,
+        time: str = "",
+        description: str = "",
+        impact: str = ""
+    ) -> str:
+        """
+        更新历史事件信息
+        
+        Args:
+            name: 事件名称（用于定位）
+            time: 新的发生时间
+            description: 新的事件描述
+            impact: 新的影响说明
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if time:
+            kwargs["time"] = time
+        if description:
+            kwargs["description"] = description
+        if impact:
+            kwargs["impact"] = impact
+        
+        result = agent.extractor.update_historical_event(name, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新历史事件: {name}")
+        else:
+            agent._log(f"❌ 更新历史事件失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_historical_event(name: str) -> str:
+        """
+        删除历史事件
+        
+        Args:
+            name: 事件名称
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_historical_event(name)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除历史事件: {name}")
+        else:
+            agent._log(f"❌ 删除历史事件失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 时代设定
+    # ========================================================================
+    
+    @tool
+    def get_era() -> str:
+        """
+        获取时代设定
+        
+        Returns:
+            时代设定详情（JSON格式）
+        """
+        result = agent.extractor.get_era()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_era(
+        period_type: str = "",
+        period_name: str = "",
+        time_description: str = ""
+    ) -> str:
+        """
+        更新时代设定基本信息
+        
+        Args:
+            period_type: 时代类型 (ancient/medieval/modern/future/fantasy)
+            period_name: 时代名称
+            time_description: 时间描述
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        result = agent.extractor.update_era(
+            period_type=period_type if period_type else None,
+            period_name=period_name if period_name else None,
+            time_description=time_description if time_description else None
+        )
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新时代设定")
+        else:
+            agent._log(f"❌ 更新时代设定失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 语言术语 (称谓)
+    # ========================================================================
+    
+    @tool
+    def list_honorifics() -> str:
+        """
+        列出所有称谓
+        
+        Returns:
+            称谓列表（JSON格式）
+        """
+        result = agent.extractor.list_honorifics()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_honorific(
+        term: str,
+        usage: str = "",
+        social_level: str = ""
+    ) -> str:
+        """
+        创建新称谓
+        
+        Args:
+            term: 称谓（必需）
+            usage: 使用场景
+            social_level: 对应社会等级
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        result = agent.extractor.create_honorific(
+            term=term,
+            usage=usage,
+            social_level=social_level
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建称谓: {term}")
+        else:
+            agent._log(f"❌ 创建称谓失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_honorific(
+        term: str,
+        usage: str = "",
+        social_level: str = ""
+    ) -> str:
+        """
+        更新称谓信息
+        
+        Args:
+            term: 称谓（用于定位）
+            usage: 新的使用场景
+            social_level: 新的社会等级
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if usage:
+            kwargs["usage"] = usage
+        if social_level:
+            kwargs["social_level"] = social_level
+        
+        result = agent.extractor.update_honorific(term, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新称谓: {term}")
+        else:
+            agent._log(f"❌ 更新称谓失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_honorific(term: str) -> str:
+        """
+        删除称谓
+        
+        Args:
+            term: 称谓
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_honorific(term)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除称谓: {term}")
+        else:
+            agent._log(f"❌ 删除称谓失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 语言术语 (专有名词)
+    # ========================================================================
+    
+    @tool
+    def list_terms() -> str:
+        """
+        列出所有专有名词
+        
+        Returns:
+            专有名词列表（JSON格式）
+        """
+        result = agent.extractor.list_terms()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_term(
+        term: str,
+        meaning: str = ""
+    ) -> str:
+        """
+        创建新专有名词
+        
+        Args:
+            term: 术语（必需）
+            meaning: 含义
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        result = agent.extractor.create_term(
+            term=term,
+            meaning=meaning
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建专有名词: {term}")
+        else:
+            agent._log(f"❌ 创建专有名词失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_term(
+        term: str,
+        meaning: str = ""
+    ) -> str:
+        """
+        更新专有名词信息
+        
+        Args:
+            term: 术语（用于定位）
+            meaning: 新的含义
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if meaning:
+            kwargs["meaning"] = meaning
+        
+        result = agent.extractor.update_term(term, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新专有名词: {term}")
+        else:
+            agent._log(f"❌ 更新专有名词失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_term(term: str) -> str:
+        """
+        删除专有名词
+        
+        Args:
+            term: 术语
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_term(term)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除专有名词: {term}")
+        else:
+            agent._log(f"❌ 删除专有名词失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_speech_style(speech_style: str) -> str:
+        """
+        更新语言风格
+        
+        Args:
+            speech_style: 语言风格描述
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        result = agent.extractor.update_speech_style(speech_style)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新语言风格")
+        else:
+            agent._log(f"❌ 更新语言风格失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 视觉指南
+    # ========================================================================
+    
+    @tool
+    def get_visual_guidelines() -> str:
+        """
+        获取视觉指南
+        
+        Returns:
+            视觉指南详情（JSON格式）
+        """
+        result = agent.extractor.get_visual_guidelines()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_visual_guidelines(
+        overall_aesthetic: str = "",
+        architecture_style: str = "",
+        clothing_style: str = "",
+        weapon_style: str = "",
+        color_palette: str = "",
+        lighting_atmosphere: str = "",
+        reference_inspirations: str = ""
+    ) -> str:
+        """
+        更新视觉指南
+        
+        Args:
+            overall_aesthetic: 整体美学风格
+            architecture_style: 建筑风格
+            clothing_style: 服饰风格
+            weapon_style: 武器风格
+            color_palette: 主色调（逗号分隔）
+            lighting_atmosphere: 光影氛围
+            reference_inspirations: 参考灵感来源（逗号分隔）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        palette_list = [c.strip() for c in color_palette.split(",") if c.strip()] if color_palette else None
+        inspirations_list = [i.strip() for i in reference_inspirations.split(",") if i.strip()] if reference_inspirations else None
+        
+        result = agent.extractor.update_visual_guidelines(
+            overall_aesthetic=overall_aesthetic if overall_aesthetic else None,
+            architecture_style=architecture_style if architecture_style else None,
+            clothing_style=clothing_style if clothing_style else None,
+            weapon_style=weapon_style if weapon_style else None,
+            color_palette=palette_list,
+            lighting_atmosphere=lighting_atmosphere if lighting_atmosphere else None,
+            reference_inspirations=inspirations_list
+        )
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新视觉指南")
+        else:
+            agent._log(f"❌ 更新视觉指南失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def add_aesthetic_keyword(keyword: str) -> str:
+        """
+        添加美学关键词
+        
+        Args:
+            keyword: 关键词
+            
+        Returns:
+            添加结果（JSON格式）
+        """
+        result = agent.extractor.add_aesthetic_keyword(keyword)
+        
+        if result.get("success"):
+            agent._log(f"✅ 添加美学关键词: {keyword}")
+        else:
+            agent._log(f"❌ 添加美学关键词失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def remove_aesthetic_keyword(keyword: str) -> str:
+        """
+        删除美学关键词
+        
+        Args:
+            keyword: 关键词
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.remove_aesthetic_keyword(keyword)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除美学关键词: {keyword}")
+        else:
+            agent._log(f"❌ 删除美学关键词失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 社会体系 (社会阶层)
+    # ========================================================================
+    
+    @tool
+    def list_social_classes() -> str:
+        """
+        列出所有社会阶层
+        
+        Returns:
+            社会阶层列表（JSON格式）
+        """
+        result = agent.extractor.list_social_classes()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_social_class(
+        name: str,
+        characteristics: str = "",
+        population_ratio: str = ""
+    ) -> str:
+        """
+        创建新社会阶层
+        
+        Args:
+            name: 阶层名称（必需）
+            characteristics: 特征描述
+            population_ratio: 大致比例
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        result = agent.extractor.create_social_class(
+            name=name,
+            characteristics=characteristics,
+            population_ratio=population_ratio
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建社会阶层: {name}")
+        else:
+            agent._log(f"❌ 创建社会阶层失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_social_class(
+        name: str,
+        characteristics: str = "",
+        population_ratio: str = ""
+    ) -> str:
+        """
+        更新社会阶层信息
+        
+        Args:
+            name: 阶层名称（用于定位）
+            characteristics: 新的特征描述
+            population_ratio: 新的大致比例
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if characteristics:
+            kwargs["characteristics"] = characteristics
+        if population_ratio:
+            kwargs["population_ratio"] = population_ratio
+        
+        result = agent.extractor.update_social_class(name, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新社会阶层: {name}")
+        else:
+            agent._log(f"❌ 更新社会阶层失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_social_class(name: str) -> str:
+        """
+        删除社会阶层
+        
+        Args:
+            name: 阶层名称
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_social_class(name)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除社会阶层: {name}")
+        else:
+            agent._log(f"❌ 删除社会阶层失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
+    # CRUD 管理工具 - 社会体系 (文化习俗)
+    # ========================================================================
+    
+    @tool
+    def list_cultural_practices() -> str:
+        """
+        列出所有文化习俗
+        
+        Returns:
+            文化习俗列表（JSON格式）
+        """
+        result = agent.extractor.list_cultural_practices()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def create_cultural_practice(
+        name: str,
+        practice_type: str = "custom",
+        description: str = ""
+    ) -> str:
+        """
+        创建新文化习俗
+        
+        Args:
+            name: 习俗名称（必需）
+            practice_type: 类型 (festival/ritual/taboo/custom)
+            description: 描述
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        result = agent.extractor.create_cultural_practice(
+            name=name,
+            practice_type=practice_type,
+            description=description
+        )
+        
+        if result.get("success"):
+            agent._log(f"✅ 创建文化习俗: {name}")
+        else:
+            agent._log(f"❌ 创建文化习俗失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_cultural_practice(
+        name: str,
+        practice_type: str = "",
+        description: str = ""
+    ) -> str:
+        """
+        更新文化习俗信息
+        
+        Args:
+            name: 习俗名称（用于定位）
+            practice_type: 新的类型
+            description: 新的描述
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        kwargs = {}
+        if practice_type:
+            kwargs["type"] = practice_type
+        if description:
+            kwargs["description"] = description
+        
+        result = agent.extractor.update_cultural_practice(name, **kwargs)
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新文化习俗: {name}")
+        else:
+            agent._log(f"❌ 更新文化习俗失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_cultural_practice(name: str) -> str:
+        """
+        删除文化习俗
+        
+        Args:
+            name: 习俗名称
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_cultural_practice(name)
+        
+        if result.get("success"):
+            agent._log(f"🗑️ 删除文化习俗: {name}")
+        else:
+            agent._log(f"❌ 删除文化习俗失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_society(political_structure: str = "") -> str:
+        """
+        更新社会体系基本信息
+        
+        Args:
+            political_structure: 政治结构描述
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        result = agent.extractor.update_society(
+            political_structure=political_structure if political_structure else None
+        )
+        
+        if result.get("success"):
+            agent._log(f"✏️ 更新社会体系")
+        else:
+            agent._log(f"❌ 更新社会体系失败: {result.get('error')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
     # 保存工具
     # ========================================================================
     
@@ -1352,6 +2196,57 @@ def create_agent_tools(agent: "WorldbuildingAgent"):
         create_creature,
         update_creature,
         delete_creature,
+        
+        # CRUD - 力量体系
+        list_power_levels,
+        get_power_level_detail,
+        create_power_level,
+        update_power_level,
+        delete_power_level,
+        update_power_system,
+        
+        # CRUD - 历史事件
+        list_historical_events,
+        get_historical_event_detail,
+        create_historical_event,
+        update_historical_event,
+        delete_historical_event,
+        
+        # CRUD - 时代设定
+        get_era,
+        update_era,
+        
+        # CRUD - 语言术语 (称谓)
+        list_honorifics,
+        create_honorific,
+        update_honorific,
+        delete_honorific,
+        
+        # CRUD - 语言术语 (专有名词)
+        list_terms,
+        create_term,
+        update_term,
+        delete_term,
+        update_speech_style,
+        
+        # CRUD - 视觉指南
+        get_visual_guidelines,
+        update_visual_guidelines,
+        add_aesthetic_keyword,
+        remove_aesthetic_keyword,
+        
+        # CRUD - 社会体系 (社会阶层)
+        list_social_classes,
+        create_social_class,
+        update_social_class,
+        delete_social_class,
+        
+        # CRUD - 社会体系 (文化习俗)
+        list_cultural_practices,
+        create_cultural_practice,
+        update_cultural_practice,
+        delete_cultural_practice,
+        update_society,
         
         # 保存
         save_results,
