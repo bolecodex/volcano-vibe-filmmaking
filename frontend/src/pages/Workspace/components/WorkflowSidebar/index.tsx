@@ -11,6 +11,7 @@ interface WorkflowSidebarProps {
   projectPath: string;
   steps: WorkflowStep[];
   onRerun: (stepId: string, subTaskId?: string) => void;
+  onSubTaskClick?: (stepId: string, subTaskId: string) => void;
   disabled?: boolean;
 }
 
@@ -19,6 +20,7 @@ export default function WorkflowSidebar({
   projectPath,
   steps,
   onRerun,
+  onSubTaskClick,
   disabled = false,
 }: WorkflowSidebarProps) {
   const navigate = useNavigate();
@@ -53,6 +55,7 @@ export default function WorkflowSidebar({
               step={step}
               isLast={index === steps.length - 1}
               onRerun={onRerun}
+              onSubTaskClick={onSubTaskClick}
               disabled={disabled}
             />
           ))}
@@ -67,11 +70,13 @@ function WorkflowStepItem({
   step,
   isLast,
   onRerun,
+  onSubTaskClick,
   disabled,
 }: {
   step: WorkflowStep;
   isLast: boolean;
   onRerun: (stepId: string, subTaskId?: string) => void;
+  onSubTaskClick?: (stepId: string, subTaskId: string) => void;
   disabled: boolean;
 }) {
   const isPending = step.status === 'pending';
@@ -152,6 +157,7 @@ function WorkflowStepItem({
                 key={subTask.id}
                 subTask={subTask}
                 onRerun={() => onRerun(step.id, subTask.id)}
+                onClick={() => onSubTaskClick?.(step.id, subTask.id)}
                 disabled={disabled}
               />
             ))}
@@ -166,19 +172,27 @@ function WorkflowStepItem({
 function SubTaskItem({
   subTask,
   onRerun,
+  onClick,
   disabled,
 }: {
   subTask: SubTask;
   onRerun: () => void;
+  onClick?: () => void;
   disabled: boolean;
 }) {
   const isCompleted = subTask.status === 'completed';
   const isInProgress = subTask.status === 'in_progress';
   const isPending = subTask.status === 'pending';
   const isError = subTask.status === 'error';
+  
+  // 只有已完成的任务才可以点击查看详情
+  const canClick = isCompleted && onClick;
 
   return (
-    <div className="flex items-center justify-between py-1">
+    <div 
+      className={`flex items-center justify-between py-1 ${canClick ? 'cursor-pointer hover:bg-white/[0.03] -mx-1 px-1 rounded' : ''}`}
+      onClick={canClick ? onClick : undefined}
+    >
       <div className="flex items-center gap-1.5">
         <div
           className={`
@@ -190,7 +204,7 @@ function SubTaskItem({
           `}
         />
         <span
-          className={`text-[10px] ${isPending ? 'text-zinc-600' : 'text-zinc-400'}`}
+          className={`text-[10px] ${isPending ? 'text-zinc-600' : 'text-zinc-400'} ${canClick ? 'hover:text-zinc-200' : ''}`}
         >
           {subTask.name}
         </span>

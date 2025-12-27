@@ -13,6 +13,7 @@ import WorkflowSidebar from './components/WorkflowSidebar';
 import ChapterGrid from './components/ChapterGrid';
 import ChapterSlidePanel, { PanelHandle } from './components/ChapterSlidePanel';
 import ProcessingOverlay from './components/ProcessingOverlay';
+import CharacterPanel from './components/CharacterPanel';
 
 // Hooks
 import { useWorkflow } from './hooks/useWorkflow';
@@ -31,6 +32,9 @@ export default function WorkspacePage() {
   
   // 控制是否显示初始化界面
   const [showInitView, setShowInitView] = useState(false);
+  
+  // 控制角色面板显示
+  const [isCharacterPanelOpen, setIsCharacterPanelOpen] = useState(false);
 
   // 获取当前项目信息
   const { data: currentProject, isLoading: projectLoading } = useQuery({
@@ -111,6 +115,14 @@ export default function WorkspacePage() {
       }
     }
   }, [handleResplit, handleStartAnalysis, taskProgress, workflow]);
+
+  // 点击子任务查看详情
+  const handleSubTaskClick = useCallback((stepId: string, subTaskId: string) => {
+    if (stepId === 'content-analysis' && subTaskId === 'characters') {
+      setIsCharacterPanelOpen(true);
+    }
+    // TODO: 添加世界观和叙事结构的面板
+  }, []);
 
   // 检查是否需要显示初始化界面
   useEffect(() => {
@@ -261,18 +273,27 @@ export default function WorkspacePage() {
   }));
 
   return (
-    <div className="h-full flex bg-[#1a1a1d] overflow-hidden">
-      {/* 左侧工作流导航 */}
-      <WorkflowSidebar
-        projectName={project.name}
-        projectPath={project.path}
-        steps={workflow.steps}
-        onRerun={handleRerun}
-        disabled={taskProgress.isProcessing}
-      />
+    <div className="h-full flex flex-col bg-[#1a1a1d] overflow-hidden">
+      {/* 顶部拖动区域 */}
+      <div className="h-10 flex-shrink-0 flex items-center px-4 window-drag-region">
+        <div className="w-20 flex-shrink-0" />
+        <div className="flex-1" />
+      </div>
 
-      {/* 主内容区 */}
-      <main className="flex-1 flex flex-col overflow-hidden relative">
+      {/* 主体区域 */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* 左侧工作流导航 */}
+        <WorkflowSidebar
+          projectName={project.name}
+          projectPath={project.path}
+          steps={workflow.steps}
+          onRerun={handleRerun}
+          onSubTaskClick={handleSubTaskClick}
+          disabled={taskProgress.isProcessing}
+        />
+
+        {/* 主内容区 */}
+        <main className="flex-1 flex flex-col overflow-hidden relative">
         {hasChapters ? (
           <ChapterGrid
             chapters={chapterItems}
@@ -348,8 +369,16 @@ export default function WorkspacePage() {
         onNext={slidePanel.goToNext}
       />
 
-      {/* AI处理蒙层 */}
-      <ProcessingOverlay state={taskProgress} />
+        {/* AI处理蒙层 */}
+        <ProcessingOverlay state={taskProgress} />
+      </div>
+
+      {/* 角色管理面板 */}
+      <CharacterPanel
+        isOpen={isCharacterPanelOpen}
+        onClose={() => setIsCharacterPanelOpen(false)}
+        projectPath={projectPath}
+      />
     </div>
   );
 }

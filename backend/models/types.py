@@ -18,6 +18,7 @@ class ProjectPhase(str, Enum):
 class CharacterTypeEnum(str, Enum):
     """角色类型"""
     PROTAGONIST = "protagonist"       # 主角
+    MAIN = "main"                     # 主要角色（兼容前端）
     DEUTERAGONIST = "deuteragonist"  # 第二主角
     ANTAGONIST = "antagonist"         # 反派
     SUPPORTING = "supporting"         # 配角
