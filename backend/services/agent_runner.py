@@ -12,7 +12,7 @@ import traceback
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from schemas.output_manager import OutputManager, ArtifactType, OutputPhase
+from core.state import OutputManager, ArtifactType, OutputPhase
 
 
 class AgentRunner:
@@ -180,11 +180,12 @@ class AgentRunner:
         try:
             from agents.character_agent import CharacterAgent
             
-            # 创建 CharacterAgent (DeepAgent)
+            # 创建 CharacterAgent (DeepAgent)，传递进度回调
             agent = CharacterAgent(
                 output_manager=self.output_manager,
                 llm_config=None,  # 使用全局 LLM 配置
-                verbose=False  # 后端模式不需要详细日志输出
+                verbose=False,  # 后端模式不需要详细日志输出
+                progress_callback=self.progress_callback  # 传递进度回调
             )
             
             self._report_progress({
@@ -192,11 +193,12 @@ class AgentRunner:
                 "phase": "analysis",
                 "step": "characters",
                 "message": "正在使用 LLM 提取角色信息...",
-                "progress": 30
+                "progress": 28
             })
             
             # 使用 Agent 的 process 方法执行完整的角色提取流程
             # 这会自动执行: 加载章节 -> LLM提取 -> 过滤 -> 精炼 -> 去重 -> 分类 -> 保存
+            # 进度将通过 progress_callback 实时更新 (30% - 95%)
             result = agent.process()
             
             if not result.get("success"):
@@ -215,7 +217,7 @@ class AgentRunner:
                 "phase": "analysis",
                 "step": "characters",
                 "message": f"角色提取完成，共 {character_count} 个角色，{relationship_count} 个关系",
-                "progress": 40
+                "progress": 98
             })
             
             return {

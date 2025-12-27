@@ -13,10 +13,9 @@ from typing import Optional, Dict, Any, Generator
 
 from langsmith import traceable
 
-from agents.llm_config import LLMConfig, get_llm_config, create_llm
-from schemas import OutputManager, ArtifactType
-
-from .models import ScreenplayConfig, ScreenplayState
+from core.config import LLMConfig, get_llm_config, create_llm
+from core.state import OutputManager, ArtifactType
+from core.domain import ScreenplayConfig, ScreenplayState
 from .extractor import ScreenplayExtractor
 from .tools import set_extractor, SCREENPLAY_TOOLS
 from .prompts import AGENT_SYSTEM_PROMPT

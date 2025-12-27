@@ -11,7 +11,7 @@
 from typing import List
 from pathlib import Path
 
-from .models import (
+from core.domain import (
     ScreenplayData,
     Episode,
     Scene,

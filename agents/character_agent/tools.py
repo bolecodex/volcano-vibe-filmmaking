@@ -491,6 +491,129 @@ def create_agent_tools(agent: "CharacterAgent"):
         return json.dumps(summary, ensure_ascii=False, indent=2)
     
     # ========================================================================
+    # CRUD 管理工具
+    # ========================================================================
+    
+    @tool
+    def create_character(
+        name: str,
+        gender: str = "",
+        species: str = "",
+        appearance: str = "",
+        personality: str = "",
+        background: str = "",
+        character_type: str = "minor",
+        aliases: str = "",
+        affiliation: str = "",
+        title: str = ""
+    ) -> str:
+        """
+        手动创建新角色
+        
+        当自动提取遗漏了某个角色时使用此工具手动添加。
+        
+        Args:
+            name: 角色名称（必需）
+            gender: 性别（如：男、女、未知）
+            species: 种族（如：人类、妖怪、精灵）
+            appearance: 外貌描述
+            personality: 性格特点（逗号分隔，如：勇敢,正直,热血）
+            background: 背景故事
+            character_type: 角色类型 (protagonist/deuteragonist/antagonist/supporting/minor)
+            aliases: 别名（逗号分隔，如：老李,李大哥）
+            affiliation: 所属势力
+            title: 头衔/职位
+            
+        Returns:
+            创建结果（JSON格式）
+        """
+        # 解析逗号分隔的字段
+        personality_list = [p.strip() for p in personality.split(",") if p.strip()] if personality else None
+        aliases_list = [a.strip() for a in aliases.split(",") if a.strip()] if aliases else None
+        
+        result = agent.extractor.create_character(
+            name=name,
+            gender=gender or None,
+            species=species or None,
+            appearance=appearance or None,
+            personality=personality_list,
+            background=background or None,
+            character_type=character_type,
+            aliases=aliases_list,
+            affiliation=affiliation or None,
+            title=title or None,
+        )
+        
+        if result["success"]:
+            agent._log(f"✅ 创建角色: {name} (ID: {result['character_id']})")
+        else:
+            agent._log(f"❌ 创建角色失败: {result.get('error', '未知错误')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_character(name_or_id: str) -> str:
+        """
+        删除指定角色
+        
+        彻底删除一个角色及其所有关系。请谨慎使用。
+        
+        Args:
+            name_or_id: 角色名称或ID
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.extractor.delete_character(name_or_id)
+        
+        if result["success"]:
+            agent._log(f"🗑️ 删除角色: {result['deleted_character']['name']}")
+            if result.get("removed_relationships", 0) > 0:
+                agent._log(f"   同时移除 {result['removed_relationships']} 个关系")
+        else:
+            agent._log(f"❌ 删除角色失败: {result.get('error', '未知错误')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def restore_filtered_character(name: str) -> str:
+        """
+        恢复被过滤的角色
+        
+        将之前被自动过滤的一次性角色恢复到角色列表中。
+        
+        Args:
+            name: 被过滤角色的名称
+            
+        Returns:
+            恢复结果（JSON格式）
+        """
+        result = agent.extractor.restore_filtered_character(name)
+        
+        if result["success"]:
+            agent._log(f"♻️ 恢复角色: {name} (ID: {result['character_id']})")
+        else:
+            agent._log(f"❌ 恢复角色失败: {result.get('error', '未知错误')}")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def list_filtered_characters() -> str:
+        """
+        列出所有被过滤的角色
+        
+        查看哪些角色被自动过滤了，可用于决定是否恢复。
+        
+        Returns:
+            过滤角色列表（JSON格式）
+        """
+        result = agent.extractor.list_filtered_characters()
+        
+        agent._log(f"📋 被过滤角色: 共 {result['total']} 个")
+        
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    # ========================================================================
     # 手动更新工具
     # ========================================================================
     
@@ -663,6 +786,12 @@ def create_agent_tools(agent: "CharacterAgent"):
         list_characters,
         get_character_detail,
         get_extraction_summary,
+        
+        # CRUD 管理
+        create_character,
+        delete_character,
+        restore_filtered_character,
+        list_filtered_characters,
         
         # 手动更新
         update_character,

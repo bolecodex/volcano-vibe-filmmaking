@@ -14,7 +14,7 @@ import uuid
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from schemas.output_manager import OutputManager, OutputPhase
+from core.state import OutputManager, OutputPhase
 
 
 class ProjectService:

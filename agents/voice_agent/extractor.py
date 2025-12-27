@@ -23,9 +23,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from langsmith import traceable
 
-from schemas import OutputManager, ArtifactType
-
-from .models import (
+from core.state import OutputManager, ArtifactType
+from core.domain import (
     VoiceProfile,
     PerformanceParams,
     DialogueClip,

@@ -359,8 +359,204 @@ def create_agent_tools(agent: "ChapterSplitterAgent"):
         
         return json.dumps(summary, ensure_ascii=False, indent=2)
     
+    # ========================================================================
+    # 章节产物管理工具（增删改查）
+    # ========================================================================
+    
+    @tool
+    def list_saved_chapters() -> str:
+        """
+        列出所有已保存的章节文件
+        
+        返回章节目录中所有 .md 文件的信息，包括：
+        - 章节序号
+        - 文件名
+        - 标题
+        - 字符数
+        
+        Returns:
+            章节列表（JSON格式）
+        """
+        result = agent.splitter.list_saved_chapters()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def read_saved_chapter(index: int) -> str:
+        """
+        读取指定章节文件的完整内容
+        
+        Args:
+            index: 章节序号（从0开始）
+            
+        Returns:
+            章节内容（JSON格式，包含标题和正文）
+        """
+        result = agent.splitter.read_saved_chapter(index)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def update_saved_chapter(index: int, new_title: str = "", new_content: str = "") -> str:
+        """
+        更新已保存的章节内容或标题
+        
+        可以单独更新标题或内容，也可以同时更新两者。
+        留空的参数表示不修改。
+        
+        Args:
+            index: 章节序号（从0开始）
+            new_title: 新标题（留空表示不修改）
+            new_content: 新内容（留空表示不修改）
+            
+        Returns:
+            更新结果（JSON格式）
+        """
+        result = agent.splitter.update_saved_chapter(
+            index,
+            new_title=new_title if new_title else None,
+            new_content=new_content if new_content else None
+        )
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def delete_saved_chapter(index: int, renumber: bool = True) -> str:
+        """
+        删除已保存的章节文件
+        
+        Args:
+            index: 章节序号（从0开始）
+            renumber: 是否重新编号后续章节（默认True）
+            
+        Returns:
+            删除结果（JSON格式）
+        """
+        result = agent.splitter.delete_saved_chapter(index, renumber=renumber)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def add_saved_chapter(title: str, content: str, position: int = -1) -> str:
+        """
+        添加新的章节文件
+        
+        可以在指定位置插入章节，或追加到末尾。
+        
+        Args:
+            title: 章节标题
+            content: 章节内容
+            position: 插入位置（-1表示追加到末尾）
+            
+        Returns:
+            添加结果（JSON格式）
+        """
+        pos = None if position < 0 else position
+        result = agent.splitter.add_saved_chapter(title, content, position=pos)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def rename_saved_chapter(index: int, new_title: str) -> str:
+        """
+        重命名章节标题
+        
+        Args:
+            index: 章节序号（从0开始）
+            new_title: 新标题
+            
+        Returns:
+            重命名结果（JSON格式）
+        """
+        result = agent.splitter.rename_saved_chapter(index, new_title)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def merge_saved_chapters(indices: str, new_title: str = "") -> str:
+        """
+        合并多个已保存的相邻章节文件
+        
+        将多个相邻的章节合并为一个章节，内容按顺序拼接。
+        注意：要合并的章节必须是相邻的（序号连续）。
+        
+        Args:
+            indices: 要合并的章节序号，逗号分隔，如 "1,2,3"
+            new_title: 合并后的新标题（留空则使用第一个章节的标题）
+            
+        Returns:
+            合并结果（JSON格式）
+        """
+        try:
+            idx_list = [int(x.strip()) for x in indices.split(",")]
+            if len(idx_list) < 2:
+                return json.dumps({
+                    "success": False,
+                    "error": "至少需要2个章节序号，如 '1,2'"
+                }, ensure_ascii=False)
+            
+            result = agent.splitter.merge_saved_chapters(
+                idx_list,
+                new_title=new_title if new_title else None
+            )
+            return json.dumps(result, ensure_ascii=False, indent=2)
+        except ValueError:
+            return json.dumps({
+                "success": False,
+                "error": "请输入有效的章节序号，如 '1,2,3'"
+            }, ensure_ascii=False)
+    
+    @tool
+    def merge_adjacent_chapters(start_index: int, count: int = 2) -> str:
+        """
+        合并指定位置开始的连续章节（便捷方法）
+        
+        从指定序号开始，合并连续的多个章节。
+        
+        示例：
+        - merge_adjacent_chapters(5, 2) 合并第5、6章
+        - merge_adjacent_chapters(10, 3) 合并第10、11、12章
+        
+        Args:
+            start_index: 起始章节序号
+            count: 要合并的章节数量（默认2个）
+            
+        Returns:
+            合并结果（JSON格式）
+        """
+        result = agent.splitter.merge_adjacent_chapters(start_index, count)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def search_chapters(keyword: str) -> str:
+        """
+        在已保存的章节中搜索关键词
+        
+        搜索所有章节文件，返回包含关键词的章节及上下文。
+        
+        Args:
+            keyword: 搜索关键词
+            
+        Returns:
+            搜索结果（JSON格式）
+        """
+        result = agent.splitter.search_chapters(keyword)
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
+    @tool
+    def get_chapter_statistics() -> str:
+        """
+        获取章节统计信息
+        
+        统计所有已保存章节的数据，包括：
+        - 总章节数
+        - 总字符数
+        - 平均/最小/最大字符数
+        - 最短/最长章节信息
+        
+        Returns:
+            统计信息（JSON格式）
+        """
+        result = agent.splitter.get_chapter_statistics()
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    
     # 返回所有工具
     return [
+        # 切割流程工具
         detect_input_type,
         load_novel_content,
         split_into_chapters,
@@ -372,6 +568,17 @@ def create_agent_tools(agent: "ChapterSplitterAgent"):
         save_chapters,
         get_chapter_detail,
         generate_summary,
-        resplit_with_pattern,  # 重新切割工具
+        resplit_with_pattern,
+        # 产物管理工具（增删改查）
+        list_saved_chapters,
+        read_saved_chapter,
+        update_saved_chapter,
+        delete_saved_chapter,
+        add_saved_chapter,
+        rename_saved_chapter,
+        merge_saved_chapters,
+        merge_adjacent_chapters,
+        search_chapters,
+        get_chapter_statistics,
     ]
 

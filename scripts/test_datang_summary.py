@@ -24,9 +24,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from agents.summary_agent import SummaryAgent
 from agents.summary_agent.summarizer import Summarizer
-from agents.summary_agent.models import SummaryState
-from agents.llm_config import create_llm, get_llm_config, use_model
-from schemas import OutputManager
+from core.domain import SummaryState
+from core.config import create_llm, get_llm_config, use_model
+from core.state import OutputManager
 
 
 # ============================================================================

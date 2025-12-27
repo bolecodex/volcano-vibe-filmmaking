@@ -2,11 +2,10 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from agents.llm_config import LLMConfig, create_llm, get_llm_config
-from schemas import ArtifactType, OutputManager
-
+from core.config import LLMConfig, create_llm, get_llm_config
+from core.state import ArtifactType, OutputManager
 from .extractor import StyleAnchorExtractor
-from .models import StyleAnchorState
+from core.domain import StyleAnchorState
 from .prompts import AGENT_SYSTEM_PROMPT
 from .tools import create_agent_tools
 

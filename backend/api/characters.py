@@ -2,21 +2,31 @@
 角色管理 API
 
 提供角色信息的查询和修改接口
+
+重构说明：
+    所有角色的增删改查操作统一通过 CharacterExtractor 进行，
+    确保与 Agent 工具层保持一致的数据处理逻辑。
 """
 import asyncio
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Query, Path as PathParam
 
 from ..models.schemas import (
     CharacterInfo,
+    CharacterCreate,
     CharacterUpdate,
     CharactersListResponse,
     CharacterDetailResponse,
     CharacterUpdateResponse,
+    CharacterCreateResponse,
+    CharacterDeleteResponse,
+    FilteredCharacterInfo,
+    FilteredCharactersListResponse,
+    CharacterRestoreResponse,
     CharacterRunResponse,
     RelationshipInfo,
     RelationshipUpdate,
@@ -30,25 +40,114 @@ from ..services.project_service import get_project_service
 from ..services.agent_runner import AgentRunner
 from ..services.task_manager import get_task_manager, TaskType, create_progress_callback
 
+# 添加父目录到路径以导入 agents
+import sys
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from core.state import OutputManager, ArtifactType
+from agents.character_agent import CharacterExtractor
+
 router = APIRouter()
 
 
-def _get_characters_file_path() -> Path:
-    """获取当前项目的 characters.json 文件路径"""
+def _get_project_path() -> Path:
+    """获取当前项目路径"""
     service = get_project_service()
     current_project = service.get_current_project()
     
     if current_project is None:
         raise HTTPException(status_code=400, detail="没有打开的项目，请先打开项目")
     
-    project_path = Path(current_project["project_path"])
+    return Path(current_project["project_path"])
+
+
+def _get_characters_file_path() -> Path:
+    """获取当前项目的 characters.json 文件路径"""
+    project_path = _get_project_path()
     characters_file = project_path / "phase1_analysis" / "characters.json"
-    
     return characters_file
 
 
+def _get_character_extractor() -> Tuple[CharacterExtractor, dict]:
+    """
+    获取 CharacterExtractor 实例并加载已有数据
+    
+    Returns:
+        (extractor, raw_data): 提取器实例和原始JSON数据
+    """
+    project_path = _get_project_path()
+    characters_file = project_path / "phase1_analysis" / "characters.json"
+    
+    if not characters_file.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="角色数据不存在，请先运行角色提取"
+        )
+    
+    # 创建 OutputManager 和 Extractor
+    output_manager = OutputManager(str(project_path))
+    extractor = CharacterExtractor(output_manager=output_manager)
+    
+    # 加载已有数据到 extractor 的 state
+    try:
+        with open(characters_file, 'r', encoding='utf-8') as f:
+            raw_data = json.load(f)
+        
+        # 从 JSON 数据重建 CharacterState
+        _load_characters_to_state(extractor, raw_data)
+        
+        return extractor, raw_data
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"读取角色数据失败: {str(e)}"
+        )
+
+
+def _load_characters_to_state(extractor: CharacterExtractor, data: dict):
+    """
+    从 JSON 数据加载角色到 extractor 的 state
+    """
+    from core.domain import Character, CharacterType, FilteredCharacter, Relationship, RelationType
+    
+    # 加载主要角色
+    for char_data in data.get("main_characters", []):
+        char = Character.from_dict(char_data)
+        extractor.state.characters[char.id] = char
+    
+    # 加载配角
+    for char_data in data.get("supporting_characters", []):
+        char = Character.from_dict(char_data)
+        extractor.state.characters[char.id] = char
+    
+    # 加载次要角色
+    for char_data in data.get("minor_characters", []):
+        char = Character.from_dict(char_data)
+        extractor.state.characters[char.id] = char
+    
+    # 加载关系
+    for rel_data in data.get("relationships", []):
+        try:
+            rel = Relationship.from_dict(rel_data)
+            extractor.state.relationships.append(rel)
+        except Exception:
+            pass  # 跳过无效关系
+    
+    # 加载被过滤的角色
+    for fc_data in data.get("filtered_characters", []):
+        extractor.state.filtered_characters.append(FilteredCharacter(
+            name=fc_data.get("name", ""),
+            appearances=fc_data.get("appearances", 0),
+            dialogues=fc_data.get("dialogues", 0),
+            reason=fc_data.get("reason", "")
+        ))
+    
+    # 设置章节目录
+    extractor.state.chapters_dir = data.get("source")
+
+
 def _load_characters_data() -> dict:
-    """加载角色数据"""
+    """加载角色数据（兼容旧代码）"""
     characters_file = _get_characters_file_path()
     
     if not characters_file.exists():
@@ -68,7 +167,7 @@ def _load_characters_data() -> dict:
 
 
 def _save_characters_data(data: dict):
-    """保存角色数据"""
+    """保存角色数据（兼容旧代码）"""
     characters_file = _get_characters_file_path()
     
     try:
@@ -84,8 +183,45 @@ def _save_characters_data(data: dict):
         )
 
 
+def _normalize_list_field(value, delimiter="、") -> list:
+    """
+    将字段值规范化为列表格式
+    
+    处理情况：
+    - None -> []
+    - 字符串 "a、b、c" -> ["a", "b", "c"]
+    - 已是列表 -> 原样返回
+    """
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        # 尝试用中文顿号分割，如果没有则用逗号
+        if delimiter in value:
+            return [item.strip() for item in value.split(delimiter) if item.strip()]
+        elif "," in value:
+            return [item.strip() for item in value.split(",") if item.strip()]
+        elif "，" in value:
+            return [item.strip() for item in value.split("，") if item.strip()]
+        else:
+            # 单个值也作为列表返回
+            return [value.strip()] if value.strip() else []
+    return []
+
+
+def _generate_character_id(name: str) -> str:
+    """根据角色名称生成唯一ID"""
+    import hashlib
+    return f"char_{hashlib.md5(name.encode('utf-8')).hexdigest()[:8]}"
+
+
 def _raw_to_character_info(raw: dict) -> CharacterInfo:
-    """将原始数据转换为 CharacterInfo"""
+    """
+    将原始数据转换为 CharacterInfo
+    
+    标准字段：id, name, aliases, type, personality (列表), abilities (列表) 等
+    """
     # 处理 key_dialogues
     key_dialogues = []
     for d in raw.get("key_dialogues", []):
@@ -95,24 +231,44 @@ def _raw_to_character_info(raw: dict) -> CharacterInfo:
             context=d.get("context", "")
         ))
     
+    # 获取角色名称
+    name = raw.get("name", "")
+    
+    # 获取 ID（如果缺失则根据名称生成）
+    char_id = raw.get("id") or _generate_character_id(name)
+    
+    # 获取 aliases（标准格式是列表）
+    aliases = _normalize_list_field(raw.get("aliases"), delimiter="、")
+    
+    # 获取角色类型（标准字段是 "type"）
+    char_type = raw.get("type", "minor")
+    
+    # 规范化列表字段（防御性处理：如果存储为字符串则转换为列表）
+    personality = _normalize_list_field(raw.get("personality"), delimiter="、")
+    abilities = _normalize_list_field(raw.get("abilities"), delimiter="、")
+    
+    appearance_chapters = raw.get("appearance_chapters", [])
+    if not isinstance(appearance_chapters, list):
+        appearance_chapters = []
+    
     return CharacterInfo(
-        id=raw.get("id", ""),
-        name=raw.get("name", ""),
-        aliases=raw.get("aliases", []),
-        type=raw.get("type", "minor"),
+        id=char_id,
+        name=name,
+        aliases=aliases,
+        type=char_type,
         gender=raw.get("gender"),
         species=raw.get("species"),
         affiliation=raw.get("affiliation"),
         title=raw.get("title"),
         appearance=raw.get("appearance"),
-        personality=raw.get("personality", []),
-        abilities=raw.get("abilities", []),
+        personality=personality,
+        abilities=abilities,
         background=raw.get("background"),
         is_refined=raw.get("is_refined", False),
         first_appearance=raw.get("first_appearance"),
         last_appearance=raw.get("last_appearance"),
         appearance_count=raw.get("appearance_count", 0),
-        appearance_chapters=raw.get("appearance_chapters", []),
+        appearance_chapters=appearance_chapters,
         dialogue_count=raw.get("dialogue_count", 0),
         key_dialogues=key_dialogues,
         character_arc=raw.get("character_arc"),
@@ -154,25 +310,47 @@ def _character_info_to_raw(info: CharacterInfo) -> dict:
 
 # ============ 分析执行接口 ============
 
+def _run_character_extraction_sync(task_id: str, project_path: str) -> dict:
+    """
+    角色提取同步执行函数（在线程池中运行）
+    """
+    import asyncio
+    
+    manager = get_task_manager()
+    manager.start_task(task_id)
+    
+    # 创建 AgentRunner，使用进度回调
+    runner = AgentRunner(
+        project_path=project_path,
+        llm_provider="openrouter",
+        llm_model="deepseek/deepseek-chat",
+        progress_callback=create_progress_callback(task_id)
+    )
+    
+    # 运行角色分析（同步调用异步函数）
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        result = loop.run_until_complete(runner.run_character_extraction())
+    finally:
+        loop.close()
+    
+    return result
+
+
 async def _run_character_extraction_task(task_id: str, project_path: str):
     """
-    角色提取任务执行函数（后台运行）
+    角色提取任务执行函数（后台运行，使用线程池避免阻塞）
     """
     manager = get_task_manager()
     
     try:
-        manager.start_task(task_id)
-        
-        # 创建 AgentRunner，使用进度回调
-        runner = AgentRunner(
-            project_path=project_path,
-            llm_provider="openrouter",
-            llm_model="deepseek/deepseek-chat",
-            progress_callback=create_progress_callback(task_id)
+        # 在线程池中执行耗时操作，不阻塞事件循环
+        result = await asyncio.to_thread(
+            _run_character_extraction_sync,
+            task_id,
+            project_path
         )
-        
-        # 运行角色分析
-        result = await runner.run_character_extraction()
         
         # 检查是否被取消
         if manager.is_cancelled(task_id):
@@ -345,6 +523,22 @@ async def get_character_analysis_status():
 
 # ============ 角色接口 ============
 
+def _parse_characters_from_data(data: dict) -> tuple[list, list, list]:
+    """
+    从数据中解析角色列表
+    
+    标准格式: {"main_characters": [...], "supporting_characters": [...], "minor_characters": [...]}
+    
+    Returns:
+        (main_characters, supporting_characters, minor_characters)
+    """
+    main_characters = data.get("main_characters", [])
+    supporting_characters = data.get("supporting_characters", [])
+    minor_characters = data.get("minor_characters", [])
+    
+    return main_characters, supporting_characters, minor_characters
+
+
 @router.get("", response_model=CharactersListResponse, summary="获取角色列表")
 async def get_characters_list():
     """
@@ -354,14 +548,18 @@ async def get_characters_list():
     """
     data = _load_characters_data()
     
+    # 解析角色数据，兼容两种格式
+    main_raw, supporting_raw, minor_raw = _parse_characters_from_data(data)
+    
+    # 转换为 CharacterInfo（主角 + 配角合并为 main_characters）
     main_characters = [
         _raw_to_character_info(c)
-        for c in data.get("main_characters", [])
+        for c in main_raw + supporting_raw
     ]
     
     minor_characters = [
         _raw_to_character_info(c)
-        for c in data.get("minor_characters", [])
+        for c in minor_raw
     ]
     
     return CharactersListResponse(
@@ -372,6 +570,27 @@ async def get_characters_list():
         minor_characters=minor_characters,
         summary=data.get("summary")
     )
+
+
+def _find_character_by_id(data: dict, character_id: str) -> dict | None:
+    """
+    根据 ID 查找角色，兼容两种数据格式
+    
+    对于没有 id 字段的新格式数据，会根据名称生成 ID 进行匹配
+    """
+    main_raw, supporting_raw, minor_raw = _parse_characters_from_data(data)
+    all_characters = main_raw + supporting_raw + minor_raw
+    
+    for c in all_characters:
+        # 先检查原始 id 字段
+        if c.get("id") == character_id:
+            return c
+        # 再检查根据名称生成的 ID
+        name = c.get("name", "")
+        if name and _generate_character_id(name) == character_id:
+            return c
+    
+    return None
 
 
 @router.get("/{character_id}", response_model=CharacterDetailResponse, summary="获取角色详情")
@@ -385,23 +604,15 @@ async def get_character_detail(
     """
     data = _load_characters_data()
     
-    # 在主要角色中查找
-    for c in data.get("main_characters", []):
-        if c.get("id") == character_id:
-            return CharacterDetailResponse(
-                success=True,
-                message="获取角色详情成功",
-                character=_raw_to_character_info(c)
-            )
+    # 使用兼容两种格式的查找方法
+    char = _find_character_by_id(data, character_id)
     
-    # 在次要角色中查找
-    for c in data.get("minor_characters", []):
-        if c.get("id") == character_id:
-            return CharacterDetailResponse(
-                success=True,
-                message="获取角色详情成功",
-                character=_raw_to_character_info(c)
-            )
+    if char:
+        return CharacterDetailResponse(
+            success=True,
+            message="获取角色详情成功",
+            character=_raw_to_character_info(char)
+        )
     
     raise HTTPException(
         status_code=404,
@@ -488,63 +699,203 @@ def _apply_character_update(character: dict, update: CharacterUpdate) -> dict:
     return character
 
 
-@router.delete("/{character_id}", summary="删除角色")
+@router.delete("/{character_id}", response_model=CharacterDeleteResponse, summary="删除角色")
 async def delete_character(
     character_id: str = PathParam(..., description="角色ID")
 ):
     """
-    删除指定角色
+    删除指定角色（统一调用 CharacterExtractor）
     
     - **character_id**: 角色的唯一标识
     
     注意：删除角色会同时删除与该角色相关的所有关系
     """
-    data = _load_characters_data()
-    found = False
-    
-    # 在主要角色中查找并删除
-    for i, c in enumerate(data.get("main_characters", [])):
-        if c.get("id") == character_id:
-            del data["main_characters"][i]
-            found = True
-            break
-    
-    # 在次要角色中查找并删除
-    if not found:
-        for i, c in enumerate(data.get("minor_characters", [])):
-            if c.get("id") == character_id:
-                del data["minor_characters"][i]
-                found = True
-                break
-    
-    if not found:
+    try:
+        extractor, _ = _get_character_extractor()
+        
+        # 使用 extractor 的方法删除角色
+        result = extractor.delete_character(character_id)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"角色不存在: {character_id}")
+            )
+        
+        # 保存更新后的数据
+        extractor.save_results()
+        
+        return CharacterDeleteResponse(
+            success=True,
+            message=result.get("message", f"角色 {character_id} 删除成功"),
+            deleted_character=result.get("deleted_character"),
+            removed_relationships=result.get("removed_relationships", 0)
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
         raise HTTPException(
-            status_code=404,
-            detail=f"角色不存在: {character_id}"
+            status_code=500,
+            detail=f"删除角色失败: {str(e)}"
         )
+
+
+@router.post("", response_model=CharacterCreateResponse, summary="创建角色")
+async def create_character(character_data: CharacterCreate):
+    """
+    手动创建新角色（统一调用 CharacterExtractor）
     
-    # 删除相关关系
-    if "relationships" in data:
-        data["relationships"] = [
-            r for r in data["relationships"]
-            if r.get("from") != character_id and r.get("to") != character_id
+    当自动提取遗漏了某个角色时，可以使用此接口手动添加。
+    
+    - **name**: 角色名称（必需）
+    - **gender**: 性别
+    - **species**: 种族
+    - **appearance**: 外貌描述
+    - **personality**: 性格特点列表
+    - **background**: 背景故事
+    - **character_type**: 角色类型
+    - **aliases**: 别名列表
+    - **affiliation**: 所属势力
+    - **title**: 头衔/职位
+    """
+    try:
+        extractor, _ = _get_character_extractor()
+        
+        # 使用 extractor 的方法创建角色
+        result = extractor.create_character(
+            name=character_data.name,
+            gender=character_data.gender,
+            species=character_data.species,
+            appearance=character_data.appearance,
+            personality=character_data.personality,
+            background=character_data.background,
+            character_type=character_data.character_type or "minor",
+            aliases=character_data.aliases,
+            affiliation=character_data.affiliation,
+            title=character_data.title,
+        )
+        
+        if not result.get("success"):
+            return CharacterCreateResponse(
+                success=False,
+                message="创建角色失败",
+                error=result.get("error")
+            )
+        
+        # 保存更新后的数据
+        extractor.save_results()
+        
+        # 转换角色信息为响应模型
+        char_data = result.get("character", {})
+        character_info = _raw_to_character_info(char_data) if char_data else None
+        
+        return CharacterCreateResponse(
+            success=True,
+            message=result.get("message", f"成功创建角色 '{character_data.name}'"),
+            character_id=result.get("character_id"),
+            character=character_info
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"创建角色失败: {str(e)}"
+        )
+
+
+# ============ 被过滤角色管理接口 ============
+
+@router.get("/filtered/list", response_model=FilteredCharactersListResponse, summary="获取被过滤角色列表")
+async def list_filtered_characters():
+    """
+    获取被过滤的角色列表（统一调用 CharacterExtractor）
+    
+    这些是在自动提取过程中因出场次数或对白数量不足而被过滤的角色。
+    可以使用恢复接口将它们重新添加到角色列表中。
+    """
+    try:
+        extractor, _ = _get_character_extractor()
+        
+        # 使用 extractor 的方法获取被过滤角色
+        result = extractor.list_filtered_characters()
+        
+        # 转换为响应模型
+        filtered_chars = [
+            FilteredCharacterInfo(
+                name=fc.get("name", ""),
+                appearances=fc.get("appearances", 0),
+                dialogues=fc.get("dialogues", 0),
+                reason=fc.get("reason", "")
+            )
+            for fc in result.get("characters", [])
         ]
-    
-    # 更新摘要
-    if "summary" in data:
-        data["summary"]["total_characters"] = (
-            len(data.get("main_characters", [])) + 
-            len(data.get("minor_characters", []))
+        
+        return FilteredCharactersListResponse(
+            success=True,
+            message=f"共 {result.get('total', 0)} 个被过滤角色",
+            total=result.get("total", 0),
+            characters=filtered_chars
         )
-        data["summary"]["total_relationships"] = len(data.get("relationships", []))
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"获取被过滤角色列表失败: {str(e)}"
+        )
+
+
+@router.post("/filtered/{name}/restore", response_model=CharacterRestoreResponse, summary="恢复被过滤角色")
+async def restore_filtered_character(
+    name: str = PathParam(..., description="被过滤角色的名称")
+):
+    """
+    恢复被过滤的角色（统一调用 CharacterExtractor）
     
-    # 保存数据
-    _save_characters_data(data)
+    将之前被自动过滤的一次性角色恢复到角色列表中。
+    恢复后的角色信息有限，建议使用更新接口补充详细信息。
     
-    return {
-        "success": True,
-        "message": f"角色 {character_id} 删除成功"
-    }
+    - **name**: 被过滤角色的名称
+    """
+    try:
+        extractor, _ = _get_character_extractor()
+        
+        # 使用 extractor 的方法恢复角色
+        result = extractor.restore_filtered_character(name)
+        
+        if not result.get("success"):
+            return CharacterRestoreResponse(
+                success=False,
+                message="恢复角色失败",
+                error=result.get("error")
+            )
+        
+        # 保存更新后的数据
+        extractor.save_results()
+        
+        # 转换角色信息为响应模型
+        char_data = result.get("character", {})
+        character_info = _raw_to_character_info(char_data) if char_data else None
+        
+        return CharacterRestoreResponse(
+            success=True,
+            message=result.get("message", f"成功恢复角色 '{name}'"),
+            character_id=result.get("character_id"),
+            character=character_info,
+            note=result.get("note")
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"恢复角色失败: {str(e)}"
+        )
 
 
 # ============ 关系接口 ============

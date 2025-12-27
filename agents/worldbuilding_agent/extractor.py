@@ -16,9 +16,8 @@ from typing import Optional, List, Dict, Any, Tuple
 
 from langsmith import traceable
 
-from schemas import OutputPhase
-
-from .models import (
+from core.state import OutputPhase, ArtifactType as StateArtifactType
+from core.domain import (
     WorldbuildingState,
     ChapterWorldbuildingClues,
     GroupWorldbuildingData,
@@ -30,7 +29,7 @@ from .models import (
     Society, SocialClass, EconomySystem, CulturalPractice,
     PowerSystem, PowerSystemType, PowerLevel, Ability,
     Faction, FactionType,
-    Artifact, ArtifactType,
+    WorldArtifact as Artifact, WorldArtifactType as ArtifactType,
     Creature, CreatureType,
     LanguageTerms, Honorific, Term,
     VisualGuidelines
@@ -120,15 +119,19 @@ class WorldbuildingExtractor:
         
         # 如果 index.json 没有提供有效章节，扫描目录
         if not self._chapter_list:
-            for f in sorted(chapters_dir.glob("chapter_*.txt")):
-                match = re.match(r"chapter_(\d+)\.txt", f.name)
-                if match:
-                    idx = int(match.group(1))
-                    self._chapter_list.append({
-                        "index": idx,
-                        "filepath": str(f),
-                        "title": f"第{idx}章"
-                    })
+            # 支持 .txt 和 .md 两种格式
+            for pattern in ["chapter_*.txt", "chapter_*.md"]:
+                for f in sorted(chapters_dir.glob(pattern)):
+                    match = re.match(r"chapter_(\d+)\.(txt|md)", f.name)
+                    if match:
+                        idx = int(match.group(1))
+                        # 避免重复添加
+                        if not any(ch["index"] == idx for ch in self._chapter_list):
+                            self._chapter_list.append({
+                                "index": idx,
+                                "filepath": str(f),
+                                "title": f"第{idx}章"
+                            })
         
         self.state.chapters_dir = str(chapters_dir)
         self.state.chapter_count = len(self._chapter_list)
@@ -1062,11 +1065,7 @@ class WorldbuildingExtractor:
         if not self.output_manager:
             return {"error": "需要 output_manager"}
         
-        output_dir = self.output_manager.get_phase_dir(OutputPhase.ANALYSIS)
-        
-        # 保存世界观数据
-        output_file = output_dir / "worldbuilding.json"
-        
+        # 构建结果数据
         result_data = {
             "chapter_count": self.state.chapter_count,
             "chapters_per_group": self.state.chapters_per_group,
@@ -1079,9 +1078,19 @@ class WorldbuildingExtractor:
             "worldbuilding_data": self.state.worldbuilding_data.to_dict() if self.state.worldbuilding_data else None
         }
         
-        with open(output_file, 'w', encoding='utf-8') as f:
-            json.dump(result_data, f, ensure_ascii=False, indent=2)
+        # 使用 OutputManager 统一保存
+        artifact = self.output_manager.save_artifact(
+            artifact_type=ArtifactType.WORLDBUILDING,
+            data=result_data,
+            agent_name="worldbuilding_agent",
+            metadata={
+                "chapter_count": self.state.chapter_count,
+                "detected_novel_type": self.state.detected_novel_type,
+                "has_worldbuilding_data": self.state.worldbuilding_data is not None
+            }
+        )
         
+        output_file = self.output_manager.root_dir / artifact.filepath
         self.state.output_file = str(output_file)
         
         return {
@@ -1233,4 +1242,976 @@ class WorldbuildingExtractor:
             pass
         
         return None
+    
+    # ========================================================================
+    # 数据加载方法
+    # ========================================================================
+    
+    def load_worldbuilding_from_file(self) -> Dict[str, Any]:
+        """
+        从文件加载已有的世界观数据到 state
+        
+        Returns:
+            加载结果信息
+        """
+        if not self.output_manager:
+            return {"success": False, "error": "需要 output_manager"}
+        
+        worldbuilding_file = self.output_manager.get_phase_dir(OutputPhase.ANALYSIS) / "worldbuilding.json"
+        
+        if not worldbuilding_file.exists():
+            return {"success": False, "error": "世界观数据文件不存在"}
+        
+        try:
+            with open(worldbuilding_file, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            # 重建 WorldbuildingData
+            wb_data = data.get("worldbuilding_data")
+            if wb_data:
+                self.state.worldbuilding_data = self._rebuild_worldbuilding_from_dict(wb_data)
+            
+            # 加载其他状态
+            self.state.detected_novel_type = data.get("detected_novel_type")
+            self.state.chapter_count = data.get("chapter_count", 0)
+            self.state.chapters_per_group = data.get("chapters_per_group", 10)
+            self.state.num_groups = data.get("num_groups", 0)
+            
+            return {
+                "success": True,
+                "file": str(worldbuilding_file),
+                "has_worldbuilding_data": self.state.worldbuilding_data is not None
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    
+    def _rebuild_worldbuilding_from_dict(self, data: Dict) -> WorldbuildingData:
+        """从字典重建 WorldbuildingData 对象"""
+        # 重建 meta
+        meta_data = data.get("meta", {})
+        try:
+            world_type = WorldType(meta_data.get("world_type", "fictional"))
+        except ValueError:
+            world_type = WorldType.FICTIONAL
+        
+        meta = WorldbuildingMeta(
+            novel_type=meta_data.get("novel_type", ""),
+            world_type=world_type,
+            analysis_confidence=meta_data.get("analysis_confidence", 0.5),
+            extraction_notes=meta_data.get("extraction_notes", [])
+        )
+        
+        # 重建 era
+        era_data = data.get("era", {})
+        try:
+            period_type = PeriodType(era_data.get("period_type", "fantasy"))
+        except ValueError:
+            period_type = PeriodType.FANTASY
+        
+        historical_events = []
+        for e in era_data.get("historical_events", []):
+            historical_events.append(HistoricalEvent(
+                name=e.get("name", ""),
+                time_description=e.get("time_description", ""),
+                description=e.get("description", ""),
+                significance=e.get("significance", ""),
+                related_figures=e.get("related_figures", [])
+            ))
+        
+        era = Era(
+            period_type=period_type,
+            period_name=era_data.get("period_name", ""),
+            time_description=era_data.get("time_description", ""),
+            historical_events=historical_events
+        )
+        
+        # 重建 geography
+        geo_data = data.get("geography", {})
+        main_regions = []
+        for r in geo_data.get("main_regions", []):
+            try:
+                region_type = RegionType(r.get("region_type", "realm"))
+            except ValueError:
+                region_type = RegionType.REALM
+            main_regions.append(Region(
+                name=r.get("name", ""),
+                region_type=region_type,
+                description=r.get("description", ""),
+                climate=r.get("climate", ""),
+                significance=r.get("significance", "")
+            ))
+        
+        special_locations = []
+        for l in geo_data.get("special_locations", []):
+            try:
+                loc_type = LocationType(l.get("location_type", "landmark"))
+            except ValueError:
+                loc_type = LocationType.LANDMARK
+            special_locations.append(Location(
+                name=l.get("name", ""),
+                location_type=loc_type,
+                region=l.get("region", ""),
+                description=l.get("description", ""),
+                visual_description=l.get("visual_description", ""),
+                atmosphere=l.get("atmosphere", ""),
+                significance=l.get("significance", ""),
+                first_appearance=l.get("first_appearance")
+            ))
+        
+        geography = Geography(
+            world_scope=geo_data.get("world_scope", ""),
+            main_regions=main_regions,
+            special_locations=special_locations
+        )
+        
+        # 重建 society
+        soc_data = data.get("society", {})
+        social_classes = []
+        for sc in soc_data.get("social_classes", []):
+            social_classes.append(SocialClass(
+                name=sc.get("name", ""),
+                characteristics=sc.get("characteristics", ""),
+                population_ratio=sc.get("population_ratio", "")
+            ))
+        
+        economy_data = soc_data.get("economy")
+        economy = None
+        if economy_data:
+            economy = EconomySystem(
+                currency=economy_data.get("currency", ""),
+                trade_goods=economy_data.get("trade_goods", []),
+                occupations=economy_data.get("occupations", [])
+            )
+        
+        cultural_practices = []
+        for cp in soc_data.get("cultural_practices", []):
+            cultural_practices.append(CulturalPractice(
+                name=cp.get("name", ""),
+                practice_type=cp.get("practice_type", "custom"),
+                description=cp.get("description", "")
+            ))
+        
+        society = Society(
+            political_structure=soc_data.get("political_structure", ""),
+            social_classes=social_classes,
+            economy=economy,
+            cultural_practices=cultural_practices
+        )
+        
+        # 重建 power_system
+        power_data = data.get("power_system", {})
+        try:
+            system_type = PowerSystemType(power_data.get("system_type", "none"))
+        except ValueError:
+            system_type = PowerSystemType.NONE
+        
+        levels = []
+        for l in power_data.get("levels", []):
+            levels.append(PowerLevel(
+                level_number=l.get("level_number", 0),
+                name=l.get("name", ""),
+                description=l.get("description", ""),
+                abilities=l.get("abilities", []),
+                requirements=l.get("requirements", "")
+            ))
+        
+        special_abilities = []
+        for a in power_data.get("special_abilities", []):
+            special_abilities.append(Ability(
+                name=a.get("name", ""),
+                ability_type=a.get("ability_type", ""),
+                effect=a.get("effect", ""),
+                user=a.get("user", "")
+            ))
+        
+        power_system = PowerSystem(
+            system_type=system_type,
+            system_name=power_data.get("system_name", ""),
+            power_source=power_data.get("power_source", ""),
+            levels=levels,
+            special_abilities=special_abilities,
+            rules_and_limits=power_data.get("rules_and_limits", [])
+        )
+        
+        # 重建 factions
+        factions = []
+        for f in data.get("factions", []):
+            try:
+                faction_type = FactionType(f.get("faction_type", "organization"))
+            except ValueError:
+                faction_type = FactionType.ORGANIZATION
+            factions.append(Faction(
+                name=f.get("name", ""),
+                faction_type=faction_type,
+                description=f.get("description", ""),
+                power_level=f.get("power_level", ""),
+                territory=f.get("territory", ""),
+                leader=f.get("leader", ""),
+                key_members=f.get("key_members", []),
+                allies=f.get("allies", []),
+                enemies=f.get("enemies", []),
+                signature_elements=f.get("signature_elements", [])
+            ))
+        
+        # 重建 locations
+        locations = []
+        for l in data.get("locations", []):
+            try:
+                loc_type = LocationType(l.get("location_type", "landmark"))
+            except ValueError:
+                loc_type = LocationType.LANDMARK
+            locations.append(Location(
+                name=l.get("name", ""),
+                location_type=loc_type,
+                region=l.get("region", ""),
+                description=l.get("description", ""),
+                visual_description=l.get("visual_description", ""),
+                atmosphere=l.get("atmosphere", ""),
+                significance=l.get("significance", ""),
+                first_appearance=l.get("first_appearance")
+            ))
+        
+        # 重建 artifacts
+        artifacts = []
+        for a in data.get("artifacts", []):
+            try:
+                artifact_type = ArtifactType(a.get("artifact_type", "treasure"))
+            except ValueError:
+                artifact_type = ArtifactType.TREASURE
+            artifacts.append(Artifact(
+                name=a.get("name", ""),
+                artifact_type=artifact_type,
+                rarity=a.get("rarity", ""),
+                description=a.get("description", ""),
+                visual_description=a.get("visual_description", ""),
+                abilities=a.get("abilities", []),
+                owner=a.get("owner", ""),
+                significance=a.get("significance", "")
+            ))
+        
+        # 重建 creatures
+        creatures = []
+        for c in data.get("creatures", []):
+            try:
+                creature_type = CreatureType(c.get("creature_type", "beast"))
+            except ValueError:
+                creature_type = CreatureType.BEAST
+            creatures.append(Creature(
+                name=c.get("name", ""),
+                creature_type=creature_type,
+                description=c.get("description", ""),
+                visual_description=c.get("visual_description", ""),
+                abilities=c.get("abilities", []),
+                habitat=c.get("habitat", ""),
+                relation_to_humans=c.get("relation_to_humans", "")
+            ))
+        
+        # 重建 language_and_terms
+        lang_data = data.get("language_and_terms", {})
+        honorifics = []
+        for h in lang_data.get("honorifics", []):
+            honorifics.append(Honorific(
+                term=h.get("term", ""),
+                usage=h.get("usage", ""),
+                social_level=h.get("social_level", "")
+            ))
+        
+        special_terms = []
+        for t in lang_data.get("special_terms", []):
+            special_terms.append(Term(
+                term=t.get("term", ""),
+                meaning=t.get("meaning", "")
+            ))
+        
+        language_and_terms = LanguageTerms(
+            honorifics=honorifics,
+            special_terms=special_terms,
+            speech_style=lang_data.get("speech_style", "")
+        )
+        
+        # 重建 visual_guidelines
+        visual_data = data.get("visual_guidelines", {})
+        visual_guidelines = VisualGuidelines(
+            overall_aesthetic=visual_data.get("overall_aesthetic", ""),
+            architecture_style=visual_data.get("architecture_style", ""),
+            clothing_style=visual_data.get("clothing_style", ""),
+            weapon_style=visual_data.get("weapon_style", ""),
+            color_palette=visual_data.get("color_palette", []),
+            lighting_atmosphere=visual_data.get("lighting_atmosphere", ""),
+            reference_inspirations=visual_data.get("reference_inspirations", []),
+            aesthetic_keywords=visual_data.get("aesthetic_keywords", [])
+        )
+        
+        return WorldbuildingData(
+            meta=meta,
+            era=era,
+            geography=geography,
+            society=society,
+            power_system=power_system,
+            factions=factions,
+            locations=locations,
+            artifacts=artifacts,
+            creatures=creatures,
+            language_and_terms=language_and_terms,
+            visual_guidelines=visual_guidelines
+        )
+    
+    # ========================================================================
+    # CRUD 管理方法 - 势力
+    # ========================================================================
+    
+    def list_factions(self) -> Dict[str, Any]:
+        """
+        列出所有势力
+        
+        Returns:
+            势力列表
+        """
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "factions": []}
+        
+        factions = [f.to_dict() for f in self.state.worldbuilding_data.factions]
+        return {
+            "success": True,
+            "total": len(factions),
+            "factions": factions
+        }
+    
+    def get_faction(self, name: str) -> Dict[str, Any]:
+        """
+        获取指定势力详情
+        
+        Args:
+            name: 势力名称
+            
+        Returns:
+            势力详情
+        """
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for f in self.state.worldbuilding_data.factions:
+            if f.name == name:
+                return {"success": True, "faction": f.to_dict()}
+        
+        return {"success": False, "error": f"势力不存在: {name}"}
+    
+    def create_faction(
+        self,
+        name: str,
+        faction_type: str = "organization",
+        description: str = "",
+        power_level: str = "",
+        territory: str = "",
+        leader: str = "",
+        key_members: Optional[List[str]] = None,
+        allies: Optional[List[str]] = None,
+        enemies: Optional[List[str]] = None,
+        signature_elements: Optional[List[str]] = None
+    ) -> Dict[str, Any]:
+        """
+        创建新势力
+        
+        Args:
+            name: 势力名称
+            faction_type: 势力类型
+            description: 描述
+            power_level: 势力等级
+            territory: 领地
+            leader: 领导者
+            key_members: 核心成员
+            allies: 盟友
+            enemies: 敌人
+            signature_elements: 标志性元素
+            
+        Returns:
+            创建结果
+        """
+        if not self.state.worldbuilding_data:
+            # 初始化空的世界观数据
+            self._init_empty_worldbuilding()
+        
+        # 检查重名
+        for f in self.state.worldbuilding_data.factions:
+            if f.name == name:
+                return {"success": False, "error": f"势力已存在: {name}"}
+        
+        try:
+            ft = FactionType(faction_type)
+        except ValueError:
+            ft = FactionType.ORGANIZATION
+        
+        new_faction = Faction(
+            name=name,
+            faction_type=ft,
+            description=description,
+            power_level=power_level,
+            territory=territory,
+            leader=leader,
+            key_members=key_members or [],
+            allies=allies or [],
+            enemies=enemies or [],
+            signature_elements=signature_elements or []
+        )
+        
+        self.state.worldbuilding_data.factions.append(new_faction)
+        
+        return {
+            "success": True,
+            "message": f"成功创建势力 '{name}'",
+            "faction": new_faction.to_dict()
+        }
+    
+    def update_faction(self, name: str, **kwargs) -> Dict[str, Any]:
+        """
+        更新势力信息
+        
+        Args:
+            name: 势力名称
+            **kwargs: 要更新的字段
+            
+        Returns:
+            更新结果
+        """
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for i, f in enumerate(self.state.worldbuilding_data.factions):
+            if f.name == name:
+                # 更新字段
+                faction_dict = f.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in faction_dict:
+                        if key == "faction_type":
+                            try:
+                                faction_dict[key] = FactionType(value).value
+                            except ValueError:
+                                continue
+                        else:
+                            faction_dict[key] = value
+                
+                # 重建势力对象
+                try:
+                    ft = FactionType(faction_dict.get("faction_type", "organization"))
+                except ValueError:
+                    ft = FactionType.ORGANIZATION
+                
+                updated_faction = Faction(
+                    name=faction_dict.get("name", name),
+                    faction_type=ft,
+                    description=faction_dict.get("description", ""),
+                    power_level=faction_dict.get("power_level", ""),
+                    territory=faction_dict.get("territory", ""),
+                    leader=faction_dict.get("leader", ""),
+                    key_members=faction_dict.get("key_members", []),
+                    allies=faction_dict.get("allies", []),
+                    enemies=faction_dict.get("enemies", []),
+                    signature_elements=faction_dict.get("signature_elements", [])
+                )
+                
+                self.state.worldbuilding_data.factions[i] = updated_faction
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新势力 '{name}'",
+                    "faction": updated_faction.to_dict()
+                }
+        
+        return {"success": False, "error": f"势力不存在: {name}"}
+    
+    def delete_faction(self, name: str) -> Dict[str, Any]:
+        """
+        删除势力
+        
+        Args:
+            name: 势力名称
+            
+        Returns:
+            删除结果
+        """
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for i, f in enumerate(self.state.worldbuilding_data.factions):
+            if f.name == name:
+                deleted = self.state.worldbuilding_data.factions.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除势力 '{name}'",
+                    "deleted_faction": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"势力不存在: {name}"}
+    
+    # ========================================================================
+    # CRUD 管理方法 - 地点
+    # ========================================================================
+    
+    def list_locations(self) -> Dict[str, Any]:
+        """列出所有重要地点"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "locations": []}
+        
+        locations = [l.to_dict() for l in self.state.worldbuilding_data.locations]
+        return {
+            "success": True,
+            "total": len(locations),
+            "locations": locations
+        }
+    
+    def get_location(self, name: str) -> Dict[str, Any]:
+        """获取指定地点详情"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for l in self.state.worldbuilding_data.locations:
+            if l.name == name:
+                return {"success": True, "location": l.to_dict()}
+        
+        return {"success": False, "error": f"地点不存在: {name}"}
+    
+    def create_location(
+        self,
+        name: str,
+        location_type: str = "landmark",
+        region: str = "",
+        description: str = "",
+        visual_description: str = "",
+        atmosphere: str = "",
+        significance: str = "",
+        first_appearance: Optional[int] = None
+    ) -> Dict[str, Any]:
+        """创建新地点"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        # 检查重名
+        for l in self.state.worldbuilding_data.locations:
+            if l.name == name:
+                return {"success": False, "error": f"地点已存在: {name}"}
+        
+        try:
+            lt = LocationType(location_type)
+        except ValueError:
+            lt = LocationType.LANDMARK
+        
+        new_location = Location(
+            name=name,
+            location_type=lt,
+            region=region,
+            description=description,
+            visual_description=visual_description,
+            atmosphere=atmosphere,
+            significance=significance,
+            first_appearance=first_appearance
+        )
+        
+        self.state.worldbuilding_data.locations.append(new_location)
+        
+        return {
+            "success": True,
+            "message": f"成功创建地点 '{name}'",
+            "location": new_location.to_dict()
+        }
+    
+    def update_location(self, name: str, **kwargs) -> Dict[str, Any]:
+        """更新地点信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for i, l in enumerate(self.state.worldbuilding_data.locations):
+            if l.name == name:
+                loc_dict = l.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in loc_dict:
+                        if key == "location_type":
+                            try:
+                                loc_dict[key] = LocationType(value).value
+                            except ValueError:
+                                continue
+                        else:
+                            loc_dict[key] = value
+                
+                try:
+                    lt = LocationType(loc_dict.get("location_type", "landmark"))
+                except ValueError:
+                    lt = LocationType.LANDMARK
+                
+                updated_location = Location(
+                    name=loc_dict.get("name", name),
+                    location_type=lt,
+                    region=loc_dict.get("region", ""),
+                    description=loc_dict.get("description", ""),
+                    visual_description=loc_dict.get("visual_description", ""),
+                    atmosphere=loc_dict.get("atmosphere", ""),
+                    significance=loc_dict.get("significance", ""),
+                    first_appearance=loc_dict.get("first_appearance")
+                )
+                
+                self.state.worldbuilding_data.locations[i] = updated_location
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新地点 '{name}'",
+                    "location": updated_location.to_dict()
+                }
+        
+        return {"success": False, "error": f"地点不存在: {name}"}
+    
+    def delete_location(self, name: str) -> Dict[str, Any]:
+        """删除地点"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for i, l in enumerate(self.state.worldbuilding_data.locations):
+            if l.name == name:
+                deleted = self.state.worldbuilding_data.locations.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除地点 '{name}'",
+                    "deleted_location": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"地点不存在: {name}"}
+    
+    # ========================================================================
+    # CRUD 管理方法 - 物品
+    # ========================================================================
+    
+    def list_artifacts(self) -> Dict[str, Any]:
+        """列出所有重要物品"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "artifacts": []}
+        
+        artifacts = [a.to_dict() for a in self.state.worldbuilding_data.artifacts]
+        return {
+            "success": True,
+            "total": len(artifacts),
+            "artifacts": artifacts
+        }
+    
+    def get_artifact(self, name: str) -> Dict[str, Any]:
+        """获取指定物品详情"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for a in self.state.worldbuilding_data.artifacts:
+            if a.name == name:
+                return {"success": True, "artifact": a.to_dict()}
+        
+        return {"success": False, "error": f"物品不存在: {name}"}
+    
+    def create_artifact(
+        self,
+        name: str,
+        artifact_type: str = "treasure",
+        rarity: str = "",
+        description: str = "",
+        visual_description: str = "",
+        abilities: Optional[List[str]] = None,
+        owner: str = "",
+        significance: str = ""
+    ) -> Dict[str, Any]:
+        """创建新物品"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        # 检查重名
+        for a in self.state.worldbuilding_data.artifacts:
+            if a.name == name:
+                return {"success": False, "error": f"物品已存在: {name}"}
+        
+        try:
+            at = ArtifactType(artifact_type)
+        except ValueError:
+            at = ArtifactType.TREASURE
+        
+        new_artifact = Artifact(
+            name=name,
+            artifact_type=at,
+            rarity=rarity,
+            description=description,
+            visual_description=visual_description,
+            abilities=abilities or [],
+            owner=owner,
+            significance=significance
+        )
+        
+        self.state.worldbuilding_data.artifacts.append(new_artifact)
+        
+        return {
+            "success": True,
+            "message": f"成功创建物品 '{name}'",
+            "artifact": new_artifact.to_dict()
+        }
+    
+    def update_artifact(self, name: str, **kwargs) -> Dict[str, Any]:
+        """更新物品信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for i, a in enumerate(self.state.worldbuilding_data.artifacts):
+            if a.name == name:
+                artifact_dict = a.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in artifact_dict:
+                        if key == "artifact_type":
+                            try:
+                                artifact_dict[key] = ArtifactType(value).value
+                            except ValueError:
+                                continue
+                        else:
+                            artifact_dict[key] = value
+                
+                try:
+                    at = ArtifactType(artifact_dict.get("artifact_type", "treasure"))
+                except ValueError:
+                    at = ArtifactType.TREASURE
+                
+                updated_artifact = Artifact(
+                    name=artifact_dict.get("name", name),
+                    artifact_type=at,
+                    rarity=artifact_dict.get("rarity", ""),
+                    description=artifact_dict.get("description", ""),
+                    visual_description=artifact_dict.get("visual_description", ""),
+                    abilities=artifact_dict.get("abilities", []),
+                    owner=artifact_dict.get("owner", ""),
+                    significance=artifact_dict.get("significance", "")
+                )
+                
+                self.state.worldbuilding_data.artifacts[i] = updated_artifact
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新物品 '{name}'",
+                    "artifact": updated_artifact.to_dict()
+                }
+        
+        return {"success": False, "error": f"物品不存在: {name}"}
+    
+    def delete_artifact(self, name: str) -> Dict[str, Any]:
+        """删除物品"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for i, a in enumerate(self.state.worldbuilding_data.artifacts):
+            if a.name == name:
+                deleted = self.state.worldbuilding_data.artifacts.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除物品 '{name}'",
+                    "deleted_artifact": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"物品不存在: {name}"}
+    
+    # ========================================================================
+    # CRUD 管理方法 - 生物种族
+    # ========================================================================
+    
+    def list_creatures(self) -> Dict[str, Any]:
+        """列出所有生物种族"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载", "creatures": []}
+        
+        creatures = [c.to_dict() for c in self.state.worldbuilding_data.creatures]
+        return {
+            "success": True,
+            "total": len(creatures),
+            "creatures": creatures
+        }
+    
+    def get_creature(self, name: str) -> Dict[str, Any]:
+        """获取指定生物种族详情"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for c in self.state.worldbuilding_data.creatures:
+            if c.name == name:
+                return {"success": True, "creature": c.to_dict()}
+        
+        return {"success": False, "error": f"生物不存在: {name}"}
+    
+    def create_creature(
+        self,
+        name: str,
+        creature_type: str = "beast",
+        description: str = "",
+        visual_description: str = "",
+        abilities: Optional[List[str]] = None,
+        habitat: str = "",
+        relation_to_humans: str = ""
+    ) -> Dict[str, Any]:
+        """创建新生物种族"""
+        if not self.state.worldbuilding_data:
+            self._init_empty_worldbuilding()
+        
+        # 检查重名
+        for c in self.state.worldbuilding_data.creatures:
+            if c.name == name:
+                return {"success": False, "error": f"生物已存在: {name}"}
+        
+        try:
+            ct = CreatureType(creature_type)
+        except ValueError:
+            ct = CreatureType.BEAST
+        
+        new_creature = Creature(
+            name=name,
+            creature_type=ct,
+            description=description,
+            visual_description=visual_description,
+            abilities=abilities or [],
+            habitat=habitat,
+            relation_to_humans=relation_to_humans
+        )
+        
+        self.state.worldbuilding_data.creatures.append(new_creature)
+        
+        return {
+            "success": True,
+            "message": f"成功创建生物 '{name}'",
+            "creature": new_creature.to_dict()
+        }
+    
+    def update_creature(self, name: str, **kwargs) -> Dict[str, Any]:
+        """更新生物信息"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for i, c in enumerate(self.state.worldbuilding_data.creatures):
+            if c.name == name:
+                creature_dict = c.to_dict()
+                for key, value in kwargs.items():
+                    if value is not None and key in creature_dict:
+                        if key == "creature_type":
+                            try:
+                                creature_dict[key] = CreatureType(value).value
+                            except ValueError:
+                                continue
+                        else:
+                            creature_dict[key] = value
+                
+                try:
+                    ct = CreatureType(creature_dict.get("creature_type", "beast"))
+                except ValueError:
+                    ct = CreatureType.BEAST
+                
+                updated_creature = Creature(
+                    name=creature_dict.get("name", name),
+                    creature_type=ct,
+                    description=creature_dict.get("description", ""),
+                    visual_description=creature_dict.get("visual_description", ""),
+                    abilities=creature_dict.get("abilities", []),
+                    habitat=creature_dict.get("habitat", ""),
+                    relation_to_humans=creature_dict.get("relation_to_humans", "")
+                )
+                
+                self.state.worldbuilding_data.creatures[i] = updated_creature
+                
+                return {
+                    "success": True,
+                    "message": f"成功更新生物 '{name}'",
+                    "creature": updated_creature.to_dict()
+                }
+        
+        return {"success": False, "error": f"生物不存在: {name}"}
+    
+    def delete_creature(self, name: str) -> Dict[str, Any]:
+        """删除生物"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        for i, c in enumerate(self.state.worldbuilding_data.creatures):
+            if c.name == name:
+                deleted = self.state.worldbuilding_data.creatures.pop(i)
+                return {
+                    "success": True,
+                    "message": f"成功删除生物 '{name}'",
+                    "deleted_creature": deleted.to_dict()
+                }
+        
+        return {"success": False, "error": f"生物不存在: {name}"}
+    
+    # ========================================================================
+    # 辅助方法
+    # ========================================================================
+    
+    def _init_empty_worldbuilding(self):
+        """初始化空的世界观数据"""
+        self.state.worldbuilding_data = WorldbuildingData(
+            meta=WorldbuildingMeta(
+                novel_type="",
+                world_type=WorldType.FICTIONAL,
+                analysis_confidence=0.0,
+                extraction_notes=[]
+            ),
+            era=Era(
+                period_type=PeriodType.FANTASY,
+                period_name="",
+                time_description="",
+                historical_events=[]
+            ),
+            geography=Geography(
+                world_scope="",
+                main_regions=[],
+                special_locations=[]
+            ),
+            society=Society(
+                political_structure="",
+                social_classes=[],
+                economy=None,
+                cultural_practices=[]
+            ),
+            power_system=PowerSystem(
+                system_type=PowerSystemType.NONE,
+                system_name="",
+                power_source="",
+                levels=[],
+                special_abilities=[],
+                rules_and_limits=[]
+            ),
+            factions=[],
+            locations=[],
+            artifacts=[],
+            creatures=[],
+            language_and_terms=LanguageTerms(
+                honorifics=[],
+                special_terms=[],
+                speech_style=""
+            ),
+            visual_guidelines=VisualGuidelines(
+                overall_aesthetic="",
+                architecture_style="",
+                clothing_style="",
+                weapon_style="",
+                color_palette=[],
+                lighting_atmosphere="",
+                reference_inspirations=[],
+                aesthetic_keywords=[]
+            )
+        )
+    
+    def get_worldbuilding_summary(self) -> Dict[str, Any]:
+        """获取世界观摘要"""
+        if not self.state.worldbuilding_data:
+            return {"success": False, "error": "世界观数据未加载"}
+        
+        wb = self.state.worldbuilding_data
+        return {
+            "success": True,
+            "summary": {
+                "novel_type": wb.meta.novel_type,
+                "world_type": wb.meta.world_type.value if wb.meta.world_type else "",
+                "analysis_confidence": wb.meta.analysis_confidence,
+                "factions_count": len(wb.factions),
+                "locations_count": len(wb.locations),
+                "artifacts_count": len(wb.artifacts),
+                "creatures_count": len(wb.creatures),
+                "power_levels_count": len(wb.power_system.levels) if wb.power_system else 0,
+                "historical_events_count": len(wb.era.historical_events) if wb.era else 0,
+                "visual_keywords": wb.visual_guidelines.aesthetic_keywords if wb.visual_guidelines else [],
+                "overall_aesthetic": wb.visual_guidelines.overall_aesthetic if wb.visual_guidelines else ""
+            }
+        }
 

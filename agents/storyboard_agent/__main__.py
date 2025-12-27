@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from .agent import StoryboardAgent, process_storyboard
-from .models import StoryboardConfig
+from core.domain import StoryboardConfig
 
 
 def main():

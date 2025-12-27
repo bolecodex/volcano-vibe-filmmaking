@@ -2,14 +2,19 @@
 世界观构建 API
 
 提供世界观设定的查询、分析和管理接口
+
+重构说明：
+    所有世界观的增删改查操作统一通过 WorldbuildingExtractor 进行，
+    确保与 Agent 工具层保持一致的数据处理逻辑。
 """
 import asyncio
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Tuple
 
 from fastapi import APIRouter, HTTPException, Query, Path as PathParam
+from pydantic import BaseModel
 
 from ..models.schemas import (
     WorldbuildingResponse,
@@ -36,25 +41,170 @@ from ..services.project_service import get_project_service
 from ..services.agent_runner import AgentRunner
 from ..services.task_manager import get_task_manager, TaskType, create_progress_callback
 
+# 添加父目录到路径以导入 agents
+import sys
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from core.state import OutputManager
+from agents.worldbuilding_agent import WorldbuildingExtractor
+
 router = APIRouter()
 
 
-def _get_worldbuilding_file_path() -> Path:
-    """获取当前项目的 worldbuilding.json 文件路径"""
+# ============ 请求模型 ============
+
+class FactionCreate(BaseModel):
+    """创建势力请求"""
+    name: str
+    faction_type: str = "organization"
+    description: str = ""
+    power_level: str = ""
+    territory: str = ""
+    leader: str = ""
+    key_members: List[str] = []
+    allies: List[str] = []
+    enemies: List[str] = []
+    signature_elements: List[str] = []
+
+
+class FactionUpdate(BaseModel):
+    """更新势力请求"""
+    description: Optional[str] = None
+    power_level: Optional[str] = None
+    territory: Optional[str] = None
+    leader: Optional[str] = None
+    key_members: Optional[List[str]] = None
+    allies: Optional[List[str]] = None
+    enemies: Optional[List[str]] = None
+    signature_elements: Optional[List[str]] = None
+
+
+class LocationCreate(BaseModel):
+    """创建地点请求"""
+    name: str
+    location_type: str = "landmark"
+    region: str = ""
+    description: str = ""
+    visual_description: str = ""
+    atmosphere: str = ""
+    significance: str = ""
+    first_appearance: Optional[int] = None
+
+
+class LocationUpdate(BaseModel):
+    """更新地点请求"""
+    description: Optional[str] = None
+    visual_description: Optional[str] = None
+    atmosphere: Optional[str] = None
+    significance: Optional[str] = None
+    region: Optional[str] = None
+
+
+class ArtifactCreate(BaseModel):
+    """创建物品请求"""
+    name: str
+    artifact_type: str = "treasure"
+    rarity: str = ""
+    description: str = ""
+    visual_description: str = ""
+    abilities: List[str] = []
+    owner: str = ""
+    significance: str = ""
+
+
+class ArtifactUpdate(BaseModel):
+    """更新物品请求"""
+    description: Optional[str] = None
+    visual_description: Optional[str] = None
+    abilities: Optional[List[str]] = None
+    owner: Optional[str] = None
+    significance: Optional[str] = None
+    rarity: Optional[str] = None
+
+
+class CreatureCreate(BaseModel):
+    """创建生物请求"""
+    name: str
+    creature_type: str = "beast"
+    description: str = ""
+    visual_description: str = ""
+    abilities: List[str] = []
+    habitat: str = ""
+    relation_to_humans: str = ""
+
+
+class CreatureUpdate(BaseModel):
+    """更新生物请求"""
+    description: Optional[str] = None
+    visual_description: Optional[str] = None
+    abilities: Optional[List[str]] = None
+    habitat: Optional[str] = None
+    relation_to_humans: Optional[str] = None
+
+
+def _get_project_path() -> Path:
+    """获取当前项目路径"""
     service = get_project_service()
     current_project = service.get_current_project()
     
     if current_project is None:
         raise HTTPException(status_code=400, detail="没有打开的项目，请先打开项目")
     
-    project_path = Path(current_project["project_path"])
+    return Path(current_project["project_path"])
+
+
+def _get_worldbuilding_file_path() -> Path:
+    """获取当前项目的 worldbuilding.json 文件路径"""
+    project_path = _get_project_path()
     worldbuilding_file = project_path / "phase1_analysis" / "worldbuilding.json"
-    
     return worldbuilding_file
 
 
+def _get_worldbuilding_extractor() -> Tuple[WorldbuildingExtractor, dict]:
+    """
+    获取 WorldbuildingExtractor 实例并加载已有数据
+    
+    Returns:
+        (extractor, raw_data): 提取器实例和原始JSON数据
+    """
+    project_path = _get_project_path()
+    worldbuilding_file = project_path / "phase1_analysis" / "worldbuilding.json"
+    
+    if not worldbuilding_file.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="世界观数据不存在，请先运行世界观分析"
+        )
+    
+    # 创建 OutputManager 和 Extractor
+    output_manager = OutputManager(str(project_path))
+    extractor = WorldbuildingExtractor(output_manager=output_manager)
+    
+    # 加载已有数据到 extractor 的 state
+    try:
+        result = extractor.load_worldbuilding_from_file()
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=500,
+                detail=f"加载世界观数据失败: {result.get('error')}"
+            )
+        
+        # 同时返回原始数据供兼容
+        with open(worldbuilding_file, 'r', encoding='utf-8') as f:
+            raw_data = json.load(f)
+        
+        return extractor, raw_data
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"读取世界观数据失败: {str(e)}"
+        )
+
+
 def _load_worldbuilding_data() -> dict:
-    """加载世界观数据"""
+    """加载世界观数据（兼容旧代码）"""
     worldbuilding_file = _get_worldbuilding_file_path()
     
     if not worldbuilding_file.exists():
@@ -74,7 +224,7 @@ def _load_worldbuilding_data() -> dict:
 
 
 def _save_worldbuilding_data(data: dict):
-    """保存世界观数据"""
+    """保存世界观数据（兼容旧代码）"""
     worldbuilding_file = _get_worldbuilding_file_path()
     
     try:
@@ -92,25 +242,47 @@ def _save_worldbuilding_data(data: dict):
 
 # ============ 分析执行接口 ============
 
+def _run_worldbuilding_extraction_sync(task_id: str, project_path: str) -> dict:
+    """
+    世界观分析同步执行函数（在线程池中运行）
+    """
+    import asyncio
+    
+    manager = get_task_manager()
+    manager.start_task(task_id)
+    
+    # 创建 AgentRunner，使用进度回调
+    runner = AgentRunner(
+        project_path=project_path,
+        llm_provider="openrouter",
+        llm_model="deepseek/deepseek-chat",
+        progress_callback=create_progress_callback(task_id)
+    )
+    
+    # 运行世界观分析（同步调用异步函数）
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        result = loop.run_until_complete(runner.run_worldbuilding_extraction())
+    finally:
+        loop.close()
+    
+    return result
+
+
 async def _run_worldbuilding_extraction_task(task_id: str, project_path: str):
     """
-    世界观分析任务执行函数（后台运行）
+    世界观分析任务执行函数（后台运行，使用线程池避免阻塞）
     """
     manager = get_task_manager()
     
     try:
-        manager.start_task(task_id)
-        
-        # 创建 AgentRunner，使用进度回调
-        runner = AgentRunner(
-            project_path=project_path,
-            llm_provider="openrouter",
-            llm_model="deepseek/deepseek-chat",
-            progress_callback=create_progress_callback(task_id)
+        # 在线程池中执行耗时操作，不阻塞事件循环
+        result = await asyncio.to_thread(
+            _run_worldbuilding_extraction_sync,
+            task_id,
+            project_path
         )
-        
-        # 运行世界观分析
-        result = await runner.run_worldbuilding_extraction()
         
         # 检查是否被取消
         if manager.is_cancelled(task_id):
@@ -689,5 +861,553 @@ async def get_worldbuilding_status():
         raise HTTPException(
             status_code=500,
             detail=f"获取分析状态失败: {str(e)}"
+        )
+
+
+# ============ 势力 CRUD 接口（统一调用 Extractor）============
+
+@router.post("/factions", summary="创建势力")
+async def create_faction(faction_data: FactionCreate):
+    """
+    创建新势力（统一调用 WorldbuildingExtractor）
+    
+    - **name**: 势力名称（必需）
+    - **faction_type**: 势力类型 (sect/clan/guild/gang/family/government/organization)
+    - **description**: 描述
+    - **power_level**: 势力等级
+    - **territory**: 领地
+    - **leader**: 领导者
+    - **key_members**: 核心成员列表
+    - **allies**: 盟友列表
+    - **enemies**: 敌人列表
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_faction(
+            name=faction_data.name,
+            faction_type=faction_data.faction_type,
+            description=faction_data.description,
+            power_level=faction_data.power_level,
+            territory=faction_data.territory,
+            leader=faction_data.leader,
+            key_members=faction_data.key_members,
+            allies=faction_data.allies,
+            enemies=faction_data.enemies,
+            signature_elements=faction_data.signature_elements
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=400,
+                detail=result.get("error", "创建势力失败")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "faction": result.get("faction")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"创建势力失败: {str(e)}"
+        )
+
+
+@router.put("/factions/{faction_name}", summary="更新势力信息")
+async def update_faction_info(
+    faction_name: str = PathParam(..., description="势力名称"),
+    update_data: FactionUpdate = None
+):
+    """
+    更新势力信息（统一调用 WorldbuildingExtractor）
+    
+    - **faction_name**: 势力名称
+    - **update_data**: 要更新的字段
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            update_dict = update_data.model_dump(exclude_none=True)
+            kwargs.update(update_dict)
+        
+        result = extractor.update_faction(faction_name, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"势力不存在: {faction_name}")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "faction": result.get("faction")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"更新势力失败: {str(e)}"
+        )
+
+
+@router.delete("/factions/{faction_name}", summary="删除势力")
+async def delete_faction_item(
+    faction_name: str = PathParam(..., description="势力名称")
+):
+    """
+    删除势力（统一调用 WorldbuildingExtractor）
+    
+    - **faction_name**: 势力名称
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_faction(faction_name)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"势力不存在: {faction_name}")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_faction": result.get("deleted_faction")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"删除势力失败: {str(e)}"
+        )
+
+
+# ============ 地点 CRUD 接口（统一调用 Extractor）============
+
+@router.post("/locations", summary="创建地点")
+async def create_location(location_data: LocationCreate):
+    """
+    创建新地点（统一调用 WorldbuildingExtractor）
+    
+    - **name**: 地点名称（必需）
+    - **location_type**: 地点类型 (city/village/sect/mountain/river/forest/landmark/building/dimension)
+    - **region**: 所属区域
+    - **description**: 描述
+    - **visual_description**: 视觉描述
+    - **atmosphere**: 氛围
+    - **significance**: 重要性说明
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_location(
+            name=location_data.name,
+            location_type=location_data.location_type,
+            region=location_data.region,
+            description=location_data.description,
+            visual_description=location_data.visual_description,
+            atmosphere=location_data.atmosphere,
+            significance=location_data.significance,
+            first_appearance=location_data.first_appearance
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=400,
+                detail=result.get("error", "创建地点失败")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "location": result.get("location")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"创建地点失败: {str(e)}"
+        )
+
+
+@router.put("/locations/{location_name}", summary="更新地点信息")
+async def update_location_info(
+    location_name: str = PathParam(..., description="地点名称"),
+    update_data: LocationUpdate = None
+):
+    """
+    更新地点信息（统一调用 WorldbuildingExtractor）
+    
+    - **location_name**: 地点名称
+    - **update_data**: 要更新的字段
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            update_dict = update_data.model_dump(exclude_none=True)
+            kwargs.update(update_dict)
+        
+        result = extractor.update_location(location_name, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"地点不存在: {location_name}")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "location": result.get("location")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"更新地点失败: {str(e)}"
+        )
+
+
+@router.delete("/locations/{location_name}", summary="删除地点")
+async def delete_location_item(
+    location_name: str = PathParam(..., description="地点名称")
+):
+    """
+    删除地点（统一调用 WorldbuildingExtractor）
+    
+    - **location_name**: 地点名称
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_location(location_name)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"地点不存在: {location_name}")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_location": result.get("deleted_location")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"删除地点失败: {str(e)}"
+        )
+
+
+# ============ 物品 CRUD 接口（统一调用 Extractor）============
+
+@router.post("/artifacts", summary="创建物品")
+async def create_artifact(artifact_data: ArtifactCreate):
+    """
+    创建新物品（统一调用 WorldbuildingExtractor）
+    
+    - **name**: 物品名称（必需）
+    - **artifact_type**: 物品类型 (weapon/armor/treasure/tool/elixir/material/book/currency)
+    - **rarity**: 稀有度
+    - **description**: 描述
+    - **visual_description**: 视觉描述
+    - **abilities**: 能力列表
+    - **owner**: 拥有者
+    - **significance**: 重要性说明
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_artifact(
+            name=artifact_data.name,
+            artifact_type=artifact_data.artifact_type,
+            rarity=artifact_data.rarity,
+            description=artifact_data.description,
+            visual_description=artifact_data.visual_description,
+            abilities=artifact_data.abilities,
+            owner=artifact_data.owner,
+            significance=artifact_data.significance
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=400,
+                detail=result.get("error", "创建物品失败")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "artifact": result.get("artifact")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"创建物品失败: {str(e)}"
+        )
+
+
+@router.put("/artifacts/{artifact_name}", summary="更新物品信息")
+async def update_artifact_info(
+    artifact_name: str = PathParam(..., description="物品名称"),
+    update_data: ArtifactUpdate = None
+):
+    """
+    更新物品信息（统一调用 WorldbuildingExtractor）
+    
+    - **artifact_name**: 物品名称
+    - **update_data**: 要更新的字段
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            update_dict = update_data.model_dump(exclude_none=True)
+            kwargs.update(update_dict)
+        
+        result = extractor.update_artifact(artifact_name, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"物品不存在: {artifact_name}")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "artifact": result.get("artifact")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"更新物品失败: {str(e)}"
+        )
+
+
+@router.delete("/artifacts/{artifact_name}", summary="删除物品")
+async def delete_artifact_item(
+    artifact_name: str = PathParam(..., description="物品名称")
+):
+    """
+    删除物品（统一调用 WorldbuildingExtractor）
+    
+    - **artifact_name**: 物品名称
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_artifact(artifact_name)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"物品不存在: {artifact_name}")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_artifact": result.get("deleted_artifact")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"删除物品失败: {str(e)}"
+        )
+
+
+# ============ 生物 CRUD 接口（统一调用 Extractor）============
+
+@router.post("/creatures", summary="创建生物")
+async def create_creature(creature_data: CreatureCreate):
+    """
+    创建新生物种族（统一调用 WorldbuildingExtractor）
+    
+    - **name**: 生物名称（必需）
+    - **creature_type**: 生物类型 (beast/monster/spirit/demon/divine/plant/undead)
+    - **description**: 描述
+    - **visual_description**: 视觉描述
+    - **abilities**: 能力列表
+    - **habitat**: 栖息地
+    - **relation_to_humans**: 与人类的关系
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.create_creature(
+            name=creature_data.name,
+            creature_type=creature_data.creature_type,
+            description=creature_data.description,
+            visual_description=creature_data.visual_description,
+            abilities=creature_data.abilities,
+            habitat=creature_data.habitat,
+            relation_to_humans=creature_data.relation_to_humans
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=400,
+                detail=result.get("error", "创建生物失败")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "creature": result.get("creature")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"创建生物失败: {str(e)}"
+        )
+
+
+@router.put("/creatures/{creature_name}", summary="更新生物信息")
+async def update_creature_info(
+    creature_name: str = PathParam(..., description="生物名称"),
+    update_data: CreatureUpdate = None
+):
+    """
+    更新生物信息（统一调用 WorldbuildingExtractor）
+    
+    - **creature_name**: 生物名称
+    - **update_data**: 要更新的字段
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        kwargs = {}
+        if update_data:
+            update_dict = update_data.model_dump(exclude_none=True)
+            kwargs.update(update_dict)
+        
+        result = extractor.update_creature(creature_name, **kwargs)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"生物不存在: {creature_name}")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "creature": result.get("creature")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"更新生物失败: {str(e)}"
+        )
+
+
+@router.delete("/creatures/{creature_name}", summary="删除生物")
+async def delete_creature_item(
+    creature_name: str = PathParam(..., description="生物名称")
+):
+    """
+    删除生物（统一调用 WorldbuildingExtractor）
+    
+    - **creature_name**: 生物名称
+    """
+    try:
+        extractor, _ = _get_worldbuilding_extractor()
+        
+        result = extractor.delete_creature(creature_name)
+        
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=404,
+                detail=result.get("error", f"生物不存在: {creature_name}")
+            )
+        
+        # 保存结果
+        extractor.save_results()
+        
+        return {
+            "success": True,
+            "message": result.get("message"),
+            "deleted_creature": result.get("deleted_creature")
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"删除生物失败: {str(e)}"
         )
 

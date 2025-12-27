@@ -17,9 +17,8 @@ from datetime import datetime
 from langsmith import traceable
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from schemas import OutputManager, ArtifactType
-
-from .models import (
+from core.state import OutputManager, ArtifactType
+from core.domain import (
     Character,
     Relationship,
     CharacterType,
@@ -41,21 +40,39 @@ from .prompts import (
 class CharacterExtractor:
     """人物信息提取器 (LLM 驱动)"""
     
-    def __init__(self, output_manager: OutputManager, llm: Any = None):
+    def __init__(
+        self, 
+        output_manager: OutputManager, 
+        llm: Any = None,
+        progress_callback: Any = None
+    ):
         """
         初始化提取器
         
         Args:
             output_manager: 统一输出管理器（必需）
             llm: LLM 实例（可选，后续可通过 set_llm 设置）
+            progress_callback: 进度回调函数，签名为 callback({"progress": int, "message": str, "step": str})
         """
         self.output_manager = output_manager
         self.llm = llm
+        self.progress_callback = progress_callback
         self.state = CharacterState()
         
         # Token 限制配置
         self.max_chapter_tokens = 6000  # 章节内容最大 token
         self.max_snippets_tokens = 3000  # 片段合并最大 token
+    
+    def _report_progress(self, progress: int, message: str, step: str = ""):
+        """报告进度"""
+        if self.progress_callback:
+            self.progress_callback({
+                "type": "progress",
+                "phase": "analysis",
+                "step": step or "characters",
+                "message": message,
+                "progress": progress
+            })
     
     def set_llm(self, llm: Any):
         """设置 LLM 实例"""
@@ -98,7 +115,10 @@ class CharacterExtractor:
         if not path.exists():
             raise ValueError(f"目录不存在: {chapters_dir}")
         
+        # 支持 .txt 和 .md 两种格式
         chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(path.glob("chapter_*.md"))
         if not chapter_files:
             raise ValueError(f"未找到章节文件: {chapters_dir}")
         
@@ -129,7 +149,10 @@ class CharacterExtractor:
         if not self.state.chapters_dir:
             return None
         
+        # 支持 .txt 和 .md 两种格式
         chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.txt"
+        if not chapter_file.exists():
+            chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.md"
         if not chapter_file.exists():
             return None
         
@@ -144,8 +167,13 @@ class CharacterExtractor:
         chapters = []
         path = Path(self.state.chapters_dir)
         
-        for chapter_file in sorted(path.glob("chapter_*.txt")):
-            match = re.search(r'chapter_(\d+)\.txt', chapter_file.name)
+        # 支持 .txt 和 .md 两种格式
+        chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(path.glob("chapter_*.md"))
+        
+        for chapter_file in chapter_files:
+            match = re.search(r'chapter_(\d+)\.(txt|md)', chapter_file.name)
             if match:
                 index = int(match.group(1))
                 with open(chapter_file, 'r', encoding='utf-8') as f:
@@ -627,29 +655,72 @@ class CharacterExtractor:
             }
     
     @traceable(name="refine_all_characters", run_type="chain")
-    def refine_all_characters(self) -> Dict[str, Any]:
+    def refine_all_characters(self, max_concurrency: int = 50) -> Dict[str, Any]:
         """
-        精炼所有未精炼的角色
+        并发精炼所有未精炼的角色
+        
+        Args:
+            max_concurrency: 最大并发数（默认 50）
         
         Returns:
             精炼结果摘要
         """
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        import threading
+        
         unrefined = self.state.get_unrefined_characters()
+        total_count = len(unrefined)
         results = {
-            "total": len(unrefined),
+            "total": total_count,
             "refined": 0,
             "errors": 0,
-            "skipped": 0
+            "skipped": 0,
+            "mode": "concurrent",
+            "max_concurrency": max_concurrency
         }
         
-        for char in unrefined:
-            result = self.refine_character(char)
-            if result["status"] == "refined":
-                results["refined"] += 1
-            elif result["status"] == "error":
-                results["errors"] += 1
-            else:
-                results["skipped"] += 1
+        if not unrefined:
+            return results
+        
+        # 使用锁保护结果统计和进度计数
+        lock = threading.Lock()
+        processed_count = [0]  # 使用列表以便在闭包中修改
+        
+        def refine_single(char: "Character") -> Dict[str, Any]:
+            """精炼单个角色（线程安全）"""
+            return self.refine_character(char)
+        
+        # 并发执行精炼
+        with ThreadPoolExecutor(max_workers=max_concurrency) as executor:
+            future_to_char = {
+                executor.submit(refine_single, char): char
+                for char in unrefined
+            }
+            
+            for future in as_completed(future_to_char):
+                char = future_to_char[future]
+                try:
+                    result = future.result()
+                    with lock:
+                        if result["status"] == "refined":
+                            results["refined"] += 1
+                        elif result["status"] == "error":
+                            results["errors"] += 1
+                        else:
+                            results["skipped"] += 1
+                        
+                        # 更新进度：精炼阶段占 60% - 80%，共 20% 进度空间
+                        processed_count[0] += 1
+                        progress = 60 + int((processed_count[0] / total_count) * 20)
+                        self._report_progress(
+                            progress,
+                            f"正在精炼角色 ({processed_count[0]}/{total_count})",
+                            "refine"
+                        )
+                except Exception as e:
+                    with lock:
+                        results["errors"] += 1
+                        self.state.errors.append(f"精炼角色 {char.name} 异常: {str(e)}")
         
         return results
     
@@ -907,8 +978,9 @@ class CharacterExtractor:
         if not chapters:
             return {"error": "没有章节可处理"}
         
+        total_chapters = len(chapters)
         results = {
-            "phase1_load": {"chapter_count": len(chapters)},
+            "phase1_load": {"chapter_count": total_chapters},
             "phase2_extract": {"processed": 0, "total_characters": 0},
             "phase3_filter": {},
             "phase4_refine": {},
@@ -916,25 +988,64 @@ class CharacterExtractor:
             "phase6_classify": {},
         }
         
-        # Phase 2: 逐章节提取
-        for index, content in chapters:
+        self._report_progress(30, f"开始提取角色，共 {total_chapters} 章节", "extract")
+        
+        # Phase 2: 逐章节提取 (30% - 55%)
+        for i, (index, content) in enumerate(chapters):
+            # 计算进度: 30% + (当前进度 / 总章节) * 25%
+            progress = 30 + int((i / total_chapters) * 25)
+            self._report_progress(
+                progress, 
+                f"正在提取第 {index} 章角色 ({i+1}/{total_chapters})",
+                "extract"
+            )
+            
             result = self.extract_chapter_characters(index, content)
             if "error" not in result:
                 results["phase2_extract"]["processed"] += 1
         
         results["phase2_extract"]["total_characters"] = len(self.state.characters)
+        self._report_progress(
+            55, 
+            f"章节提取完成，发现 {len(self.state.characters)} 个角色",
+            "extract"
+        )
         
-        # Phase 3: 过滤一次性角色
+        # Phase 3: 过滤一次性角色 (55% - 60%)
+        self._report_progress(56, "正在过滤一次性角色...", "filter")
         results["phase3_filter"] = self.filter_one_time_characters()
+        self._report_progress(
+            60, 
+            f"过滤完成，保留 {len(self.state.characters)} 个角色",
+            "filter"
+        )
         
-        # Phase 4: 精炼描述
+        # Phase 4: 精炼描述 (60% - 80%)
+        self._report_progress(61, "正在精炼角色描述...", "refine")
         results["phase4_refine"] = self.refine_all_characters()
+        self._report_progress(
+            80, 
+            f"精炼完成，成功精炼 {results['phase4_refine'].get('refined', 0)} 个角色",
+            "refine"
+        )
         
-        # Phase 5: 最终去重
+        # Phase 5: 最终去重 (80% - 88%)
+        self._report_progress(81, "正在进行最终去重检查...", "dedup")
         results["phase5_dedup"] = self.final_dedup_check()
+        self._report_progress(
+            88, 
+            f"去重完成，合并了 {results['phase5_dedup'].get('duplicates_found', 0)} 对重复角色",
+            "dedup"
+        )
         
-        # Phase 6: 分类
+        # Phase 6: 分类 (88% - 95%)
+        self._report_progress(89, "正在分类角色...", "classify")
         results["phase6_classify"] = self.classify_characters()
+        self._report_progress(
+            95, 
+            f"分类完成，共分类 {results['phase6_classify'].get('classified_count', 0)} 个角色",
+            "classify"
+        )
         
         return results
     
@@ -991,6 +1102,217 @@ class CharacterExtractor:
             "relationship_count": len(self.state.relationships),
             "artifact_id": artifact.id,
             "artifact_version": artifact.version,
+        }
+    
+    # ========================================================================
+    # CRUD 管理方法
+    # ========================================================================
+    
+    def create_character(
+        self,
+        name: str,
+        gender: str = None,
+        species: str = None,
+        appearance: str = None,
+        personality: List[str] = None,
+        background: str = None,
+        character_type: str = "minor",
+        aliases: List[str] = None,
+        affiliation: str = None,
+        title: str = None,
+    ) -> Dict[str, Any]:
+        """
+        手动创建新角色
+        
+        Args:
+            name: 角色名称（必需）
+            gender: 性别
+            species: 种族
+            appearance: 外貌描述
+            personality: 性格特点列表
+            background: 背景故事
+            character_type: 角色类型 (protagonist/deuteragonist/antagonist/supporting/minor)
+            aliases: 别名列表
+            affiliation: 所属势力
+            title: 头衔/职位
+            
+        Returns:
+            创建结果
+        """
+        import uuid
+        
+        # 检查角色是否已存在
+        existing = self.state.get_character_by_name(name)
+        if existing:
+            return {
+                "success": False,
+                "error": f"角色 '{name}' 已存在 (ID: {existing.id})",
+                "existing_character": existing.to_summary_dict()
+            }
+        
+        # 检查别名是否与已有角色冲突
+        if aliases:
+            for alias in aliases:
+                existing_by_alias = self.state.get_character_by_name(alias)
+                if existing_by_alias:
+                    return {
+                        "success": False,
+                        "error": f"别名 '{alias}' 已被角色 '{existing_by_alias.name}' 使用"
+                    }
+        
+        # 解析角色类型
+        try:
+            char_type = CharacterType(character_type)
+        except ValueError:
+            char_type = CharacterType.MINOR
+        
+        # 创建角色
+        char_id = f"char_{uuid.uuid4().hex[:8]}"
+        character = Character(
+            id=char_id,
+            name=name,
+            aliases=aliases or [],
+            character_type=char_type,
+            gender=gender,
+            species=species,
+            affiliation=affiliation,
+            title=title,
+            appearance=appearance,
+            personality=personality or [],
+            background=background,
+            is_refined=True,  # 手动创建视为已精炼
+        )
+        
+        # 添加到状态
+        self.state.add_character(character)
+        
+        return {
+            "success": True,
+            "message": f"成功创建角色 '{name}'",
+            "character_id": char_id,
+            "character": character.to_dict()
+        }
+    
+    def delete_character(self, name_or_id: str) -> Dict[str, Any]:
+        """
+        删除指定角色
+        
+        Args:
+            name_or_id: 角色名称或ID
+            
+        Returns:
+            删除结果
+        """
+        # 查找角色
+        char = self.state.characters.get(name_or_id)
+        if not char:
+            char = self.state.get_character_by_name(name_or_id)
+        
+        if not char:
+            return {
+                "success": False,
+                "error": f"未找到角色: {name_or_id}"
+            }
+        
+        # 保存删除的角色信息（用于记录）
+        deleted_info = char.to_summary_dict()
+        char_id = char.id
+        char_name = char.name
+        
+        # 从角色列表中删除
+        del self.state.characters[char_id]
+        
+        # 删除相关关系
+        removed_relationships = []
+        relationships_to_keep = []
+        for rel in self.state.relationships:
+            if rel.from_character == char_id or rel.to_character == char_id:
+                removed_relationships.append(rel.to_dict())
+            else:
+                relationships_to_keep.append(rel)
+        self.state.relationships = relationships_to_keep
+        
+        return {
+            "success": True,
+            "message": f"成功删除角色 '{char_name}'",
+            "deleted_character": deleted_info,
+            "removed_relationships": len(removed_relationships),
+            "remaining_characters": len(self.state.characters)
+        }
+    
+    def restore_filtered_character(self, name: str) -> Dict[str, Any]:
+        """
+        恢复被过滤的角色
+        
+        Args:
+            name: 被过滤角色的名称
+            
+        Returns:
+            恢复结果
+        """
+        import uuid
+        
+        # 查找被过滤的角色
+        filtered_char = None
+        filtered_index = -1
+        for i, fc in enumerate(self.state.filtered_characters):
+            if fc.name == name:
+                filtered_char = fc
+                filtered_index = i
+                break
+        
+        if not filtered_char:
+            # 列出所有被过滤的角色供参考
+            available = [fc.name for fc in self.state.filtered_characters]
+            return {
+                "success": False,
+                "error": f"在过滤列表中未找到角色: {name}",
+                "available_filtered_characters": available[:20]  # 最多显示20个
+            }
+        
+        # 检查是否已存在同名角色
+        existing = self.state.get_character_by_name(name)
+        if existing:
+            return {
+                "success": False,
+                "error": f"角色 '{name}' 已存在于当前角色列表中 (ID: {existing.id})"
+            }
+        
+        # 创建新角色（基于过滤记录的基本信息）
+        char_id = f"char_{uuid.uuid4().hex[:8]}"
+        character = Character(
+            id=char_id,
+            name=name,
+            character_type=CharacterType.MINOR,  # 默认为次要角色
+            appearance_count=filtered_char.appearances,
+            dialogue_count=filtered_char.dialogues,
+            is_refined=False,  # 需要重新精炼
+        )
+        
+        # 添加到角色列表
+        self.state.add_character(character)
+        
+        # 从过滤列表中移除
+        self.state.filtered_characters.pop(filtered_index)
+        
+        return {
+            "success": True,
+            "message": f"成功恢复角色 '{name}'",
+            "character_id": char_id,
+            "character": character.to_dict(),
+            "note": "角色已恢复，但信息有限。建议使用 update_character 或 refine_character 补充详细信息。"
+        }
+    
+    def list_filtered_characters(self) -> Dict[str, Any]:
+        """
+        列出所有被过滤的角色
+        
+        Returns:
+            过滤角色列表
+        """
+        return {
+            "total": len(self.state.filtered_characters),
+            "characters": [fc.to_dict() for fc in self.state.filtered_characters]
         }
     
     # ========================================================================

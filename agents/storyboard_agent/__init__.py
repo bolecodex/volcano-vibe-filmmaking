@@ -3,6 +3,8 @@
 
 将剧本场景转化为动漫分镜脚本。
 
+模型已迁移至 core/domain/storyboard.py
+
 核心功能:
 - 分镜拆解: 识别节拍点、划分帧边界、预估时长
 - 镜头设计: 设计景别、机位、运动、构图
@@ -15,7 +17,8 @@
     result = agent.process_quick()
 """
 
-from .models import (
+# 领域模型从 core.domain 导入
+from core.domain import (
     ShotType,
     CameraMovement,
     CameraAngle,
@@ -58,4 +61,3 @@ __all__ = [
     "create_storyboard_agent",
     "process_storyboard",
 ]
-

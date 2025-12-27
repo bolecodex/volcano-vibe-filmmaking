@@ -13,10 +13,9 @@ from typing import Optional, Dict, Any, Generator
 
 from langsmith import traceable
 
-from agents.llm_config import LLMConfig, get_llm_config, create_llm
-from schemas import OutputManager, ArtifactType
-
-from .models import StoryboardState, StoryboardConfig
+from core.config import LLMConfig, get_llm_config, create_llm
+from core.state import OutputManager, ArtifactType
+from core.domain import StoryboardState, StoryboardConfig
 from .generator import StoryboardGenerator
 from .validator import StoryboardValidator, validate_storyboard
 from .tools import set_agent, STORYBOARD_TOOLS

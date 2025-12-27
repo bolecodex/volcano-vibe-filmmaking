@@ -850,3 +850,7 @@ class WorldbuildingState:
         self.errors = []
         self.output_file = None
 
+
+# 别名导出（避免与 core.state.ArtifactType 冲突）
+WorldArtifact = Artifact
+WorldArtifactType = ArtifactType

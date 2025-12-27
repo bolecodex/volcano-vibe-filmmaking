@@ -14,10 +14,9 @@ from typing import Optional, Dict, Any
 
 from langsmith import traceable
 
-from agents.llm_config import LLMConfig, get_llm_config, create_llm
-from schemas import OutputManager, ArtifactType
-
-from .models import NarrativeState
+from core.config import LLMConfig, get_llm_config, create_llm
+from core.state import OutputManager, ArtifactType
+from core.domain import NarrativeState
 from .extractor import NarrativeExtractor
 from .tools import create_agent_tools
 from .prompts import AGENT_SYSTEM_PROMPT

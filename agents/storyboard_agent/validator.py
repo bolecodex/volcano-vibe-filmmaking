@@ -11,7 +11,7 @@
 
 from typing import List, Dict, Any, Optional
 
-from .models import (
+from core.domain import (
     StoryboardFrame,
     SceneStoryboard,
     EpisodeStoryboard,

@@ -6,9 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from schemas import ArtifactType, OutputManager
-
-from .models import StyleAnchor, StyleAnchorState
+from core.state import ArtifactType, OutputManager
+from core.domain import StyleAnchor, StyleAnchorState
 from .prompts import (
     STYLE_ANCHOR_DRAFT_PROMPT,
     STYLE_ANCHOR_FIX_PROMPT,
@@ -42,7 +41,10 @@ class StyleAnchorExtractor:
         if not path.exists():
             raise ValueError(f"目录不存在: {chapters_dir}")
 
+        # 支持 .txt 和 .md 两种格式
         chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(path.glob("chapter_*.md"))
         if not chapter_files:
             raise ValueError(f"未找到章节文件: {chapters_dir}")
 
@@ -58,7 +60,10 @@ class StyleAnchorExtractor:
     def read_chapter(self, chapter_index: int) -> Optional[str]:
         if not self.state.chapters_dir:
             return None
+        # 支持 .txt 和 .md 两种格式
         chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.txt"
+        if not chapter_file.exists():
+            chapter_file = Path(self.state.chapters_dir) / f"chapter_{chapter_index:03d}.md"
         if not chapter_file.exists():
             return None
         return chapter_file.read_text(encoding="utf-8")
@@ -68,8 +73,12 @@ class StyleAnchorExtractor:
             return []
         path = Path(self.state.chapters_dir)
         chapters: List[Tuple[int, str]] = []
-        for chapter_file in sorted(path.glob("chapter_*.txt")):
-            match = re.search(r"chapter_(\d+)\.txt", chapter_file.name)
+        # 支持 .txt 和 .md 两种格式
+        chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(path.glob("chapter_*.md"))
+        for chapter_file in chapter_files:
+            match = re.search(r"chapter_(\d+)\.(txt|md)", chapter_file.name)
             if not match:
                 continue
             index = int(match.group(1))
@@ -123,8 +132,12 @@ class StyleAnchorExtractor:
 
         path = Path(self.state.chapters_dir)
         existing_indices: List[int] = []
-        for chapter_file in sorted(path.glob("chapter_*.txt")):
-            match = re.search(r"chapter_(\d+)\.txt", chapter_file.name)
+        # 支持 .txt 和 .md 两种格式
+        chapter_files = sorted(path.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(path.glob("chapter_*.md"))
+        for chapter_file in chapter_files:
+            match = re.search(r"chapter_(\d+)\.(txt|md)", chapter_file.name)
             if match:
                 existing_indices.append(int(match.group(1)))
 

@@ -7,10 +7,14 @@
 - 过滤一次性角色
 - 精炼整合角色描述
 - 🚀 LangGraph 并发提取（50 并发）
+
+模型已迁移至 core/domain/character.py
 """
 
 from .agent import CharacterAgent
-from .models import (
+
+# 领域模型从 core.domain 导入
+from core.domain import (
     Character,
     Relationship,
     CharacterType,
@@ -22,6 +26,7 @@ from .models import (
     MergeLog,
     FilteredCharacter,
 )
+
 from .extractor import CharacterExtractor
 from .concurrent_extractor import (
     LangGraphConcurrentExtractor,
@@ -49,4 +54,3 @@ __all__ = [
     "MergeLog",
     "FilteredCharacter",
 ]
-

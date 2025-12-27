@@ -15,7 +15,7 @@
     输入识别 → 章节切割 → Agent审核 → 自动修正 → 保存输出 → 总结报告
 
 模块结构：
-    - models.py    数据模型定义
+    - models.py    数据模型定义 (已迁移至 core/domain/chapter.py)
     - splitter.py  章节切割核心逻辑
     - tools.py     Agent 工具定义
     - agent.py     主 Agent 类
@@ -32,7 +32,8 @@
     result = agent.process_quick("./novel.txt")
 """
 
-from .models import (
+# 领域模型从 core.domain 导入
+from core.domain import (
     InputType,
     ChapterStatus,
     ChapterInfo,
@@ -58,4 +59,3 @@ __all__ = [
     "organize_novel",
     "main",
 ]
-

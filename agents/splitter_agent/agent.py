@@ -7,10 +7,9 @@
 from pathlib import Path
 from typing import Optional, Dict, Any, Union
 
-from agents.llm_config import LLMConfig, get_llm_config, create_llm
-from schemas import OutputManager
-
-from .models import SplitState
+from core.config import LLMConfig, get_llm_config, create_llm
+from core.state import OutputManager
+from core.domain import SplitState
 from .splitter import ChapterSplitter
 from .tools import create_agent_tools
 from .prompts import AGENT_SYSTEM_PROMPT

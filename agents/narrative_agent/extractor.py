@@ -16,9 +16,8 @@ from typing import Optional, List, Dict, Any, Tuple
 
 from langsmith import traceable
 
-from schemas import OutputPhase
-
-from .models import (
+from core.state import OutputPhase, ArtifactType
+from core.domain import (
     NarrativeState,
     ChapterAnalysis,
     BatchNarrativeAnalysis,
@@ -117,15 +116,19 @@ class NarrativeExtractor:
         
         # 如果 index.json 没有提供有效章节，扫描目录
         if not self._chapter_list:
-            for f in sorted(chapters_dir.glob("chapter_*.txt")):
-                match = re.match(r"chapter_(\d+)\.txt", f.name)
-                if match:
-                    idx = int(match.group(1))
-                    self._chapter_list.append({
-                        "index": idx,
-                        "filepath": str(f),
-                        "title": f"第{idx}章"
-                    })
+            # 支持 .txt 和 .md 两种格式
+            for pattern in ["chapter_*.txt", "chapter_*.md"]:
+                for f in sorted(chapters_dir.glob(pattern)):
+                    match = re.match(r"chapter_(\d+)\.(txt|md)", f.name)
+                    if match:
+                        idx = int(match.group(1))
+                        # 避免重复添加
+                        if not any(ch["index"] == idx for ch in self._chapter_list):
+                            self._chapter_list.append({
+                                "index": idx,
+                                "filepath": str(f),
+                                "title": f"第{idx}章"
+                            })
         
         self.state.chapters_dir = str(chapters_dir)
         self.state.chapter_count = len(self._chapter_list)
@@ -193,16 +196,26 @@ class NarrativeExtractor:
                 break
         
         if not chapter_info:
-            # 尝试直接构建路径
-            filepath = Path(self.state.chapters_dir) / f"chapter_{chapter_id:03d}.txt"
-            if not filepath.exists():
+            # 尝试直接构建路径，支持 .txt 和 .md 格式
+            filepath = None
+            for ext in [".txt", ".md"]:
+                test_path = Path(self.state.chapters_dir) / f"chapter_{chapter_id:03d}{ext}"
+                if test_path.exists():
+                    filepath = test_path
+                    break
+            if not filepath:
                 return f"[错误: 找不到章节 {chapter_id}]"
         else:
             filepath = Path(chapter_info.get("filepath", ""))
             if not filepath.exists():
-                filepath = Path(self.state.chapters_dir) / f"chapter_{chapter_id:03d}.txt"
+                # 尝试 .txt 和 .md 两种格式
+                for ext in [".txt", ".md"]:
+                    test_path = Path(self.state.chapters_dir) / f"chapter_{chapter_id:03d}{ext}"
+                    if test_path.exists():
+                        filepath = test_path
+                        break
         
-        if filepath.exists():
+        if filepath and filepath.exists():
             with open(filepath, 'r', encoding='utf-8') as f:
                 content = f.read()
             self._chapters_cache[chapter_id] = content
@@ -819,11 +832,7 @@ class NarrativeExtractor:
         if not self.output_manager:
             return {"error": "需要 output_manager"}
         
-        output_dir = self.output_manager.get_phase_dir(OutputPhase.ANALYSIS)
-        
-        # 保存叙事结构
-        output_file = output_dir / "narrative.json"
-        
+        # 构建结果数据
         result_data = {
             "chapter_count": self.state.chapter_count,
             "chapters_per_group": self.state.chapters_per_group,
@@ -835,9 +844,18 @@ class NarrativeExtractor:
             "narrative_structure": self.state.narrative_structure.to_dict() if self.state.narrative_structure else None
         }
         
-        with open(output_file, 'w', encoding='utf-8') as f:
-            json.dump(result_data, f, ensure_ascii=False, indent=2)
+        # 使用 OutputManager 统一保存
+        artifact = self.output_manager.save_artifact(
+            artifact_type=ArtifactType.PLOT_STRUCTURE,
+            data=result_data,
+            agent_name="narrative_agent",
+            metadata={
+                "chapter_count": self.state.chapter_count,
+                "has_narrative_structure": self.state.narrative_structure is not None
+            }
+        )
         
+        output_file = self.output_manager.root_dir / artifact.filepath
         self.state.output_file = str(output_file)
         
         return {
@@ -985,4 +1003,709 @@ class NarrativeExtractor:
             pass
         
         return None
+    
+    # ========================================================================
+    # 产物管理方法：加载已有数据
+    # ========================================================================
+    
+    def load_from_file(self) -> Dict[str, Any]:
+        """
+        从文件加载已有的叙事分析数据
+        
+        Returns:
+            加载结果
+        """
+        if not self.output_manager:
+            return {"success": False, "error": "需要 output_manager"}
+        
+        narrative_file = self.output_manager.get_phase_dir(OutputPhase.ANALYSIS) / "narrative_structure.json"
+        
+        if not narrative_file.exists():
+            return {
+                "success": False,
+                "error": "叙事结构文件不存在",
+                "file_path": str(narrative_file)
+            }
+        
+        try:
+            with open(narrative_file, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            # 加载章节分析
+            for ca_data in data.get("chapter_analyses", []):
+                analysis = ChapterAnalysis(
+                    chapter_id=ca_data.get("chapter_id", 0),
+                    chapter_title=ca_data.get("chapter_title", ""),
+                    summary=ca_data.get("summary", ""),
+                    key_events=ca_data.get("key_events", []),
+                    characters_present=ca_data.get("characters_present", []),
+                    emotional_tone=ca_data.get("emotional_tone", ""),
+                    tension_level=ca_data.get("tension_level", 5),
+                    time_markers=ca_data.get("time_markers", []),
+                    location=ca_data.get("location", ""),
+                    cliffhanger=ca_data.get("cliffhanger", False),
+                    potential_plot_points=ca_data.get("potential_plot_points", [])
+                )
+                self.state.add_chapter_analysis(analysis)
+            
+            # 加载分组分析
+            for ga_data in data.get("group_analyses", []):
+                analysis = BatchNarrativeAnalysis(
+                    group_id=ga_data.get("group_id", 0),
+                    chapter_range=ga_data.get("chapter_range", [0, 0]),
+                    group_summary=ga_data.get("group_summary", ""),
+                    local_act_guess=ga_data.get("local_act_guess", ""),
+                    storyline_segments=ga_data.get("storyline_segments", []),
+                    key_plot_points=ga_data.get("key_plot_points", []),
+                    character_development=ga_data.get("character_development", []),
+                    tension_curve=ga_data.get("tension_curve", []),
+                    conflicts_identified=ga_data.get("conflicts_identified", [])
+                )
+                self.state.add_group_analysis(analysis)
+            
+            # 加载叙事结构
+            ns_data = data.get("narrative_structure")
+            if ns_data:
+                self._load_narrative_structure(ns_data)
+            
+            # 更新状态
+            self.state.chapter_count = data.get("chapter_count", 0)
+            self.state.chapters_per_group = data.get("chapters_per_group", 10)
+            self.state.num_groups = data.get("num_groups", 0)
+            
+            return {
+                "success": True,
+                "chapter_analyses_count": len(self.state.chapter_analyses),
+                "group_analyses_count": len(self.state.group_analyses),
+                "has_narrative_structure": self.state.narrative_structure is not None,
+                "file_path": str(narrative_file)
+            }
+            
+        except Exception as e:
+            return {
+                "success": False,
+                "error": f"加载数据失败: {str(e)}"
+            }
+    
+    def _load_narrative_structure(self, ns_data: Dict):
+        """从字典数据加载叙事结构"""
+        acts = []
+        for act_data in ns_data.get("acts", []):
+            try:
+                acts.append(Act(
+                    act_number=act_data.get("act_number", 1),
+                    act_type=ActType(act_data.get("act_type", "setup")),
+                    start_chapter=act_data.get("start_chapter", 0),
+                    end_chapter=act_data.get("end_chapter", 0),
+                    summary=act_data.get("summary", ""),
+                    key_events=act_data.get("key_events", [])
+                ))
+            except (ValueError, KeyError):
+                pass
+        
+        conflicts = []
+        for conf_data in ns_data.get("conflicts", []):
+            try:
+                conflicts.append(Conflict(
+                    conflict_type=ConflictType(conf_data.get("conflict_type", "character_vs_character")),
+                    parties=conf_data.get("parties", []),
+                    description=conf_data.get("description", ""),
+                    introduced_chapter=conf_data.get("introduced_chapter", 0),
+                    resolved_chapter=conf_data.get("resolved_chapter"),
+                    is_main_conflict=conf_data.get("is_main_conflict", False)
+                ))
+            except (ValueError, KeyError):
+                pass
+        
+        plot_points = []
+        for pp_data in ns_data.get("plot_points", []):
+            try:
+                plot_points.append(PlotPoint(
+                    point_type=PlotPointType(pp_data.get("point_type", "rising_action")),
+                    chapter=pp_data.get("chapter", 0),
+                    description=pp_data.get("description", ""),
+                    impact=pp_data.get("impact", ""),
+                    characters_involved=pp_data.get("characters_involved", [])
+                ))
+            except (ValueError, KeyError):
+                pass
+        
+        main_storyline = None
+        ms_data = ns_data.get("main_storyline")
+        if ms_data:
+            main_storyline = Storyline(
+                name=ms_data.get("name", "主线"),
+                storyline_type=StorylineType.MAIN,
+                description=ms_data.get("description", ""),
+                main_characters=ms_data.get("main_characters", []),
+                start_chapter=ms_data.get("start_chapter", 0),
+                end_chapter=ms_data.get("end_chapter"),
+                key_events=ms_data.get("key_events", []),
+                is_resolved=ms_data.get("is_resolved", False)
+            )
+        
+        sub_storylines = []
+        for sl_data in ns_data.get("sub_storylines", []):
+            try:
+                sub_storylines.append(Storyline(
+                    name=sl_data.get("name", "支线"),
+                    storyline_type=StorylineType(sl_data.get("storyline_type", "other")),
+                    description=sl_data.get("description", ""),
+                    main_characters=sl_data.get("main_characters", []),
+                    start_chapter=sl_data.get("start_chapter", 0),
+                    end_chapter=sl_data.get("end_chapter"),
+                    key_events=sl_data.get("key_events", []),
+                    is_resolved=sl_data.get("is_resolved", False)
+                ))
+            except (ValueError, KeyError):
+                pass
+        
+        character_arcs = []
+        for arc_data in ns_data.get("character_arcs", []):
+            try:
+                character_arcs.append(CharacterArc(
+                    character_name=arc_data.get("character_name", ""),
+                    arc_type=ArcType(arc_data.get("arc_type", "flat")),
+                    initial_state=arc_data.get("initial_state", ""),
+                    final_state=arc_data.get("final_state", ""),
+                    transformation_points=arc_data.get("transformation_points", []),
+                    catalyst_events=arc_data.get("catalyst_events", [])
+                ))
+            except (ValueError, KeyError):
+                pass
+        
+        timeline = []
+        for te_data in ns_data.get("timeline", []):
+            try:
+                timeline.append(TimelineEvent(
+                    event_name=te_data.get("event_name", ""),
+                    chapter=te_data.get("chapter", 0),
+                    time_marker=te_data.get("time_marker"),
+                    related_characters=te_data.get("related_characters", []),
+                    related_storylines=te_data.get("related_storylines", []),
+                    importance=te_data.get("importance", 5)
+                ))
+            except (ValueError, KeyError):
+                pass
+        
+        pov_structure = POVStructure.THIRD_PERSON_LIMITED
+        try:
+            pov_structure = POVStructure(ns_data.get("pov_structure", "third_limited"))
+        except ValueError:
+            pass
+        
+        self.state.narrative_structure = NarrativeStructure(
+            acts=acts,
+            conflicts=conflicts,
+            plot_points=plot_points,
+            climax=ns_data.get("climax"),
+            resolution=ns_data.get("resolution"),
+            main_storyline=main_storyline,
+            sub_storylines=sub_storylines,
+            character_arcs=character_arcs,
+            timeline=timeline,
+            pov_structure=pov_structure,
+            total_chapters_analyzed=ns_data.get("total_chapters_analyzed", 0),
+            analysis_notes=ns_data.get("analysis_notes", [])
+        )
+    
+    # ========================================================================
+    # 产物管理方法：章节分析 CRUD
+    # ========================================================================
+    
+    def list_chapter_analyses(self) -> Dict[str, Any]:
+        """
+        列出所有章节分析
+        
+        Returns:
+            章节分析列表
+        """
+        summaries = []
+        for ca in self.state.chapter_analyses:
+            summaries.append({
+                "chapter_id": ca.chapter_id,
+                "title": ca.chapter_title,
+                "tension_level": ca.tension_level,
+                "emotional_tone": ca.emotional_tone,
+                "key_events_count": len(ca.key_events),
+                "characters_count": len(ca.characters_present),
+                "cliffhanger": ca.cliffhanger
+            })
+        
+        return {
+            "total": len(summaries),
+            "chapter_analyses": summaries
+        }
+    
+    def get_chapter_analysis_detail(self, chapter_id: int) -> Dict[str, Any]:
+        """
+        获取单个章节的详细分析
+        
+        Args:
+            chapter_id: 章节编号
+            
+        Returns:
+            章节分析详情
+        """
+        analysis = self.state.get_chapter_analysis(chapter_id)
+        if analysis:
+            return {
+                "success": True,
+                "chapter_analysis": analysis.to_dict()
+            }
+        return {
+            "success": False,
+            "error": f"未找到章节 {chapter_id} 的分析结果"
+        }
+    
+    def update_chapter_analysis(self, chapter_id: int, update_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        更新章节分析
+        
+        Args:
+            chapter_id: 章节编号
+            update_data: 要更新的数据
+            
+        Returns:
+            更新结果
+        """
+        # 查找现有分析
+        for i, ca in enumerate(self.state.chapter_analyses):
+            if ca.chapter_id == chapter_id:
+                # 更新字段
+                if "summary" in update_data:
+                    ca.summary = update_data["summary"]
+                if "key_events" in update_data:
+                    ca.key_events = update_data["key_events"]
+                if "characters_present" in update_data:
+                    ca.characters_present = update_data["characters_present"]
+                if "emotional_tone" in update_data:
+                    ca.emotional_tone = update_data["emotional_tone"]
+                if "tension_level" in update_data:
+                    ca.tension_level = update_data["tension_level"]
+                if "time_markers" in update_data:
+                    ca.time_markers = update_data["time_markers"]
+                if "location" in update_data:
+                    ca.location = update_data["location"]
+                if "cliffhanger" in update_data:
+                    ca.cliffhanger = update_data["cliffhanger"]
+                if "potential_plot_points" in update_data:
+                    ca.potential_plot_points = update_data["potential_plot_points"]
+                
+                return {
+                    "success": True,
+                    "message": f"章节 {chapter_id} 分析已更新",
+                    "chapter_analysis": ca.to_dict()
+                }
+        
+        return {
+            "success": False,
+            "error": f"未找到章节 {chapter_id} 的分析结果"
+        }
+    
+    def delete_chapter_analysis(self, chapter_id: int) -> Dict[str, Any]:
+        """
+        删除章节分析
+        
+        Args:
+            chapter_id: 章节编号
+            
+        Returns:
+            删除结果
+        """
+        for i, ca in enumerate(self.state.chapter_analyses):
+            if ca.chapter_id == chapter_id:
+                deleted = self.state.chapter_analyses.pop(i)
+                self.state.processed_chapters = len(self.state.chapter_analyses)
+                return {
+                    "success": True,
+                    "message": f"章节 {chapter_id} 分析已删除",
+                    "deleted_analysis": deleted.to_dict()
+                }
+        
+        return {
+            "success": False,
+            "error": f"未找到章节 {chapter_id} 的分析结果"
+        }
+    
+    # ========================================================================
+    # 产物管理方法：分组分析 CRUD
+    # ========================================================================
+    
+    def list_group_analyses(self) -> Dict[str, Any]:
+        """
+        列出所有分组分析
+        
+        Returns:
+            分组分析列表
+        """
+        summaries = []
+        for ga in self.state.group_analyses:
+            summaries.append({
+                "group_id": ga.group_id,
+                "chapter_range": ga.chapter_range,
+                "local_act_guess": ga.local_act_guess,
+                "storyline_segments_count": len(ga.storyline_segments),
+                "key_plot_points_count": len(ga.key_plot_points),
+                "conflicts_count": len(ga.conflicts_identified)
+            })
+        
+        return {
+            "total": len(summaries),
+            "group_analyses": summaries
+        }
+    
+    def get_group_analysis_detail(self, group_id: int) -> Dict[str, Any]:
+        """
+        获取单个分组的详细分析
+        
+        Args:
+            group_id: 分组编号
+            
+        Returns:
+            分组分析详情
+        """
+        if 0 <= group_id < len(self.state.group_analyses):
+            ga = self.state.group_analyses[group_id]
+            return {
+                "success": True,
+                "group_analysis": ga.to_dict()
+            }
+        return {
+            "success": False,
+            "error": f"未找到分组 {group_id} 的分析结果"
+        }
+    
+    def update_group_analysis(self, group_id: int, update_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        更新分组分析
+        
+        Args:
+            group_id: 分组编号
+            update_data: 要更新的数据
+            
+        Returns:
+            更新结果
+        """
+        if 0 <= group_id < len(self.state.group_analyses):
+            ga = self.state.group_analyses[group_id]
+            
+            if "group_summary" in update_data:
+                ga.group_summary = update_data["group_summary"]
+            if "local_act_guess" in update_data:
+                ga.local_act_guess = update_data["local_act_guess"]
+            if "storyline_segments" in update_data:
+                ga.storyline_segments = update_data["storyline_segments"]
+            if "key_plot_points" in update_data:
+                ga.key_plot_points = update_data["key_plot_points"]
+            if "character_development" in update_data:
+                ga.character_development = update_data["character_development"]
+            if "tension_curve" in update_data:
+                ga.tension_curve = update_data["tension_curve"]
+            if "conflicts_identified" in update_data:
+                ga.conflicts_identified = update_data["conflicts_identified"]
+            
+            return {
+                "success": True,
+                "message": f"分组 {group_id} 分析已更新",
+                "group_analysis": ga.to_dict()
+            }
+        
+        return {
+            "success": False,
+            "error": f"未找到分组 {group_id} 的分析结果"
+        }
+    
+    def delete_group_analysis(self, group_id: int) -> Dict[str, Any]:
+        """
+        删除分组分析
+        
+        Args:
+            group_id: 分组编号
+            
+        Returns:
+            删除结果
+        """
+        if 0 <= group_id < len(self.state.group_analyses):
+            deleted = self.state.group_analyses.pop(group_id)
+            self.state.processed_groups = len(self.state.group_analyses)
+            return {
+                "success": True,
+                "message": f"分组 {group_id} 分析已删除",
+                "deleted_analysis": deleted.to_dict()
+            }
+        
+        return {
+            "success": False,
+            "error": f"未找到分组 {group_id} 的分析结果"
+        }
+    
+    # ========================================================================
+    # 产物管理方法：叙事结构组件 CRUD
+    # ========================================================================
+    
+    def get_narrative_structure_data(self) -> Dict[str, Any]:
+        """
+        获取完整叙事结构数据
+        
+        Returns:
+            叙事结构数据
+        """
+        if self.state.narrative_structure:
+            return {
+                "success": True,
+                "narrative_structure": self.state.narrative_structure.to_dict()
+            }
+        return {
+            "success": False,
+            "error": "叙事结构尚未生成"
+        }
+    
+    def get_acts(self) -> Dict[str, Any]:
+        """获取幕结构列表"""
+        if self.state.narrative_structure:
+            return {
+                "total": len(self.state.narrative_structure.acts),
+                "acts": [act.to_dict() for act in self.state.narrative_structure.acts]
+            }
+        return {"total": 0, "acts": []}
+    
+    def update_act(self, act_number: int, update_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        更新幕结构
+        
+        Args:
+            act_number: 幕编号
+            update_data: 要更新的数据
+            
+        Returns:
+            更新结果
+        """
+        if not self.state.narrative_structure:
+            return {"success": False, "error": "叙事结构尚未生成"}
+        
+        for act in self.state.narrative_structure.acts:
+            if act.act_number == act_number:
+                if "act_type" in update_data:
+                    try:
+                        act.act_type = ActType(update_data["act_type"])
+                    except ValueError:
+                        pass
+                if "start_chapter" in update_data:
+                    act.start_chapter = update_data["start_chapter"]
+                if "end_chapter" in update_data:
+                    act.end_chapter = update_data["end_chapter"]
+                if "summary" in update_data:
+                    act.summary = update_data["summary"]
+                if "key_events" in update_data:
+                    act.key_events = update_data["key_events"]
+                
+                return {
+                    "success": True,
+                    "message": f"幕 {act_number} 已更新",
+                    "act": act.to_dict()
+                }
+        
+        return {"success": False, "error": f"未找到幕 {act_number}"}
+    
+    def get_storylines(self) -> Dict[str, Any]:
+        """获取故事线"""
+        if self.state.narrative_structure:
+            ns = self.state.narrative_structure
+            return {
+                "main_storyline": ns.main_storyline.to_dict() if ns.main_storyline else None,
+                "sub_storylines": [sl.to_dict() for sl in ns.sub_storylines],
+                "total": 1 + len(ns.sub_storylines) if ns.main_storyline else len(ns.sub_storylines)
+            }
+        return {"main_storyline": None, "sub_storylines": [], "total": 0}
+    
+    def update_storyline(self, storyline_name: str, update_data: Dict[str, Any], is_main: bool = False) -> Dict[str, Any]:
+        """
+        更新故事线
+        
+        Args:
+            storyline_name: 故事线名称
+            update_data: 要更新的数据
+            is_main: 是否是主线
+            
+        Returns:
+            更新结果
+        """
+        if not self.state.narrative_structure:
+            return {"success": False, "error": "叙事结构尚未生成"}
+        
+        ns = self.state.narrative_structure
+        
+        if is_main and ns.main_storyline:
+            sl = ns.main_storyline
+            if "name" in update_data:
+                sl.name = update_data["name"]
+            if "description" in update_data:
+                sl.description = update_data["description"]
+            if "main_characters" in update_data:
+                sl.main_characters = update_data["main_characters"]
+            if "key_events" in update_data:
+                sl.key_events = update_data["key_events"]
+            if "is_resolved" in update_data:
+                sl.is_resolved = update_data["is_resolved"]
+            
+            return {
+                "success": True,
+                "message": "主线已更新",
+                "storyline": sl.to_dict()
+            }
+        
+        for sl in ns.sub_storylines:
+            if sl.name == storyline_name:
+                if "name" in update_data:
+                    sl.name = update_data["name"]
+                if "description" in update_data:
+                    sl.description = update_data["description"]
+                if "main_characters" in update_data:
+                    sl.main_characters = update_data["main_characters"]
+                if "key_events" in update_data:
+                    sl.key_events = update_data["key_events"]
+                if "is_resolved" in update_data:
+                    sl.is_resolved = update_data["is_resolved"]
+                
+                return {
+                    "success": True,
+                    "message": f"支线 '{storyline_name}' 已更新",
+                    "storyline": sl.to_dict()
+                }
+        
+        return {"success": False, "error": f"未找到故事线 '{storyline_name}'"}
+    
+    def get_plot_points(self) -> Dict[str, Any]:
+        """获取情节节点列表"""
+        if self.state.narrative_structure:
+            return {
+                "total": len(self.state.narrative_structure.plot_points),
+                "plot_points": [pp.to_dict() for pp in self.state.narrative_structure.plot_points]
+            }
+        return {"total": 0, "plot_points": []}
+    
+    def update_plot_point(self, index: int, update_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        更新情节节点
+        
+        Args:
+            index: 节点索引
+            update_data: 要更新的数据
+            
+        Returns:
+            更新结果
+        """
+        if not self.state.narrative_structure:
+            return {"success": False, "error": "叙事结构尚未生成"}
+        
+        if 0 <= index < len(self.state.narrative_structure.plot_points):
+            pp = self.state.narrative_structure.plot_points[index]
+            
+            if "point_type" in update_data:
+                try:
+                    pp.point_type = PlotPointType(update_data["point_type"])
+                except ValueError:
+                    pass
+            if "chapter" in update_data:
+                pp.chapter = update_data["chapter"]
+            if "description" in update_data:
+                pp.description = update_data["description"]
+            if "impact" in update_data:
+                pp.impact = update_data["impact"]
+            if "characters_involved" in update_data:
+                pp.characters_involved = update_data["characters_involved"]
+            
+            return {
+                "success": True,
+                "message": f"情节节点 {index} 已更新",
+                "plot_point": pp.to_dict()
+            }
+        
+        return {"success": False, "error": f"索引 {index} 超出范围"}
+    
+    def get_character_arcs(self) -> Dict[str, Any]:
+        """获取人物弧光列表"""
+        if self.state.narrative_structure:
+            return {
+                "total": len(self.state.narrative_structure.character_arcs),
+                "character_arcs": [ca.to_dict() for ca in self.state.narrative_structure.character_arcs]
+            }
+        return {"total": 0, "character_arcs": []}
+    
+    def update_character_arc(self, character_name: str, update_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        更新人物弧光
+        
+        Args:
+            character_name: 角色名称
+            update_data: 要更新的数据
+            
+        Returns:
+            更新结果
+        """
+        if not self.state.narrative_structure:
+            return {"success": False, "error": "叙事结构尚未生成"}
+        
+        for ca in self.state.narrative_structure.character_arcs:
+            if ca.character_name == character_name:
+                if "arc_type" in update_data:
+                    try:
+                        ca.arc_type = ArcType(update_data["arc_type"])
+                    except ValueError:
+                        pass
+                if "initial_state" in update_data:
+                    ca.initial_state = update_data["initial_state"]
+                if "final_state" in update_data:
+                    ca.final_state = update_data["final_state"]
+                if "transformation_points" in update_data:
+                    ca.transformation_points = update_data["transformation_points"]
+                if "catalyst_events" in update_data:
+                    ca.catalyst_events = update_data["catalyst_events"]
+                
+                return {
+                    "success": True,
+                    "message": f"角色 '{character_name}' 的弧光已更新",
+                    "character_arc": ca.to_dict()
+                }
+        
+        return {"success": False, "error": f"未找到角色 '{character_name}' 的弧光"}
+    
+    def get_timeline(self) -> Dict[str, Any]:
+        """获取时间线"""
+        if self.state.narrative_structure:
+            return {
+                "total": len(self.state.narrative_structure.timeline),
+                "timeline": [te.to_dict() for te in self.state.narrative_structure.timeline]
+            }
+        return {"total": 0, "timeline": []}
+    
+    def get_conflicts(self) -> Dict[str, Any]:
+        """获取冲突列表"""
+        if self.state.narrative_structure:
+            return {
+                "total": len(self.state.narrative_structure.conflicts),
+                "conflicts": [c.to_dict() for c in self.state.narrative_structure.conflicts]
+            }
+        return {"total": 0, "conflicts": []}
+    
+    def get_summary(self) -> Dict[str, Any]:
+        """获取叙事摘要"""
+        summary = self.state.get_summary()
+        
+        if self.state.narrative_structure:
+            ns = self.state.narrative_structure
+            summary["narrative"] = {
+                "acts_count": len(ns.acts),
+                "conflicts_count": len(ns.conflicts),
+                "plot_points_count": len(ns.plot_points),
+                "storylines_count": 1 + len(ns.sub_storylines) if ns.main_storyline else len(ns.sub_storylines),
+                "character_arcs_count": len(ns.character_arcs),
+                "timeline_events_count": len(ns.timeline),
+                "climax": ns.climax,
+                "resolution": ns.resolution,
+                "pov_structure": ns.pov_structure.value if ns.pov_structure else None
+            }
+        
+        return summary
 

@@ -6,6 +6,8 @@
 - 故事线分析：主线、支线、人物弧光
 - 时间线和视角分析
 
+模型已迁移至 core/domain/narrative.py
+
 使用示例:
     from agents.narrative_agent import NarrativeAgent
     
@@ -18,7 +20,9 @@
 
 from .agent import NarrativeAgent
 from .extractor import NarrativeExtractor
-from .models import (
+
+# 领域模型从 core.domain 导入
+from core.domain import (
     # 状态
     NarrativeState,
     # 中间结果
@@ -70,4 +74,3 @@ __all__ = [
     "POVStructure",
     "POVAnalysis",
 ]
-

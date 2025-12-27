@@ -6,10 +6,10 @@
 """
 
 import os
-from schemas import OutputManager
+from core.state import OutputManager
+from core.config import LLMConfig
 from agents.splitter_agent import ChapterSplitterAgent
 from agents.character_agent import CharacterAgent
-from agents.llm_config import LLMConfig
 
 # 配置 LLM（使用 OpenRouter 作为 OpenAI 兼容接口）
 llm_config = LLMConfig(

@@ -16,9 +16,8 @@ from datetime import datetime
 
 from langsmith import traceable
 
-from schemas import OutputManager, ArtifactType, OutputPhase
-
-from .models import (
+from core.state import OutputManager, ArtifactType, OutputPhase
+from core.domain import (
     StoryboardFrame,
     SceneStoryboard,
     EpisodeStoryboard,
@@ -456,26 +455,21 @@ class StoryboardGenerator:
         
         self.state.add_message("开始保存分镜脚本...")
         
-        # 确保输出目录存在
-        storyboard_dir = (
-            self.output_manager.root_dir / 
-            OutputPhase.VISUAL.value / 
-            "storyboard"
-        )
-        storyboard_dir.mkdir(parents=True, exist_ok=True)
-        episodes_dir = storyboard_dir / "episodes"
-        episodes_dir.mkdir(parents=True, exist_ok=True)
-        
         saved_files = []
         
-        # 1. 保存分集文件
+        # 1. 保存分集文件到 storyboards 目录
         for ep in self.state.episode_storyboards:
-            ep_file = episodes_dir / f"episode_{ep.episode_number:02d}.json"
-            with open(ep_file, 'w', encoding='utf-8') as f:
-                json.dump(ep.to_dict(), f, ensure_ascii=False, indent=2)
-            saved_files.append(str(ep_file))
+            filename = f"episode_{ep.episode_number:02d}.json"
+            filepath = self.output_manager.save_file(
+                artifact_type=ArtifactType.STORYBOARDS,
+                filename=filename,
+                content=json.dumps(ep.to_dict(), ensure_ascii=False, indent=2),
+                agent_name="storyboard_agent",
+                metadata={"episode_number": ep.episode_number}
+            )
+            saved_files.append(filepath)
         
-        # 2. 保存完整分镜 JSON
+        # 2. 构建并保存完整分镜 JSON
         full_data = {
             "project_name": self.output_manager._load_manifest().get("project_name", "未命名"),
             "generated_at": datetime.now().isoformat(),
@@ -485,18 +479,29 @@ class StoryboardGenerator:
             "episodes": [ep.to_dict() for ep in self.state.episode_storyboards],
         }
         
-        full_json_path = storyboard_dir / "storyboard.json"
-        with open(full_json_path, 'w', encoding='utf-8') as f:
-            json.dump(full_data, f, ensure_ascii=False, indent=2)
-        saved_files.append(str(full_json_path))
+        # 保存完整分镜文件
+        storyboard_filepath = self.output_manager.save_file(
+            artifact_type=ArtifactType.STORYBOARDS,
+            filename="storyboard.json",
+            content=json.dumps(full_data, ensure_ascii=False, indent=2),
+            agent_name="storyboard_agent",
+            metadata={
+                "total_episodes": len(self.state.episode_storyboards),
+                "total_frames": self.state.total_frames
+            }
+        )
+        saved_files.append(storyboard_filepath)
         
         # 3. 保存 Markdown 文档
         if self.config.output_markdown:
             md_content = self._generate_markdown()
-            md_path = storyboard_dir / "分镜脚本.md"
-            with open(md_path, 'w', encoding='utf-8') as f:
-                f.write(md_content)
-            saved_files.append(str(md_path))
+            md_filepath = self.output_manager.save_file(
+                artifact_type=ArtifactType.STORYBOARDS,
+                filename="分镜脚本.md",
+                content=md_content,
+                agent_name="storyboard_agent"
+            )
+            saved_files.append(md_filepath)
         
         self.state.output_files = saved_files
         self.state.add_message(f"已保存 {len(saved_files)} 个文件")

@@ -17,10 +17,9 @@ from langsmith import traceable
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Send
 
-from agents.llm_config import LLMConfig, get_llm_config
-from schemas import OutputManager
-
-from .models import ChapterSummary, OverallSummary, SummaryState
+from core.config import LLMConfig, get_llm_config
+from core.state import OutputManager, ArtifactType
+from core.domain import ChapterSummary, OverallSummary, SummaryState
 from .prompts import CHAPTER_SUMMARY_PROMPT, OVERALL_SUMMARY_PROMPT
 
 
@@ -143,11 +142,14 @@ class SummaryGraphAgent:
                 "errors": [f"章节目录不存在: {chapters_dir}"]
             }
         
-        # 读取所有章节
+        # 读取所有章节 - 支持 .txt 和 .md 两种格式
         chapters = []
         import re
-        for chapter_file in sorted(chapters_dir.glob("chapter_*.txt")):
-            match = re.search(r'chapter_(\d+)\.txt', chapter_file.name)
+        chapter_files = sorted(chapters_dir.glob("chapter_*.txt"))
+        if not chapter_files:
+            chapter_files = sorted(chapters_dir.glob("chapter_*.md"))
+        for chapter_file in chapter_files:
+            match = re.search(r'chapter_(\d+)\.(txt|md)', chapter_file.name)
             if match:
                 index = int(match.group(1))
                 with open(chapter_file, 'r', encoding='utf-8') as f:
@@ -358,13 +360,18 @@ class SummaryGraphAgent:
             "errors": state.get("errors", []),
         }
         
-        # 保存文件
-        output_file = self.output_manager.root_dir / "phase1_analysis" / "summaries.json"
-        output_file.parent.mkdir(parents=True, exist_ok=True)
+        # 使用 OutputManager 统一保存
+        artifact = self.output_manager.save_artifact(
+            artifact_type=ArtifactType.STORYLINES,
+            data=output_data,
+            agent_name="summary_agent",
+            metadata={
+                "chapter_count": state.get("chapter_count"),
+                "processed_chapters": sum(1 for r in results if r["success"])
+            }
+        )
         
-        with open(output_file, 'w', encoding='utf-8') as f:
-            json.dump(output_data, f, ensure_ascii=False, indent=2)
-        
+        output_file = self.output_manager.root_dir / artifact.filepath
         self._log(f"✅ 结果已保存到: {output_file}")
         
         return {"output_file": str(output_file)}
