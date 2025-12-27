@@ -190,9 +190,19 @@ class ScreenplayExtractor:
     def get_chapter_title(self, chapter_index: int) -> str:
         """获取章节标题"""
         if self._chapters_metadata and "chapters" in self._chapters_metadata:
-            for ch in self._chapters_metadata["chapters"]:
-                if ch.get("index") == chapter_index:
-                    return ch.get("title", f"第{chapter_index}章")
+            chapters = self._chapters_metadata["chapters"]
+            for ch in chapters:
+                # 支持字典格式（包含 index 和 title）
+                if isinstance(ch, dict):
+                    if ch.get("index") == chapter_index:
+                        return ch.get("title", f"第{chapter_index}章")
+                # 支持字符串格式（文件名列表）
+                elif isinstance(ch, str):
+                    # 尝试从文件名提取章节号
+                    import re
+                    match = re.search(r'chapter_(\d+)', ch)
+                    if match and int(match.group(1)) == chapter_index:
+                        return f"第{chapter_index}章"
         return f"第{chapter_index}章"
     
     # ========================================================================
@@ -535,9 +545,21 @@ class ScreenplayExtractor:
         if wb_data:
             global_parts = []
             if wb_data.get("era"):
-                global_parts.append(f"时代: {wb_data['era']}")
+                era = wb_data['era']
+                if isinstance(era, str):
+                    global_parts.append(f"时代: {era}")
+                elif isinstance(era, dict):
+                    era_str = era.get("name", "") or era.get("description", "") or str(era)
+                    global_parts.append(f"时代: {era_str[:100]}")
             if wb_data.get("geography"):
-                global_parts.append(f"地理: {wb_data['geography'][:100]}")
+                geo = wb_data['geography']
+                if isinstance(geo, str):
+                    global_parts.append(f"地理: {geo[:200]}..." if len(geo) > 200 else f"地理: {geo}")
+                elif isinstance(geo, dict):
+                    # geography 是字典时，提取关键信息
+                    geo_str = geo.get("world_scope", "") or geo.get("description", "") or str(geo)
+                    if isinstance(geo_str, str):
+                        global_parts.append(f"地理: {geo_str[:200]}..." if len(geo_str) > 200 else f"地理: {geo_str}")
             result["global_summary"] = "; ".join(global_parts)
         
         # 保存到状态
@@ -1217,27 +1239,100 @@ class ScreenplayExtractor:
             self.set_config(ScreenplayConfig())
         
         # Layer 0: 加载数据
-        results["layer0_load"] = self.load_input_data()
+        print("📂 [Layer 0] 加载输入数据...")
+        try:
+            results["layer0_load"] = self.load_input_data()
+            print(f"   ✅ 章节数: {results['layer0_load'].get('chapter_count', 0)}")
+            print(f"   ✅ 人物数据: {'已加载' if results['layer0_load'].get('characters') else '未找到'}")
+            print(f"   ✅ 世界观数据: {'已加载' if results['layer0_load'].get('worldbuilding') else '未找到'}")
+        except Exception as e:
+            print(f"   ❌ 加载失败: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
         
         # Layer 0: 选择策略
-        results["layer0_strategy"] = self.select_strategy()
+        print("\n🎯 [Layer 0] 选择处理策略...")
+        try:
+            results["layer0_strategy"] = self.select_strategy()
+            print(f"   ✅ 策略: {results['layer0_strategy'].get('strategy')}")
+            print(f"   ✅ 压缩比: {results['layer0_strategy'].get('compression_ratio')}")
+        except Exception as e:
+            print(f"   ❌ 策略选择失败: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
         
         # Layer 0.5: 上下文管理
-        results["layer0_5_context"] = self.evaluate_context_size()
-        self.plan_processing_batches()
-        self.load_worldbuilding_summaries()
+        print("\n📊 [Layer 0.5] 评估上下文...")
+        try:
+            results["layer0_5_context"] = self.evaluate_context_size()
+            print(f"   ✅ 批处理模式: {results['layer0_5_context'].get('batch_mode')}")
+            
+            batches = self.plan_processing_batches()
+            print(f"   ✅ 规划批次: {len(batches)} 批")
+            
+            self.load_worldbuilding_summaries()
+            print(f"   ✅ 世界观摘要已加载")
+        except Exception as e:
+            print(f"   ❌ 上下文评估失败: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
         
         # Layer 1: 章节提取
-        results["layer1_extract"] = self.extract_all_chapters()
+        print("\n🎬 [Layer 1] 提取章节场景...")
+        try:
+            results["layer1_extract"] = self.extract_all_chapters()
+            print(f"   ✅ 处理章节: {results['layer1_extract'].get('processed', 0)}/{results['layer1_extract'].get('total_chapters', 0)}")
+            print(f"   ✅ 提取场景: {results['layer1_extract'].get('total_scenes', 0)} 个")
+            if results['layer1_extract'].get('failed_chapters'):
+                print(f"   ⚠️ 失败章节: {results['layer1_extract'].get('failed_chapters')}")
+        except Exception as e:
+            print(f"   ❌ 章节提取失败: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
         
         # Layer 2: 全局优化
-        results["layer2_optimize"] = self.optimize_scenes_globally()
+        print("\n🔧 [Layer 2] 全局场景优化...")
+        try:
+            results["layer2_optimize"] = self.optimize_scenes_globally()
+            print(f"   ✅ 优化场景: {results['layer2_optimize'].get('total_scenes', 0)} 个")
+            print(f"   ✅ 角色数: {results['layer2_optimize'].get('characters_count', 0)}")
+            print(f"   ✅ 地点数: {results['layer2_optimize'].get('locations_count', 0)}")
+        except Exception as e:
+            print(f"   ❌ 全局优化失败: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
         
         # Layer 3: 集数划分
-        results["layer3_divide"] = self.divide_into_episodes()
+        print("\n📺 [Layer 3] 划分集数...")
+        try:
+            results["layer3_divide"] = self.divide_into_episodes()
+            print(f"   ✅ 生成集数: {results['layer3_divide'].get('episodes_count', 0)}")
+            print(f"   ✅ 平均场景/集: {results['layer3_divide'].get('avg_scenes_per_episode', 0):.1f}")
+        except Exception as e:
+            print(f"   ❌ 集数划分失败: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
         
         # Layer 4: 输出
-        results["layer4_output"] = self.save_screenplay()
+        print("\n💾 [Layer 4] 保存剧本...")
+        try:
+            results["layer4_output"] = self.save_screenplay()
+            print(f"   ✅ 总集数: {results['layer4_output'].get('total_episodes', 0)}")
+            print(f"   ✅ 总场景: {results['layer4_output'].get('total_scenes', 0)}")
+            for fmt, filepath in results['layer4_output'].get('screenplay_files', {}).items():
+                print(f"   ✅ {fmt.upper()} 文件: {filepath}")
+        except Exception as e:
+            print(f"   ❌ 保存失败: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
         
+        print("\n✨ 剧本创作流程完成!")
         return results
 

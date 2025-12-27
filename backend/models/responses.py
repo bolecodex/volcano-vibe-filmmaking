@@ -658,3 +658,160 @@ class TaskCancelResponse(BaseModel):
     message: str
     task_id: str
 
+
+# ============ 剧本相关响应 ============
+
+class ScreenplayMetaInfo(BaseModel):
+    """剧本元信息"""
+    title: str = Field("", description="剧本标题")
+    original_work: str = Field("", description="原著作品")
+    genre: str = Field("", description="类型")
+    target_episodes: int = Field(0, description="目标集数")
+    episode_duration: int = Field(0, description="单集时长(分钟)")
+    total_scenes: int = Field(0, description="总场景数")
+    total_estimated_duration: int = Field(0, description="预估总时长(分钟)")
+    adaptation_style: str = Field("", description="改编风格")
+    generation_date: str = Field("", description="生成日期")
+
+
+class ScreenplayDialogueInfo(BaseModel):
+    """对话信息"""
+    character: str = Field("", description="角色名")
+    line: str = Field("", description="台词")
+    parenthetical: str = Field("", description="动作/情绪提示")
+    emotion_tag: str = Field("", description="情绪标签")
+
+
+class ScreenplaySceneInfo(BaseModel):
+    """场景信息"""
+    scene_number: int = Field(0, description="场景编号")
+    global_scene_number: int = Field(0, description="全局场景编号")
+    location: str = Field("", description="地点")
+    time: str = Field("", description="时间")
+    int_ext: str = Field("INT", description="内/外景")
+    description: str = Field("", description="场景描述")
+    characters_present: List[str] = Field(default_factory=list, description="出场角色")
+    action_lines: List[str] = Field(default_factory=list, description="动作描述")
+    dialogues: List[ScreenplayDialogueInfo] = Field(default_factory=list, description="对话列表")
+    estimated_duration: float = Field(1.0, description="预估时长(分钟)")
+    pacing: str = Field("medium", description="节奏")
+    importance: str = Field("supporting", description="重要性")
+
+
+class ScreenplayEpisodeInfo(BaseModel):
+    """集信息"""
+    episode_number: int = Field(..., description="集数")
+    title: str = Field("", description="集标题")
+    summary: str = Field("", description="集概要")
+    chapter_coverage: List[int] = Field(default_factory=list, description="覆盖章节")
+    scene_count: int = Field(0, description="场景数量")
+    dialogue_count: int = Field(0, description="对话数量")
+    estimated_duration: float = Field(0, description="预估时长(分钟)")
+    characters: List[str] = Field(default_factory=list, description="出场角色")
+    locations: List[str] = Field(default_factory=list, description="使用地点")
+
+
+class ScreenplayEpisodeDetailInfo(ScreenplayEpisodeInfo):
+    """集详细信息（含场景）"""
+    scenes: List[ScreenplaySceneInfo] = Field(default_factory=list, description="场景列表")
+
+
+class ScreenplayCharacterStatsInfo(BaseModel):
+    """剧本中角色统计"""
+    name: str = Field(..., description="角色名")
+    total_scenes: int = Field(0, description="出场场景数")
+    total_dialogues: int = Field(0, description="对话总数")
+    first_appearance: int = Field(0, description="首次出场集数")
+    episodes_appeared: List[int] = Field(default_factory=list, description="出场集数列表")
+
+
+class ScreenplayLocationStatsInfo(BaseModel):
+    """剧本中地点统计"""
+    name: str = Field(..., description="地点名")
+    scene_count: int = Field(0, description="场景数量")
+    episodes_used: List[int] = Field(default_factory=list, description="使用集数列表")
+
+
+class ScreenplayRunResponse(BaseModel):
+    """剧本生成运行响应"""
+    success: bool
+    message: str
+    episodes_count: int = Field(0, description="生成集数")
+    total_scenes: int = Field(0, description="总场景数")
+    output_file: Optional[str] = Field(None, description="输出文件路径")
+
+
+class ScreenplayResponse(BaseModel):
+    """剧本完整数据响应"""
+    success: bool
+    message: str
+    meta: Optional[ScreenplayMetaInfo] = None
+    data: Optional[Dict[str, Any]] = None
+
+
+class ScreenplaySummaryResponse(BaseModel):
+    """剧本摘要响应"""
+    success: bool
+    message: str
+    meta: Optional[ScreenplayMetaInfo] = None
+    episodes_count: int = 0
+    total_scenes: int = 0
+    total_dialogues: int = 0
+    characters_count: int = 0
+    locations_count: int = 0
+    strategy: str = ""
+    has_data: bool = False
+
+
+class ScreenplayEpisodesListResponse(BaseModel):
+    """集数列表响应"""
+    success: bool
+    message: str
+    total_count: int = 0
+    episodes: List[ScreenplayEpisodeInfo] = Field(default_factory=list)
+
+
+class ScreenplayEpisodeDetailResponse(BaseModel):
+    """单集详细响应"""
+    success: bool
+    message: str
+    episode: Optional[ScreenplayEpisodeDetailInfo] = None
+
+
+class ScreenplayScenesListResponse(BaseModel):
+    """场景列表响应"""
+    success: bool
+    message: str
+    total_count: int = 0
+    scenes: List[ScreenplaySceneInfo] = Field(default_factory=list)
+
+
+class ScreenplaySceneDetailResponse(BaseModel):
+    """单场景详细响应"""
+    success: bool
+    message: str
+    scene: Optional[ScreenplaySceneInfo] = None
+
+
+class ScreenplayCharactersStatsResponse(BaseModel):
+    """剧本角色统计响应"""
+    success: bool
+    message: str
+    total_count: int = 0
+    characters: List[ScreenplayCharacterStatsInfo] = Field(default_factory=list)
+
+
+class ScreenplayLocationsStatsResponse(BaseModel):
+    """剧本地点统计响应"""
+    success: bool
+    message: str
+    total_count: int = 0
+    locations: List[ScreenplayLocationStatsInfo] = Field(default_factory=list)
+
+
+class ScreenplayUpdateResponse(BaseModel):
+    """剧本更新响应"""
+    success: bool
+    message: str
+    updated_fields: List[str] = Field(default_factory=list)
+
