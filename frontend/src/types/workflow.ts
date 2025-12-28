@@ -104,3 +104,48 @@ export interface WorkflowStatusResponse {
   };
 }
 
+// ========== 任务管理类型 ==========
+
+// 任务状态枚举
+export type TaskStatusEnum = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+// 任务类型枚举
+export type TaskTypeEnum = 
+  | 'character_extraction'
+  | 'worldbuilding_extraction'
+  | 'narrative_analysis'
+  | 'screenplay_generation'
+  | 'storyboard_generation'
+  | 'style_extraction'
+  | 'voice_extraction';
+
+// 任务信息
+export interface TaskInfo {
+  task_id: string;
+  task_type: TaskTypeEnum;
+  project_path: string;
+  status: TaskStatusEnum;
+  progress: number;
+  current_step: string | null;
+  result: any | null;
+  error: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+// 任务状态响应
+export interface TaskStatusResponse {
+  success: boolean;
+  message: string;
+  task: TaskInfo | null;
+}
+
+// 任务列表响应
+export interface TaskListResponse {
+  success: boolean;
+  message: string;
+  total_count: number;
+  tasks: TaskInfo[];
+}
+

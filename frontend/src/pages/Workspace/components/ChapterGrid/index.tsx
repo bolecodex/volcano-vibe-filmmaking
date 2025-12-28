@@ -19,7 +19,7 @@ interface ChapterGridProps {
 }
 
 // 字数警告阈值
-const CHAR_COUNT_WARNING_THRESHOLD = 1000;
+const CHAR_COUNT_WARNING_THRESHOLD = 500;
 
 export default function ChapterGrid({
   chapters,

@@ -56,13 +56,38 @@ router = APIRouter()
 # ============ 请求模型 ============
 
 class ScreenplayGenerateRequest(BaseModel):
-    """剧本生成请求"""
+    """剧本生成请求 - 完整配置参数"""
+    
+    # ===== 基础配置 =====
     target_episodes: int = Field(12, ge=1, le=100, description="目标集数")
     episode_duration: int = Field(24, ge=1, le=120, description="单集时长(分钟)")
-    adaptation_style: str = Field("condensed", description="改编风格: faithful/condensed/expanded/reimagined")
-    tone: str = Field("faithful_to_source", description="基调")
-    pacing_preference: str = Field("moderate", description="节奏偏好: fast/moderate/slow")
-    output_format: List[str] = Field(default=["json"], description="输出格式")
+    season_structure: str = Field("single", description="季度结构: single(单季)/multi(多季)/movie(电影)")
+    
+    # ===== 改编风格 =====
+    adaptation_style: str = Field("condensed", description="改编风格: faithful(忠实原著)/condensed(精简改编)/expanded(扩展改编)/reimagined(重新诠释)")
+    tone: str = Field("faithful_to_source", description="整体基调: faithful_to_source/darker/lighter/comedic/dramatic")
+    pacing_preference: str = Field("moderate", description="节奏偏好: fast(快节奏)/moderate(中等)/slow(慢节奏)")
+    
+    # ===== 改编重点 =====
+    focus_areas: List[str] = Field(default=["plot"], description="重点强调的方面: plot(剧情)/character(角色)/action(动作)/emotion(情感)/worldbuilding(世界观)")
+    de_emphasis_areas: List[str] = Field(default=[], description="弱化的方面，可选值同 focus_areas")
+    
+    # ===== 角色配置 =====
+    main_characters: List[str] = Field(default=[], description="指定主角名单（留空则自动识别）")
+    focus_characters: List[str] = Field(default=[], description="需要重点刻画的角色")
+    reduce_characters: List[str] = Field(default=[], description="需要减少戏份的角色")
+    
+    # ===== 特殊要求 =====
+    must_include_scenes: List[str] = Field(default=[], description="必须保留的场景/情节关键词")
+    must_exclude_content: List[str] = Field(default=[], description="必须删除/回避的内容")
+    age_rating: str = Field("teen", description="年龄分级: kids(儿童)/teen(青少年)/mature(成人)")
+    custom_notes: str = Field("", description="自定义备注/特殊要求")
+    
+    # ===== 技术配置 =====
+    parallel_processing: bool = Field(True, description="是否并行处理（加快速度）")
+    include_camera_notes: bool = Field(True, description="是否包含镜头建议")
+    include_music_notes: bool = Field(True, description="是否包含配乐建议")
+    output_format: List[str] = Field(default=["json"], description="输出格式: json/markdown/fountain")
 
 
 class SceneUpdateRequest(BaseModel):
@@ -492,13 +517,32 @@ async def _run_screenplay_generation_task(
         from agents.screenplay_agent import ScreenplayAgent
         from core.domain import ScreenplayConfig
         
-        # 创建配置
+        # 创建完整配置
         screenplay_config = ScreenplayConfig(
+            # 基础配置
             target_episodes=config.get("target_episodes", 12),
             episode_duration=config.get("episode_duration", 24),
+            season_structure=config.get("season_structure", "single"),
+            # 改编风格
             adaptation_style=config.get("adaptation_style", "condensed"),
             tone=config.get("tone", "faithful_to_source"),
             pacing_preference=config.get("pacing_preference", "moderate"),
+            # 改编重点
+            focus_areas=config.get("focus_areas", ["plot"]),
+            de_emphasis_areas=config.get("de_emphasis_areas", []),
+            # 角色配置
+            main_characters=config.get("main_characters", []),
+            focus_characters=config.get("focus_characters", []),
+            reduce_characters=config.get("reduce_characters", []),
+            # 特殊要求
+            must_include_scenes=config.get("must_include_scenes", []),
+            must_exclude_content=config.get("must_exclude_content", []),
+            age_rating=config.get("age_rating", "teen"),
+            custom_notes=config.get("custom_notes", ""),
+            # 技术配置
+            parallel_processing=config.get("parallel_processing", True),
+            include_camera_notes=config.get("include_camera_notes", True),
+            include_music_notes=config.get("include_music_notes", True),
             output_format=config.get("output_format", ["json"]),
         )
         
@@ -597,13 +641,32 @@ async def run_screenplay_generation_sync(
         from agents.screenplay_agent import ScreenplayAgent
         from core.domain import ScreenplayConfig
         
-        # 创建配置
+        # 创建完整配置
         screenplay_config = ScreenplayConfig(
+            # 基础配置
             target_episodes=request.target_episodes,
             episode_duration=request.episode_duration,
+            season_structure=request.season_structure,
+            # 改编风格
             adaptation_style=request.adaptation_style,
             tone=request.tone,
             pacing_preference=request.pacing_preference,
+            # 改编重点
+            focus_areas=request.focus_areas,
+            de_emphasis_areas=request.de_emphasis_areas,
+            # 角色配置
+            main_characters=request.main_characters,
+            focus_characters=request.focus_characters,
+            reduce_characters=request.reduce_characters,
+            # 特殊要求
+            must_include_scenes=request.must_include_scenes,
+            must_exclude_content=request.must_exclude_content,
+            age_rating=request.age_rating,
+            custom_notes=request.custom_notes,
+            # 技术配置
+            parallel_processing=request.parallel_processing,
+            include_camera_notes=request.include_camera_notes,
+            include_music_notes=request.include_music_notes,
             output_format=request.output_format,
         )
         

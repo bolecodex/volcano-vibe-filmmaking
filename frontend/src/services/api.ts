@@ -7,6 +7,10 @@ import type {
   ChapterDetailResponse
 } from '@/types/project';
 import type {
+  TaskStatusResponse,
+  TaskListResponse,
+} from '@/types/workflow';
+import type {
   CharactersListResponse,
   CharacterDetailResponse,
   CharacterUpdateResponse,
@@ -854,8 +858,28 @@ class ApiService {
   /**
    * 获取任务状态
    */
-  async getTaskStatus(taskId: string) {
-    const { data } = await this.client.get(`/tasks/${taskId}`);
+  async getTaskStatus(taskId: string): Promise<TaskStatusResponse> {
+    const { data } = await this.client.get<TaskStatusResponse>(`/tasks/${taskId}`);
+    return data;
+  }
+
+  /**
+   * 获取任务列表
+   */
+  async getTasksList(params?: {
+    project_path?: string;
+    status?: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+    limit?: number;
+  }): Promise<TaskListResponse> {
+    const { data } = await this.client.get<TaskListResponse>('/tasks', { params });
+    return data;
+  }
+
+  /**
+   * 获取指定类型的运行中任务
+   */
+  async getRunningTask(taskType: string): Promise<TaskStatusResponse> {
+    const { data } = await this.client.get<TaskStatusResponse>(`/tasks/running/${taskType}`);
     return data;
   }
 

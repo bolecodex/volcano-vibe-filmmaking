@@ -18,6 +18,7 @@ import WorldbuildingPanel from './components/WorldbuildingPanel';
 import NarrativePanel from './components/NarrativePanel';
 import ScreenplayPanel from './components/ScreenplayPanel';
 import StoryboardPanel from './components/StoryboardPanel';
+import ScreenplayConfigModal from './components/ScreenplayConfigModal';
 
 // Hooks
 import { useWorkflow } from './hooks/useWorkflow';
@@ -26,6 +27,7 @@ import { useTaskProgress } from './hooks/useTaskProgress';
 
 // Types
 import type { ChapterItem } from '@/types/workflow';
+import type { ScreenplayGenerateRequest } from '@/types/screenplay';
 
 export default function WorkspacePage() {
   const [searchParams] = useSearchParams();
@@ -51,6 +53,9 @@ export default function WorkspacePage() {
   
   // 控制分镜面板显示
   const [isStoryboardPanelOpen, setIsStoryboardPanelOpen] = useState(false);
+  
+  // 控制剧情改编配置弹窗
+  const [isScreenplayConfigOpen, setIsScreenplayConfigOpen] = useState(false);
 
   // 获取当前项目信息
   const { data: currentProject, isLoading: projectLoading } = useQuery({
@@ -71,8 +76,8 @@ export default function WorkspacePage() {
     totalChapters: workflow.chapters.length,
   });
 
-  // 任务进度
-  const taskProgress = useTaskProgress();
+  // 任务进度（传入项目路径用于持久化）
+  const taskProgress = useTaskProgress({ projectPath });
 
   // 上传文件 mutation
   const uploadMutation = useMutation({
@@ -116,11 +121,22 @@ export default function WorkspacePage() {
     await workflow.refetch();
   }, [taskProgress, workflow]);
 
-  // 开始剧情改编
-  const handleStartScreenplay = useCallback(async () => {
-    await taskProgress.startTask('screenplay');
+  // 开始剧情改编（带配置）
+  const handleStartScreenplay = useCallback(async (config?: ScreenplayGenerateRequest) => {
+    await taskProgress.startTask('screenplay', config);
     await workflow.refetch();
   }, [taskProgress, workflow]);
+  
+  // 打开剧情改编配置弹窗
+  const handleOpenScreenplayConfig = useCallback(() => {
+    setIsScreenplayConfigOpen(true);
+  }, []);
+  
+  // 确认剧情改编配置并启动
+  const handleConfirmScreenplayConfig = useCallback(async (config: ScreenplayGenerateRequest) => {
+    setIsScreenplayConfigOpen(false);
+    await handleStartScreenplay(config);
+  }, [handleStartScreenplay]);
 
   // 开始分镜生成
   const handleStartStoryboard = useCallback(async () => {
@@ -142,8 +158,8 @@ export default function WorkspacePage() {
         await handleStartAnalysis();
       }
     } else if (stepId === 'screenplay-adaptation') {
-      // 重新执行剧情改编
-      await handleStartScreenplay();
+      // 重新执行剧情改编 - 打开配置弹窗
+      handleOpenScreenplayConfig();
     } else if (stepId === 'storyboard-generation') {
       // 重新执行分镜生成
       await handleStartStoryboard();
@@ -175,11 +191,12 @@ export default function WorkspacePage() {
   // 启动步骤
   const handleStartStep = useCallback(async (stepId: string) => {
     if (stepId === 'screenplay-adaptation') {
-      await handleStartScreenplay();
+      // 打开配置弹窗让用户配置参数
+      handleOpenScreenplayConfig();
     } else if (stepId === 'storyboard-generation') {
       await handleStartStoryboard();
     }
-  }, [handleStartScreenplay, handleStartStoryboard]);
+  }, [handleOpenScreenplayConfig, handleStartStoryboard]);
 
   // 检查是否需要显示初始化界面
   useEffect(() => {
@@ -196,6 +213,13 @@ export default function WorkspacePage() {
       navigate('/');
     }
   }, [projectPath, navigate]);
+
+  // 页面加载时恢复未完成的任务
+  useEffect(() => {
+    if (projectPath && currentProject?.project) {
+      taskProgress.resumePendingTasks();
+    }
+  }, [projectPath, currentProject?.project]);
 
   // 加载中
   if (projectLoading) {
@@ -465,6 +489,14 @@ export default function WorkspacePage() {
         isOpen={isStoryboardPanelOpen}
         onClose={() => setIsStoryboardPanelOpen(false)}
         projectPath={projectPath}
+      />
+      
+      {/* 剧情改编配置弹窗 */}
+      <ScreenplayConfigModal
+        isOpen={isScreenplayConfigOpen}
+        onClose={() => setIsScreenplayConfigOpen(false)}
+        onConfirm={handleConfirmScreenplayConfig}
+        isLoading={taskProgress.isProcessing}
       />
     </div>
   );
