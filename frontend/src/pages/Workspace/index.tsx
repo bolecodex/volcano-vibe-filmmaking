@@ -121,11 +121,20 @@ export default function WorkspacePage() {
     await workflow.refetch();
   }, [taskProgress, workflow]);
 
-  // 开始剧情改编（带配置）
+  // 开始剧情改编（带配置）- 跳转到进度页面
   const handleStartScreenplay = useCallback(async (config?: ScreenplayGenerateRequest) => {
-    await taskProgress.startTask('screenplay', config);
-    await workflow.refetch();
-  }, [taskProgress, workflow]);
+    try {
+      // 调用 API 创建任务
+      const result = await api.runScreenplayGeneration(config);
+      if (result.task_id) {
+        // 跳转到进度页面
+        navigate(`/task-progress?taskId=${result.task_id}&taskType=screenplay_generation&path=${encodeURIComponent(projectPath || '')}`);
+      }
+    } catch (error: any) {
+      console.error('启动剧情改编失败:', error);
+      alert(`启动失败: ${error.response?.data?.detail || error.message}`);
+    }
+  }, [navigate, projectPath]);
   
   // 打开剧情改编配置弹窗
   const handleOpenScreenplayConfig = useCallback(() => {
@@ -138,11 +147,20 @@ export default function WorkspacePage() {
     await handleStartScreenplay(config);
   }, [handleStartScreenplay]);
 
-  // 开始分镜生成
+  // 开始分镜生成 - 跳转到进度页面
   const handleStartStoryboard = useCallback(async () => {
-    await taskProgress.startTask('storyboard');
-    await workflow.refetch();
-  }, [taskProgress, workflow]);
+    try {
+      // 调用 API 创建任务
+      const result = await api.runStoryboardGeneration();
+      if (result.task_id) {
+        // 跳转到进度页面
+        navigate(`/task-progress?taskId=${result.task_id}&taskType=storyboard_generation&path=${encodeURIComponent(projectPath || '')}`);
+      }
+    } catch (error: any) {
+      console.error('启动分镜生成失败:', error);
+      alert(`启动失败: ${error.response?.data?.detail || error.message}`);
+    }
+  }, [navigate, projectPath]);
 
   // 重新执行步骤
   const handleRerun = useCallback(async (stepId: string, subTaskId?: string) => {

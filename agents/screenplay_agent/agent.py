@@ -9,7 +9,7 @@
 """
 
 from pathlib import Path
-from typing import Optional, Dict, Any, Generator
+from typing import Optional, Dict, Any, Generator, Callable
 
 from langsmith import traceable
 
@@ -64,7 +64,8 @@ class ScreenplayAgent:
         work_dir: Optional[str] = None,
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
-        verbose: bool = True
+        verbose: bool = True,
+        progress_callback: Optional[Callable[[Dict], None]] = None
     ):
         """
         初始化剧本编剧 Agent
@@ -75,8 +76,10 @@ class ScreenplayAgent:
             model: 模型名称（可选）
             llm_config: LLM 配置（可选）
             verbose: 是否输出详细日志
+            progress_callback: 进度回调函数，接收 Dict 参数 {"progress": int, "message": str}
         """
         self.verbose = verbose
+        self.progress_callback = progress_callback
         
         # 处理输出管理器
         if output_manager:
@@ -96,8 +99,11 @@ class ScreenplayAgent:
         else:
             self.llm = create_llm()
         
-        # 创建提取器并设置 LLM
-        self.extractor = ScreenplayExtractor(output_manager=self.output_manager)
+        # 创建提取器并设置 LLM 和进度回调
+        self.extractor = ScreenplayExtractor(
+            output_manager=self.output_manager,
+            progress_callback=progress_callback
+        )
         self.extractor.set_llm(self.llm)
         
         # 设置全局提取器（供工具函数使用）
@@ -108,6 +114,11 @@ class ScreenplayAgent:
         
         # DeepAgent 实例
         self.agent = None
+    
+    def set_progress_callback(self, callback: Callable[[Dict], None]):
+        """设置进度回调函数"""
+        self.progress_callback = callback
+        self.extractor.set_progress_callback(callback)
     
     def _log(self, message: str):
         """输出日志"""

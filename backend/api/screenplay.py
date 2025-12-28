@@ -512,7 +512,7 @@ async def _run_screenplay_generation_task(
     progress_callback = create_progress_callback(task_id)
     
     try:
-        manager.update_task_progress(task_id, 5, "正在初始化剧本生成...")
+        manager.update_progress(task_id, 5, "正在初始化剧本生成...")
         
         from agents.screenplay_agent import ScreenplayAgent
         from core.domain import ScreenplayConfig
@@ -546,16 +546,15 @@ async def _run_screenplay_generation_task(
             output_format=config.get("output_format", ["json"]),
         )
         
-        # 创建 Agent
+        # 创建 Agent，传递进度回调
         output_manager = OutputManager(project_path)
         agent = ScreenplayAgent(
             output_manager=output_manager,
-            verbose=False
+            verbose=False,
+            progress_callback=progress_callback
         )
         
-        manager.update_task_progress(task_id, 10, "正在加载分析数据...")
-        
-        # 执行剧本生成
+        # 执行剧本生成（进度会通过 progress_callback 自动更新）
         result = agent.process(screenplay_config=screenplay_config)
         
         if result.get("success"):

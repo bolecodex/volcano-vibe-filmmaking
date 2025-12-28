@@ -85,9 +85,19 @@ export default function CreateProjectModal({ onClose, onSuccess, draftsPath }: C
 
     try {
       // 步骤1: 创建项目目录
-      // 使用文件名（去掉扩展名）作为项目名
+      // 使用文件名（去掉扩展名）作为项目名，并添加日期和随机数避免重复
       const fileName = selectedFile.name;
-      const projectName = fileName.replace(/\.(txt|md)$/i, '');
+      const baseName = fileName.replace(/\.(txt|md)$/i, '');
+      
+      // 生成日期字符串 MMDD
+      const now = new Date();
+      const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+      
+      // 生成2位随机数 00-99
+      const randomNum = String(Math.floor(Math.random() * 100)).padStart(2, '0');
+      
+      // 组合项目名：小说名_日期_随机数
+      const projectName = `${baseName}_${dateStr}_${randomNum}`;
       
       // 确定项目路径
       let projectPath: string;

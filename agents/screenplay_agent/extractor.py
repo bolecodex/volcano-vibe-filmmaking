@@ -12,7 +12,7 @@
 import re
 import json
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Optional, Tuple, Callable
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -58,18 +58,25 @@ from .prompts import (
 class ScreenplayExtractor:
     """剧本场景提取器"""
     
-    def __init__(self, output_manager: OutputManager, llm: Any = None):
+    def __init__(
+        self, 
+        output_manager: OutputManager, 
+        llm: Any = None,
+        progress_callback: Optional[Callable[[Dict], None]] = None
+    ):
         """
         初始化提取器
         
         Args:
             output_manager: 统一输出管理器
             llm: LLM 实例
+            progress_callback: 进度回调函数，接收 Dict 参数 {"progress": int, "message": str}
         """
         self.output_manager = output_manager
         self.llm = llm
         self.state = ScreenplayState()
         self.context_config = ContextManagementConfig()
+        self.progress_callback = progress_callback
         
         # 缓存的输入数据
         self._characters_data: Optional[Dict] = None
@@ -80,6 +87,15 @@ class ScreenplayExtractor:
     def set_llm(self, llm: Any):
         """设置 LLM 实例"""
         self.llm = llm
+    
+    def set_progress_callback(self, callback: Callable[[Dict], None]):
+        """设置进度回调函数"""
+        self.progress_callback = callback
+    
+    def _report_progress(self, progress: int, message: str):
+        """报告进度"""
+        if self.progress_callback:
+            self.progress_callback({"progress": progress, "message": message})
     
     def _ensure_llm(self):
         """确保 LLM 已设置"""
@@ -1238,33 +1254,38 @@ class ScreenplayExtractor:
         elif not self.state.config:
             self.set_config(ScreenplayConfig())
         
-        # Layer 0: 加载数据
+        # Layer 0: 加载数据 (10-15%)
         print("📂 [Layer 0] 加载输入数据...")
+        self._report_progress(10, "正在加载分析数据...")
         try:
             results["layer0_load"] = self.load_input_data()
             print(f"   ✅ 章节数: {results['layer0_load'].get('chapter_count', 0)}")
             print(f"   ✅ 人物数据: {'已加载' if results['layer0_load'].get('characters') else '未找到'}")
             print(f"   ✅ 世界观数据: {'已加载' if results['layer0_load'].get('worldbuilding') else '未找到'}")
+            self._report_progress(15, f"已加载 {results['layer0_load'].get('chapter_count', 0)} 个章节")
         except Exception as e:
             print(f"   ❌ 加载失败: {e}")
             import traceback
             traceback.print_exc()
             raise
         
-        # Layer 0: 选择策略
+        # Layer 0: 选择策略 (15-20%)
         print("\n🎯 [Layer 0] 选择处理策略...")
+        self._report_progress(18, "正在分析并选择处理策略...")
         try:
             results["layer0_strategy"] = self.select_strategy()
             print(f"   ✅ 策略: {results['layer0_strategy'].get('strategy')}")
             print(f"   ✅ 压缩比: {results['layer0_strategy'].get('compression_ratio')}")
+            self._report_progress(20, f"策略选择完成: {results['layer0_strategy'].get('strategy')}")
         except Exception as e:
             print(f"   ❌ 策略选择失败: {e}")
             import traceback
             traceback.print_exc()
             raise
         
-        # Layer 0.5: 上下文管理
+        # Layer 0.5: 上下文管理 (20-25%)
         print("\n📊 [Layer 0.5] 评估上下文...")
+        self._report_progress(22, "正在评估上下文规模...")
         try:
             results["layer0_5_context"] = self.evaluate_context_size()
             print(f"   ✅ 批处理模式: {results['layer0_5_context'].get('batch_mode')}")
@@ -1274,59 +1295,69 @@ class ScreenplayExtractor:
             
             self.load_worldbuilding_summaries()
             print(f"   ✅ 世界观摘要已加载")
+            self._report_progress(25, f"上下文评估完成，规划 {len(batches)} 个批次")
         except Exception as e:
             print(f"   ❌ 上下文评估失败: {e}")
             import traceback
             traceback.print_exc()
             raise
         
-        # Layer 1: 章节提取
+        # Layer 1: 章节提取 (25-70%) - 最耗时的部分
         print("\n🎬 [Layer 1] 提取章节场景...")
+        self._report_progress(25, "开始提取章节场景...")
         try:
-            results["layer1_extract"] = self.extract_all_chapters()
+            # 使用带进度的提取方法
+            results["layer1_extract"] = self._extract_all_chapters_with_progress()
             print(f"   ✅ 处理章节: {results['layer1_extract'].get('processed', 0)}/{results['layer1_extract'].get('total_chapters', 0)}")
             print(f"   ✅ 提取场景: {results['layer1_extract'].get('total_scenes', 0)} 个")
             if results['layer1_extract'].get('failed_chapters'):
                 print(f"   ⚠️ 失败章节: {results['layer1_extract'].get('failed_chapters')}")
+            self._report_progress(70, f"章节提取完成，共 {results['layer1_extract'].get('total_scenes', 0)} 个场景")
         except Exception as e:
             print(f"   ❌ 章节提取失败: {e}")
             import traceback
             traceback.print_exc()
             raise
         
-        # Layer 2: 全局优化
+        # Layer 2: 全局优化 (70-80%)
         print("\n🔧 [Layer 2] 全局场景优化...")
+        self._report_progress(72, "正在进行全局场景优化...")
         try:
             results["layer2_optimize"] = self.optimize_scenes_globally()
             print(f"   ✅ 优化场景: {results['layer2_optimize'].get('total_scenes', 0)} 个")
             print(f"   ✅ 角色数: {results['layer2_optimize'].get('characters_count', 0)}")
             print(f"   ✅ 地点数: {results['layer2_optimize'].get('locations_count', 0)}")
+            self._report_progress(80, f"场景优化完成，共 {results['layer2_optimize'].get('characters_count', 0)} 个角色")
         except Exception as e:
             print(f"   ❌ 全局优化失败: {e}")
             import traceback
             traceback.print_exc()
             raise
         
-        # Layer 3: 集数划分
+        # Layer 3: 集数划分 (80-90%)
         print("\n📺 [Layer 3] 划分集数...")
+        self._report_progress(82, "正在划分剧集...")
         try:
             results["layer3_divide"] = self.divide_into_episodes()
             print(f"   ✅ 生成集数: {results['layer3_divide'].get('episodes_count', 0)}")
             print(f"   ✅ 平均场景/集: {results['layer3_divide'].get('avg_scenes_per_episode', 0):.1f}")
+            self._report_progress(90, f"剧集划分完成，共 {results['layer3_divide'].get('episodes_count', 0)} 集")
         except Exception as e:
             print(f"   ❌ 集数划分失败: {e}")
             import traceback
             traceback.print_exc()
             raise
         
-        # Layer 4: 输出
+        # Layer 4: 输出 (90-100%)
         print("\n💾 [Layer 4] 保存剧本...")
+        self._report_progress(92, "正在保存剧本文件...")
         try:
             results["layer4_output"] = self.save_screenplay()
             print(f"   ✅ 总集数: {results['layer4_output'].get('total_episodes', 0)}")
             print(f"   ✅ 总场景: {results['layer4_output'].get('total_scenes', 0)}")
             for fmt, filepath in results['layer4_output'].get('screenplay_files', {}).items():
                 print(f"   ✅ {fmt.upper()} 文件: {filepath}")
+            self._report_progress(98, "剧本保存完成")
         except Exception as e:
             print(f"   ❌ 保存失败: {e}")
             import traceback
@@ -1334,5 +1365,105 @@ class ScreenplayExtractor:
             raise
         
         print("\n✨ 剧本创作流程完成!")
+        self._report_progress(100, "剧本创作完成！")
+        return results
+    
+    def _extract_all_chapters_with_progress(self, max_concurrency: int = 20, max_retries: int = 2) -> Dict[str, Any]:
+        """
+        从所有章节提取场景（带进度上报）
+        
+        Args:
+            max_concurrency: 最大并发数
+            max_retries: 失败重试次数
+            
+        Returns:
+            提取结果摘要
+        """
+        chapters = self.read_all_chapters()
+        if not chapters:
+            return {"error": "没有章节可处理"}
+        
+        self.state.current_layer = 1
+        total_chapters = len(chapters)
+        
+        results = {
+            "total_chapters": total_chapters,
+            "processed": 0,
+            "failed": 0,
+            "total_scenes": 0,
+            "failed_chapters": [],
+        }
+        
+        # 进度范围：25% - 70%，共 45% 的进度空间
+        progress_start = 25
+        progress_range = 45
+        
+        def extract_with_retry(chapter_data):
+            index, content = chapter_data
+            last_error = None
+            
+            for attempt in range(max_retries + 1):
+                try:
+                    result = self.extract_chapter_scenes(index, content)
+                    if "error" not in result:
+                        return index, result, True
+                    last_error = result.get("error")
+                except Exception as e:
+                    last_error = str(e)
+            
+            return index, {"error": last_error}, False
+        
+        processed_count = 0
+        
+        # 根据配置决定是否并发
+        if self.state.config and self.state.config.parallel_processing:
+            with ThreadPoolExecutor(max_workers=max_concurrency) as executor:
+                futures = {
+                    executor.submit(extract_with_retry, (idx, content)): idx
+                    for idx, content in chapters
+                }
+                
+                for future in as_completed(futures):
+                    index, result, success = future.result()
+                    processed_count += 1
+                    
+                    if success:
+                        results["processed"] += 1
+                        results["total_scenes"] += result.get("scenes_count", 0)
+                    else:
+                        results["failed"] += 1
+                        results["failed_chapters"].append(index)
+                    
+                    # 上报进度
+                    progress = progress_start + int((processed_count / total_chapters) * progress_range)
+                    self._report_progress(
+                        progress, 
+                        f"正在提取章节场景... ({processed_count}/{total_chapters})"
+                    )
+        else:
+            # 串行处理
+            for index, content in chapters:
+                _, result, success = extract_with_retry((index, content))
+                processed_count += 1
+                
+                if success:
+                    results["processed"] += 1
+                    results["total_scenes"] += result.get("scenes_count", 0)
+                else:
+                    results["failed"] += 1
+                    results["failed_chapters"].append(index)
+                
+                # 上报进度
+                progress = progress_start + int((processed_count / total_chapters) * progress_range)
+                self._report_progress(
+                    progress, 
+                    f"正在提取章节场景... ({processed_count}/{total_chapters})"
+                )
+        
+        self.state.messages.append(
+            f"章节提取完成: {results['processed']}/{results['total_chapters']} 成功, "
+            f"共 {results['total_scenes']} 个场景"
+        )
+        
         return results
 

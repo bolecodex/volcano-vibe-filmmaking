@@ -310,6 +310,10 @@ class ProjectService:
         os.chdir(str(project_path.resolve()))
         self._current_project_path = project_path
         
+        # 添加到最近项目列表（即使没有 manifest.json）
+        project_name = project_path.name or "未命名项目"
+        self._add_to_recent(str(project_path), project_name)
+        
         return {
             "success": True,
             "message": "目录已打开",
