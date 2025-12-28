@@ -54,17 +54,24 @@ class NarrativeExtractor:
     3. 第三层：全局合成 - 合成最终叙事结构
     """
     
-    def __init__(self, output_manager=None, state: Optional[NarrativeState] = None):
+    def __init__(
+        self, 
+        output_manager=None, 
+        state: Optional[NarrativeState] = None,
+        progress_callback: Optional[callable] = None
+    ):
         """
         初始化提取器
         
         Args:
             output_manager: 输出管理器
             state: 初始状态（可选）
+            progress_callback: 进度回调函数，用于更新任务进度
         """
         self.output_manager = output_manager
         self.state = state or NarrativeState()
         self.llm = None
+        self.progress_callback = progress_callback
         
         # 章节文件缓存
         self._chapters_cache: Dict[int, str] = {}
@@ -73,6 +80,17 @@ class NarrativeExtractor:
     def set_llm(self, llm):
         """设置 LLM 实例"""
         self.llm = llm
+    
+    def _report_progress(self, progress: int, message: str, step: str = "narrative"):
+        """报告进度"""
+        if self.progress_callback:
+            self.progress_callback({
+                "type": "progress",
+                "phase": "analysis",
+                "step": step,
+                "message": message,
+                "progress": progress
+            })
     
     # ========================================================================
     # 初始化方法
@@ -874,6 +892,11 @@ class NarrativeExtractor:
         from concurrent.futures import ThreadPoolExecutor, as_completed
         import time
         
+        start_time = time.time()
+        
+        # 报告开始进度
+        self._report_progress(66, "开始叙事结构分析...")
+        
         results = {
             "layer1": {"status": "pending"},
             "layer2": {"status": "pending"},
@@ -885,6 +908,8 @@ class NarrativeExtractor:
             # 第一层：并发分析所有章节
             self.state.current_layer = 1
             chapters = self.get_chapter_list()
+            total_chapters = len(chapters)
+            self._report_progress(67, f"第一层分析: 共 {total_chapters} 个章节...")
             
             def analyze_chapter(chapter_id):
                 return self.analyze_single_chapter(chapter_id)
@@ -898,6 +923,9 @@ class NarrativeExtractor:
                         result = future.result()
                         if "error" not in result:
                             processed += 1
+                            # 计算第一层进度 (67-72)
+                            layer1_progress = 67 + int((processed / total_chapters) * 5)
+                            self._report_progress(layer1_progress, f"第一层: 章节 {chapter_id} 完成 ({processed}/{total_chapters})")
                     except Exception:
                         pass
             
@@ -906,10 +934,12 @@ class NarrativeExtractor:
                 "processed": processed,
                 "total": len(chapters)
             }
+            self._report_progress(72, f"第一层完成: {processed}/{total_chapters} 成功")
             
             # 第二层：并发分析所有分组
             self.state.current_layer = 2
             num_groups = self.state.num_groups
+            self._report_progress(73, f"第二层分析: 共 {num_groups} 个分组...")
             
             def analyze_group(group_id):
                 return self.analyze_chapter_group(group_id)
@@ -923,6 +953,9 @@ class NarrativeExtractor:
                         result = future.result()
                         if "error" not in result:
                             processed += 1
+                            # 计算第二层进度 (73-76)
+                            layer2_progress = 73 + int((processed / num_groups) * 3)
+                            self._report_progress(layer2_progress, f"第二层: 分组 {group_id} 完成 ({processed}/{num_groups})")
                     except Exception:
                         pass
             
@@ -931,22 +964,29 @@ class NarrativeExtractor:
                 "processed": processed,
                 "total": num_groups
             }
+            self._report_progress(76, f"第二层完成: {processed}/{num_groups} 成功")
             
             # 第三层：全局合成
             self.state.current_layer = 3
+            self._report_progress(77, "第三层: 全局合成叙事结构...")
             synth_result = self.synthesize_narrative()
             
             if "error" in synth_result:
                 results["layer3"] = {"status": "failed", "error": synth_result["error"]}
             else:
                 results["layer3"] = {"status": "completed"}
+                self._report_progress(79, "第三层: 全局合成完成")
             
             # 保存
+            self._report_progress(80, "保存叙事结构分析结果...")
             save_result = self.save_results()
             results["save"] = {
                 "status": "completed",
                 "output_file": save_result.get("output_file")
             }
+            
+            total_time = time.time() - start_time
+            self._report_progress(80, f"叙事结构分析完成 (耗时: {total_time:.1f}s)")
             
             return {
                 "success": True,

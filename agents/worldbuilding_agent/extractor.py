@@ -63,17 +63,24 @@ class WorldbuildingExtractor:
     3. 第三层：全局合成 - 合成最终世界观设定
     """
     
-    def __init__(self, output_manager=None, state: Optional[WorldbuildingState] = None):
+    def __init__(
+        self, 
+        output_manager=None, 
+        state: Optional[WorldbuildingState] = None,
+        progress_callback: Optional[Callable[[Dict], None]] = None
+    ):
         """
         初始化提取器
         
         Args:
             output_manager: 输出管理器
             state: 初始状态（可选）
+            progress_callback: 进度回调函数，用于更新任务进度
         """
         self.output_manager = output_manager
         self.state = state or WorldbuildingState()
         self.llm = None
+        self.progress_callback = progress_callback
         
         # 章节文件缓存
         self._chapters_cache: Dict[int, str] = {}
@@ -82,6 +89,17 @@ class WorldbuildingExtractor:
     def set_llm(self, llm):
         """设置 LLM 实例"""
         self.llm = llm
+    
+    def _report_progress(self, progress: int, message: str, step: str = "worldbuilding"):
+        """报告进度"""
+        if self.progress_callback:
+            self.progress_callback({
+                "type": "progress",
+                "phase": "analysis",
+                "step": step,
+                "message": message,
+                "progress": progress
+            })
     
     # ========================================================================
     # 初始化方法
@@ -1212,6 +1230,9 @@ class WorldbuildingExtractor:
         print("\n[DEBUG] ========== run_full_analysis() 开始 ==========", flush=True)
         start_time = time.time()
         
+        # 报告开始进度
+        self._report_progress(46, "开始世界观分析...")
+        
         results = {
             "layer1": {"status": "pending"},
             "layer2": {"status": "pending"},
@@ -1222,11 +1243,13 @@ class WorldbuildingExtractor:
         try:
             # 检测小说类型
             print("\n[DEBUG] 🔍 检测小说类型...", flush=True)
+            self._report_progress(47, "正在检测小说类型...")
             type_start = time.time()
             type_result = self.detect_novel_type()
             if "error" not in type_result:
                 results["novel_type"] = self.state.detected_novel_type
                 print(f"[DEBUG]   类型: {self.state.detected_novel_type} (耗时: {time.time()-type_start:.2f}s)", flush=True)
+                self._report_progress(48, f"检测到小说类型: {self.state.detected_novel_type}")
             else:
                 print(f"[DEBUG]   类型检测失败: {type_result.get('error')}", flush=True)
             
@@ -1237,6 +1260,7 @@ class WorldbuildingExtractor:
             chapters = self.get_chapter_list()
             total_chapters = len(chapters)
             print(f"[DEBUG]   共 {total_chapters} 个章节需要处理", flush=True)
+            self._report_progress(49, f"第一层分析: 共 {total_chapters} 个章节...")
             
             def extract_clues(chapter_id):
                 return self.extract_chapter_clues(chapter_id)
@@ -1252,6 +1276,9 @@ class WorldbuildingExtractor:
                         if "error" not in result:
                             processed += 1
                             print(f"[DEBUG]   ✓ 章节 {chapter_id} 完成 ({processed}/{total_chapters})", flush=True)
+                            # 计算第一层进度 (49-53)
+                            layer1_progress = 49 + int((processed / total_chapters) * 4)
+                            self._report_progress(layer1_progress, f"第一层: 章节 {chapter_id} 完成 ({processed}/{total_chapters})")
                         else:
                             failed += 1
                             print(f"[DEBUG]   ✗ 章节 {chapter_id} 失败: {result.get('error', '未知错误')[:50]}", flush=True)
@@ -1266,6 +1293,7 @@ class WorldbuildingExtractor:
                 "total": total_chapters
             }
             print(f"[DEBUG]   第一层完成: {processed}/{total_chapters} 成功 (耗时: {time.time()-layer1_start:.2f}s)", flush=True)
+            self._report_progress(53, f"第一层完成: {processed}/{total_chapters} 成功")
             
             # 第二层：并发整合所有分组
             print("\n[DEBUG] 📊 第二层: 整合分组...", flush=True)
@@ -1273,6 +1301,7 @@ class WorldbuildingExtractor:
             self.state.current_layer = 2
             num_groups = self.state.num_groups
             print(f"[DEBUG]   共 {num_groups} 个分组需要处理", flush=True)
+            self._report_progress(54, f"第二层分析: 共 {num_groups} 个分组...")
             
             def consolidate(group_id):
                 return self.consolidate_group(group_id)
@@ -1288,6 +1317,9 @@ class WorldbuildingExtractor:
                         if "error" not in result:
                             processed += 1
                             print(f"[DEBUG]   ✓ 分组 {group_id} 完成 ({processed}/{num_groups})", flush=True)
+                            # 计算第二层进度 (54-57)
+                            layer2_progress = 54 + int((processed / num_groups) * 3)
+                            self._report_progress(layer2_progress, f"第二层: 分组 {group_id} 完成 ({processed}/{num_groups})")
                         else:
                             failed += 1
                             print(f"[DEBUG]   ✗ 分组 {group_id} 失败: {result.get('error', '未知错误')[:50]}", flush=True)
@@ -1302,11 +1334,13 @@ class WorldbuildingExtractor:
                 "total": num_groups
             }
             print(f"[DEBUG]   第二层完成: {processed}/{num_groups} 成功 (耗时: {time.time()-layer2_start:.2f}s)", flush=True)
+            self._report_progress(57, f"第二层完成: {processed}/{num_groups} 成功")
             
             # 第三层：全局合成
             print("\n[DEBUG] 🌍 第三层: 全局合成...", flush=True)
             layer3_start = time.time()
             self.state.current_layer = 3
+            self._report_progress(58, "第三层: 全局合成世界观...")
             synth_result = self.synthesize_worldbuilding()
             
             if "error" in synth_result:
@@ -1315,9 +1349,11 @@ class WorldbuildingExtractor:
             else:
                 results["layer3"] = {"status": "completed"}
                 print(f"[DEBUG]   ✓ 全局合成完成 (耗时: {time.time()-layer3_start:.2f}s)", flush=True)
+                self._report_progress(59, "第三层: 全局合成完成")
             
             # 保存
             print("\n[DEBUG] 💾 保存结果...", flush=True)
+            self._report_progress(60, "保存世界观分析结果...")
             save_start = time.time()
             save_result = self.save_results()
             results["save"] = {
@@ -1328,6 +1364,7 @@ class WorldbuildingExtractor:
             
             total_time = time.time() - start_time
             print(f"\n[DEBUG] ========== run_full_analysis() 完成 (总耗时: {total_time:.2f}s) ==========", flush=True)
+            self._report_progress(60, f"世界观分析完成 (耗时: {total_time:.1f}s)")
             
             return {
                 "success": True,

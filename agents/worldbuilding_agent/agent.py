@@ -54,7 +54,8 @@ class WorldbuildingAgent:
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
         verbose: bool = True,
-        chapters_per_group: int = 10
+        chapters_per_group: int = 10,
+        progress_callback: Optional[callable] = None
     ):
         """
         初始化世界观构建 Agent
@@ -66,9 +67,11 @@ class WorldbuildingAgent:
             llm_config: LLM 配置（可选，默认使用全局配置）
             verbose: 是否输出详细日志
             chapters_per_group: 每组章节数（默认 10）
+            progress_callback: 进度回调函数，用于更新任务进度
         """
         print("[DEBUG] WorldbuildingAgent.__init__() 开始", flush=True)
         self.verbose = verbose
+        self.progress_callback = progress_callback
         
         # 处理输出管理器
         print("[DEBUG] 设置 OutputManager...", flush=True)
@@ -97,11 +100,12 @@ class WorldbuildingAgent:
         self.state = WorldbuildingState()
         self.state.chapters_per_group = chapters_per_group
         
-        # 创建提取器并设置 LLM
+        # 创建提取器并设置 LLM 和进度回调
         print("[DEBUG] 创建 WorldbuildingExtractor...", flush=True)
         self.extractor = WorldbuildingExtractor(
             output_manager=self.output_manager,
-            state=self.state
+            state=self.state,
+            progress_callback=progress_callback
         )
         self.extractor.set_llm(self.llm)
         print("[DEBUG] Extractor 创建完成", flush=True)

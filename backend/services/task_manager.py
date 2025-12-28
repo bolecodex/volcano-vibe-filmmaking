@@ -5,18 +5,23 @@
 - 任务创建、查询、更新、取消
 - 进度追踪
 - SSE 实时推送
+- 启动时恢复（处理僵尸任务）
+- 心跳机制
 """
 import asyncio
 import sqlite3
 import json
 import uuid
-from datetime import datetime
+import logging
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, Any, Optional, List, Callable, AsyncGenerator
 from enum import Enum
 from contextlib import contextmanager
 from dataclasses import dataclass, asdict
 import threading
+
+logger = logging.getLogger(__name__)
 
 
 class TaskStatus(str, Enum):
@@ -53,9 +58,29 @@ class TaskInfo:
     created_at: Optional[str] = None
     started_at: Optional[str] = None
     completed_at: Optional[str] = None
+    last_heartbeat: Optional[str] = None  # 最后心跳时间
     
     def to_dict(self) -> Dict:
         return asdict(self)
+    
+    def is_stale(self, timeout_seconds: int = 300) -> bool:
+        """检查任务是否已过期（超过指定时间没有心跳更新）"""
+        if self.status not in [TaskStatus.RUNNING.value, TaskStatus.PENDING.value]:
+            return False
+        
+        if self.last_heartbeat is None:
+            # 没有心跳记录，使用 started_at 或 created_at
+            check_time = self.started_at or self.created_at
+            if check_time is None:
+                return True
+        else:
+            check_time = self.last_heartbeat
+        
+        try:
+            last_time = datetime.fromisoformat(check_time)
+            return datetime.now() - last_time > timedelta(seconds=timeout_seconds)
+        except (ValueError, TypeError):
+            return True
 
 
 class TaskManager:
@@ -129,9 +154,16 @@ class TaskManager:
                     error TEXT,
                     created_at TEXT,
                     started_at TEXT,
-                    completed_at TEXT
+                    completed_at TEXT,
+                    last_heartbeat TEXT
                 )
             """)
+            
+            # 尝试添加 last_heartbeat 列（如果不存在）
+            try:
+                conn.execute("ALTER TABLE tasks ADD COLUMN last_heartbeat TEXT")
+            except sqlite3.OperationalError:
+                pass  # 列已存在
             
             # 创建索引
             conn.execute("""
@@ -142,6 +174,9 @@ class TaskManager:
                 CREATE INDEX IF NOT EXISTS idx_tasks_status 
                 ON tasks(status)
             """)
+        
+        # 启动时恢复：处理僵尸任务
+        self._recover_stale_tasks()
     
     def create_task(
         self,
@@ -170,6 +205,99 @@ class TaskManager:
         self._cancel_flags[task_id] = False
         return task_id
     
+    def _recover_stale_tasks(self):
+        """
+        启动时恢复：将所有 running/pending 状态的任务标记为失败
+        
+        因为后端重启意味着之前运行的任务已经丢失，无法继续
+        """
+        recovered_at = datetime.now().isoformat()
+        
+        with self._get_connection() as conn:
+            # 查找所有僵尸任务
+            rows = conn.execute("""
+                SELECT task_id, task_type, project_path, progress, current_step 
+                FROM tasks 
+                WHERE status IN ('pending', 'running')
+            """).fetchall()
+            
+            if rows:
+                logger.warning(f"发现 {len(rows)} 个僵尸任务，正在恢复...")
+                
+                for row in rows:
+                    task_id = row["task_id"]
+                    progress = row["progress"]
+                    current_step = row["current_step"]
+                    
+                    # 标记为失败，但保留之前的进度信息
+                    error_msg = f"任务因后端服务重启而中断（进度: {progress}%, 步骤: {current_step or '未知'}）"
+                    
+                    conn.execute("""
+                        UPDATE tasks 
+                        SET status = ?, error = ?, completed_at = ?
+                        WHERE task_id = ?
+                    """, (TaskStatus.FAILED.value, error_msg, recovered_at, task_id))
+                    
+                    logger.info(f"已恢复僵尸任务: {task_id} ({row['task_type']})")
+                
+                logger.info(f"僵尸任务恢复完成，共 {len(rows)} 个")
+    
+    def update_heartbeat(self, task_id: str):
+        """更新任务心跳时间"""
+        heartbeat_time = datetime.now().isoformat()
+        with self._get_connection() as conn:
+            conn.execute("""
+                UPDATE tasks 
+                SET last_heartbeat = ?
+                WHERE task_id = ?
+            """, (heartbeat_time, task_id))
+    
+    def get_stale_tasks(self, timeout_seconds: int = 300) -> List[TaskInfo]:
+        """获取所有过期的任务（超过指定时间没有心跳的 running/pending 任务）"""
+        cutoff_time = (datetime.now() - timedelta(seconds=timeout_seconds)).isoformat()
+        
+        with self._get_connection() as conn:
+            # 查找超时的任务
+            rows = conn.execute("""
+                SELECT * FROM tasks 
+                WHERE status IN ('pending', 'running')
+                AND (
+                    (last_heartbeat IS NOT NULL AND last_heartbeat < ?) 
+                    OR (last_heartbeat IS NULL AND started_at IS NOT NULL AND started_at < ?)
+                    OR (last_heartbeat IS NULL AND started_at IS NULL AND created_at < ?)
+                )
+            """, (cutoff_time, cutoff_time, cutoff_time)).fetchall()
+            
+            return [self._row_to_task_info(row) for row in rows]
+    
+    def mark_stale_tasks_failed(self, timeout_seconds: int = 300) -> int:
+        """将所有过期任务标记为失败，返回处理的任务数量"""
+        stale_tasks = self.get_stale_tasks(timeout_seconds)
+        
+        for task in stale_tasks:
+            error_msg = f"任务超时未响应（超过 {timeout_seconds} 秒无心跳），已自动标记为失败"
+            self.fail_task(task.task_id, error_msg)
+            logger.warning(f"任务 {task.task_id} 因超时被标记为失败")
+        
+        return len(stale_tasks)
+    
+    def _row_to_task_info(self, row) -> TaskInfo:
+        """将数据库行转换为 TaskInfo"""
+        return TaskInfo(
+            task_id=row["task_id"],
+            task_type=row["task_type"],
+            project_path=row["project_path"],
+            status=row["status"],
+            progress=row["progress"],
+            current_step=row["current_step"],
+            result=json.loads(row["result"]) if row["result"] else None,
+            error=row["error"],
+            created_at=row["created_at"],
+            started_at=row["started_at"],
+            completed_at=row["completed_at"],
+            last_heartbeat=row["last_heartbeat"] if "last_heartbeat" in row.keys() else None
+        )
+    
     def get_task(self, task_id: str) -> Optional[TaskInfo]:
         """获取任务信息"""
         with self._get_connection() as conn:
@@ -181,19 +309,7 @@ class TaskManager:
             if row is None:
                 return None
             
-            return TaskInfo(
-                task_id=row["task_id"],
-                task_type=row["task_type"],
-                project_path=row["project_path"],
-                status=row["status"],
-                progress=row["progress"],
-                current_step=row["current_step"],
-                result=json.loads(row["result"]) if row["result"] else None,
-                error=row["error"],
-                created_at=row["created_at"],
-                started_at=row["started_at"],
-                completed_at=row["completed_at"]
-            )
+            return self._row_to_task_info(row)
     
     def get_project_tasks(
         self,
@@ -218,22 +334,7 @@ class TaskManager:
                     LIMIT ?
                 """, (project_path, limit)).fetchall()
             
-            return [
-                TaskInfo(
-                    task_id=row["task_id"],
-                    task_type=row["task_type"],
-                    project_path=row["project_path"],
-                    status=row["status"],
-                    progress=row["progress"],
-                    current_step=row["current_step"],
-                    result=json.loads(row["result"]) if row["result"] else None,
-                    error=row["error"],
-                    created_at=row["created_at"],
-                    started_at=row["started_at"],
-                    completed_at=row["completed_at"]
-                )
-                for row in rows
-            ]
+            return [self._row_to_task_info(row) for row in rows]
     
     def get_running_task(
         self,
@@ -252,19 +353,7 @@ class TaskManager:
             if row is None:
                 return None
             
-            return TaskInfo(
-                task_id=row["task_id"],
-                task_type=row["task_type"],
-                project_path=row["project_path"],
-                status=row["status"],
-                progress=row["progress"],
-                current_step=row["current_step"],
-                result=json.loads(row["result"]) if row["result"] else None,
-                error=row["error"],
-                created_at=row["created_at"],
-                started_at=row["started_at"],
-                completed_at=row["completed_at"]
-            )
+            return self._row_to_task_info(row)
     
     def update_progress(
         self,
@@ -272,13 +361,14 @@ class TaskManager:
         progress: int,
         current_step: str = ""
     ):
-        """更新任务进度"""
+        """更新任务进度（同时更新心跳时间）"""
+        heartbeat_time = datetime.now().isoformat()
         with self._get_connection() as conn:
             conn.execute("""
                 UPDATE tasks 
-                SET progress = ?, current_step = ?, status = ?
+                SET progress = ?, current_step = ?, status = ?, last_heartbeat = ?
                 WHERE task_id = ?
-            """, (progress, current_step, TaskStatus.RUNNING.value, task_id))
+            """, (progress, current_step, TaskStatus.RUNNING.value, heartbeat_time, task_id))
         
         # 推送 SSE 事件
         self._notify_subscribers(task_id, {
@@ -291,14 +381,14 @@ class TaskManager:
         })
     
     def start_task(self, task_id: str):
-        """标记任务开始"""
+        """标记任务开始（同时设置初始心跳时间）"""
         started_at = datetime.now().isoformat()
         with self._get_connection() as conn:
             conn.execute("""
                 UPDATE tasks 
-                SET status = ?, started_at = ?
+                SET status = ?, started_at = ?, last_heartbeat = ?
                 WHERE task_id = ?
-            """, (TaskStatus.RUNNING.value, started_at, task_id))
+            """, (TaskStatus.RUNNING.value, started_at, started_at, task_id))
         
         self._notify_subscribers(task_id, {
             "event": "started",

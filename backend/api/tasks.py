@@ -332,3 +332,82 @@ async def cleanup_old_tasks(
         "message": f"已清理 {days} 天前的任务记录"
     }
 
+
+@router.get("/stale/list", response_model=TaskListResponse, summary="获取僵尸任务列表")
+async def get_stale_tasks(
+    timeout_seconds: int = Query(300, ge=60, le=3600, description="超时时间（秒），默认5分钟")
+):
+    """
+    获取所有僵尸任务（超过指定时间没有心跳更新的运行中任务）
+    
+    这些任务可能是因为后端异常重启或其他原因导致的
+    
+    - **timeout_seconds**: 超时判断阈值，默认300秒（5分钟）
+    """
+    manager = get_task_manager()
+    stale_tasks = manager.get_stale_tasks(timeout_seconds=timeout_seconds)
+    
+    return TaskListResponse(
+        success=True,
+        message=f"找到 {len(stale_tasks)} 个僵尸任务",
+        total_count=len(stale_tasks),
+        tasks=[_convert_task_info(t) for t in stale_tasks]
+    )
+
+
+@router.post("/stale/recover", summary="恢复僵尸任务")
+async def recover_stale_tasks(
+    timeout_seconds: int = Query(300, ge=60, le=3600, description="超时时间（秒），默认5分钟")
+):
+    """
+    将所有僵尸任务标记为失败
+    
+    后端启动时会自动执行此操作，但也可以手动调用
+    
+    - **timeout_seconds**: 超时判断阈值，默认300秒（5分钟）
+    
+    返回处理的任务数量
+    """
+    manager = get_task_manager()
+    recovered_count = manager.mark_stale_tasks_failed(timeout_seconds=timeout_seconds)
+    
+    return {
+        "success": True,
+        "message": f"已恢复 {recovered_count} 个僵尸任务",
+        "recovered_count": recovered_count
+    }
+
+
+@router.post("/{task_id}/retry", response_model=TaskStatusResponse, summary="重试失败的任务")
+async def retry_failed_task(
+    task_id: str = PathParam(..., description="任务ID")
+):
+    """
+    重试失败的任务
+    
+    注意：此端点仅清除失败状态，实际重新执行需要调用对应的任务启动 API
+    
+    返回任务的原始信息，供前端决定如何重新启动
+    """
+    manager = get_task_manager()
+    
+    task = manager.get_task(task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"任务不存在: {task_id}"
+        )
+    
+    if task.status != TaskStatus.FAILED.value:
+        raise HTTPException(
+            status_code=400,
+            detail=f"只能重试失败的任务，当前状态: {task.status}"
+        )
+    
+    # 返回任务信息，前端可以根据 task_type 和 project_path 重新启动任务
+    return TaskStatusResponse(
+        success=True,
+        message="可以重试此任务，请调用对应的任务启动 API",
+        task=_convert_task_info(task)
+    )
+

@@ -260,11 +260,12 @@ class AgentRunner:
         try:
             from agents.worldbuilding_agent import WorldbuildingAgent
             
-            # 创建 WorldbuildingAgent (DeepAgent)
+            # 创建 WorldbuildingAgent (DeepAgent)，传递进度回调
             agent = WorldbuildingAgent(
                 output_manager=self.output_manager,
                 llm_config=None,  # 使用全局 LLM 配置
-                verbose=False  # 后端模式不需要详细日志输出
+                verbose=False,  # 后端模式不需要详细日志输出
+                progress_callback=self.progress_callback  # 传递进度回调
             )
             
             self._report_progress({
@@ -334,11 +335,12 @@ class AgentRunner:
         try:
             from agents.narrative_agent import NarrativeAgent
             
-            # 创建 NarrativeAgent (DeepAgent)
+            # 创建 NarrativeAgent (DeepAgent)，传递进度回调
             agent = NarrativeAgent(
                 output_manager=self.output_manager,
                 llm_config=None,  # 使用全局 LLM 配置
-                verbose=False  # 后端模式不需要详细日志输出
+                verbose=False,  # 后端模式不需要详细日志输出
+                progress_callback=self.progress_callback  # 传递进度回调
             )
             
             self._report_progress({
