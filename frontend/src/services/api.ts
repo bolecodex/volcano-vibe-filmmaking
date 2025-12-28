@@ -900,6 +900,9 @@ class ApiService {
     onError: (error: string) => void;
   }): EventSource {
     const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
+    
+    // 任务结束标志，用于区分正常关闭和异常错误
+    let isTaskFinished = false;
 
     eventSource.addEventListener('status', (e) => {
       try {
@@ -916,6 +919,7 @@ class ApiService {
     });
 
     eventSource.addEventListener('completed', (e) => {
+      isTaskFinished = true;
       try {
         const data = JSON.parse(e.data);
         callbacks.onComplete(data);
@@ -923,22 +927,35 @@ class ApiService {
         callbacks.onComplete({});
       }
     });
+    
+    eventSource.addEventListener('cancelled', () => {
+      isTaskFinished = true;
+      // 取消被视为一种完成状态，不是错误
+      callbacks.onComplete({ cancelled: true });
+    });
 
     eventSource.addEventListener('error', (e: any) => {
+      // 如果任务已完成/取消，忽略后续的连接关闭错误
+      if (isTaskFinished) {
+        return;
+      }
+      
       if (e.data) {
+        isTaskFinished = true;
         try {
           const data = JSON.parse(e.data);
           callbacks.onError(data.error || '任务失败');
         } catch {
           callbacks.onError('任务失败');
         }
-      } else {
-        callbacks.onError('连接错误');
       }
+      // 注意：不再对空 data 报告"连接错误"，因为可能是正常的流结束
     });
 
     eventSource.onerror = () => {
       // 连接错误时不立即报错，可能是正常关闭
+      // 只有在任务未完成且连接意外断开时才应该报错
+      // 但由于 EventSource 会自动重连，这里暂不处理
     };
 
     return eventSource;

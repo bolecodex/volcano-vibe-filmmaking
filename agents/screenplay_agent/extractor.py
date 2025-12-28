@@ -50,7 +50,7 @@ from .prompts import (
     CHAPTER_TO_SCENES_PROMPT_COMPRESSED,
     CHAPTER_TO_SCENES_PROMPT_EXPANDED,
     SCENE_OPTIMIZATION_PROMPT,
-    EPISODE_DIVISION_PROMPT,
+    EPISODE_DIVISION_PROMPT,  # LLM 智能集数划分
     CHAPTER_SUMMARY_PROMPT,
 )
 
@@ -937,13 +937,19 @@ class ScreenplayExtractor:
         }
     
     # ========================================================================
-    # Layer 3: 集数划分
+    # Layer 3: 集数划分 (LLM 智能决策)
     # ========================================================================
     
     @traceable(name="divide_into_episodes", run_type="chain")
     def divide_into_episodes(self) -> Dict[str, Any]:
         """
-        将场景划分为动漫集数
+        使用 LLM 智能划分集数
+        
+        LLM 会综合考虑：
+        1. 用户的目标集数和每集时长
+        2. 实际内容量与目标的匹配度
+        3. 叙事结构和情节转折点
+        4. 场景的重要性和节奏
         
         Returns:
             划分结果
@@ -964,56 +970,55 @@ class ScreenplayExtractor:
             content_duration = episode_duration  # 短视频不扣除
         
         scenes = self.state.optimized_scenes
-        total_duration = sum(s.estimated_duration for s in scenes)
+        total_scenes = len(scenes)
+        total_content_duration = sum(s.estimated_duration for s in scenes)
+        total_target_duration = target_episodes * content_duration
+        content_ratio = total_content_duration / total_target_duration if total_target_duration > 0 else 0
+        avg_scene_duration = total_content_duration / total_scenes if total_scenes > 0 else 0
         
-        # 计算每集大约需要多少时长
-        duration_per_episode = total_duration / target_episodes
+        self.state.messages.append(
+            f"📊 集数划分参数: 目标={target_episodes}集×{content_duration}分钟={total_target_duration}分钟, "
+            f"实际内容={total_content_duration:.1f}分钟, 充足度={content_ratio:.1%}"
+        )
         
-        episodes = []
-        current_scenes = []
-        current_duration = 0
-        episode_number = 1
+        # 构建场景摘要供 LLM 分析
+        scenes_summary = self._build_scenes_summary_for_division(scenes)
         
-        for scene in scenes:
-            current_scenes.append(scene)
-            current_duration += scene.estimated_duration
+        # 构建提示词
+        prompt = EPISODE_DIVISION_PROMPT.format(
+            target_episodes=target_episodes,
+            episode_duration=episode_duration,
+            content_duration=content_duration,
+            total_target_duration=total_target_duration,
+            total_scenes=total_scenes,
+            total_content_duration=total_content_duration,
+            avg_scene_duration=avg_scene_duration,
+            content_ratio=content_ratio,
+            scenes_summary=scenes_summary,
+        )
+        
+        try:
+            # 调用 LLM 进行智能划分
+            self._ensure_llm()
+            response = self._call_llm(prompt)
+            llm_result = self._parse_json_response(response)
             
-            # 判断是否应该开始新的一集
-            should_split = False
+            # 解析 LLM 返回的划分结果
+            episodes = self._parse_llm_episode_division(llm_result, scenes)
             
-            if current_duration >= content_duration:
-                should_split = True
-            elif len(episodes) < target_episodes - 1:
-                # 检查是否到达好的分割点
-                if scene.importance == "key" and current_duration >= content_duration * 0.7:
-                    should_split = True
+            # 记录决策信息
+            decision = llm_result.get("decision", {})
+            decision_notes = llm_result.get("decision_notes", [])
             
-            if should_split and episode_number <= target_episodes:
-                # 创建集
-                episode = self._create_episode(
-                    episode_number, 
-                    current_scenes,
-                    content_duration
-                )
-                episodes.append(episode)
-                
-                episode_number += 1
-                current_scenes = []
-                current_duration = 0
-        
-        # 处理剩余场景
-        if current_scenes:
-            if episodes and len(episodes) >= target_episodes:
-                # 合并到最后一集
-                episodes[-1].scenes.extend(current_scenes)
-                self._update_episode_stats(episodes[-1])
-            else:
-                episode = self._create_episode(
-                    episode_number,
-                    current_scenes,
-                    content_duration
-                )
-                episodes.append(episode)
+            self.state.messages.append(f"🤖 LLM 集数决策: {decision.get('actual_episodes', len(episodes))} 集")
+            self.state.messages.append(f"   决策理由: {decision.get('decision_reason', 'N/A')}")
+            for note in decision_notes[:3]:  # 最多记录3条
+                self.state.messages.append(f"   📝 {note}")
+            
+        except Exception as e:
+            # LLM 调用失败时回退到简单均匀分配
+            self.state.errors.append(f"LLM 集数划分失败: {str(e)}，使用均匀分配回退")
+            episodes = self._divide_episodes_fallback(scenes, target_episodes, content_duration)
         
         self.state.episodes = episodes
         
@@ -1031,6 +1036,220 @@ class ScreenplayExtractor:
                 for ep in episodes
             ]
         }
+    
+    def _build_scenes_summary_for_division(self, scenes: List[Scene]) -> str:
+        """构建场景摘要供 LLM 分析（避免超长）"""
+        summary_lines = []
+        
+        for scene in scenes:
+            chapter_id = scene.source_reference.chapter_id if scene.source_reference else "?"
+            chars = ", ".join(scene.characters_present[:3])
+            if len(scene.characters_present) > 3:
+                chars += f" 等{len(scene.characters_present)}人"
+            
+            line = (
+                f"[{scene.global_scene_number}] Ch{chapter_id} | "
+                f"{scene.heading.location} | "
+                f"{scene.estimated_duration:.1f}分钟 | "
+                f"{scene.importance} | {scene.pacing} | "
+                f"角色: {chars}"
+            )
+            
+            # 简短描述
+            desc = scene.description[:50] + "..." if len(scene.description) > 50 else scene.description
+            line += f"\n    {desc}"
+            
+            summary_lines.append(line)
+        
+        return "\n".join(summary_lines)
+    
+    def _parse_llm_episode_division(self, llm_result: Dict, scenes: List[Scene]) -> List[Episode]:
+        """解析 LLM 返回的集数划分结果"""
+        episodes = []
+        episodes_data = llm_result.get("episodes", [])
+        
+        # 创建场景索引映射
+        scene_map = {s.global_scene_number: s for s in scenes}
+        
+        for ep_data in episodes_data:
+            episode_number = ep_data.get("episode_number", len(episodes) + 1)
+            scene_indices = ep_data.get("scene_indices", [])
+            
+            # 获取对应的场景对象
+            ep_scenes = []
+            for idx in scene_indices:
+                if idx in scene_map:
+                    ep_scenes.append(scene_map[idx])
+                else:
+                    self.state.errors.append(f"场景索引 {idx} 不存在")
+            
+            if not ep_scenes:
+                continue
+            
+            # 创建集
+            episode = self._create_episode_from_llm(
+                episode_number=episode_number,
+                scenes=ep_scenes,
+                title=ep_data.get("title", f"第{episode_number}集"),
+                summary=ep_data.get("summary", ""),
+                chapter_coverage=ep_data.get("chapter_coverage", []),
+                end_hook_data=ep_data.get("end_hook"),
+                pacing_notes=ep_data.get("pacing_notes", ""),
+            )
+            episodes.append(episode)
+        
+        # 检查是否有遗漏的场景
+        assigned_scenes = set()
+        for ep in episodes:
+            for s in ep.scenes:
+                assigned_scenes.add(s.global_scene_number)
+        
+        missing_scenes = [s for s in scenes if s.global_scene_number not in assigned_scenes]
+        
+        if missing_scenes:
+            missing_ratio = len(missing_scenes) / len(scenes)
+            
+            if missing_ratio > 0.3:
+                # 超过 30% 场景未被分配，说明 LLM 返回不完整
+                # 使用回退方案重新均匀分配所有场景
+                self.state.messages.append(
+                    f"⚠️ LLM 分配不完整（{len(missing_scenes)}/{len(scenes)} 场景未分配，{missing_ratio:.0%}），"
+                    f"使用均匀分配方案"
+                )
+                config = self.state.config or ScreenplayConfig()
+                return self._divide_episodes_fallback(
+                    scenes, 
+                    config.target_episodes, 
+                    config.episode_duration
+                )
+            else:
+                # 少量遗漏，均匀分配到各集
+                self.state.messages.append(f"⚠️ 有 {len(missing_scenes)} 个场景未被分配，均匀分配到各集")
+                if episodes:
+                    # 按顺序将遗漏场景均匀分配到各集
+                    for i, scene in enumerate(missing_scenes):
+                        target_ep_idx = i % len(episodes)
+                        episodes[target_ep_idx].scenes.append(scene)
+                    
+                    # 对每集的场景按全局编号排序，保持叙事顺序
+                    for ep in episodes:
+                        ep.scenes.sort(key=lambda s: s.global_scene_number)
+                        self._update_episode_stats(ep)
+                else:
+                    # 如果没有任何集，创建一个包含所有场景的集
+                    episode = self._create_episode(1, missing_scenes, 0)
+                    episodes.append(episode)
+        
+        return episodes
+    
+    def _create_episode_from_llm(
+        self,
+        episode_number: int,
+        scenes: List[Scene],
+        title: str,
+        summary: str,
+        chapter_coverage: List[int],
+        end_hook_data: Optional[Dict],
+        pacing_notes: str,
+    ) -> Episode:
+        """根据 LLM 输出创建集对象"""
+        # 如果没有提供 chapter_coverage，从场景中提取
+        if not chapter_coverage:
+            chapter_coverage = list(set(
+                s.source_reference.chapter_id 
+                for s in scenes 
+                if s.source_reference
+            ))
+        
+        # 创建集结构
+        mid_point = len(scenes) // 2
+        structure = EpisodeStructure(
+            cold_open_scene=None,
+            op_position=0,
+            a_part_scenes=[s.global_scene_number for s in scenes[:mid_point]],
+            eyecatch_position=mid_point,
+            b_part_scenes=[s.global_scene_number for s in scenes[mid_point:]],
+            ed_position=len(scenes),
+            preview_scenes=[],
+        )
+        
+        # 创建集末悬念
+        end_hook = None
+        if end_hook_data:
+            end_hook = EndHook(
+                type=end_hook_data.get("type", "twist"),
+                description=end_hook_data.get("description", "敬请期待")
+            )
+        elif scenes and scenes[-1].importance == "key":
+            end_hook = EndHook(
+                type="twist",
+                description=scenes[-1].description[:100] if scenes[-1].description else "敬请期待"
+            )
+        
+        episode = Episode(
+            episode_number=episode_number,
+            title=title,
+            summary=summary,
+            chapter_coverage=sorted(chapter_coverage),
+            structure=structure,
+            scenes=scenes,
+            transitions=[],
+            episode_stats=EpisodeStats(),
+            end_hook=end_hook,
+        )
+        
+        self._update_episode_stats(episode)
+        
+        return episode
+    
+    def _divide_episodes_fallback(
+        self, 
+        scenes: List[Scene], 
+        target_episodes: int,
+        content_duration: float
+    ) -> List[Episode]:
+        """
+        回退方案：均匀分配场景到目标集数
+        
+        优先保证目标集数，而不是每集时长
+        """
+        if not scenes:
+            return []
+        
+        total_scenes = len(scenes)
+        
+        # 计算每集应分配的场景数（向上取整确保覆盖所有场景）
+        scenes_per_episode = max(1, total_scenes // target_episodes)
+        remainder = total_scenes % target_episodes
+        
+        episodes = []
+        scene_index = 0
+        
+        for ep_num in range(1, target_episodes + 1):
+            # 前 remainder 集各多分配1个场景
+            count = scenes_per_episode + (1 if ep_num <= remainder else 0)
+            
+            if scene_index >= total_scenes:
+                break
+            
+            ep_scenes = scenes[scene_index:scene_index + count]
+            if ep_scenes:
+                episode = self._create_episode(ep_num, ep_scenes, content_duration)
+                episodes.append(episode)
+            
+            scene_index += count
+        
+        # 处理剩余场景（理论上不应该有，但以防万一）
+        if scene_index < total_scenes:
+            remaining = scenes[scene_index:]
+            if episodes:
+                episodes[-1].scenes.extend(remaining)
+                self._update_episode_stats(episodes[-1])
+            else:
+                episode = self._create_episode(1, remaining, content_duration)
+                episodes.append(episode)
+        
+        return episodes
     
     def _create_episode(
         self, 

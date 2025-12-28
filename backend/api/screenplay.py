@@ -502,6 +502,57 @@ async def get_locations_stats():
 
 # ============ 剧本生成 ============
 
+def _run_screenplay_generation_sync(
+    task_id: str,
+    project_path: str,
+    config: dict,
+    progress_callback
+):
+    """同步执行剧本生成（在线程池中运行）"""
+    from agents.screenplay_agent import ScreenplayAgent
+    from core.domain import ScreenplayConfig
+    
+    # 创建完整配置
+    screenplay_config = ScreenplayConfig(
+        # 基础配置
+        target_episodes=config.get("target_episodes", 12),
+        episode_duration=config.get("episode_duration", 24),
+        season_structure=config.get("season_structure", "single"),
+        # 改编风格
+        adaptation_style=config.get("adaptation_style", "condensed"),
+        tone=config.get("tone", "faithful_to_source"),
+        pacing_preference=config.get("pacing_preference", "moderate"),
+        # 改编重点
+        focus_areas=config.get("focus_areas", ["plot"]),
+        de_emphasis_areas=config.get("de_emphasis_areas", []),
+        # 角色配置
+        main_characters=config.get("main_characters", []),
+        focus_characters=config.get("focus_characters", []),
+        reduce_characters=config.get("reduce_characters", []),
+        # 特殊要求
+        must_include_scenes=config.get("must_include_scenes", []),
+        must_exclude_content=config.get("must_exclude_content", []),
+        age_rating=config.get("age_rating", "teen"),
+        custom_notes=config.get("custom_notes", ""),
+        # 技术配置
+        parallel_processing=config.get("parallel_processing", True),
+        include_camera_notes=config.get("include_camera_notes", True),
+        include_music_notes=config.get("include_music_notes", True),
+        output_format=config.get("output_format", ["json"]),
+    )
+    
+    # 创建 Agent，传递进度回调
+    output_manager = OutputManager(project_path)
+    agent = ScreenplayAgent(
+        output_manager=output_manager,
+        verbose=False,
+        progress_callback=progress_callback
+    )
+    
+    # 执行剧本生成（进度会通过 progress_callback 自动更新）
+    return agent.process(screenplay_config=screenplay_config)
+
+
 async def _run_screenplay_generation_task(
     task_id: str,
     project_path: str,
@@ -514,48 +565,16 @@ async def _run_screenplay_generation_task(
     try:
         manager.update_progress(task_id, 5, "正在初始化剧本生成...")
         
-        from agents.screenplay_agent import ScreenplayAgent
-        from core.domain import ScreenplayConfig
-        
-        # 创建完整配置
-        screenplay_config = ScreenplayConfig(
-            # 基础配置
-            target_episodes=config.get("target_episodes", 12),
-            episode_duration=config.get("episode_duration", 24),
-            season_structure=config.get("season_structure", "single"),
-            # 改编风格
-            adaptation_style=config.get("adaptation_style", "condensed"),
-            tone=config.get("tone", "faithful_to_source"),
-            pacing_preference=config.get("pacing_preference", "moderate"),
-            # 改编重点
-            focus_areas=config.get("focus_areas", ["plot"]),
-            de_emphasis_areas=config.get("de_emphasis_areas", []),
-            # 角色配置
-            main_characters=config.get("main_characters", []),
-            focus_characters=config.get("focus_characters", []),
-            reduce_characters=config.get("reduce_characters", []),
-            # 特殊要求
-            must_include_scenes=config.get("must_include_scenes", []),
-            must_exclude_content=config.get("must_exclude_content", []),
-            age_rating=config.get("age_rating", "teen"),
-            custom_notes=config.get("custom_notes", ""),
-            # 技术配置
-            parallel_processing=config.get("parallel_processing", True),
-            include_camera_notes=config.get("include_camera_notes", True),
-            include_music_notes=config.get("include_music_notes", True),
-            output_format=config.get("output_format", ["json"]),
+        # 在线程池中执行同步的剧本生成任务，避免阻塞事件循环
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,  # 使用默认线程池
+            _run_screenplay_generation_sync,
+            task_id,
+            project_path,
+            config,
+            progress_callback
         )
-        
-        # 创建 Agent，传递进度回调
-        output_manager = OutputManager(project_path)
-        agent = ScreenplayAgent(
-            output_manager=output_manager,
-            verbose=False,
-            progress_callback=progress_callback
-        )
-        
-        # 执行剧本生成（进度会通过 progress_callback 自动更新）
-        result = agent.process(screenplay_config=screenplay_config)
         
         if result.get("success"):
             state = result.get("state", {})

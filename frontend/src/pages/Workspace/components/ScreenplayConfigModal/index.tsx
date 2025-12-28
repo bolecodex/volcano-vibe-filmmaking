@@ -34,7 +34,7 @@ export default function ScreenplayConfigModal({
   // 默认配置
   const [config, setConfig] = useState<ScreenplayGenerateRequest>({
     target_episodes: 12,
-    episode_duration: 24,
+    episode_duration: 3,
     season_structure: 'single',
     adaptation_style: 'condensed',
     tone: 'faithful_to_source',
@@ -168,7 +168,7 @@ export default function ScreenplayConfigModal({
                       value={config.episode_duration}
                       onChange={e => setConfig(prev => ({ 
                         ...prev, 
-                        episode_duration: parseInt(e.target.value) || 24 
+                        episode_duration: parseInt(e.target.value) || 3 
                       }))}
                       className="flex-1 px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-lg 
                                text-white text-sm focus:outline-none focus:border-violet-500/50"
