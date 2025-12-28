@@ -50,6 +50,7 @@ from .responses import (
     ChapterOperationResponse,
     # 角色
     KeyDialogue,
+    VisualProfileInfo,
     CharacterInfo,
     CharacterSummary,
     CharactersListResponse,
@@ -161,6 +162,7 @@ __all__ = [
     "ChapterDetailResponse",
     "ChapterOperationResponse",
     "KeyDialogue",
+    "VisualProfileInfo",
     "CharacterInfo",
     "CharacterSummary",
     "CharactersListResponse",

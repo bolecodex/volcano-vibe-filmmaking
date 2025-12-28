@@ -61,6 +61,324 @@ class SnippetType(Enum):
 
 
 @dataclass
+class VisualProfile:
+    """
+    角色视觉档案 - 用于生成绘画提示词
+    
+    包含结构化的视觉特征信息，便于生成 AI 绘画提示词。
+    """
+    # 基础外貌
+    age_range: Optional[str] = None           # 年龄段: "20-25", "30-35", "中年", "老年"
+    height: Optional[str] = None              # 身高: "高挑", "中等", "娇小"
+    build: Optional[str] = None               # 体型: "纤细", "匀称", "魁梧", "肥胖"
+    skin_tone: Optional[str] = None           # 肤色: "白皙", "小麦色", "古铜色"
+    
+    # 面部特征
+    face_shape: Optional[str] = None          # 脸型: "瓜子脸", "圆脸", "方脸", "鹅蛋脸"
+    eyes: Optional[str] = None                # 眼睛特征: "明亮有神", "狭长锐利", "圆润天真"
+    eye_color: Optional[str] = None           # 眼睛颜色: "黑色", "棕色", "蓝色"
+    nose: Optional[str] = None                # 鼻子: "挺拔", "圆润", "高鼻梁"
+    lips: Optional[str] = None                # 嘴唇: "薄唇", "饱满", "樱桃小口"
+    distinguishing_marks: List[str] = field(default_factory=list)  # 特殊标记: 疤痕、痣、纹身
+    
+    # 发型
+    hair_length: Optional[str] = None         # 发长: "长发", "中长发", "短发", "光头"
+    hair_style: Optional[str] = None          # 发型: "马尾", "披肩", "丸子头", "寸头"
+    hair_color: Optional[str] = None          # 发色: "黑色", "棕色", "白发", "挑染"
+    
+    # 服装
+    default_outfit: Optional[str] = None      # 默认服装: "白大褂", "西装", "便装"
+    outfit_style: Optional[str] = None        # 穿衣风格: "职业", "休闲", "战斗装"
+    accessories: List[str] = field(default_factory=list)  # 配饰: "眼镜", "耳环", "项链"
+    
+    # 气质/神态
+    aura: Optional[str] = None                # 气质: "温柔", "冷峻", "阳光", "阴郁"
+    typical_expression: Optional[str] = None  # 典型表情: "微笑", "严肃", "忧郁"
+    posture: Optional[str] = None             # 体态: "挺拔", "慵懒", "战斗姿态"
+    
+    # 生成的绘画提示词
+    portrait_prompt_cn: Optional[str] = None  # 中文肖像提示词
+    portrait_prompt_en: Optional[str] = None  # 英文肖像提示词
+    full_body_prompt_cn: Optional[str] = None # 中文全身提示词
+    full_body_prompt_en: Optional[str] = None # 英文全身提示词
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """转换为字典"""
+        return {
+            "age_range": self.age_range,
+            "height": self.height,
+            "build": self.build,
+            "skin_tone": self.skin_tone,
+            "face_shape": self.face_shape,
+            "eyes": self.eyes,
+            "eye_color": self.eye_color,
+            "nose": self.nose,
+            "lips": self.lips,
+            "distinguishing_marks": self.distinguishing_marks,
+            "hair_length": self.hair_length,
+            "hair_style": self.hair_style,
+            "hair_color": self.hair_color,
+            "default_outfit": self.default_outfit,
+            "outfit_style": self.outfit_style,
+            "accessories": self.accessories,
+            "aura": self.aura,
+            "typical_expression": self.typical_expression,
+            "posture": self.posture,
+            "portrait_prompt_cn": self.portrait_prompt_cn,
+            "portrait_prompt_en": self.portrait_prompt_en,
+            "full_body_prompt_cn": self.full_body_prompt_cn,
+            "full_body_prompt_en": self.full_body_prompt_en,
+        }
+    
+    @staticmethod
+    def _clean_value(value: Any) -> Any:
+        """清理无效值：将字符串 'null'、'none'、空字符串等转为 None"""
+        if value is None:
+            return None
+        if isinstance(value, str):
+            cleaned = value.strip().lower()
+            if cleaned in ("null", "none", "未知", "未明确", ""):
+                return None
+            return value  # 返回原始字符串值
+        if isinstance(value, (list, dict)):
+            # 如果传入了列表或字典，直接返回（不应该发生，但增加容错）
+            return value
+        return value
+    
+    @staticmethod
+    def _clean_list(value: Any) -> list:
+        """清理列表中的无效值"""
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            return []
+        result = []
+        for v in value:
+            if v is None:
+                continue
+            if isinstance(v, str):
+                cleaned = v.strip().lower()
+                if cleaned not in ("null", "none", ""):
+                    result.append(v)
+            else:
+                result.append(v)
+        return result
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "VisualProfile":
+        """从字典创建，自动过滤无效的 'null' 字符串"""
+        if data is None:
+            return cls()
+        
+        clean = cls._clean_value
+        clean_list = cls._clean_list
+        
+        return cls(
+            age_range=clean(data.get("age_range")),
+            height=clean(data.get("height")),
+            build=clean(data.get("build")),
+            skin_tone=clean(data.get("skin_tone")),
+            face_shape=clean(data.get("face_shape")),
+            eyes=clean(data.get("eyes")),
+            eye_color=clean(data.get("eye_color")),
+            nose=clean(data.get("nose")),
+            lips=clean(data.get("lips")),
+            distinguishing_marks=clean_list(data.get("distinguishing_marks", [])),
+            hair_length=clean(data.get("hair_length")),
+            hair_style=clean(data.get("hair_style")),
+            hair_color=clean(data.get("hair_color")),
+            default_outfit=clean(data.get("default_outfit")),
+            outfit_style=clean(data.get("outfit_style")),
+            accessories=clean_list(data.get("accessories", [])),
+            aura=clean(data.get("aura")),
+            typical_expression=clean(data.get("typical_expression")),
+            posture=clean(data.get("posture")),
+            portrait_prompt_cn=clean(data.get("portrait_prompt_cn")),
+            portrait_prompt_en=clean(data.get("portrait_prompt_en")),
+            full_body_prompt_cn=clean(data.get("full_body_prompt_cn")),
+            full_body_prompt_en=clean(data.get("full_body_prompt_en")),
+        )
+    
+    def is_empty(self) -> bool:
+        """检查是否为空（没有任何有效信息）"""
+        return all([
+            self.age_range is None,
+            self.height is None,
+            self.build is None,
+            self.skin_tone is None,
+            self.face_shape is None,
+            self.eyes is None,
+            self.hair_length is None,
+            self.hair_color is None,
+            self.default_outfit is None,
+            self.aura is None,
+            len(self.distinguishing_marks) == 0,
+            len(self.accessories) == 0,
+        ])
+    
+    def generate_portrait_prompt(self, name: str, gender: str = None) -> str:
+        """
+        生成肖像画提示词（中文）
+        
+        Args:
+            name: 角色名
+            gender: 性别
+            
+        Returns:
+            中文绘画提示词
+        """
+        parts = []
+        
+        # 基础信息
+        if gender:
+            if gender in ["女", "female"]:
+                parts.append("一位女性")
+            elif gender in ["男", "male"]:
+                parts.append("一位男性")
+            else:
+                parts.append("一位角色")
+        
+        # 年龄
+        if self.age_range:
+            parts.append(f"{self.age_range}岁左右")
+        
+        # 肤色
+        if self.skin_tone:
+            parts.append(f"{self.skin_tone}肌肤")
+        
+        # 脸型
+        if self.face_shape:
+            parts.append(f"{self.face_shape}")
+        
+        # 眼睛
+        if self.eyes:
+            parts.append(f"眼神{self.eyes}")
+        if self.eye_color:
+            parts.append(f"{self.eye_color}眼睛")
+        
+        # 发型
+        hair_desc = []
+        if self.hair_color:
+            hair_desc.append(self.hair_color)
+        if self.hair_length:
+            hair_desc.append(self.hair_length)
+        if self.hair_style:
+            hair_desc.append(self.hair_style)
+        if hair_desc:
+            parts.append("".join(hair_desc))
+        
+        # 体型
+        if self.build:
+            parts.append(f"身材{self.build}")
+        
+        # 服装
+        if self.default_outfit:
+            parts.append(f"身穿{self.default_outfit}")
+        
+        # 气质
+        if self.aura:
+            parts.append(f"气质{self.aura}")
+        
+        # 表情
+        if self.typical_expression:
+            parts.append(f"表情{self.typical_expression}")
+        
+        # 配饰
+        if self.accessories:
+            parts.append(f"佩戴{', '.join(self.accessories)}")
+        
+        # 特殊标记
+        if self.distinguishing_marks:
+            parts.append(f"特征: {', '.join(self.distinguishing_marks)}")
+        
+        prompt = "，".join(parts) if parts else f"{name}的肖像"
+        self.portrait_prompt_cn = prompt
+        return prompt
+    
+    def generate_portrait_prompt_en(self, name: str, gender: str = None) -> str:
+        """
+        生成肖像画提示词（英文）
+        
+        Args:
+            name: 角色名
+            gender: 性别
+            
+        Returns:
+            英文绘画提示词
+        """
+        parts = []
+        
+        # Gender
+        if gender:
+            if gender in ["女", "female"]:
+                parts.append("A female character")
+            elif gender in ["男", "male"]:
+                parts.append("A male character")
+            else:
+                parts.append("A character")
+        
+        # Age
+        if self.age_range:
+            parts.append(f"in their {self.age_range}s")
+        
+        # Skin
+        skin_map = {"白皙": "fair skin", "小麦色": "tan skin", "古铜色": "bronze skin"}
+        if self.skin_tone:
+            parts.append(skin_map.get(self.skin_tone, f"{self.skin_tone} skin"))
+        
+        # Face
+        face_map = {"瓜子脸": "oval face", "圆脸": "round face", "方脸": "square face", "鹅蛋脸": "egg-shaped face"}
+        if self.face_shape:
+            parts.append(face_map.get(self.face_shape, self.face_shape))
+        
+        # Eyes
+        if self.eyes:
+            eyes_map = {"明亮有神": "bright intelligent eyes", "狭长锐利": "sharp narrow eyes", "圆润天真": "innocent round eyes"}
+            parts.append(eyes_map.get(self.eyes, f"{self.eyes} eyes"))
+        
+        # Hair
+        hair_parts = []
+        color_map = {"黑色": "black", "棕色": "brown", "白发": "white", "金色": "blonde"}
+        length_map = {"长发": "long", "中长发": "medium-length", "短发": "short", "光头": "bald"}
+        style_map = {"马尾": "ponytail", "披肩": "flowing", "丸子头": "bun", "寸头": "crew cut"}
+        
+        if self.hair_color:
+            hair_parts.append(color_map.get(self.hair_color, self.hair_color))
+        if self.hair_length:
+            hair_parts.append(length_map.get(self.hair_length, self.hair_length))
+        if self.hair_style:
+            hair_parts.append(style_map.get(self.hair_style, self.hair_style))
+        if hair_parts:
+            parts.append(" ".join(hair_parts) + " hair")
+        
+        # Build
+        build_map = {"纤细": "slender build", "匀称": "well-proportioned", "魁梧": "muscular build", "肥胖": "heavy-set"}
+        if self.build:
+            parts.append(build_map.get(self.build, f"{self.build} build"))
+        
+        # Outfit
+        if self.default_outfit:
+            parts.append(f"wearing {self.default_outfit}")
+        
+        # Aura
+        aura_map = {"温柔": "gentle aura", "冷峻": "cold demeanor", "阳光": "cheerful aura", "阴郁": "gloomy atmosphere"}
+        if self.aura:
+            parts.append(aura_map.get(self.aura, f"{self.aura} aura"))
+        
+        # Expression
+        if self.typical_expression:
+            parts.append(f"{self.typical_expression} expression")
+        
+        # Accessories
+        if self.accessories:
+            parts.append(f"with {', '.join(self.accessories)}")
+        
+        prompt = ", ".join(parts) if parts else f"Portrait of {name}"
+        self.portrait_prompt_en = prompt
+        return prompt
+
+
+@dataclass
 class RawSnippet:
     """
     原始描述片段
@@ -170,8 +488,11 @@ class Character:
     character_arc: Optional[str] = None              # 角色发展弧线
     
     # 设计相关 (为后续视觉阶段准备)
-    design_prompt: Optional[str] = None              # 角色设计提示词
+    design_prompt: Optional[str] = None              # 角色设计提示词 (旧版，保留兼容)
     design_notes: Optional[str] = None               # 设计备注
+    
+    # 视觉档案 (结构化视觉信息)
+    visual_profile: Optional[VisualProfile] = None   # 结构化视觉档案
     
     def __post_init__(self):
         """初始化后处理"""
@@ -229,6 +550,48 @@ class Character:
             lines.append(f"[章节{snippet.chapter}][{snippet.snippet_type.value}] {snippet.text}")
         return "\n".join(lines)
     
+    def generate_visual_prompts(self) -> Dict[str, str]:
+        """
+        生成角色绘画提示词
+        
+        如果 visual_profile 存在，使用结构化信息生成提示词；
+        否则从 appearance 文本生成简单提示词。
+        
+        Returns:
+            包含中英文提示词的字典
+        """
+        if self.visual_profile and not self.visual_profile.is_empty():
+            cn_prompt = self.visual_profile.generate_portrait_prompt(self.name, self.gender)
+            en_prompt = self.visual_profile.generate_portrait_prompt_en(self.name, self.gender)
+        else:
+            # 从基础信息生成简单提示词
+            parts_cn = []
+            parts_en = []
+            
+            if self.gender:
+                if self.gender in ["女", "female"]:
+                    parts_cn.append("一位女性")
+                    parts_en.append("A female character")
+                elif self.gender in ["男", "male"]:
+                    parts_cn.append("一位男性")
+                    parts_en.append("A male character")
+            
+            if self.appearance:
+                parts_cn.append(self.appearance[:100])
+                parts_en.append(f"appearance: {self.appearance[:100]}")
+            
+            if self.personality:
+                parts_cn.append(f"性格{', '.join(self.personality[:3])}")
+                parts_en.append(f"personality: {', '.join(self.personality[:3])}")
+            
+            cn_prompt = "，".join(parts_cn) if parts_cn else f"{self.name}的肖像"
+            en_prompt = ", ".join(parts_en) if parts_en else f"Portrait of {self.name}"
+        
+        return {
+            "portrait_cn": cn_prompt,
+            "portrait_en": en_prompt,
+        }
+    
     def should_keep(self, min_appearances: int = 2, min_dialogues: int = 3) -> bool:
         """
         判断是否应该保留该角色（过滤一次性角色）
@@ -249,7 +612,7 @@ class Character:
     
     def to_dict(self) -> Dict[str, Any]:
         """转换为字典"""
-        return {
+        result = {
             "id": self.id,
             "name": self.name,
             "aliases": self.aliases,
@@ -273,6 +636,10 @@ class Character:
             "design_prompt": self.design_prompt,
             "design_notes": self.design_notes,
         }
+        # 添加视觉档案（如果存在且非空）
+        if self.visual_profile and not self.visual_profile.is_empty():
+            result["visual_profile"] = self.visual_profile.to_dict()
+        return result
     
     def to_summary_dict(self) -> Dict[str, Any]:
         """转换为摘要字典（用于 LLM 判断）"""
@@ -289,6 +656,10 @@ class Character:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "Character":
         """从字典创建"""
+        # 解析视觉档案
+        visual_profile_data = data.get("visual_profile")
+        visual_profile = VisualProfile.from_dict(visual_profile_data) if visual_profile_data else None
+        
         char = cls(
             id=data.get("id", ""),
             name=data.get("name", ""),
@@ -312,6 +683,7 @@ class Character:
             character_arc=data.get("character_arc"),
             design_prompt=data.get("design_prompt"),
             design_notes=data.get("design_notes"),
+            visual_profile=visual_profile,
         )
         return char
 

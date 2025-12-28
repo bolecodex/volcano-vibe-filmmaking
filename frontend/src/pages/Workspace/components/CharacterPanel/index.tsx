@@ -5,19 +5,24 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
-import { 
-  X, Users, User, Search, Filter, Plus, 
+import {
+  X, Users, User, Search, Filter, Plus,
   ChevronRight, Edit2, Trash2, RefreshCw,
   MessageSquare, BookOpen, Sparkles, UserCheck,
-  ChevronDown, ChevronUp, Save, XCircle
+  ChevronDown, ChevronUp, Save, XCircle, Palette, Eye, Shirt, Smile
 } from 'lucide-react';
-import type { CharacterInfo, CharacterType, CharacterUpdateRequest } from '@/types/character';
+import type { CharacterInfo, CharacterType, CharacterUpdateRequest, VisualProfile } from '@/types/character';
 
 interface CharacterPanelProps {
   isOpen: boolean;
   onClose: () => void;
   projectPath: string | null;
 }
+
+// 检查值是否有效（过滤 null、undefined 和字符串 "null"）
+const isValidValue = (value: string | null | undefined): value is string => {
+  return value !== null && value !== undefined && value !== 'null' && value.trim() !== '';
+};
 
 // 角色类型标签颜色
 const typeColors: Record<CharacterType, { bg: string; text: string; label: string }> = {
@@ -44,7 +49,7 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
 
   // 更新角色
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: CharacterUpdateRequest }) => 
+    mutationFn: ({ id, data }: { id: string; data: CharacterUpdateRequest }) =>
       api.updateCharacter(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['characters'] });
@@ -72,12 +77,12 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
 
   const filteredCharacters = useMemo(() => {
     return allCharacters.filter(char => {
-      const matchesSearch = searchTerm === '' || 
+      const matchesSearch = searchTerm === '' ||
         char.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         char.aliases.some(alias => alias.toLowerCase().includes(searchTerm.toLowerCase()));
-      
+
       const matchesType = filterType === 'all' || char.type === filterType;
-      
+
       return matchesSearch && matchesType;
     });
   }, [allCharacters, searchTerm, filterType]);
@@ -90,7 +95,7 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
       supporting: [],
       minor: [],
     };
-    
+
     filteredCharacters.forEach(char => {
       const type = char.type || 'minor';
       if (groups[type]) {
@@ -99,7 +104,7 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
         groups.minor.push(char);
       }
     });
-    
+
     return groups;
   }, [filteredCharacters]);
 
@@ -149,11 +154,11 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
   return (
     <div className="fixed inset-0 z-50 flex">
       {/* 背景遮罩 */}
-      <div 
+      <div
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
         onClick={onClose}
       />
-      
+
       {/* 面板内容 */}
       <div className="relative ml-auto w-full max-w-5xl h-full bg-[#1a1a1d] border-l border-white/[0.08] flex flex-col overflow-hidden animate-slide-in-right">
         {/* 头部 */}
@@ -169,7 +174,7 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
               </p>
             </div>
           </div>
-          
+
           <div className="flex items-center gap-2">
             <button
               onClick={() => refetch()}
@@ -203,37 +208,37 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
                   className="w-full h-9 pl-9 pr-3 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/50"
                 />
               </div>
-              
+
               <div className="flex gap-1.5 flex-wrap">
-                <FilterButton 
-                  active={filterType === 'all'} 
+                <FilterButton
+                  active={filterType === 'all'}
                   onClick={() => setFilterType('all')}
                 >
                   全部
                 </FilterButton>
-                <FilterButton 
-                  active={filterType === 'protagonist'} 
+                <FilterButton
+                  active={filterType === 'protagonist'}
                   onClick={() => setFilterType('protagonist')}
                   color="amber"
                 >
                   主角
                 </FilterButton>
-                <FilterButton 
-                  active={filterType === 'main'} 
+                <FilterButton
+                  active={filterType === 'main'}
                   onClick={() => setFilterType('main')}
                   color="violet"
                 >
                   主要
                 </FilterButton>
-                <FilterButton 
-                  active={filterType === 'supporting'} 
+                <FilterButton
+                  active={filterType === 'supporting'}
                   onClick={() => setFilterType('supporting')}
                   color="blue"
                 >
                   配角
                 </FilterButton>
-                <FilterButton 
-                  active={filterType === 'minor'} 
+                <FilterButton
+                  active={filterType === 'minor'}
                   onClick={() => setFilterType('minor')}
                   color="zinc"
                 >
@@ -258,7 +263,7 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
                   {Object.entries(groupedCharacters).map(([type, chars]) => {
                     if (chars.length === 0) return null;
                     const typeConfig = typeColors[type as CharacterType] || typeColors.minor;
-                    
+
                     return (
                       <CharacterGroup
                         key={type}
@@ -313,14 +318,14 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
 // ============ 子组件 ============
 
 // 过滤按钮
-function FilterButton({ 
-  children, 
-  active, 
-  onClick, 
-  color = 'violet' 
-}: { 
-  children: React.ReactNode; 
-  active: boolean; 
+function FilterButton({
+  children,
+  active,
+  onClick,
+  color = 'violet'
+}: {
+  children: React.ReactNode;
+  active: boolean;
   onClick: () => void;
   color?: string;
 }) {
@@ -336,8 +341,8 @@ function FilterButton({
       onClick={onClick}
       className={`
         px-2.5 py-1 text-[10px] font-medium rounded-md border transition-colors
-        ${active 
-          ? colorClasses[color as keyof typeof colorClasses] 
+        ${active
+          ? colorClasses[color as keyof typeof colorClasses]
           : 'border-white/[0.08] text-zinc-500 hover:text-zinc-300 hover:border-white/[0.15]'
         }
       `}
@@ -373,7 +378,7 @@ function CharacterGroup({
         <span className={`${typeConfig.text}`}>{title}</span>
         <span className="text-zinc-600">({characters.length})</span>
       </button>
-      
+
       {isExpanded && (
         <div className="space-y-1">
           {characters.map(char => (
@@ -408,8 +413,8 @@ function CharacterListItem({
       onClick={onClick}
       className={`
         w-full text-left px-3 py-2.5 rounded-lg transition-all
-        ${isSelected 
-          ? 'bg-violet-500/15 border border-violet-500/30' 
+        ${isSelected
+          ? 'bg-violet-500/15 border border-violet-500/30'
           : 'hover:bg-white/[0.03] border border-transparent'
         }
       `}
@@ -420,7 +425,7 @@ function CharacterListItem({
             {character.name.charAt(0)}
           </span>
         </div>
-        
+
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-medium text-white truncate">
@@ -430,7 +435,7 @@ function CharacterListItem({
               <Sparkles size={10} className="text-amber-400 flex-shrink-0" />
             )}
           </div>
-          
+
           <div className="flex items-center gap-2 mt-0.5">
             <span className="text-[10px] text-zinc-500 flex items-center gap-0.5">
               <BookOpen size={9} />
@@ -442,7 +447,7 @@ function CharacterListItem({
             </span>
           </div>
         </div>
-        
+
         <ChevronRight size={14} className={`text-zinc-600 ${isSelected ? 'text-violet-400' : ''}`} />
       </div>
     </button>
@@ -474,7 +479,7 @@ function CharacterDetailView({
                 {character.name.charAt(0)}
               </span>
             </div>
-            
+
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-xl font-semibold text-white">{character.name}</h3>
@@ -485,13 +490,13 @@ function CharacterDetailView({
                   </span>
                 )}
               </div>
-              
+
               {character.aliases.length > 0 && (
                 <p className="text-sm text-zinc-500 mt-0.5">
                   又名：{character.aliases.join('、')}
                 </p>
               )}
-              
+
               <div className="flex items-center gap-2 mt-2">
                 <span className={`px-2 py-0.5 text-[10px] rounded ${typeConfig.bg} ${typeConfig.text}`}>
                   {typeConfig.label}
@@ -509,7 +514,7 @@ function CharacterDetailView({
               </div>
             </div>
           </div>
-          
+
           <div className="flex items-center gap-1">
             <button
               onClick={onEdit}
@@ -528,7 +533,7 @@ function CharacterDetailView({
             </button>
           </div>
         </div>
-        
+
         {/* 统计数据 */}
         <div className="grid grid-cols-4 gap-3 mt-4">
           <StatCard
@@ -553,7 +558,7 @@ function CharacterDetailView({
           />
         </div>
       </div>
-      
+
       {/* 详细信息 */}
       <div className="p-6 space-y-6">
         {/* 基本信息 */}
@@ -569,14 +574,14 @@ function CharacterDetailView({
             </div>
           </InfoSection>
         )}
-        
+
         {/* 外貌 */}
         {character.appearance && (
           <InfoSection title="外貌特征">
             <p className="text-sm text-zinc-300 leading-relaxed">{character.appearance}</p>
           </InfoSection>
         )}
-        
+
         {/* 性格 */}
         {character.personality.length > 0 && (
           <InfoSection title="性格特点">
@@ -589,7 +594,7 @@ function CharacterDetailView({
             </div>
           </InfoSection>
         )}
-        
+
         {/* 能力 */}
         {character.abilities.length > 0 && (
           <InfoSection title="能力/技能">
@@ -602,21 +607,189 @@ function CharacterDetailView({
             </div>
           </InfoSection>
         )}
-        
+
         {/* 背景 */}
         {character.background && (
           <InfoSection title="背景故事">
             <p className="text-sm text-zinc-300 leading-relaxed">{character.background}</p>
           </InfoSection>
         )}
-        
+
         {/* 角色弧线 */}
         {character.character_arc && (
           <InfoSection title="角色发展">
             <p className="text-sm text-zinc-300 leading-relaxed">{character.character_arc}</p>
           </InfoSection>
         )}
-        
+
+        {/* 视觉档案 */}
+        {character.visual_profile && (
+          <InfoSection title="视觉档案">
+            <div className="space-y-4">
+              {/* 基础外貌 */}
+              {(isValidValue(character.visual_profile.age_range) || isValidValue(character.visual_profile.build) ||
+                isValidValue(character.visual_profile.skin_tone) || isValidValue(character.visual_profile.height)) && (
+                  <div className="p-3 bg-[#2a2a2e] rounded-lg border border-white/[0.05]">
+                    <div className="flex items-center gap-1.5 text-zinc-400 mb-2">
+                      <Eye size={12} />
+                      <span className="text-[10px] font-medium uppercase">基础外貌</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {isValidValue(character.visual_profile.age_range) && (
+                        <VisualField label="年龄段" value={character.visual_profile.age_range} />
+                      )}
+                      {isValidValue(character.visual_profile.build) && (
+                        <VisualField label="体型" value={character.visual_profile.build} />
+                      )}
+                      {isValidValue(character.visual_profile.skin_tone) && (
+                        <VisualField label="肤色" value={character.visual_profile.skin_tone} />
+                      )}
+                      {isValidValue(character.visual_profile.height) && (
+                        <VisualField label="身高" value={character.visual_profile.height} />
+                      )}
+                    </div>
+                  </div>
+                )}
+
+              {/* 面部特征 */}
+              {(isValidValue(character.visual_profile.eyes) || isValidValue(character.visual_profile.eye_color) ||
+                isValidValue(character.visual_profile.face_shape) || (character.visual_profile.distinguishing_marks?.length ?? 0) > 0) && (
+                  <div className="p-3 bg-[#2a2a2e] rounded-lg border border-white/[0.05]">
+                    <div className="flex items-center gap-1.5 text-zinc-400 mb-2">
+                      <Smile size={12} />
+                      <span className="text-[10px] font-medium uppercase">面部特征</span>
+                    </div>
+                    <div className="space-y-2">
+                      {isValidValue(character.visual_profile.eyes) && (
+                        <VisualField label="眼神" value={character.visual_profile.eyes} />
+                      )}
+                      {isValidValue(character.visual_profile.eye_color) && (
+                        <VisualField label="眼睛颜色" value={character.visual_profile.eye_color} />
+                      )}
+                      {isValidValue(character.visual_profile.face_shape) && (
+                        <VisualField label="脸型" value={character.visual_profile.face_shape} />
+                      )}
+                      {(character.visual_profile.distinguishing_marks?.length ?? 0) > 0 && (
+                        <div>
+                          <span className="text-[10px] text-zinc-500">特殊标记</span>
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {character.visual_profile.distinguishing_marks?.map((mark, i) => (
+                              <span key={i} className="px-2 py-0.5 text-[10px] bg-amber-500/10 text-amber-300 rounded">
+                                {mark}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+              {/* 发型 */}
+              {(isValidValue(character.visual_profile.hair_color) || isValidValue(character.visual_profile.hair_length) ||
+                isValidValue(character.visual_profile.hair_style)) && (
+                  <div className="p-3 bg-[#2a2a2e] rounded-lg border border-white/[0.05]">
+                    <div className="flex items-center gap-1.5 text-zinc-400 mb-2">
+                      <span className="text-[10px] font-medium uppercase">💇 发型</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {isValidValue(character.visual_profile.hair_color) && (
+                        <VisualField label="发色" value={character.visual_profile.hair_color} />
+                      )}
+                      {isValidValue(character.visual_profile.hair_length) && (
+                        <VisualField label="发长" value={character.visual_profile.hair_length} />
+                      )}
+                      {isValidValue(character.visual_profile.hair_style) && (
+                        <VisualField label="发型" value={character.visual_profile.hair_style} />
+                      )}
+                    </div>
+                  </div>
+                )}
+
+              {/* 服装 */}
+              {(isValidValue(character.visual_profile.default_outfit) || isValidValue(character.visual_profile.outfit_style) ||
+                (character.visual_profile.accessories?.length ?? 0) > 0) && (
+                  <div className="p-3 bg-[#2a2a2e] rounded-lg border border-white/[0.05]">
+                    <div className="flex items-center gap-1.5 text-zinc-400 mb-2">
+                      <Shirt size={12} />
+                      <span className="text-[10px] font-medium uppercase">服装</span>
+                    </div>
+                    <div className="space-y-2">
+                      {isValidValue(character.visual_profile.default_outfit) && (
+                        <VisualField label="默认服装" value={character.visual_profile.default_outfit} />
+                      )}
+                      {isValidValue(character.visual_profile.outfit_style) && (
+                        <VisualField label="穿衣风格" value={character.visual_profile.outfit_style} />
+                      )}
+                      {(character.visual_profile.accessories?.length ?? 0) > 0 && (
+                        <div>
+                          <span className="text-[10px] text-zinc-500">配饰</span>
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {character.visual_profile.accessories?.map((acc, i) => (
+                              <span key={i} className="px-2 py-0.5 text-[10px] bg-cyan-500/10 text-cyan-300 rounded">
+                                {acc}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+              {/* 气质神态 */}
+              {(isValidValue(character.visual_profile.aura) || isValidValue(character.visual_profile.typical_expression) ||
+                isValidValue(character.visual_profile.posture)) && (
+                  <div className="p-3 bg-[#2a2a2e] rounded-lg border border-white/[0.05]">
+                    <div className="flex items-center gap-1.5 text-zinc-400 mb-2">
+                      <Palette size={12} />
+                      <span className="text-[10px] font-medium uppercase">气质神态</span>
+                    </div>
+                    <div className="space-y-2">
+                      {isValidValue(character.visual_profile.aura) && (
+                        <VisualField label="气质" value={character.visual_profile.aura} />
+                      )}
+                      {isValidValue(character.visual_profile.typical_expression) && (
+                        <VisualField label="典型表情" value={character.visual_profile.typical_expression} />
+                      )}
+                      {isValidValue(character.visual_profile.posture) && (
+                        <VisualField label="体态" value={character.visual_profile.posture} />
+                      )}
+                    </div>
+                  </div>
+                )}
+
+              {/* AI绘画提示词 - 不显示包含 null 的提示词 */}
+              {(isValidValue(character.visual_profile.portrait_prompt_cn) &&
+                !character.visual_profile.portrait_prompt_cn.includes('null')) && (
+                  <div className="p-3 bg-gradient-to-r from-violet-500/10 to-purple-500/10 rounded-lg border border-violet-500/20">
+                    <div className="flex items-center gap-1.5 text-violet-400 mb-2">
+                      <Sparkles size={12} />
+                      <span className="text-[10px] font-medium uppercase">AI绘画提示词</span>
+                    </div>
+                    <div className="space-y-2">
+                      <div>
+                        <span className="text-[10px] text-zinc-500">中文提示词</span>
+                        <p className="text-xs text-zinc-300 mt-1 leading-relaxed bg-black/20 p-2 rounded">
+                          {character.visual_profile.portrait_prompt_cn}
+                        </p>
+                      </div>
+                      {isValidValue(character.visual_profile.portrait_prompt_en) &&
+                        !character.visual_profile.portrait_prompt_en.includes('null') && (
+                          <div>
+                            <span className="text-[10px] text-zinc-500">英文提示词</span>
+                            <p className="text-xs text-zinc-300 mt-1 leading-relaxed bg-black/20 p-2 rounded font-mono">
+                              {character.visual_profile.portrait_prompt_en}
+                            </p>
+                          </div>
+                        )}
+                    </div>
+                  </div>
+                )}
+            </div>
+          </InfoSection>
+        )}
+
         {/* 关键对白 */}
         {character.key_dialogues.length > 0 && (
           <InfoSection title="关键对白">
@@ -638,7 +811,7 @@ function CharacterDetailView({
             </div>
           </InfoSection>
         )}
-        
+
         {/* 出场章节 */}
         {character.appearance_chapters.length > 0 && (
           <InfoSection title="出场章节">
@@ -708,7 +881,7 @@ function CharacterEditView({
           </button>
         </div>
       </div>
-      
+
       {/* 编辑表单 */}
       <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-5">
         {/* 基本信息 */}
@@ -722,7 +895,7 @@ function CharacterEditView({
                 className="w-full h-9 px-3 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white focus:outline-none focus:border-violet-500/50"
               />
             </FormField>
-            
+
             <FormField label="角色类型">
               <select
                 value={form.type || 'minor'}
@@ -735,7 +908,7 @@ function CharacterEditView({
                 <option value="minor">次要角色</option>
               </select>
             </FormField>
-            
+
             <FormField label="性别">
               <input
                 type="text"
@@ -744,7 +917,7 @@ function CharacterEditView({
                 className="w-full h-9 px-3 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white focus:outline-none focus:border-violet-500/50"
               />
             </FormField>
-            
+
             <FormField label="种族">
               <input
                 type="text"
@@ -753,7 +926,7 @@ function CharacterEditView({
                 className="w-full h-9 px-3 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white focus:outline-none focus:border-violet-500/50"
               />
             </FormField>
-            
+
             <FormField label="头衔/职位">
               <input
                 type="text"
@@ -762,7 +935,7 @@ function CharacterEditView({
                 className="w-full h-9 px-3 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white focus:outline-none focus:border-violet-500/50"
               />
             </FormField>
-            
+
             <FormField label="所属势力">
               <input
                 type="text"
@@ -772,7 +945,7 @@ function CharacterEditView({
               />
             </FormField>
           </div>
-          
+
           <FormField label="别名（用逗号分隔）" className="mt-4">
             <input
               type="text"
@@ -783,7 +956,7 @@ function CharacterEditView({
             />
           </FormField>
         </FormSection>
-        
+
         {/* 外貌特征 */}
         <FormSection title="外貌特征">
           <textarea
@@ -793,7 +966,7 @@ function CharacterEditView({
             className="w-full px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white resize-none focus:outline-none focus:border-violet-500/50"
           />
         </FormSection>
-        
+
         {/* 性格特点 */}
         <FormSection title="性格特点（用逗号分隔）">
           <input
@@ -804,7 +977,7 @@ function CharacterEditView({
             className="w-full h-9 px-3 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/50"
           />
         </FormSection>
-        
+
         {/* 能力/技能 */}
         <FormSection title="能力/技能（用逗号分隔）">
           <input
@@ -815,7 +988,7 @@ function CharacterEditView({
             className="w-full h-9 px-3 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/50"
           />
         </FormSection>
-        
+
         {/* 背景故事 */}
         <FormSection title="背景故事">
           <textarea
@@ -825,7 +998,7 @@ function CharacterEditView({
             className="w-full px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-lg text-sm text-white resize-none focus:outline-none focus:border-violet-500/50"
           />
         </FormSection>
-        
+
         {/* 角色发展 */}
         <FormSection title="角色发展弧线">
           <textarea
@@ -868,6 +1041,15 @@ function InfoField({ label, value }: { label: string; value: string }) {
     <div>
       <span className="text-[10px] text-zinc-500">{label}</span>
       <p className="text-sm text-zinc-200 mt-0.5">{value}</p>
+    </div>
+  );
+}
+
+function VisualField({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <span className="text-[10px] text-zinc-500">{label}</span>
+      <p className="text-xs text-zinc-300 mt-0.5">{value}</p>
     </div>
   );
 }

@@ -36,6 +36,7 @@ from ..models.schemas import (
     TaskCreateResponse,
     TaskTypeEnum,
 )
+from ..models.responses import VisualProfileInfo
 from ..services.project_service import get_project_service
 from ..services.agent_runner import AgentRunner
 from ..services.task_manager import get_task_manager, TaskType, create_progress_callback
@@ -251,6 +252,9 @@ def _raw_to_character_info(raw: dict) -> CharacterInfo:
     if not isinstance(appearance_chapters, list):
         appearance_chapters = []
     
+    # 处理 visual_profile
+    visual_profile = VisualProfileInfo.from_dict(raw.get("visual_profile"))
+    
     return CharacterInfo(
         id=char_id,
         name=name,
@@ -274,12 +278,13 @@ def _raw_to_character_info(raw: dict) -> CharacterInfo:
         character_arc=raw.get("character_arc"),
         design_prompt=raw.get("design_prompt"),
         design_notes=raw.get("design_notes"),
+        visual_profile=visual_profile,
     )
 
 
 def _character_info_to_raw(info: CharacterInfo) -> dict:
     """将 CharacterInfo 转换为原始数据"""
-    return {
+    result = {
         "id": info.id,
         "name": info.name,
         "aliases": info.aliases,
@@ -306,6 +311,12 @@ def _character_info_to_raw(info: CharacterInfo) -> dict:
         "design_prompt": info.design_prompt,
         "design_notes": info.design_notes,
     }
+    
+    # 添加 visual_profile（如果存在）
+    if info.visual_profile:
+        result["visual_profile"] = info.visual_profile.model_dump(exclude_none=True)
+    
+    return result
 
 
 # ============ 分析执行接口 ============

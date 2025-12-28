@@ -6,9 +6,9 @@
 export type CharacterType = 'protagonist' | 'main' | 'supporting' | 'minor';
 
 // 关系类型枚举
-export type RelationType = 
-  | 'family' | 'friend' | 'enemy' | 'rival' 
-  | 'lover' | 'mentor' | 'student' | 'colleague' 
+export type RelationType =
+  | 'family' | 'friend' | 'enemy' | 'rival'
+  | 'lover' | 'mentor' | 'student' | 'colleague'
   | 'ally' | 'subordinate' | 'acquaintance';
 
 // 关键对白
@@ -16,6 +16,44 @@ export interface KeyDialogue {
   text: string;
   chapter: number;
   context?: string;
+}
+
+// 角色视觉档案 - 用于生成绘画提示词
+export interface VisualProfile {
+  // 基础外貌
+  age_range?: string;
+  height?: string;
+  build?: string;
+  skin_tone?: string;
+
+  // 面部特征
+  face_shape?: string;
+  eyes?: string;
+  eye_color?: string;
+  nose?: string;
+  lips?: string;
+  distinguishing_marks?: string[];
+
+  // 发型
+  hair_length?: string;
+  hair_style?: string;
+  hair_color?: string;
+
+  // 服装
+  default_outfit?: string;
+  outfit_style?: string;
+  accessories?: string[];
+
+  // 气质神态
+  aura?: string;
+  typical_expression?: string;
+  posture?: string;
+
+  // 绘画提示词
+  portrait_prompt_cn?: string;
+  portrait_prompt_en?: string;
+  full_body_prompt_cn?: string;
+  full_body_prompt_en?: string;
 }
 
 // 角色信息
@@ -42,6 +80,7 @@ export interface CharacterInfo {
   character_arc?: string;
   design_prompt?: string;
   design_notes?: string;
+  visual_profile?: VisualProfile;
 }
 
 // 角色摘要（用于列表）

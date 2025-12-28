@@ -131,6 +131,75 @@ class KeyDialogue(BaseModel):
     context: Optional[str] = Field("", description="上下文")
 
 
+class VisualProfileInfo(BaseModel):
+    """角色视觉档案 - 用于生成绘画提示词"""
+    # 基础外貌
+    age_range: Optional[str] = Field(None, description="年龄段")
+    height: Optional[str] = Field(None, description="身高")
+    build: Optional[str] = Field(None, description="体型")
+    skin_tone: Optional[str] = Field(None, description="肤色")
+    
+    # 面部特征
+    face_shape: Optional[str] = Field(None, description="脸型")
+    eyes: Optional[str] = Field(None, description="眼睛特征")
+    eye_color: Optional[str] = Field(None, description="眼睛颜色")
+    nose: Optional[str] = Field(None, description="鼻子")
+    lips: Optional[str] = Field(None, description="嘴唇")
+    distinguishing_marks: List[str] = Field(default_factory=list, description="特殊标记")
+    
+    # 发型
+    hair_length: Optional[str] = Field(None, description="发长")
+    hair_style: Optional[str] = Field(None, description="发型")
+    hair_color: Optional[str] = Field(None, description="发色")
+    
+    # 服装
+    default_outfit: Optional[str] = Field(None, description="默认服装")
+    outfit_style: Optional[str] = Field(None, description="穿衣风格")
+    accessories: List[str] = Field(default_factory=list, description="配饰")
+    
+    # 气质神态
+    aura: Optional[str] = Field(None, description="气质")
+    typical_expression: Optional[str] = Field(None, description="典型表情")
+    posture: Optional[str] = Field(None, description="体态")
+    
+    # 绘画提示词
+    portrait_prompt_cn: Optional[str] = Field(None, description="中文肖像提示词")
+    portrait_prompt_en: Optional[str] = Field(None, description="英文肖像提示词")
+    full_body_prompt_cn: Optional[str] = Field(None, description="中文全身提示词")
+    full_body_prompt_en: Optional[str] = Field(None, description="英文全身提示词")
+
+    @classmethod
+    def from_dict(cls, data: Optional[Dict[str, Any]]) -> Optional["VisualProfileInfo"]:
+        """从字典创建 VisualProfileInfo"""
+        if data is None:
+            return None
+        return cls(
+            age_range=data.get("age_range"),
+            height=data.get("height"),
+            build=data.get("build"),
+            skin_tone=data.get("skin_tone"),
+            face_shape=data.get("face_shape"),
+            eyes=data.get("eyes"),
+            eye_color=data.get("eye_color"),
+            nose=data.get("nose"),
+            lips=data.get("lips"),
+            distinguishing_marks=data.get("distinguishing_marks", []),
+            hair_length=data.get("hair_length"),
+            hair_style=data.get("hair_style"),
+            hair_color=data.get("hair_color"),
+            default_outfit=data.get("default_outfit"),
+            outfit_style=data.get("outfit_style"),
+            accessories=data.get("accessories", []),
+            aura=data.get("aura"),
+            typical_expression=data.get("typical_expression"),
+            posture=data.get("posture"),
+            portrait_prompt_cn=data.get("portrait_prompt_cn"),
+            portrait_prompt_en=data.get("portrait_prompt_en"),
+            full_body_prompt_cn=data.get("full_body_prompt_cn"),
+            full_body_prompt_en=data.get("full_body_prompt_en"),
+        )
+
+
 class CharacterInfo(BaseModel):
     """角色信息"""
     id: str = Field(..., description="唯一标识")
@@ -155,6 +224,7 @@ class CharacterInfo(BaseModel):
     character_arc: Optional[str] = Field(None, description="角色发展弧线")
     design_prompt: Optional[str] = Field(None, description="角色设计提示词")
     design_notes: Optional[str] = Field(None, description="设计备注")
+    visual_profile: Optional[VisualProfileInfo] = Field(None, description="视觉档案")
 
     class Config:
         use_enum_values = True
@@ -162,6 +232,36 @@ class CharacterInfo(BaseModel):
     @classmethod
     def from_domain(cls, char) -> "CharacterInfo":
         """从领域模型创建响应模型"""
+        # 处理 visual_profile
+        visual_profile = None
+        if hasattr(char, 'visual_profile') and char.visual_profile is not None:
+            vp = char.visual_profile
+            visual_profile = VisualProfileInfo(
+                age_range=getattr(vp, 'age_range', None),
+                height=getattr(vp, 'height', None),
+                build=getattr(vp, 'build', None),
+                skin_tone=getattr(vp, 'skin_tone', None),
+                face_shape=getattr(vp, 'face_shape', None),
+                eyes=getattr(vp, 'eyes', None),
+                eye_color=getattr(vp, 'eye_color', None),
+                nose=getattr(vp, 'nose', None),
+                lips=getattr(vp, 'lips', None),
+                distinguishing_marks=getattr(vp, 'distinguishing_marks', []),
+                hair_length=getattr(vp, 'hair_length', None),
+                hair_style=getattr(vp, 'hair_style', None),
+                hair_color=getattr(vp, 'hair_color', None),
+                default_outfit=getattr(vp, 'default_outfit', None),
+                outfit_style=getattr(vp, 'outfit_style', None),
+                accessories=getattr(vp, 'accessories', []),
+                aura=getattr(vp, 'aura', None),
+                typical_expression=getattr(vp, 'typical_expression', None),
+                posture=getattr(vp, 'posture', None),
+                portrait_prompt_cn=getattr(vp, 'portrait_prompt_cn', None),
+                portrait_prompt_en=getattr(vp, 'portrait_prompt_en', None),
+                full_body_prompt_cn=getattr(vp, 'full_body_prompt_cn', None),
+                full_body_prompt_en=getattr(vp, 'full_body_prompt_en', None),
+            )
+        
         return cls(
             id=char.id,
             name=char.name,
@@ -191,6 +291,7 @@ class CharacterInfo(BaseModel):
             character_arc=getattr(char, 'character_arc', None),
             design_prompt=getattr(char, 'design_prompt', None),
             design_notes=getattr(char, 'design_notes', None),
+            visual_profile=visual_profile,
         )
 
 

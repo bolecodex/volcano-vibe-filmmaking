@@ -44,7 +44,9 @@ def main():
     args = parser.parse_args()
     
     try:
+        print("🔧 正在初始化...", flush=True)
         from .agent import CharacterAgent
+        print("✓ 模块导入成功", flush=True)
         
         # 解析工作目录
         # 如果传入的是章节目录 (xxx/phase1_analysis/chapters)，向上推断项目目录
@@ -53,9 +55,12 @@ def main():
         if work_path.name == "chapters" and work_path.parent.name == "phase1_analysis":
             # 传入的是章节目录，向上两级获取项目目录
             work_dir = str(work_path.parent.parent)
-            print(f"📂 检测到章节目录，推断项目目录: {work_dir}")
+            print(f"📂 检测到章节目录，推断项目目录: {work_dir}", flush=True)
         else:
             work_dir = str(work_path)
+        
+        print(f"📁 工作目录: {work_dir}", flush=True)
+        print("🔧 正在创建 CharacterAgent...", flush=True)
         
         # 创建 Agent
         agent = CharacterAgent(
@@ -63,9 +68,10 @@ def main():
             model=args.model,
             verbose=not args.quiet
         )
+        print("✓ Agent 创建成功", flush=True)
         
         # 执行处理
-        print("🤖 启动 Agent 模式...")
+        print("🤖 启动 Agent 模式...", flush=True)
         result = agent.process()
         
         # 输出结果

@@ -26,6 +26,7 @@ from core.domain import (
     CharacterState,
     ChapterCharacter,
     SnippetType,
+    VisualProfile,
 )
 from .prompts import (
     CHAPTER_EXTRACT_PROMPT,
@@ -637,6 +638,22 @@ class CharacterExtractor:
             if refined_data.get("aliases"):
                 for alias in refined_data["aliases"]:
                     character.add_alias(alias)
+            
+            # 处理视觉档案
+            if refined_data.get("visual_profile"):
+                vp_data = refined_data["visual_profile"]
+                character.visual_profile = VisualProfile.from_dict(vp_data)
+                
+                # 如果视觉档案非空，自动生成绘画提示词
+                if not character.visual_profile.is_empty():
+                    character.visual_profile.generate_portrait_prompt(
+                        character.name, 
+                        character.gender
+                    )
+                    character.visual_profile.generate_portrait_prompt_en(
+                        character.name, 
+                        character.gender
+                    )
             
             character.is_refined = True
             

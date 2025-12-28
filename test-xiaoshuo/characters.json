@@ -1,0 +1,1867 @@
+{
+  "created_at": "2025-12-28T21:34:22.377279",
+  "source": "/Users/m007/st_draft/规则怪谈之_1228_61/phase1_analysis/chapters",
+  "summary": {
+    "total_characters": 14,
+    "characters_by_type": {
+      "protagonist": 1,
+      "deuteragonist": 1,
+      "antagonist": 3,
+      "supporting": 5,
+      "minor": 4
+    },
+    "total_relationships": 17,
+    "processed_chapters": 13,
+    "total_dialogues": 0,
+    "filtered_one_time": 13,
+    "merge_count": 0,
+    "top_characters": [
+      {
+        "name": "刘天铎",
+        "type": "protagonist",
+        "appearances": 13,
+        "dialogues": 34,
+        "is_refined": true
+      },
+      {
+        "name": "胡芳",
+        "type": "deuteragonist",
+        "appearances": 13,
+        "dialogues": 32,
+        "is_refined": true
+      },
+      {
+        "name": "李大明",
+        "type": "supporting",
+        "appearances": 11,
+        "dialogues": 22,
+        "is_refined": true
+      },
+      {
+        "name": "周晓晓",
+        "type": "supporting",
+        "appearances": 11,
+        "dialogues": 14,
+        "is_refined": true
+      },
+      {
+        "name": "王德发",
+        "type": "supporting",
+        "appearances": 10,
+        "dialogues": 20,
+        "is_refined": true
+      },
+      {
+        "name": "张伟",
+        "type": "supporting",
+        "appearances": 9,
+        "dialogues": 10,
+        "is_refined": true
+      },
+      {
+        "name": "苏瑶",
+        "type": "antagonist",
+        "appearances": 9,
+        "dialogues": 19,
+        "is_refined": true
+      },
+      {
+        "name": "系统",
+        "type": "antagonist",
+        "appearances": 7,
+        "dialogues": 21,
+        "is_refined": true
+      },
+      {
+        "name": "钱铁成",
+        "type": "supporting",
+        "appearances": 6,
+        "dialogues": 8,
+        "is_refined": true
+      },
+      {
+        "name": "张月明",
+        "type": "minor",
+        "appearances": 5,
+        "dialogues": 1,
+        "is_refined": true
+      }
+    ]
+  },
+  "main_characters": [
+    {
+      "id": "刘天铎",
+      "name": "刘天铎",
+      "aliases": [
+        "我",
+        "小兄弟",
+        "小伙子",
+        "小刘"
+      ],
+      "type": "protagonist",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "日常西装革履意气风发，绝境试炼中曾满身焦黑、拳头血肉模糊，双眼布满血丝神情扭曲",
+      "personality": [
+        "冷静理智",
+        "重情重义",
+        "善于观察",
+        "富有领导力",
+        "思维缜密"
+      ],
+      "abilities": [
+        "逻辑分析能力出众",
+        "擅长挖掘规则漏洞寻找生路",
+        "善于团结引导同伴"
+      ],
+      "background": "失业地产策划师，文明考核危机爆发后带领同伴参与系统试炼，寻找求生之路",
+      "is_refined": true,
+      "first_appearance": 0,
+      "last_appearance": 12,
+      "appearance_count": 13,
+      "appearance_chapters": [
+        12,
+        6,
+        0,
+        10,
+        7,
+        8,
+        3,
+        1,
+        9,
+        5,
+        4,
+        2,
+        11
+      ],
+      "dialogue_count": 34,
+      "key_dialogues": [
+        {
+          "text": "我们必须团结起来。不是为了让他们满意，而是要用我们的方式活下去，要让这些躲在暗处的『观察者』们知道，地球人，永不屈服！",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "我需要视野。",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "没那么简单！这个鬼地方的规则只会越来越难，绝不可能有白送的好事！大家务必小心！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "胡芳，拖住她！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "不行！我们要回去把他们救出来！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "美女！帮一下忙！",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "不行！这是典型的心理陷阱！系统把这些人放在这里，他们本身就处于茫然中，你说的那些反应，任何一个正常人在这种环境下都会有！用这种方式去判断，跟赌没区别！",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "必须问！但要问有技巧的问题！我们要设计一个问题，让普通人和恐怖分子的回答产生本质区别！",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "第一个人已经招了，他们的炸弹是压力触发式的，而且彼此之间有信号联动。只要我们抓到任何一个，他们剩下的同伙，手腕上的引爆器就会发出警告！",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "我最敬佩的人，是张伟。虽然他平时沉默寡言，但在『贪婪』试炼中，是他先救了王德发又用万能钥匙救了差点被关在超市里的我们。他是个真正的英雄。",
+          "chapter": 5,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": null,
+        "height": null,
+        "build": null,
+        "skin_tone": null,
+        "face_shape": null,
+        "eyes": "绝境中双眼布满血丝",
+        "eye_color": null,
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [
+          "绝境试炼中会出现焦黑皮肤与血肉模糊的拳头痕迹"
+        ],
+        "hair_length": null,
+        "hair_style": null,
+        "hair_color": null,
+        "default_outfit": "日常身着西装，试炼时可穿戴战术作战服",
+        "outfit_style": "职业正装与战术战斗风格兼具",
+        "accessories": [
+          "超视力多功能眼镜"
+        ],
+        "aura": "冷峻沉稳，具有领导力气场",
+        "typical_expression": "严肃紧绷",
+        "posture": null,
+        "portrait_prompt_cn": "一位男性，眼神绝境中双眼布满血丝，身穿日常身着西装，试炼时可穿戴战术作战服，气质冷峻沉稳，具有领导力气场，表情严肃紧绷，佩戴超视力多功能眼镜，特征: 绝境试炼中会出现焦黑皮肤与血肉模糊的拳头痕迹",
+        "portrait_prompt_en": "A male character, 绝境中双眼布满血丝 eyes, wearing 日常身着西装，试炼时可穿戴战术作战服, 冷峻沉稳，具有领导力气场 aura, 严肃紧绷 expression, with 超视力多功能眼镜",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "胡芳",
+      "name": "胡芳",
+      "aliases": [
+        "医生胡芳",
+        "圣母",
+        "美女",
+        "林医生",
+        "胡芳姐",
+        "胡芳医生",
+        "白衣天使"
+      ],
+      "type": "deuteragonist",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "长着清纯无辜的清秀模样，肤色白皙，曾挂着泪珠绽开狼狈却灿烂的笑容，也有过遍体鳞伤脸颊带着青肿的时刻。",
+      "personality": [
+        "聪慧坚韧",
+        "重情重义",
+        "冷静果敢",
+        "专业尽责"
+      ],
+      "abilities": [
+        "专业的医学急救能力",
+        "精准的规则漏洞洞察能力",
+        "出色的临场应变与推理能力"
+      ],
+      "background": "她是一名尽责的全科医生，意外卷入系统试炼，与同伴携手破解规则绝境求生。",
+      "is_refined": true,
+      "first_appearance": 0,
+      "last_appearance": 12,
+      "appearance_count": 13,
+      "appearance_chapters": [
+        12,
+        6,
+        0,
+        10,
+        7,
+        8,
+        3,
+        1,
+        9,
+        5,
+        4,
+        2,
+        11
+      ],
+      "dialogue_count": 32,
+      "key_dialogues": [
+        {
+          "text": "这种试炼，无非就是那些所谓的高等文明，像在做实验一样，把我们人类当成小白鼠在观察。",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "所以，我们要做的不是顺从，不是在他们划定的圈子里挣扎，去迎合他们的标准。而是反抗。",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "剩下的交给我。",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "你愿意跟我组队吗？",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "你错了！系统说的是『每个人选择一层进入』，但它并没有说，通关后的人，不能进入其他人所在的楼层！这是规则的细节，也是漏洞！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "早就看你不顺眼了，来吧。",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "快！她很轻！",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "我明白了！规则只说了，要清空自己桌上的食物，但它没有规定，必须是自己来吃完！我们面前的，是自己最讨厌的食物，但对别人来说，可能就是美味！",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "不能给假牙。给她手机。",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "没错，就是要打电话！你们看她的手，虽然布满皱纹，但指甲修剪得非常整齐，说明她很体面，很在乎自己。再看她的眼神，她根本没在看那些食物或者假牙，她一直在无意识地瞟向房间的入口！她在等什么？她在等她的家人！",
+          "chapter": 9,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "null",
+        "height": "null",
+        "build": "纤细柔弱",
+        "skin_tone": "白皙",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [
+          "曾出现过脸颊青肿的临时伤痕"
+        ],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "日常身着白大褂，试炼时可穿戴银白色轻便作战服",
+        "outfit_style": "职业干练/战斗实用",
+        "accessories": [
+          "隐形眼镜"
+        ],
+        "aura": "温柔可靠又不失坚毅",
+        "typical_expression": "平日严肃专注，绝境中会露出带着韧劲的笑容",
+        "posture": null,
+        "portrait_prompt_cn": "一位女性，null岁左右，白皙肌肤，null，眼神null，null眼睛，nullnullnull，身材纤细柔弱，身穿日常身着白大褂，试炼时可穿戴银白色轻便作战服，气质温柔可靠又不失坚毅，表情平日严肃专注，绝境中会露出带着韧劲的笑容，佩戴隐形眼镜，特征: 曾出现过脸颊青肿的临时伤痕",
+        "portrait_prompt_en": "A female character, in their nulls, fair skin, null, null eyes, null null null hair, 纤细柔弱 build, wearing 日常身着白大褂，试炼时可穿戴银白色轻便作战服, 温柔可靠又不失坚毅 aura, 平日严肃专注，绝境中会露出带着韧劲的笑容 expression, with 隐形眼镜",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    }
+  ],
+  "supporting_characters": [
+    {
+      "id": "李大明",
+      "name": "李大明",
+      "aliases": [
+        "保安老李",
+        "老李",
+        "李哥",
+        "保安李大明"
+      ],
+      "type": "supporting",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "身形魁梧带有肚腩，生着一双粗糙厚实的大手，后期可穿戴力量感极强的智能外骨骼作战服。",
+      "personality": [
+        "憨厚实诚",
+        "重情顾家",
+        "正直仗义",
+        "尽职尽责",
+        "偶有鲁莽"
+      ],
+      "abilities": [
+        "基础格斗技能",
+        "穿戴智能外骨骼后拥有强悍的肉盾作战能力"
+      ],
+      "background": "曾当过兵掌握格斗技能，本职是尽职尽责的安检保安。",
+      "is_refined": true,
+      "first_appearance": 0,
+      "last_appearance": 11,
+      "appearance_count": 11,
+      "appearance_chapters": [
+        6,
+        0,
+        10,
+        7,
+        8,
+        3,
+        1,
+        9,
+        5,
+        2,
+        11
+      ],
+      "dialogue_count": 22,
+      "key_dialogues": [
+        {
+          "text": "我……我先来吧。反正我这老脸，丢了也就丢了。",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "我手里头紧，可又不想在老婆孩子面前失了面子。有一次，她念叨着想吃顿好的，我一咬牙，在网上团购了两张自助餐券，68 块钱一位。那时候……我月底全部家当就剩 140 块钱。",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "王德发！你不能用那个带轮子的按摩椅运快递！系统规定了只能用手搬，你用了就是犯规，要扣分的！",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "不准发传单！",
+          "chapter": 0,
+          "context": ""
+        },
+        {
+          "text": "你没事！太好了！",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "王德发！你他妈干什么！",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "老子就不信这个邪！你个死妖婆，死了还敢出来作妖！",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "哈哈哈，老子懂了！进去之后，我就命令他们直接把我送到出口，这任务不就完成了？简直是白送啊！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "换个大房子！要带院子的那种！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "小兄弟，你那玩意儿给我！我最爱吃这个！我的香菜谁要？",
+          "chapter": 1,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "中年",
+        "height": "null",
+        "build": "魁梧微胖",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "保安制服，可切换为智能外骨骼作战服",
+        "outfit_style": "职业/战斗",
+        "accessories": [],
+        "aura": "朴实硬朗",
+        "typical_expression": "平日严肃，流露情绪时直白真切",
+        "posture": null,
+        "portrait_prompt_cn": "一位男性，中年岁左右，null肌肤，null，眼神null，null眼睛，nullnullnull，身材魁梧微胖，身穿保安制服，可切换为智能外骨骼作战服，气质朴实硬朗，表情平日严肃，流露情绪时直白真切",
+        "portrait_prompt_en": "A male character, in their 中年s, null skin, null, null eyes, null null null hair, 魁梧微胖 build, wearing 保安制服，可切换为智能外骨骼作战服, 朴实硬朗 aura, 平日严肃，流露情绪时直白真切 expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "王德发",
+      "name": "王德发",
+      "aliases": [
+        "直播公司老板",
+        "王胖子",
+        "满脸精明相的商人",
+        "电商老板",
+        "商人王德发"
+      ],
+      "type": "supporting",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "身宽体胖满脸精明相，一身肥肉敦实臃肿，眼神时常带着阴鸷算计的神态。",
+      "personality": [
+        "自私自利",
+        "投机钻营",
+        "暴躁蛮横",
+        "嚣张歹毒"
+      ],
+      "abilities": [
+        "擅长投机取巧利用规则牟利",
+        "善于抓住对手弱点针对性布局"
+      ],
+      "background": "原本是电商直播公司的老板，是精于算计、擅长钻营的商人。",
+      "is_refined": true,
+      "first_appearance": 0,
+      "last_appearance": 11,
+      "appearance_count": 10,
+      "appearance_chapters": [
+        6,
+        0,
+        10,
+        7,
+        3,
+        1,
+        5,
+        4,
+        2,
+        11
+      ],
+      "dialogue_count": 20,
+      "key_dialogues": [
+        {
+          "text": "水……我要喝水！给老子水！听见没有？！",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "你这个二货！合同的甲方乙方不要改，对！违约金条款千万不能写！不然要扣你五十分！",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "老李，好久不见啊。咱俩比点简单的，吃东西！",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "老李，想起我们上一关了吗？老子可是指挥着一线国际大牌女明星给我跳舞表演哦！那日子多舒坦啊！",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "我靠！鬼……鬼上身啊！",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "那……那要是我们全部都活着回到车厢，该怎么办？",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "再等我三分钟！就三分钟！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "老子这次一定要爽个够，这可是超大牌的女明星啊！哈哈哈哈，我这辈子值了！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "都他妈给我让开！",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "操！这他妈怎么吃！",
+          "chapter": 1,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "中年",
+        "height": null,
+        "build": "肥胖",
+        "skin_tone": null,
+        "face_shape": null,
+        "eyes": "眼神阴鸷，带着精明算计感",
+        "eye_color": "黑色",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": null,
+        "hair_style": null,
+        "hair_color": null,
+        "default_outfit": null,
+        "outfit_style": null,
+        "accessories": [],
+        "aura": "精明市侩，带着嚣张跋扈的阴郁气质",
+        "typical_expression": "急躁不耐或嚣张得意",
+        "posture": null,
+        "portrait_prompt_cn": "一位男性，中年岁左右，眼神眼神阴鸷，带着精明算计感，黑色眼睛，身材肥胖，气质精明市侩，带着嚣张跋扈的阴郁气质，表情急躁不耐或嚣张得意",
+        "portrait_prompt_en": "A male character, in their 中年s, 眼神阴鸷，带着精明算计感 eyes, heavy-set, 精明市侩，带着嚣张跋扈的阴郁气质 aura, 急躁不耐或嚣张得意 expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "周晓晓",
+      "name": "周晓晓",
+      "aliases": [
+        "女大学生",
+        "晓晓",
+        "女学生周晓晓",
+        "美女",
+        "女大学生周晓晓"
+      ],
+      "type": "supporting",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "她拥有年轻清秀的脸庞，日常眼神怯生生带着无助，癫痫发作后脸上会残留白沫。",
+      "personality": [
+        "敏感脆弱",
+        "求生欲旺盛",
+        "善良心软",
+        "怯懦纠结"
+      ],
+      "abilities": [
+        "擅长电脑操作",
+        "具备较强观察力"
+      ],
+      "background": "患有遗传性癫痫的女大学生，被迫参与多轮死亡生存游戏关卡，最终被抹杀后被苏瑶假扮作为关卡守护者的伪装。",
+      "is_refined": true,
+      "first_appearance": 0,
+      "last_appearance": 10,
+      "appearance_count": 11,
+      "appearance_chapters": [
+        6,
+        0,
+        10,
+        7,
+        8,
+        3,
+        1,
+        9,
+        5,
+        4,
+        2
+      ],
+      "dialogue_count": 14,
+      "key_dialogues": [
+        {
+          "text": "我有癫痫……是遗传的。有一次，在高中运动会的开幕式上，全校师生都在，我……我突然发作了。口吐白沫，全身抽搐，大小便失禁……",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "我不敢赌……我只能选择一个……我最讨厌的人！",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "我要求抹杀——王德发！",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "我不敢赌……我不敢……我只是想活下去……",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "你会不会玩啊？我奶奶用脚打都比你打得好！这都能空技能？别玩了，卸载游戏吧，求你了！",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "我需要速度。",
+          "chapter": 8,
+          "context": ""
+        },
+        {
+          "text": "封住她的嘴！给我狠狠地扇她！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "你们看那个人……那个穿着蓝色夹克的年轻人。从我们出现开始，他的视线……就一直没有离开过那个安检机和牢笼。其他人都在看我们，或者看周围，只有他，在看我们的『任务目标』。",
+          "chapter": 9,
+          "context": ""
+        },
+        {
+          "text": "我……我最喜欢胡芳姐，她一直很照顾我。",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "我讨厌苏瑶。她……她说话太伤人了。",
+          "chapter": 5,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "20-25",
+        "height": null,
+        "build": "纤细",
+        "skin_tone": null,
+        "face_shape": null,
+        "eyes": "常态怯懦无助，后期展露坚定",
+        "eye_color": "黑色",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": null,
+        "hair_style": null,
+        "hair_color": "黑色",
+        "default_outfit": null,
+        "outfit_style": null,
+        "accessories": [],
+        "aura": "前期阴郁怯懦，后期混杂愧疚与坚定",
+        "typical_expression": "怯生生的忧郁",
+        "posture": null,
+        "portrait_prompt_cn": "一位女性，20-25岁左右，眼神常态怯懦无助，后期展露坚定，黑色眼睛，黑色，身材纤细，气质前期阴郁怯懦，后期混杂愧疚与坚定，表情怯生生的忧郁",
+        "portrait_prompt_en": "A female character, in their 20-25s, 常态怯懦无助，后期展露坚定 eyes, black hair, slender build, 前期阴郁怯懦，后期混杂愧疚与坚定 aura, 怯生生的忧郁 expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "张伟",
+      "name": "张伟",
+      "aliases": [
+        "房产中介",
+        "中介",
+        "房产中介张伟",
+        "地产中介",
+        "油嘴滑舌的地产中介",
+        "中介张伟",
+        "小张",
+        "中介仔"
+      ],
+      "type": "supporting",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "戴眼镜，日常身着廉价西装，派发传单时常满头大汗",
+      "personality": [
+        "市侩油滑",
+        "矛盾复杂",
+        "精明狡黠",
+        "卑微怯懦"
+      ],
+      "abilities": [
+        "熟悉各类户型结构",
+        "身手敏捷",
+        "懂得变通"
+      ],
+      "background": "一名普通房产中介，日常以在地铁站派发房产传单为生",
+      "is_refined": true,
+      "first_appearance": 0,
+      "last_appearance": 11,
+      "appearance_count": 9,
+      "appearance_chapters": [
+        0,
+        10,
+        8,
+        3,
+        1,
+        5,
+        4,
+        2,
+        11
+      ],
+      "dialogue_count": 10,
+      "key_dialogues": [
+        {
+          "text": "帅哥，滨江壹号，一线江景！",
+          "chapter": 0,
+          "context": ""
+        },
+        {
+          "text": "开……开玩笑吧？",
+          "chapter": 0,
+          "context": ""
+        },
+        {
+          "text": "好久不见。我们的比赛很有意思。这栋楼共 7 层，每层只有一户。每一户里，都藏着一样不属于这户主人的东西。我们俩同时从底层出发，谁先找出四样东西，谁就赢。",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "我的天……我从小就怕这个……",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "我我我！我喜欢海鲜！",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "我叫张伟，房产中介，特长是……跑得快，对各种房子结构熟。",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "万能钥匙！但愿有用！",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "姐……系统说了，我赢了你，就可以复活。你让我一次吧，我要回去啊，我爸妈还要我养呢，他们都没有劳动能力了，求你了！",
+          "chapter": 11,
+          "context": ""
+        },
+        {
+          "text": "哈哈！就是这个！这拖鞋没有使用过，还是女式的！这间房子的主人应该是个单身男性，这里不该有这个！",
+          "chapter": 11,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "null",
+        "height": "null",
+        "build": "null",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "廉价西装",
+        "outfit_style": "职业工装",
+        "accessories": [
+          "眼镜"
+        ],
+        "aura": "null",
+        "typical_expression": "堆着讨好的笑脸",
+        "posture": null,
+        "portrait_prompt_cn": "一位男性，null岁左右，null肌肤，null，眼神null，null眼睛，nullnullnull，身材null，身穿廉价西装，气质null，表情堆着讨好的笑脸，佩戴眼镜",
+        "portrait_prompt_en": "A male character, in their nulls, null skin, null, null eyes, null null null hair, null build, wearing 廉价西装, null aura, 堆着讨好的笑脸 expression, with 眼镜",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "钱铁成",
+      "name": "钱铁成",
+      "aliases": [
+        "钱老",
+        "钱大爷",
+        "钱大爷夫妇中的丈夫",
+        "老人钱铁成"
+      ],
+      "type": "supporting",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "他是一名看起来患有高血压的苍老老人，身上带着历经岁月沉淀下来的军人沉稳气质。",
+      "personality": [
+        "重情重义",
+        "爱护家人",
+        "家国情怀",
+        "舍己为人",
+        "懂得变通"
+      ],
+      "abilities": [
+        "棋艺高超",
+        "善于变通",
+        "具备军旅生存经验"
+      ],
+      "background": "他是参加过自卫反击战的退伍老兵，与老伴张月明相依为命，始终牵挂着牺牲的儿子，多次在试炼中为守护家人与他人选择牺牲自我。",
+      "is_refined": true,
+      "first_appearance": 1,
+      "last_appearance": 11,
+      "appearance_count": 6,
+      "appearance_chapters": [
+        10,
+        3,
+        1,
+        4,
+        2,
+        11
+      ],
+      "dialogue_count": 8,
+      "key_dialogues": [
+        {
+          "text": "小伙子，来下一盘。赢了我，你就可以通关。输了，可就要留下来陪我这个老头子了。",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "小伙子，不好意思了……为了月明……我没有办法，只能打败你了……",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "去吧，孩子。我们俩本来也没多少日子了，就让我们再陪陪儿子……我们一家三口，终于能团聚了。",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "我叫钱铁成，这是我老伴张月明。我们没什么特长，就是年纪大，经历的事多点。",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "我这把老骨头，有高血压，不能剧烈运动。",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "这是我在自卫反击战时睡过的帐篷，看着眼熟，选了，没想到……",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "小伙子，还是只会布这种老掉牙的三角雷啊。",
+          "chapter": 11,
+          "context": ""
+        },
+        {
+          "text": "怎么样？想好了吗？小刘。飞我左边的，还是右边的啊？",
+          "chapter": 11,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "老年",
+        "height": "null",
+        "build": "null",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "白发",
+        "default_outfit": "null",
+        "outfit_style": "null",
+        "accessories": [],
+        "aura": "温和沉稳",
+        "typical_expression": "带着淡淡思念的温和神情",
+        "posture": null,
+        "portrait_prompt_cn": "一位男性，老年岁左右，null肌肤，null，眼神null，null眼睛，白发nullnull，身材null，身穿null，气质温和沉稳，表情带着淡淡思念的温和神情",
+        "portrait_prompt_en": "A male character, in their 老年s, null skin, null, null eyes, white null null hair, null build, wearing null, 温和沉稳 aura, 带着淡淡思念的温和神情 expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    }
+  ],
+  "minor_characters": [
+    {
+      "id": "系统",
+      "name": "系统",
+      "aliases": [
+        "电子合成音",
+        "冰冷的电子合成音",
+        "恶魔般的机械音",
+        "观察者",
+        "高等文明"
+      ],
+      "type": "antagonist",
+      "gender": "未知",
+      "species": "人工智能",
+      "affiliation": null,
+      "title": null,
+      "appearance": "null",
+      "personality": [
+        "冷漠高傲",
+        "善于操控",
+        "轻蔑刻薄",
+        "充满探究欲"
+      ],
+      "abilities": [
+        "制定并修改试炼规则",
+        "抹杀违抗试炼的人类",
+        "收集人类行为与人性相关数据"
+      ],
+      "background": "自称为高等文明的观察者，以地球人类为实验样本主持多场生存试炼，通过制定规则挑拨内斗、操控人心，收集人类相关数据。",
+      "is_refined": true,
+      "first_appearance": 4,
+      "last_appearance": 12,
+      "appearance_count": 7,
+      "appearance_chapters": [
+        12,
+        6,
+        7,
+        8,
+        5,
+        4,
+        11
+      ],
+      "dialogue_count": 21,
+      "key_dialogues": [
+        {
+          "text": "分析完毕。该对决方式将『懦弱』、『自私』、『侥幸心理』与『相互摧毁的欲望』完美结合。从人性的角度，有 57.8% 的概率让我获取到关于『虚伪的羁绊』和『极端压力下的利己主义』的全新高价值数据。我同意你们的请求。",
+          "chapter": 12,
+          "context": ""
+        },
+        {
+          "text": "【人类，你们的虚伪和胆怯，再一次刷新了我的认知。】",
+          "chapter": 12,
+          "context": ""
+        },
+        {
+          "text": "【记录编号 734 号、735 号样本，展现出前所未有的逻辑攻击性。】【对决协议因规则漏洞被强制终止，判定双方……存活。】",
+          "chapter": 12,
+          "context": ""
+        },
+        {
+          "text": "地球人，这个宇宙不存在不劳而获的物资。想要获得食物、饮水以及一小时的宝贵休整时间吗？很简单，用你们最难堪的秘密来交换。",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "挑衅的后果，是抹杀。",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "系统提示：触发隐藏规则。规则六：『善意』的谎言也是谎言。对其他试炼者进行『错误指导』，经判定为有效『干扰』后，指导者可一次性获得 10 个工作积分。规则七：试炼结束时，工作积分排名第一者，将获得……指定淘汰一名试炼者的权力，无论其积分是否达到五十分。",
+          "chapter": 6,
+          "context": ""
+        },
+        {
+          "text": "全体试炼者请注意。最终阶段，倒计时 30 分钟，规则变更。",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "各位，勤奋起来吧，为了不被淘汰而内卷吧！或者……尽情地躺平，去争夺那至高无上的裁决权吧！",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "地球人，懒惰和内卷是你们这个时代最常见的情绪。不团结和猜疑是你们刻在基因里的弱点。",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "幸存者们，看来你们越来越适应我们的试炼了。",
+          "chapter": 8,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "null",
+        "height": "null",
+        "build": "null",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "null",
+        "outfit_style": "null",
+        "accessories": [],
+        "aura": "null",
+        "typical_expression": "null",
+        "posture": null,
+        "portrait_prompt_cn": "一位角色，null岁左右，null肌肤，null，眼神null，null眼睛，nullnullnull，身材null，身穿null，气质null，表情null",
+        "portrait_prompt_en": "A character, in their nulls, null skin, null, null eyes, null null null hair, null build, wearing null, null aura, null expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "苏瑶",
+      "name": "苏瑶",
+      "aliases": [
+        "投行女苏瑶",
+        "系统卧底",
+        "卧底心机婊",
+        "投行高管",
+        "投行女",
+        "投行女高管苏瑶",
+        "肥婆"
+      ],
+      "type": "antagonist",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "日常衣着精致，身材火辣妖媚，作战时身着带有金属护具的猩红色紧身作战服贴合身形；眼神高傲带邪气，神情常不耐刻薄，偶尔脸容扭曲怨毒。",
+      "personality": [
+        "自私冷漠",
+        "高傲狡诈",
+        "刻薄怨毒",
+        "擅长挑拨"
+      ],
+      "abilities": [
+        "附身操控他人言行",
+        "伪装蛊惑诱导玩家",
+        "单兵作战能力强横"
+      ],
+      "background": "她是潜伏在生存游戏玩家中的系统卧底，对外公开身份为投行女高管。",
+      "is_refined": true,
+      "first_appearance": 0,
+      "last_appearance": 11,
+      "appearance_count": 9,
+      "appearance_chapters": [
+        0,
+        10,
+        7,
+        3,
+        1,
+        5,
+        4,
+        2,
+        11
+      ],
+      "dialogue_count": 19,
+      "key_dialogues": [
+        {
+          "text": "你们这一对居然还能活着到这里，真是不容易啊。",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "李哥，别白费力气了。接下来，该是他们这一对坑死你的剧本了，你留下来，跟着我，我保证你能活着出去。",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "我，你可真是个天才啊。",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "来啊，刘天铎！你不是早就对这个小娘们有意思吗？来，老娘今天帮你一把，让你先验验货，看看她的『本钱』够不够！",
+          "chapter": 7,
+          "context": ""
+        },
+        {
+          "text": "哼，我就知道你们俩一直在眉来眼去。",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "你们两个圣母是不是蠢到家了！系统说了有强制淘汰名额，现在一次淘汰这么多竞争对手，对我们是天大的好事！",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "下一次，我会让你们两个狗男女死得很难看。",
+          "chapter": 3,
+          "context": ""
+        },
+        {
+          "text": "我最喜欢那对主动送死的老夫妻。他们很有自知之明，知道底层就该为我们这些精英的生存扫清障碍。要是所有弱者都有这种觉悟，世界早就清净了。",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "哈哈哈哈！刘天铎，你果然还是这么天真！等着吧，你们的『高尚』，很快就会被撕得粉碎！",
+          "chapter": 5,
+          "context": ""
+        },
+        {
+          "text": "第一名是老娘的！",
+          "chapter": 5,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "30-35",
+        "height": "null",
+        "build": "匀称火辣",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "高傲锐利，自带邪气",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "精致职业装，作战时穿戴肩部肘部带有暗沉金属片的猩红色紧身作战服",
+        "outfit_style": "精致职业风/紧身战斗风",
+        "accessories": [],
+        "aura": "冷峻高傲，暗含妖媚邪气",
+        "typical_expression": "面露不耐，目空一切带嘲讽神态",
+        "posture": null,
+        "portrait_prompt_cn": "一位女性，30-35岁左右，null肌肤，null，眼神高傲锐利，自带邪气，null眼睛，nullnullnull，身材匀称火辣，身穿精致职业装，作战时穿戴肩部肘部带有暗沉金属片的猩红色紧身作战服，气质冷峻高傲，暗含妖媚邪气，表情面露不耐，目空一切带嘲讽神态",
+        "portrait_prompt_en": "A female character, in their 30-35s, null skin, null, 高傲锐利，自带邪气 eyes, null null null hair, 匀称火辣 build, wearing 精致职业装，作战时穿戴肩部肘部带有暗沉金属片的猩红色紧身作战服, 冷峻高傲，暗含妖媚邪气 aura, 面露不耐，目空一切带嘲讽神态 expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "g731观测者",
+      "name": "G-731观测者",
+      "aliases": [
+        "星际文明联盟观测者"
+      ],
+      "type": "minor",
+      "gender": "未知",
+      "species": "非人类（星际文明成员）",
+      "affiliation": null,
+      "title": null,
+      "appearance": "以无法描述的几何投影形态存在，持续缓缓旋转，周身萦绕着非人般的冰冷气息",
+      "personality": [
+        "冰冷无情",
+        "威严刻板"
+      ],
+      "abilities": [
+        "将所在空间改造为试炼场",
+        "执行星际文明等级考核与样本选定"
+      ],
+      "background": "星际文明联盟的观测者，负责对编号C-11行星「地球」启动文明等级考核，选定人类作为本次考核的试验样本",
+      "is_refined": true,
+      "first_appearance": 0,
+      "last_appearance": 0,
+      "appearance_count": 1,
+      "appearance_chapters": [
+        0
+      ],
+      "dialogue_count": 3,
+      "key_dialogues": [
+        {
+          "text": "检测到碳基智慧生命体。",
+          "chapter": 0,
+          "context": ""
+        },
+        {
+          "text": "启动对编号 C-11 行星「地球」的文明等级考核。",
+          "chapter": 0,
+          "context": ""
+        },
+        {
+          "text": "你们，是本次考核选择的试验样本。",
+          "chapter": 0,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "null",
+        "height": "null",
+        "build": "null",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "null",
+        "outfit_style": "null",
+        "accessories": [],
+        "aura": "冷峻威严",
+        "typical_expression": "null",
+        "posture": null,
+        "portrait_prompt_cn": "一位角色，null岁左右，null肌肤，null，眼神null，null眼睛，nullnullnull，身材null，身穿null，气质冷峻威严，表情null",
+        "portrait_prompt_en": "A character, in their nulls, null skin, null, null eyes, null null null hair, null build, wearing null, 冷峻威严 aura, null expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "张月明",
+      "name": "张月明",
+      "aliases": [
+        "钱老的老伴",
+        "钱大爷老伴",
+        "老太太",
+        "钱铁成老伴"
+      ],
+      "type": "minor",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "原本面容慈祥，其余外貌细节未明确",
+      "personality": [
+        "重情重义",
+        "沉稳变通",
+        "善良担当",
+        "温和依赖"
+      ],
+      "abilities": [],
+      "background": "钱铁成的老伴，始终惦念着自己牺牲的儿子",
+      "is_refined": true,
+      "first_appearance": 1,
+      "last_appearance": 10,
+      "appearance_count": 5,
+      "appearance_chapters": [
+        10,
+        3,
+        1,
+        5,
+        2
+      ],
+      "dialogue_count": 1,
+      "key_dialogues": [
+        {
+          "text": "我要！我就喜欢香菜那股味儿！",
+          "chapter": 1,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "老年",
+        "height": "null",
+        "build": "null",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "null",
+        "outfit_style": "null",
+        "accessories": [],
+        "aura": "温柔慈祥",
+        "typical_expression": "温和沉静",
+        "posture": null,
+        "portrait_prompt_cn": "一位女性，老年岁左右，null肌肤，null，眼神null，null眼睛，nullnullnull，身材null，身穿null，气质温柔慈祥，表情温和沉静",
+        "portrait_prompt_en": "A female character, in their 老年s, null skin, null, null eyes, null null null hair, null build, wearing null, 温柔慈祥 aura, 温和沉静 expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "刘欣",
+      "name": "刘欣",
+      "aliases": [
+        "女律师",
+        "监视者",
+        "一脸刻薄相的女律师",
+        "女律师刘欣"
+      ],
+      "type": "antagonist",
+      "gender": "女",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "身形干瘦，长着一张自带刻薄相的脸，神情时常挂着冰冷的讥讽",
+      "personality": [
+        "尖酸刻薄",
+        "贪婪自私",
+        "诡计多端",
+        "高傲冷酷"
+      ],
+      "abilities": [
+        "擅长制定规则",
+        "熟练使用电击类道具"
+      ],
+      "background": "本职为律师，以擅长制定规则为特长，进入系统试炼后为求存活与利益不择手段，曾在试炼中惨死又被系统复活，作为监视者胁迫他人完成对决以换取复活资格",
+      "is_refined": true,
+      "first_appearance": 1,
+      "last_appearance": 11,
+      "appearance_count": 5,
+      "appearance_chapters": [
+        10,
+        1,
+        4,
+        2,
+        11
+      ],
+      "dialogue_count": 9,
+      "key_dialogues": [
+        {
+          "text": "我说，老不死的，你是不想活了？别忘了，你真正的老伴还在系统手上！你必须赢下来！否则，我们就只复活你那个老婆子，还是深度老年痴呆的状态！",
+          "chapter": 10,
+          "context": ""
+        },
+        {
+          "text": "啊！你们干什么！光天化日之下居然敢摸我！耍流氓啊！",
+          "chapter": 1,
+          "context": ""
+        },
+        {
+          "text": "刘欣，律师。我的特长是制定规则。",
+          "chapter": 2,
+          "context": ""
+        },
+        {
+          "text": "哈哈哈哈！苏瑶！你这个装腔作势的女人！你就要死了！看看你现在多狼狈！",
+          "chapter": 2,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "null",
+        "height": "null",
+        "build": "纤细",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "null",
+        "outfit_style": "null",
+        "accessories": [],
+        "aura": "阴郁刻薄",
+        "typical_expression": "冰冷讥讽",
+        "posture": null,
+        "portrait_prompt_cn": "一位女性，null岁左右，null肌肤，null，眼神null，null眼睛，nullnullnull，身材纤细，身穿null，气质阴郁刻薄，表情冰冷讥讽",
+        "portrait_prompt_en": "A female character, in their nulls, null skin, null, null eyes, null null null hair, slender build, wearing null, 阴郁刻薄 aura, 冰冷讥讽 expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "前老板",
+      "name": "前老板",
+      "aliases": [],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "身着笔挺西装的中年男人，留着打理得一丝不苟的油头",
+      "personality": [
+        "尖酸刻薄",
+        "轻蔑傲慢",
+        "暴躁易怒"
+      ],
+      "abilities": [
+        "以幻象形态显现",
+        "用尖锐言语嘲讽打击他人"
+      ],
+      "background": "主角曾经的老板，是主角内心愤怒投射出的幻象，在主角接纳自我后彻底消散",
+      "is_refined": true,
+      "first_appearance": 4,
+      "last_appearance": 4,
+      "appearance_count": 1,
+      "appearance_chapters": [
+        4
+      ],
+      "dialogue_count": 3,
+      "key_dialogues": [
+        {
+          "text": "垃圾！彻头彻尾的垃圾！",
+          "chapter": 4,
+          "context": ""
+        },
+        {
+          "text": "我，我早就说过，你就是一滩扶不上墙的烂泥！",
+          "chapter": 4,
+          "context": ""
+        },
+        {
+          "text": "看看人家是怎么做的！创意、逻辑、可执行性。哪一点不比你强一百倍？你写的这些东西，狗屁不通！",
+          "chapter": 4,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "中年",
+        "height": null,
+        "build": null,
+        "skin_tone": null,
+        "face_shape": null,
+        "eyes": null,
+        "eye_color": null,
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": null,
+        "hair_style": "油头",
+        "hair_color": null,
+        "default_outfit": "西装",
+        "outfit_style": "正式职业",
+        "accessories": [],
+        "aura": "傲慢刻薄",
+        "typical_expression": "轻蔑嘲讽",
+        "posture": null,
+        "portrait_prompt_cn": "一位男性，中年岁左右，油头，身穿西装，气质傲慢刻薄，表情轻蔑嘲讽",
+        "portrait_prompt_en": "A male character, in their 中年s, 油头 hair, wearing 西装, 傲慢刻薄 aura, 轻蔑嘲讽 expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    },
+    {
+      "id": "科室主任",
+      "name": "科室主任",
+      "aliases": [
+        "胡芳的导师"
+      ],
+      "type": "minor",
+      "gender": "男",
+      "species": "人类",
+      "affiliation": null,
+      "title": null,
+      "appearance": "null",
+      "personality": [
+        "严苛嘲讽",
+        "明事理",
+        "恪守原则"
+      ],
+      "abilities": [
+        "以愤怒幻象形态现身",
+        "点醒胡芳直面愧疚并给予成长认可"
+      ],
+      "background": "胡芳的导师与科室主任，是胡芳因内心愧疚所具象化诞生的愤怒幻象",
+      "is_refined": true,
+      "first_appearance": 4,
+      "last_appearance": 4,
+      "appearance_count": 1,
+      "appearance_chapters": [
+        4
+      ],
+      "dialogue_count": 3,
+      "key_dialogues": [
+        {
+          "text": "胡芳，你在干什么？连个出血点都找不到吗？",
+          "chapter": 4,
+          "context": ""
+        },
+        {
+          "text": "你的手在抖什么？心理素质这么差，当初是怎么当上医生的？这个病人，就死在你的无能和犹豫上！",
+          "chapter": 4,
+          "context": ""
+        },
+        {
+          "text": "医学救不了所有人，但记住每个逝者的名字，是生者的责任。你合格了。",
+          "chapter": 4,
+          "context": ""
+        }
+      ],
+      "character_arc": null,
+      "design_prompt": null,
+      "design_notes": null,
+      "visual_profile": {
+        "age_range": "null",
+        "height": "null",
+        "build": "null",
+        "skin_tone": "null",
+        "face_shape": "null",
+        "eyes": "null",
+        "eye_color": "null",
+        "nose": null,
+        "lips": null,
+        "distinguishing_marks": [],
+        "hair_length": "null",
+        "hair_style": "null",
+        "hair_color": "null",
+        "default_outfit": "null",
+        "outfit_style": "null",
+        "accessories": [],
+        "aura": "null",
+        "typical_expression": "null",
+        "posture": null,
+        "portrait_prompt_cn": "一位男性，null岁左右，null肌肤，null，眼神null，null眼睛，nullnullnull，身材null，身穿null，气质null，表情null",
+        "portrait_prompt_en": "A male character, in their nulls, null skin, null, null eyes, null null null hair, null build, wearing null, null aura, null expression",
+        "full_body_prompt_cn": null,
+        "full_body_prompt_en": null
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "from": "钱铁成",
+      "to": "张月明",
+      "type": "spouse",
+      "description": "二人为结发夫妻，相依为命，共同惦念着牺牲的儿子，钱铁成曾为守护张月明在试炼中做出妥协选择",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "刘天铎",
+      "to": "胡芳",
+      "type": "ally",
+      "description": "二人是反抗系统试炼的核心伙伴，理念高度一致，互相配合带领其他普通玩家绝境求生、反抗高等文明的操控",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "刘天铎",
+      "to": "李大明",
+      "type": "ally",
+      "description": "同为被卷入试炼的普通玩家，彼此信任，共同在系统的规则下抱团求生",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "刘天铎",
+      "to": "张伟",
+      "type": "ally",
+      "description": "同为被卷入试炼的普通玩家，在前期试炼中共同抵御系统的压迫",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "系统",
+      "to": "苏瑶",
+      "type": "ally",
+      "description": "苏瑶是系统安插在玩家内部的卧底，伪装成投行高管暗中监视玩家、破坏团队团结，协助系统完成试炼数据收集",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "系统",
+      "to": "刘欣",
+      "type": "ally",
+      "description": "刘欣在惨死之后被系统复活，成为系统的监视者，以复活资格胁迫其他玩家完成对决，协助系统操控试炼进程",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "g731观测者",
+      "to": "系统",
+      "type": "ally",
+      "description": "G-731观测者启动地球文明等级考核，系统作为考核执行者主持生存试炼，二者共同将人类作为实验样本收集数据",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "刘天铎",
+      "to": "系统",
+      "type": "enemy",
+      "description": "系统将人类作为实验样本主持死亡试炼，刘天铎带领玩家反抗系统的操控与压迫，双方立场完全对立",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "胡芳",
+      "to": "系统",
+      "type": "enemy",
+      "description": "系统将人类当作小白鼠进行试炼，胡芳与刘天铎一同带领玩家反抗系统的规则屠戮，双方互为死敌",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "刘天铎",
+      "to": "苏瑶",
+      "type": "enemy",
+      "description": "苏瑶作为系统卧底暗中破坏玩家的团结，背叛同伴协助系统抹杀玩家，被刘天铎等玩家视为背叛者",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "刘天铎",
+      "to": "前老板",
+      "type": "enemy",
+      "description": "前老板是刘天铎因失业产生的愤怒投射幻象，不断贬低否定刘天铎的能力，是刘天铎内心的心魔",
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "胡芳",
+      "to": "科室主任",
+      "type": "enemy",
+      "description": "科室主任是胡芳因过往医疗失误愧疚具象的愤怒幻象，起初指责胡芳无能害死病人，最终认可胡芳合格后消散",
+      "is_mutual": false,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "李大明",
+      "to": "王德发",
+      "type": "rival",
+      "description": "李大明曾指出王德发违规使用按摩椅运快递破坏规则，后续二人进行吃东西的试炼对决，互为对手",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "周晓晓",
+      "to": "王德发",
+      "type": "enemy",
+      "description": "周晓晓将王德发视为自己最厌恶的人，在被抹杀前提交申请要求系统抹杀王德发",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "苏瑶",
+      "to": "李大明",
+      "type": "enemy",
+      "description": "苏瑶试图拉拢李大明背叛其他玩家，被李大明拒绝后立场彻底对立",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "张伟",
+      "to": "刘天铎",
+      "type": "rival",
+      "description": "张伟在试炼关卡中与刘天铎展开对决，双方需要在7层楼中寻找不属于户主的物品，先找到四样者获胜",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    },
+    {
+      "from": "钱铁成",
+      "to": "刘欣",
+      "type": "enemy",
+      "description": "刘欣以张月明的复活资格和健康状态要挟钱铁成完成对决，钱铁成对其充满敌意",
+      "is_mutual": true,
+      "strength": 1,
+      "start_chapter": null,
+      "change_events": []
+    }
+  ],
+  "merge_logs": [],
+  "filtered_characters": [
+    {
+      "name": "小混混",
+      "appearances": 1,
+      "dialogues": 1,
+      "reason": "出场1章,对白1条,不满足保留条件"
+    },
+    {
+      "name": "老大爷和老伴",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "甲壳豹",
+      "appearances": 1,
+      "dialogues": 1,
+      "reason": "出场1章,对白1条,不满足保留条件"
+    },
+    {
+      "name": "蓝夹克青年",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "鸭舌帽男人",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "家庭主妇",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "学者",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "轮椅老太太",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "守卫者机器人",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "钱大妈",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "保安李大叔",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "张磊",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    },
+    {
+      "name": "钱卫国",
+      "appearances": 1,
+      "dialogues": 0,
+      "reason": "出场1章,对白0条,不满足保留条件"
+    }
+  ]
+}

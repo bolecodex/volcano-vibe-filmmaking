@@ -25,6 +25,7 @@ from .character import (
     MergeLog,
     FilteredCharacter,
     CharacterState,
+    VisualProfile,  # 角色视觉档案
 )
 
 # 叙事结构相关
@@ -175,6 +176,7 @@ __all__ = [
     "MergeLog",
     "FilteredCharacter",
     "CharacterState",
+    "VisualProfile",
     # Narrative
     "ActType",
     "Act",

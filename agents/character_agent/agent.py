@@ -106,22 +106,34 @@ class CharacterAgent:
     
     def _create_agent(self):
         """创建 DeepAgent"""
-        from deepagents import create_deep_agent
-        from deepagents.backends import FilesystemBackend
+        self._log("   [DEBUG] 正在导入 deepagents...")
+        try:
+            from deepagents import create_deep_agent
+            from deepagents.backends import FilesystemBackend
+            self._log("   [DEBUG] deepagents 导入成功")
+        except ImportError as e:
+            self._log(f"   ⚠️ deepagents 未安装: {e}")
+            self._log("   将使用直接执行模式（无 Agent）")
+            self.agent = None
+            return
         
         # 创建工具
+        self._log("   [DEBUG] 正在创建工具...")
         tools = create_agent_tools(self)
         
         # 配置后端
+        self._log("   [DEBUG] 正在配置后端...")
         backend = FilesystemBackend(root_dir=str(self.output_manager.root_dir))
         
         # 创建 agent
+        self._log("   [DEBUG] 正在创建 DeepAgent...")
         self.agent = create_deep_agent(
             model=self.llm,
             tools=tools,
             system_prompt=AGENT_SYSTEM_PROMPT,
             backend=backend
         )
+        self._log("   [DEBUG] DeepAgent 创建完成")
     
     # ========================================================================
     # 公共接口
@@ -137,8 +149,6 @@ class CharacterAgent:
         Returns:
             处理结果
         """
-        from langchain_core.messages import HumanMessage
-        
         self._log("\n" + "=" * 60)
         self._log("👤 人物信息提取 DeepAgent 启动 (LLM 驱动)")
         self._log("=" * 60)
@@ -153,6 +163,13 @@ class CharacterAgent:
         # 重置状态
         self.extractor.state = CharacterState()
         self.messages = []
+        
+        # 如果 deepagents 未安装，使用直接执行模式
+        if self.agent is None:
+            self._log("⚠️ 使用直接执行模式（无 DeepAgent）")
+            return self._process_direct()
+        
+        from langchain_core.messages import HumanMessage
         
         # 构建任务描述
         task = """从章节中提取角色信息。
@@ -169,6 +186,7 @@ class CharacterAgent:
 
 开始处理。"""
         
+        self._log("📤 正在调用 DeepAgent...")
         # 调用 Agent
         messages = [HumanMessage(content=task)]
         result = self.agent.invoke({"messages": messages})
@@ -190,6 +208,57 @@ class CharacterAgent:
             "success": True,
             "state": self.extractor.state.to_dict(),
             "agent_response": result
+        }
+    
+    def _process_direct(self) -> Dict[str, Any]:
+        """
+        直接执行模式（无 DeepAgent）
+        
+        按顺序执行所有提取步骤。
+        
+        Returns:
+            处理结果
+        """
+        self._log("📂 Step 1: 加载章节...")
+        load_result = self.extractor.load_chapters_from_project()
+        self._log(f"   加载了 {load_result['chapter_count']} 个章节")
+        
+        self._log("📝 Step 2: 逐章节提取角色...")
+        extract_result = self.extractor.extract_all()
+        self._log(f"   发现 {len(self.extractor.state.characters)} 个角色")
+        
+        self._log("🔍 Step 3: 过滤一次性角色...")
+        filter_result = self.extractor.filter_one_time_characters()
+        self._log(f"   过滤了 {filter_result['filtered_count']} 个角色")
+        
+        self._log("✨ Step 4: 精炼角色描述...")
+        refine_result = self.extractor.refine_all_characters()
+        self._log(f"   精炼了 {refine_result.get('refined', 0)} 个角色")
+        
+        self._log("🔄 Step 5: 最终去重检查...")
+        dedup_result = self.extractor.final_dedup_check()
+        self._log(f"   合并了 {dedup_result.get('duplicates_found', 0)} 对重复角色")
+        
+        self._log("🏷️ Step 6: 角色分类...")
+        classify_result = self.extractor.classify_characters()
+        self._log(f"   分类了 {classify_result.get('classified_count', 0)} 个角色")
+        
+        self._log("🔗 Step 7: 分析关系...")
+        rel_result = self.extractor.analyze_relationships()
+        self._log(f"   发现 {rel_result.get('relationships_found', 0)} 个关系")
+        
+        self._log("💾 Step 8: 保存结果...")
+        save_result = self.extractor.save_results()
+        self._log(f"   保存到: {save_result.get('output_file', 'N/A')}")
+        
+        self._log("\n" + "=" * 60)
+        self._log("✅ 处理完成")
+        self._log("=" * 60)
+        
+        return {
+            "success": True,
+            "state": self.extractor.state.to_dict(),
+            "mode": "direct"
         }
     
     def stream_process(self):
