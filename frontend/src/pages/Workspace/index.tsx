@@ -12,7 +12,6 @@ import { Upload, Loader2, ArrowLeft } from 'lucide-react';
 import WorkflowSidebar from './components/WorkflowSidebar';
 import ChapterGrid from './components/ChapterGrid';
 import ChapterSlidePanel, { PanelHandle } from './components/ChapterSlidePanel';
-import ProcessingOverlay from './components/ProcessingOverlay';
 import CharacterPanel from './components/CharacterPanel';
 import WorldbuildingPanel from './components/WorldbuildingPanel';
 import NarrativePanel from './components/NarrativePanel';
@@ -318,6 +317,21 @@ export default function WorkspacePage() {
     }
   }, [handleOpenScreenplayConfig, handleStartStoryboard, handleStartStyleAnchor]);
 
+  // 查看任务详情 - 跳转到任务进度页面
+  const handleViewTaskDetail = useCallback((taskId: string, taskType: string) => {
+    // 将任务类型转换为后端格式
+    const taskTypeMap: Record<string, string> = {
+      'characters': 'character_extraction',
+      'worldbuilding': 'worldbuilding_extraction',
+      'narrative': 'narrative_extraction',
+      'screenplay': 'screenplay_generation',
+      'storyboard': 'storyboard_generation',
+      'style': 'style_anchor',
+    };
+    const backendTaskType = taskTypeMap[taskType] || taskType;
+    navigate(`/task-progress?taskId=${taskId}&taskType=${backendTaskType}&path=${encodeURIComponent(projectPath || '')}`);
+  }, [navigate, projectPath]);
+
   // 检查是否需要显示初始化界面
   useEffect(() => {
     if (currentProject && !currentProject.project) {
@@ -495,7 +509,8 @@ export default function WorkspacePage() {
           onSubTaskClick={handleSubTaskClick}
           onStepClick={handleStepClick}
           onStartStep={handleStartStep}
-          disabled={taskProgress.isProcessing}
+          onViewTaskDetail={handleViewTaskDetail}
+          disabled={taskProgress.hasActiveTasks}
           runningTasks={taskProgress.parallelTasks}
         />
 
@@ -510,8 +525,8 @@ export default function WorkspacePage() {
             onChapterClick={slidePanel.openPanel}
             onResplit={handleResplit}
             onStartAnalysis={handleStartAnalysis}
-            canStartAnalysis={hasChapters && !taskProgress.isProcessing}
-            isAnalyzing={taskProgress.isProcessing}
+            canStartAnalysis={hasChapters && !taskProgress.hasActiveTasks}
+            isAnalyzing={taskProgress.hasActiveTasks}
           />
         ) : (
           // 空状态 - 等待章节切割
@@ -576,11 +591,6 @@ export default function WorkspacePage() {
         onNext={slidePanel.goToNext}
       />
 
-        {/* AI处理蒙层 */}
-        <ProcessingOverlay 
-          state={taskProgress} 
-          parallelTasks={taskProgress.parallelTasksWithLogs}
-        />
       </div>
 
       {/* 角色管理面板 */}
@@ -630,7 +640,7 @@ export default function WorkspacePage() {
         isOpen={isScreenplayConfigOpen}
         onClose={() => setIsScreenplayConfigOpen(false)}
         onConfirm={handleConfirmScreenplayConfig}
-        isLoading={taskProgress.isProcessing}
+        isLoading={taskProgress.hasActiveTasks}
       />
 
       {/* 确认弹窗 */}

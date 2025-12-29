@@ -20,21 +20,23 @@ export interface StoredTask {
 export const TASK_TYPE_MAP: Record<string, TaskTypeEnum> = {
   'characters': 'character_extraction',
   'worldbuilding': 'worldbuilding_extraction',
-  'narrative': 'narrative_analysis',
+  'narrative': 'narrative_extraction',
   'screenplay': 'screenplay_generation',
   'storyboard': 'storyboard_generation',
-  'style': 'style_extraction',
+  'style': 'style_anchor',
   'voice': 'voice_extraction',
 };
 
 // 反向映射：API taskType 到前端 taskType
-export const REVERSE_TASK_TYPE_MAP: Record<TaskTypeEnum, string> = {
+export const REVERSE_TASK_TYPE_MAP: Record<string, string> = {
   'character_extraction': 'characters',
   'worldbuilding_extraction': 'worldbuilding',
-  'narrative_analysis': 'narrative',
+  'narrative_extraction': 'narrative',
+  'narrative_analysis': 'narrative', // 兼容旧的类型名
   'screenplay_generation': 'screenplay',
   'storyboard_generation': 'storyboard',
-  'style_extraction': 'style',
+  'style_anchor': 'style',
+  'style_extraction': 'style', // 兼容旧的类型名
   'voice_extraction': 'voice',
 };
 

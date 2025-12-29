@@ -16,7 +16,10 @@ import {
   Clock,
   FileText,
   RefreshCw,
-  Palette
+  Palette,
+  Users,
+  Globe,
+  BookOpen
 } from 'lucide-react';
 import { api } from '@/services/api';
 
@@ -27,10 +30,28 @@ const TASK_CONFIG: Record<string, {
   color: string;
   gradient: string;
 }> = {
+  'character_extraction': {
+    name: '角色提取',
+    icon: <Users size={24} />,
+    color: 'violet',
+    gradient: 'from-violet-500 to-purple-500',
+  },
+  'worldbuilding_extraction': {
+    name: '世界观分析',
+    icon: <Globe size={24} />,
+    color: 'blue',
+    gradient: 'from-blue-500 to-indigo-500',
+  },
+  'narrative_extraction': {
+    name: '叙事结构分析',
+    icon: <BookOpen size={24} />,
+    color: 'emerald',
+    gradient: 'from-emerald-500 to-teal-500',
+  },
   'screenplay_generation': {
     name: '剧情改编',
     icon: <Film size={24} />,
-    color: 'violet',
+    color: 'rose',
     gradient: 'from-rose-500 to-orange-500',
   },
   'storyboard_generation': {
@@ -71,6 +92,7 @@ export default function TaskProgressPage() {
   const [error, setError] = useState<string | null>(null);
   const [startTime] = useState(() => new Date());
   const [elapsedTime, setElapsedTime] = useState(0);
+  const [autoReturnCountdown, setAutoReturnCountdown] = useState<number | null>(null);
   
   const logContainerRef = useRef<HTMLDivElement>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
@@ -105,6 +127,25 @@ export default function TaskProgressPage() {
       return () => clearInterval(timer);
     }
   }, [status, startTime]);
+
+  // 任务完成后自动返回工作区
+  useEffect(() => {
+    if (status === 'completed') {
+      // 开始5秒倒计时
+      setAutoReturnCountdown(5);
+      const timer = setInterval(() => {
+        setAutoReturnCountdown(prev => {
+          if (prev === null || prev <= 1) {
+            clearInterval(timer);
+            handleBack();
+            return null;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+  }, [status]);
 
   // 订阅任务进度
   useEffect(() => {
@@ -332,15 +373,22 @@ export default function TaskProgressPage() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <CheckCircle2 size={20} className="text-emerald-400" />
-                    <span className="text-sm font-medium text-emerald-400">
-                      任务已成功完成！
-                    </span>
+                    <div>
+                      <span className="text-sm font-medium text-emerald-400">
+                        任务已成功完成！
+                      </span>
+                      {autoReturnCountdown !== null && (
+                        <span className="text-xs text-emerald-400/70 ml-2">
+                          {autoReturnCountdown} 秒后自动返回工作区...
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <button
                     onClick={handleViewResult}
                     className={`px-4 py-2 bg-gradient-to-r ${taskConfig.gradient} text-white text-sm font-medium rounded-lg hover:opacity-90 transition-opacity flex items-center gap-2`}
                   >
-                    查看结果
+                    立即返回
                     <ArrowLeft size={14} className="rotate-180" />
                   </button>
                 </div>
@@ -384,15 +432,29 @@ export default function TaskProgressPage() {
               返回工作区
             </button>
             
-            {status === 'failed' && (
-              <button
-                onClick={() => window.location.reload()}
-                className="px-4 py-2 bg-zinc-700 text-white text-sm rounded-lg hover:bg-zinc-600 transition-colors flex items-center gap-2"
-              >
-                <RefreshCw size={14} />
-                重试
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {status === 'failed' && (
+                <button
+                  onClick={() => window.location.reload()}
+                  className="px-4 py-2 bg-zinc-700 text-white text-sm rounded-lg hover:bg-zinc-600 transition-colors flex items-center gap-2"
+                >
+                  <RefreshCw size={14} />
+                  重试
+                </button>
+              )}
+              
+              {(status === 'running' || status === 'pending') && (
+                <button
+                  onClick={handleBack}
+                  className="px-4 py-2 bg-blue-500/20 text-blue-400 text-sm rounded-lg 
+                           hover:bg-blue-500/30 transition-colors flex items-center gap-2
+                           border border-blue-500/30"
+                >
+                  <ArrowLeft size={14} />
+                  后台运行
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>

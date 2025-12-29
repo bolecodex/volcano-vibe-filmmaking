@@ -146,10 +146,12 @@ export type TaskStatusEnum = 'pending' | 'running' | 'completed' | 'failed' | 'c
 export type TaskTypeEnum = 
   | 'character_extraction'
   | 'worldbuilding_extraction'
-  | 'narrative_analysis'
+  | 'narrative_extraction'
+  | 'narrative_analysis'  // 兼容旧名称
   | 'screenplay_generation'
   | 'storyboard_generation'
   | 'style_extraction'
+  | 'style_anchor'
   | 'voice_extraction';
 
 // 任务信息
