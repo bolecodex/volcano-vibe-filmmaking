@@ -19,7 +19,7 @@ import {
   REVERSE_TASK_TYPE_MAP,
   type StoredTask,
 } from '@/services/taskStorage';
-import type { ProcessingState, LogEntry, TaskInfo, TaskTypeEnum } from '@/types/workflow';
+import type { ProcessingState, LogEntry, TaskInfo, TaskTypeEnum, ParallelTaskWithLogs, TaskProgressDetail } from '@/types/workflow';
 import type { ScreenplayGenerateRequest } from '@/types/screenplay';
 
 // 任务名称映射
@@ -46,7 +46,14 @@ const TASK_DESCRIPTIONS: Record<string, string> = {
   'voice': '正在生成配音角色档案...',
 };
 
-// 单个并发任务的状态
+// agent_id 到任务类型的映射
+const AGENT_ID_TO_TASK_TYPE: Record<string, string> = {
+  'characters': 'characters',
+  'worldbuilding': 'worldbuilding',
+  'narrative': 'narrative',
+};
+
+// 单个并发任务的状态（兼容旧接口）
 interface ParallelTaskState {
   taskType: string;
   taskId: string | null;
@@ -68,6 +75,7 @@ interface UseTaskProgressReturn extends ProcessingState {
   startMultipleTasks: (taskTypes: string[]) => Promise<void>;
   cancelCurrentTask: () => void;
   parallelTasks: ParallelTaskState[];
+  parallelTasksWithLogs: ParallelTaskWithLogs[];  // 带独立日志的并行任务
   resumePendingTasks: () => Promise<void>;
   hasActiveTasks: boolean;
 }
@@ -88,6 +96,9 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
 
   // 并发任务状态
   const [parallelTasks, setParallelTasks] = useState<ParallelTaskState[]>([]);
+  
+  // 带独立日志的并发任务状态
+  const [parallelTasksWithLogs, setParallelTasksWithLogs] = useState<ParallelTaskWithLogs[]>([]);
 
   // 多个 EventSource 的引用（用于并发任务）
   const eventSourcesRef = useRef<Map<string, EventSource>>(new Map());
@@ -136,6 +147,53 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
     setParallelTasks(prev => prev.map(task =>
       task.taskType === taskType ? { ...task, ...updates } : task
     ));
+    // 同步更新带日志的任务状态
+    setParallelTasksWithLogs(prev => prev.map(task =>
+      task.taskType === taskType ? { ...task, ...updates } : task
+    ));
+  }, []);
+
+  // 为特定任务添加日志
+  const addLogToTask = useCallback((
+    taskType: string, 
+    message: string, 
+    level: LogEntry['level'] = 'info'
+  ) => {
+    const logEntry: LogEntry = {
+      timestamp: new Date().toISOString(),
+      message,
+      level,
+    };
+    
+    // 添加到全局日志
+    setState(prev => ({
+      ...prev,
+      logs: [...prev.logs, logEntry],
+    }));
+    
+    // 添加到特定任务的日志
+    setParallelTasksWithLogs(prev => prev.map(task =>
+      task.taskType === taskType 
+        ? { ...task, logs: [...task.logs, logEntry] } 
+        : task
+    ));
+  }, []);
+
+  // 更新带日志的并发任务状态（包含详细信息）
+  const updateParallelTaskWithDetail = useCallback((
+    taskType: string,
+    updates: Partial<ParallelTaskWithLogs>
+  ) => {
+    setParallelTasksWithLogs(prev => prev.map(task =>
+      task.taskType === taskType ? { ...task, ...updates } : task
+    ));
+    // 同步更新基础状态
+    const { logs, detail, ...basicUpdates } = updates;
+    if (Object.keys(basicUpdates).length > 0) {
+      setParallelTasks(prev => prev.map(task =>
+        task.taskType === taskType ? { ...task, ...basicUpdates } : task
+      ));
+    }
   }, []);
 
   // 启动单个任务的 API 调用
@@ -184,25 +242,41 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
 
     return new Promise<boolean>((resolve) => {
       const eventSource = api.subscribeTaskProgress(taskId, {
-        onProgress: (data) => {
+        onProgress: (data: any) => {
           if (isCancelledRef.current) {
             closeEventSource(taskType);
             resolve(false);
             return;
           }
 
-          updateParallelTask(taskType, {
+          // 获取 agent_id，用于区分不同的并行任务
+          const agentId = data.agent_id;
+          const targetTaskType = agentId ? (AGENT_ID_TO_TASK_TYPE[agentId] || taskType) : taskType;
+          const targetTaskName = TASK_NAMES[targetTaskType] || taskName;
+
+          // 更新基础状态
+          updateParallelTask(targetTaskType, {
             progress: data.progress,
             description: data.current_step || taskDescription,
             status: 'running',
           });
 
+          // 更新带日志的任务状态（包含详细信息）
+          updateParallelTaskWithDetail(targetTaskType, {
+            progress: data.progress,
+            description: data.current_step || taskDescription,
+            status: 'running',
+            detail: data.detail,
+          });
+
+          // 添加日志到特定任务
           if (data.current_step) {
-            addLog(`[${taskName}] ${data.current_step}`);
+            addLogToTask(targetTaskType, data.current_step);
           }
         },
         onComplete: () => {
           addLog(`✅ 任务完成: ${taskName}`);
+          addLogToTask(taskType, `✅ ${taskName}完成`);
           updateParallelTask(taskType, {
             status: 'completed',
             progress: 100,
@@ -215,6 +289,7 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
         },
         onError: (error) => {
           addLog(`❌ 任务失败: ${taskName} - ${error}`, 'error');
+          addLogToTask(taskType, `❌ 任务失败: ${error}`, 'error');
           updateParallelTask(taskType, {
             status: 'failed',
           });
@@ -227,7 +302,7 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
 
       eventSourcesRef.current.set(taskType, eventSource);
     });
-  }, [addLog, closeEventSource, updateParallelTask]);
+  }, [addLog, addLogToTask, closeEventSource, updateParallelTask, updateParallelTaskWithDetail]);
 
   // 并发执行单个任务（返回 Promise）
   const executeTaskConcurrent = useCallback(async (taskType: string): Promise<boolean> => {
@@ -468,7 +543,19 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
       status: 'pending' as const,
     }));
 
+    // 初始化带日志的并发任务状态
+    const initialTasksWithLogs: ParallelTaskWithLogs[] = taskTypes.map(taskType => ({
+      taskType,
+      taskId: null,
+      name: TASK_NAMES[taskType] || taskType,
+      description: TASK_DESCRIPTIONS[taskType] || '等待中...',
+      progress: 0,
+      status: 'pending' as const,
+      logs: [],  // 每个任务独立的日志数组
+    }));
+
     setParallelTasks(initialTasks);
+    setParallelTasksWithLogs(initialTasksWithLogs);
 
     setState({
       isProcessing: true,
@@ -509,6 +596,7 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
     // 清理并发任务状态（延迟清理，让 UI 有时间显示最终状态）
     setTimeout(() => {
       setParallelTasks([]);
+      setParallelTasksWithLogs([]);
     }, 3000);
   }, [addLog, executeTaskConcurrent]);
 
@@ -678,7 +766,9 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
     startMultipleTasks,
     cancelCurrentTask,
     parallelTasks,
+    parallelTasksWithLogs,
     resumePendingTasks,
     hasActiveTasks,
   };
 }
+

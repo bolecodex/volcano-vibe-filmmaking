@@ -90,16 +90,34 @@ class WorldbuildingExtractor:
         """设置 LLM 实例"""
         self.llm = llm
     
-    def _report_progress(self, progress: int, message: str, step: str = "worldbuilding"):
-        """报告进度"""
+    def _report_progress(
+        self, 
+        progress: int, 
+        message: str, 
+        step: str = "worldbuilding",
+        detail: Dict[str, Any] = None
+    ):
+        """
+        报告进度
+        
+        Args:
+            progress: 进度百分比 (0-100)
+            message: 进度消息
+            step: 当前步骤标识
+            detail: 详细信息字典
+        """
         if self.progress_callback:
-            self.progress_callback({
+            data = {
                 "type": "progress",
                 "phase": "analysis",
                 "step": step,
+                "agent_id": "worldbuilding",  # 标识当前 agent
                 "message": message,
                 "progress": progress
-            })
+            }
+            if detail:
+                data["detail"] = detail
+            self.progress_callback(data)
     
     # ========================================================================
     # 初始化方法
@@ -1226,12 +1244,18 @@ class WorldbuildingExtractor:
         from concurrent.futures import ThreadPoolExecutor, as_completed
         import time
         import traceback
+        import threading
         
         print("\n[DEBUG] ========== run_full_analysis() 开始 ==========", flush=True)
         start_time = time.time()
         
         # 报告开始进度
-        self._report_progress(46, "开始世界观分析...")
+        self._report_progress(
+            46, 
+            "🌍 开始世界观分析...",
+            "worldbuilding",
+            {"current_step": "init"}
+        )
         
         results = {
             "layer1": {"status": "pending"},
@@ -1243,13 +1267,23 @@ class WorldbuildingExtractor:
         try:
             # 检测小说类型
             print("\n[DEBUG] 🔍 检测小说类型...", flush=True)
-            self._report_progress(47, "正在检测小说类型...")
+            self._report_progress(
+                47, 
+                "🔍 正在检测小说类型...",
+                "worldbuilding",
+                {"current_step": "detect_type"}
+            )
             type_start = time.time()
             type_result = self.detect_novel_type()
             if "error" not in type_result:
                 results["novel_type"] = self.state.detected_novel_type
                 print(f"[DEBUG]   类型: {self.state.detected_novel_type} (耗时: {time.time()-type_start:.2f}s)", flush=True)
-                self._report_progress(48, f"检测到小说类型: {self.state.detected_novel_type}")
+                self._report_progress(
+                    48, 
+                    f"✅ 检测到小说类型: {self.state.detected_novel_type}",
+                    "worldbuilding",
+                    {"detected_type": self.state.detected_novel_type, "current_step": "type_detected"}
+                )
             else:
                 print(f"[DEBUG]   类型检测失败: {type_result.get('error')}", flush=True)
             
@@ -1260,40 +1294,77 @@ class WorldbuildingExtractor:
             chapters = self.get_chapter_list()
             total_chapters = len(chapters)
             print(f"[DEBUG]   共 {total_chapters} 个章节需要处理", flush=True)
-            self._report_progress(49, f"第一层分析: 共 {total_chapters} 个章节...")
+            self._report_progress(
+                49, 
+                f"📖 [第一层] 开始分析 {total_chapters} 个章节的世界观线索...",
+                "worldbuilding",
+                {"layer": 1, "total_chapters": total_chapters, "current_step": "layer1_start"}
+            )
             
             def extract_clues(chapter_id):
                 return self.extract_chapter_clues(chapter_id)
             
+            # 使用锁保护进度计数
+            lock = threading.Lock()
+            processed_count = [0]
+            failed_count = [0]
+            
             with ThreadPoolExecutor(max_workers=30) as executor:
                 futures = {executor.submit(extract_clues, ch["index"]): ch["index"] for ch in chapters}
-                processed = 0
-                failed = 0
                 for future in as_completed(futures):
                     chapter_id = futures[future]
                     try:
                         result = future.result()
-                        if "error" not in result:
-                            processed += 1
-                            print(f"[DEBUG]   ✓ 章节 {chapter_id} 完成 ({processed}/{total_chapters})", flush=True)
-                            # 计算第一层进度 (49-53)
-                            layer1_progress = 49 + int((processed / total_chapters) * 4)
-                            self._report_progress(layer1_progress, f"第一层: 章节 {chapter_id} 完成 ({processed}/{total_chapters})")
-                        else:
-                            failed += 1
-                            print(f"[DEBUG]   ✗ 章节 {chapter_id} 失败: {result.get('error', '未知错误')[:50]}", flush=True)
+                        with lock:
+                            if "error" not in result:
+                                processed_count[0] += 1
+                                processed = processed_count[0]
+                                print(f"[DEBUG]   ✓ 章节 {chapter_id} 完成 ({processed}/{total_chapters})", flush=True)
+                                # 计算第一层进度 (49-53)
+                                layer1_progress = 49 + int((processed / total_chapters) * 4)
+                                self._report_progress(
+                                    layer1_progress, 
+                                    f"📖 [第一层] 章节 {chapter_id} 完成 ({processed}/{total_chapters})",
+                                    "worldbuilding",
+                                    {
+                                        "layer": 1,
+                                        "current_chapter": chapter_id,
+                                        "processed": processed,
+                                        "total_chapters": total_chapters,
+                                        "current_step": "layer1_chapter"
+                                    }
+                                )
+                            else:
+                                failed_count[0] += 1
+                                print(f"[DEBUG]   ✗ 章节 {chapter_id} 失败: {result.get('error', '未知错误')[:50]}", flush=True)
                     except Exception as e:
-                        failed += 1
+                        with lock:
+                            failed_count[0] += 1
                         print(f"[DEBUG]   ✗ 章节 {chapter_id} 异常: {str(e)[:50]}", flush=True)
             
+            processed = processed_count[0]
+            failed = failed_count[0]
             results["layer1"] = {
                 "status": "completed",
                 "processed": processed,
                 "failed": failed,
                 "total": total_chapters
             }
-            print(f"[DEBUG]   第一层完成: {processed}/{total_chapters} 成功 (耗时: {time.time()-layer1_start:.2f}s)", flush=True)
-            self._report_progress(53, f"第一层完成: {processed}/{total_chapters} 成功")
+            layer1_duration = time.time() - layer1_start
+            print(f"[DEBUG]   第一层完成: {processed}/{total_chapters} 成功 (耗时: {layer1_duration:.2f}s)", flush=True)
+            self._report_progress(
+                53, 
+                f"✅ [第一层] 完成: {processed}/{total_chapters} 章节分析成功",
+                "worldbuilding",
+                {
+                    "layer": 1,
+                    "processed": processed,
+                    "failed": failed,
+                    "total_chapters": total_chapters,
+                    "duration": round(layer1_duration, 1),
+                    "current_step": "layer1_done"
+                }
+            )
             
             # 第二层：并发整合所有分组
             print("\n[DEBUG] 📊 第二层: 整合分组...", flush=True)
@@ -1301,59 +1372,122 @@ class WorldbuildingExtractor:
             self.state.current_layer = 2
             num_groups = self.state.num_groups
             print(f"[DEBUG]   共 {num_groups} 个分组需要处理", flush=True)
-            self._report_progress(54, f"第二层分析: 共 {num_groups} 个分组...")
+            self._report_progress(
+                54, 
+                f"📚 [第二层] 开始整合 {num_groups} 个分组...",
+                "worldbuilding",
+                {"layer": 2, "num_groups": num_groups, "current_step": "layer2_start"}
+            )
             
             def consolidate(group_id):
                 return self.consolidate_group(group_id)
             
+            # 重置计数器
+            processed_count[0] = 0
+            failed_count[0] = 0
+            
             with ThreadPoolExecutor(max_workers=10) as executor:
                 futures = {executor.submit(consolidate, gid): gid for gid in range(num_groups)}
-                processed = 0
-                failed = 0
                 for future in as_completed(futures):
                     group_id = futures[future]
                     try:
                         result = future.result()
-                        if "error" not in result:
-                            processed += 1
-                            print(f"[DEBUG]   ✓ 分组 {group_id} 完成 ({processed}/{num_groups})", flush=True)
-                            # 计算第二层进度 (54-57)
-                            layer2_progress = 54 + int((processed / num_groups) * 3)
-                            self._report_progress(layer2_progress, f"第二层: 分组 {group_id} 完成 ({processed}/{num_groups})")
-                        else:
-                            failed += 1
-                            print(f"[DEBUG]   ✗ 分组 {group_id} 失败: {result.get('error', '未知错误')[:50]}", flush=True)
+                        with lock:
+                            if "error" not in result:
+                                processed_count[0] += 1
+                                processed = processed_count[0]
+                                print(f"[DEBUG]   ✓ 分组 {group_id} 完成 ({processed}/{num_groups})", flush=True)
+                                # 计算第二层进度 (54-57)
+                                layer2_progress = 54 + int((processed / num_groups) * 3)
+                                # 计算分组的章节范围
+                                per_group = self.state.chapters_per_group
+                                start_ch = group_id * per_group + 1
+                                end_ch = min((group_id + 1) * per_group, total_chapters)
+                                self._report_progress(
+                                    layer2_progress, 
+                                    f"📚 [第二层] 分组 {group_id+1} 完成 (章节 {start_ch}-{end_ch}) ({processed}/{num_groups})",
+                                    "worldbuilding",
+                                    {
+                                        "layer": 2,
+                                        "current_group": group_id + 1,
+                                        "processed": processed,
+                                        "num_groups": num_groups,
+                                        "chapter_range": f"{start_ch}-{end_ch}",
+                                        "current_step": "layer2_group"
+                                    }
+                                )
+                            else:
+                                failed_count[0] += 1
+                                print(f"[DEBUG]   ✗ 分组 {group_id} 失败: {result.get('error', '未知错误')[:50]}", flush=True)
                     except Exception as e:
-                        failed += 1
+                        with lock:
+                            failed_count[0] += 1
                         print(f"[DEBUG]   ✗ 分组 {group_id} 异常: {str(e)[:50]}", flush=True)
             
+            processed = processed_count[0]
+            failed = failed_count[0]
             results["layer2"] = {
                 "status": "completed",
                 "processed": processed,
                 "failed": failed,
                 "total": num_groups
             }
-            print(f"[DEBUG]   第二层完成: {processed}/{num_groups} 成功 (耗时: {time.time()-layer2_start:.2f}s)", flush=True)
-            self._report_progress(57, f"第二层完成: {processed}/{num_groups} 成功")
+            layer2_duration = time.time() - layer2_start
+            print(f"[DEBUG]   第二层完成: {processed}/{num_groups} 成功 (耗时: {layer2_duration:.2f}s)", flush=True)
+            self._report_progress(
+                57, 
+                f"✅ [第二层] 完成: {processed}/{num_groups} 分组整合成功",
+                "worldbuilding",
+                {
+                    "layer": 2,
+                    "processed": processed,
+                    "failed": failed,
+                    "num_groups": num_groups,
+                    "duration": round(layer2_duration, 1),
+                    "current_step": "layer2_done"
+                }
+            )
             
             # 第三层：全局合成
             print("\n[DEBUG] 🌍 第三层: 全局合成...", flush=True)
             layer3_start = time.time()
             self.state.current_layer = 3
-            self._report_progress(58, "第三层: 全局合成世界观...")
+            self._report_progress(
+                58, 
+                "🌍 [第三层] 正在进行全局合成...",
+                "worldbuilding",
+                {"layer": 3, "current_step": "layer3_start"}
+            )
             synth_result = self.synthesize_worldbuilding()
             
+            layer3_duration = time.time() - layer3_start
             if "error" in synth_result:
                 results["layer3"] = {"status": "failed", "error": synth_result["error"]}
                 print(f"[DEBUG]   ✗ 全局合成失败: {synth_result['error'][:100]}", flush=True)
+                self._report_progress(
+                    59, 
+                    f"⚠️ [第三层] 全局合成出现问题",
+                    "worldbuilding",
+                    {"layer": 3, "error": synth_result["error"][:50], "current_step": "layer3_error"}
+                )
             else:
                 results["layer3"] = {"status": "completed"}
-                print(f"[DEBUG]   ✓ 全局合成完成 (耗时: {time.time()-layer3_start:.2f}s)", flush=True)
-                self._report_progress(59, "第三层: 全局合成完成")
+                print(f"[DEBUG]   ✓ 全局合成完成 (耗时: {layer3_duration:.2f}s)", flush=True)
+                self._report_progress(
+                    59, 
+                    f"✅ [第三层] 全局合成完成，世界观设定生成成功",
+                    "worldbuilding",
+                    {"layer": 3, "duration": round(layer3_duration, 1), "current_step": "layer3_done"}
+                )
             
             # 保存
             print("\n[DEBUG] 💾 保存结果...", flush=True)
-            self._report_progress(60, "保存世界观分析结果...")
+            self._report_progress(
+                60, 
+                "💾 正在保存世界观分析结果...",
+                "worldbuilding",
+                {"current_step": "save"}
+            )
             save_start = time.time()
             save_result = self.save_results()
             results["save"] = {
@@ -1364,7 +1498,17 @@ class WorldbuildingExtractor:
             
             total_time = time.time() - start_time
             print(f"\n[DEBUG] ========== run_full_analysis() 完成 (总耗时: {total_time:.2f}s) ==========", flush=True)
-            self._report_progress(60, f"世界观分析完成 (耗时: {total_time:.1f}s)")
+            self._report_progress(
+                60, 
+                f"✅ 世界观分析完成 (耗时: {total_time:.1f}s)",
+                "worldbuilding",
+                {
+                    "total_duration": round(total_time, 1),
+                    "chapters_analyzed": total_chapters,
+                    "groups_consolidated": num_groups,
+                    "current_step": "complete"
+                }
+            )
             
             return {
                 "success": True,
@@ -1375,6 +1519,12 @@ class WorldbuildingExtractor:
         except Exception as e:
             print(f"\n[DEBUG] ❌ run_full_analysis() 异常: {e}", flush=True)
             print(f"[DEBUG] 完整错误:\n{traceback.format_exc()}", flush=True)
+            self._report_progress(
+                60, 
+                f"❌ 世界观分析失败: {str(e)[:50]}",
+                "worldbuilding",
+                {"error": str(e)[:100], "current_step": "error"}
+            )
             return {
                 "success": False,
                 "error": str(e),

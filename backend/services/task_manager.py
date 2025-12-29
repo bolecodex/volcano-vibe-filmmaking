@@ -42,6 +42,7 @@ class TaskType(str, Enum):
     SCREENPLAY_GENERATION = "screenplay_generation"
     STORYBOARD = "storyboard_generation"  # 分镜生成
     STYLE_ANCHOR = "style_anchor"  # 风格锚点提取
+    CHARACTER_VISUAL = "character_visual"  # 角色视觉生成
     ANALYSIS_PHASE = "analysis_phase"  # 完整分析阶段
 
 

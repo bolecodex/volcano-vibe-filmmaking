@@ -6,7 +6,7 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
-import { Upload, Loader2 } from 'lucide-react';
+import { Upload, Loader2, ArrowLeft } from 'lucide-react';
 
 // 组件
 import WorkflowSidebar from './components/WorkflowSidebar';
@@ -20,6 +20,7 @@ import ScreenplayPanel from './components/ScreenplayPanel';
 import StoryboardPanel from './components/StoryboardPanel';
 import ScreenplayConfigModal from './components/ScreenplayConfigModal';
 import StyleAnchorPanel from './components/StyleAnchorPanel';
+import ConfirmModal from '@/components/ConfirmModal';
 
 // Hooks
 import { useWorkflow } from './hooks/useWorkflow';
@@ -60,6 +61,27 @@ export default function WorkspacePage() {
   
   // 控制风格锚点面板显示
   const [isStyleAnchorPanelOpen, setIsStyleAnchorPanelOpen] = useState(false);
+
+  // 确认弹窗状态
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    type?: 'warning' | 'danger' | 'info';
+    onConfirm: () => void;
+    isLoading?: boolean;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => {},
+  });
+
+  // 关闭确认弹窗
+  const closeConfirmModal = useCallback(() => {
+    setConfirmModal(prev => ({ ...prev, isOpen: false, isLoading: false }));
+  }, []);
 
   // 获取当前项目信息
   const { data: currentProject, isLoading: projectLoading } = useQuery({
@@ -104,18 +126,28 @@ export default function WorkspacePage() {
     },
   });
 
-  // 重新切割章节
-  const handleResplit = useCallback(async () => {
-    if (confirm('确定要重新切割章节吗？这将覆盖当前的切割结果。')) {
-      try {
-        await api.resplitChapters();
-        await queryClient.invalidateQueries({ queryKey: ['currentProject'] });
-        await workflow.refetch();
-      } catch (error: any) {
-        alert(`重新切割失败: ${error.response?.data?.detail || error.message}`);
-      }
-    }
-  }, [queryClient, workflow]);
+  // 重新切割章节（带确认弹窗）
+  const handleResplit = useCallback(() => {
+    setConfirmModal({
+      isOpen: true,
+      title: '重新切割章节',
+      message: '确定要重新切割章节吗？这将覆盖当前的切割结果，所有后续的分析数据也可能需要重新生成。',
+      confirmText: '重新切割',
+      type: 'warning',
+      onConfirm: async () => {
+        setConfirmModal(prev => ({ ...prev, isLoading: true }));
+        try {
+          await api.resplitChapters();
+          await queryClient.invalidateQueries({ queryKey: ['currentProject'] });
+          await workflow.refetch();
+          closeConfirmModal();
+        } catch (error: any) {
+          closeConfirmModal();
+          alert(`重新切割失败: ${error.response?.data?.detail || error.message}`);
+        }
+      },
+    });
+  }, [queryClient, workflow, closeConfirmModal]);
 
   // 开始内容分析
   const handleStartAnalysis = useCallback(async () => {
@@ -181,30 +213,74 @@ export default function WorkspacePage() {
     }
   }, [navigate, projectPath]);
 
-  // 重新执行步骤
-  const handleRerun = useCallback(async (stepId: string, subTaskId?: string) => {
+  // 任务名称映射
+  const taskNameMap: Record<string, string> = {
+    'chapter-split': '章节提取',
+    'content-analysis': '内容分析',
+    'characters': '角色提取',
+    'worldbuilding': '世界观分析',
+    'narrative': '叙事结构分析',
+    'screenplay-adaptation': '剧情改编',
+    'storyboard-generation': '分镜生成',
+    'style-extraction': '风格提取',
+  };
+
+  // 重新执行步骤（带确认弹窗）
+  const handleRerun = useCallback((stepId: string, subTaskId?: string) => {
+    const taskId = subTaskId || stepId;
+    const taskName = taskNameMap[taskId] || taskId;
+
+    // 需要二次确认的操作
     if (stepId === 'chapter-split') {
-      await handleResplit();
-    } else if (stepId === 'content-analysis') {
-      if (subTaskId) {
-        // 重新执行单个子任务
-        await taskProgress.startTask(subTaskId);
-        await workflow.refetch();
-      } else {
-        // 重新执行所有分析
-        await handleStartAnalysis();
-      }
-    } else if (stepId === 'screenplay-adaptation') {
-      // 重新执行剧情改编 - 打开配置弹窗
-      handleOpenScreenplayConfig();
-    } else if (stepId === 'storyboard-generation') {
-      // 重新执行分镜生成
-      await handleStartStoryboard();
-    } else if (stepId === 'style-extraction') {
-      // 重新执行风格提取
-      await handleStartStyleAnchor();
+      handleResplit();
+      return;
     }
-  }, [handleResplit, handleStartAnalysis, handleStartScreenplay, handleStartStoryboard, handleStartStyleAnchor, taskProgress, workflow]);
+
+    // 其他已完成的任务重新执行也需要确认
+    setConfirmModal({
+      isOpen: true,
+      title: `重新执行${taskName}`,
+      message: `确定要重新执行「${taskName}」吗？这将覆盖现有的分析结果。`,
+      confirmText: '重新执行',
+      type: 'warning',
+      onConfirm: async () => {
+        setConfirmModal(prev => ({ ...prev, isLoading: true }));
+        try {
+          if (stepId === 'content-analysis') {
+            if (subTaskId) {
+              // 重新执行单个子任务
+              await taskProgress.startTask(subTaskId);
+              await workflow.refetch();
+            } else {
+              // 重新执行所有分析
+              closeConfirmModal();
+              await handleStartAnalysis();
+              return;
+            }
+          } else if (stepId === 'screenplay-adaptation') {
+            // 重新执行剧情改编 - 打开配置弹窗
+            closeConfirmModal();
+            handleOpenScreenplayConfig();
+            return;
+          } else if (stepId === 'storyboard-generation') {
+            // 重新执行分镜生成
+            closeConfirmModal();
+            await handleStartStoryboard();
+            return;
+          } else if (stepId === 'style-extraction') {
+            // 重新执行风格提取
+            closeConfirmModal();
+            await handleStartStyleAnchor();
+            return;
+          }
+          closeConfirmModal();
+        } catch (error: any) {
+          closeConfirmModal();
+          alert(`重新执行失败: ${error.response?.data?.detail || error.message}`);
+        }
+      },
+    });
+  }, [handleResplit, handleStartAnalysis, handleOpenScreenplayConfig, handleStartStoryboard, handleStartStyleAnchor, taskProgress, workflow, closeConfirmModal]);
 
   // 点击子任务查看详情
   const handleSubTaskClick = useCallback((stepId: string, subTaskId: string) => {
@@ -304,16 +380,19 @@ export default function WorkspacePage() {
         <div className="h-14 border-b border-white/[0.08] flex items-center px-6 window-drag-region">
           <div className="w-20 flex-shrink-0" />
           <div className="flex items-center gap-4 flex-1">
+            {/* 返回按钮 */}
+            <button
+              onClick={() => navigate('/')}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-zinc-400 
+                       hover:text-white hover:bg-white/[0.05] transition-all group window-no-drag"
+            >
+              <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-0.5" />
+              <span className="text-sm">返回</span>
+            </button>
             <span className="text-sm text-zinc-400">
               📁 {currentProject.project_path.split('/').pop() || '未命名项目'}
             </span>
           </div>
-          <button
-            onClick={() => navigate('/')}
-            className="px-3 py-1.5 text-xs text-zinc-500 hover:text-white transition-colors window-no-drag"
-          >
-            切换项目
-          </button>
         </div>
 
         {/* 初始化内容 */}
@@ -417,6 +496,7 @@ export default function WorkspacePage() {
           onStepClick={handleStepClick}
           onStartStep={handleStartStep}
           disabled={taskProgress.isProcessing}
+          runningTasks={taskProgress.parallelTasks}
         />
 
         {/* 主内容区 */}
@@ -497,7 +577,10 @@ export default function WorkspacePage() {
       />
 
         {/* AI处理蒙层 */}
-        <ProcessingOverlay state={taskProgress} />
+        <ProcessingOverlay 
+          state={taskProgress} 
+          parallelTasks={taskProgress.parallelTasksWithLogs}
+        />
       </div>
 
       {/* 角色管理面板 */}
@@ -548,6 +631,18 @@ export default function WorkspacePage() {
         onClose={() => setIsScreenplayConfigOpen(false)}
         onConfirm={handleConfirmScreenplayConfig}
         isLoading={taskProgress.isProcessing}
+      />
+
+      {/* 确认弹窗 */}
+      <ConfirmModal
+        isOpen={confirmModal.isOpen}
+        onClose={closeConfirmModal}
+        onConfirm={confirmModal.onConfirm}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        confirmText={confirmModal.confirmText}
+        type={confirmModal.type}
+        isLoading={confirmModal.isLoading}
       />
     </div>
   );
