@@ -919,3 +919,99 @@ class ScreenplayUpdateResponse(BaseModel):
     message: str
     updated_fields: List[str] = Field(default_factory=list)
 
+
+# ============ 风格锚点相关响应 ============
+
+class StyleAnchorDimensionsInfo(BaseModel):
+    """风格维度信息"""
+    main_style: Optional[str] = Field(None, description="主画风类别")
+    art_mother: Optional[str] = Field(None, description="题材/美术母体")
+    linework: Optional[str] = Field(None, description="线稿与形体倾向")
+    coloring_texture: Optional[str] = Field(None, description="上色与质感")
+    lighting: Optional[str] = Field(None, description="光线基调")
+    color_palette: Optional[str] = Field(None, description="色彩倾向")
+    clarity_detail: Optional[str] = Field(None, description="清晰度与细节")
+
+
+class StyleAnchorInfo(BaseModel):
+    """风格锚点信息"""
+    anchor_line: str = Field(..., description="风格锚点句（25-60字中文）")
+    dimensions: StyleAnchorDimensionsInfo = Field(default_factory=StyleAnchorDimensionsInfo, description="风格维度")
+    confidence: Optional[float] = Field(None, description="置信度(0.0-1.0)")
+    source_scope: Optional[str] = Field(None, description="数据来源范围")
+    violations: List[str] = Field(default_factory=list, description="违规项")
+    fix_suggestions: List[str] = Field(default_factory=list, description="修正建议")
+
+
+class StyleAnchorResponse(BaseModel):
+    """风格锚点完整响应"""
+    success: bool
+    message: str
+    style_anchor: Optional[StyleAnchorInfo] = None
+    created_at: Optional[str] = None
+    source: Optional[str] = None
+
+
+class StyleAnchorStatusResponse(BaseModel):
+    """风格锚点状态响应"""
+    success: bool
+    message: str
+    exists: bool = Field(False, description="是否存在")
+    json_file: Optional[str] = Field(None, description="JSON文件路径")
+    md_file: Optional[str] = Field(None, description="MD文件路径")
+    in_memory: bool = Field(False, description="是否在内存中")
+    file_size: Optional[int] = Field(None, description="文件大小")
+    modified_at: Optional[str] = Field(None, description="修改时间")
+
+
+class StyleAnchorUpdateResponse(BaseModel):
+    """风格锚点更新响应"""
+    success: bool
+    message: str
+    old_value: Optional[str] = None
+    new_value: Optional[str] = None
+    updated_field: Optional[str] = None
+
+
+class StyleAnchorDimensionUpdateResponse(BaseModel):
+    """风格维度更新响应"""
+    success: bool
+    message: str
+    dimension_key: Optional[str] = None
+    old_value: Optional[str] = None
+    new_value: Optional[str] = None
+
+
+class StyleAnchorDimensionsBatchUpdateResponse(BaseModel):
+    """风格维度批量更新响应"""
+    success: bool
+    message: str
+    updated_dimensions: List[str] = Field(default_factory=list)
+    dimensions: Optional[Dict[str, str]] = None
+
+
+class StyleAnchorDeleteResponse(BaseModel):
+    """风格锚点删除响应"""
+    success: bool
+    message: str
+    deleted_files: List[str] = Field(default_factory=list)
+
+
+class StyleAnchorValidateResponse(BaseModel):
+    """风格锚点验证响应"""
+    success: bool
+    message: str
+    passed: bool = Field(False, description="是否通过验证")
+    violations: List[str] = Field(default_factory=list, description="违规项")
+    missing_dimensions: List[str] = Field(default_factory=list, description="缺失维度")
+    fix_suggestions: List[str] = Field(default_factory=list, description="修正建议")
+
+
+class StyleAnchorRunResponse(BaseModel):
+    """风格锚点提取运行响应"""
+    success: bool
+    message: str
+    mode: str = Field("auto", description="运行模式(auto/quick/worldbuilding)")
+    anchor_line: Optional[str] = Field(None, description="生成的锚点句")
+    output_file: Optional[str] = Field(None, description="输出文件路径")
+

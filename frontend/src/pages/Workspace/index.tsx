@@ -19,6 +19,7 @@ import NarrativePanel from './components/NarrativePanel';
 import ScreenplayPanel from './components/ScreenplayPanel';
 import StoryboardPanel from './components/StoryboardPanel';
 import ScreenplayConfigModal from './components/ScreenplayConfigModal';
+import StyleAnchorPanel from './components/StyleAnchorPanel';
 
 // Hooks
 import { useWorkflow } from './hooks/useWorkflow';
@@ -56,6 +57,9 @@ export default function WorkspacePage() {
   
   // 控制剧情改编配置弹窗
   const [isScreenplayConfigOpen, setIsScreenplayConfigOpen] = useState(false);
+  
+  // 控制风格锚点面板显示
+  const [isStyleAnchorPanelOpen, setIsStyleAnchorPanelOpen] = useState(false);
 
   // 获取当前项目信息
   const { data: currentProject, isLoading: projectLoading } = useQuery({
@@ -162,6 +166,21 @@ export default function WorkspacePage() {
     }
   }, [navigate, projectPath]);
 
+  // 开始风格提取 - 跳转到进度页面，使用世界观模式
+  const handleStartStyleAnchor = useCallback(async () => {
+    try {
+      // 调用 API 创建任务，使用 worldbuilding 模式
+      const result = await api.runStyleAnchorExtraction('worldbuilding');
+      if (result.task_id) {
+        // 跳转到进度页面
+        navigate(`/task-progress?taskId=${result.task_id}&taskType=style_anchor&path=${encodeURIComponent(projectPath || '')}`);
+      }
+    } catch (error: any) {
+      console.error('启动风格提取失败:', error);
+      alert(`启动失败: ${error.response?.data?.detail || error.message}`);
+    }
+  }, [navigate, projectPath]);
+
   // 重新执行步骤
   const handleRerun = useCallback(async (stepId: string, subTaskId?: string) => {
     if (stepId === 'chapter-split') {
@@ -181,8 +200,11 @@ export default function WorkspacePage() {
     } else if (stepId === 'storyboard-generation') {
       // 重新执行分镜生成
       await handleStartStoryboard();
+    } else if (stepId === 'style-extraction') {
+      // 重新执行风格提取
+      await handleStartStyleAnchor();
     }
-  }, [handleResplit, handleStartAnalysis, handleStartScreenplay, handleStartStoryboard, taskProgress, workflow]);
+  }, [handleResplit, handleStartAnalysis, handleStartScreenplay, handleStartStoryboard, handleStartStyleAnchor, taskProgress, workflow]);
 
   // 点击子任务查看详情
   const handleSubTaskClick = useCallback((stepId: string, subTaskId: string) => {
@@ -203,6 +225,8 @@ export default function WorkspacePage() {
       setIsScreenplayPanelOpen(true);
     } else if (stepId === 'storyboard-generation') {
       setIsStoryboardPanelOpen(true);
+    } else if (stepId === 'style-extraction') {
+      setIsStyleAnchorPanelOpen(true);
     }
   }, []);
 
@@ -213,8 +237,10 @@ export default function WorkspacePage() {
       handleOpenScreenplayConfig();
     } else if (stepId === 'storyboard-generation') {
       await handleStartStoryboard();
+    } else if (stepId === 'style-extraction') {
+      await handleStartStyleAnchor();
     }
-  }, [handleOpenScreenplayConfig, handleStartStoryboard]);
+  }, [handleOpenScreenplayConfig, handleStartStoryboard, handleStartStyleAnchor]);
 
   // 检查是否需要显示初始化界面
   useEffect(() => {
@@ -506,6 +532,13 @@ export default function WorkspacePage() {
       <StoryboardPanel
         isOpen={isStoryboardPanelOpen}
         onClose={() => setIsStoryboardPanelOpen(false)}
+        projectPath={projectPath}
+      />
+      
+      {/* 风格锚点面板 */}
+      <StyleAnchorPanel
+        isOpen={isStyleAnchorPanelOpen}
+        onClose={() => setIsStyleAnchorPanelOpen(false)}
         projectPath={projectPath}
       />
       

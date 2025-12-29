@@ -9,6 +9,7 @@ from .narrative import router as narrative_router
 from .worldbuilding import router as worldbuilding_router
 from .screenplay import router as screenplay_router
 from .storyboard import router as storyboard_router
+from .style_anchor import router as style_anchor_router
 from .tasks import router as tasks_router
 
 # 创建主路由
@@ -21,6 +22,7 @@ api_router.include_router(narrative_router, prefix="/narrative", tags=["叙事�
 api_router.include_router(worldbuilding_router, prefix="/worldbuilding", tags=["世界观构建"])
 api_router.include_router(screenplay_router, prefix="/screenplay", tags=["剧本管理"])
 api_router.include_router(storyboard_router, prefix="/storyboard", tags=["分镜管理"])
+api_router.include_router(style_anchor_router, prefix="/style-anchor", tags=["风格锚点"])
 api_router.include_router(tasks_router, prefix="/tasks", tags=["异步任务"])
 
 __all__ = ["api_router"]

@@ -111,9 +111,9 @@ function WorkflowStepItem({
   // 检查该步骤是否可以启动（处于 pending 状态且前置条件满足）
   const canStartThisStep = isPending && canStart && !disabled && onStartStep;
   
-  // 需要显示启动按钮的步骤（剧情改编和分镜生成）
+  // 需要显示启动按钮的步骤（剧情改编、分镜生成、风格提取）
   const showStartButton = canStartThisStep && 
-    (step.id === 'screenplay-adaptation' || step.id === 'storyboard-generation');
+    (step.id === 'screenplay-adaptation' || step.id === 'storyboard-generation' || step.id === 'style-extraction');
 
   return (
     <div className="relative">

@@ -37,16 +37,23 @@ class StyleAnchor:
 
 @dataclass
 class StyleAnchorState:
+    # 章节抽样模式相关
     chapters_dir: Optional[str] = None
     chapter_count: int = 0
     processed_chapters: int = 0
-
     samples: List[Dict[str, Any]] = field(default_factory=list)
-    style_anchor: Optional[StyleAnchor] = None
 
+    # 世界观模式相关（方案 A+C）
+    worldbuilding_data: Optional[Dict[str, Any]] = None
+    character_visuals: List[Dict[str, Any]] = field(default_factory=list)
+    source_mode: str = "legacy"  # "legacy" or "worldbuilding"
+
+    # 结果
+    style_anchor: Optional[StyleAnchor] = None
     output_file: Optional[str] = None
     output_md_file: Optional[str] = None
 
+    # 日志
     messages: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
 
@@ -56,6 +63,9 @@ class StyleAnchorState:
             "chapter_count": self.chapter_count,
             "processed_chapters": self.processed_chapters,
             "samples": self.samples,
+            "worldbuilding_loaded": self.worldbuilding_data is not None,
+            "character_visuals_count": len(self.character_visuals),
+            "source_mode": self.source_mode,
             "style_anchor": self.style_anchor.to_dict() if self.style_anchor else None,
             "output_file": self.output_file,
             "output_md_file": self.output_md_file,
@@ -68,6 +78,9 @@ class StyleAnchorState:
         self.chapter_count = 0
         self.processed_chapters = 0
         self.samples = []
+        self.worldbuilding_data = None
+        self.character_visuals = []
+        self.source_mode = "legacy"
         self.style_anchor = None
         self.output_file = None
         self.output_md_file = None

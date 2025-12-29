@@ -125,6 +125,17 @@ from .responses import (
     ScreenplayCharactersStatsResponse,
     ScreenplayLocationsStatsResponse,
     ScreenplayUpdateResponse,
+    # 风格锚点
+    StyleAnchorDimensionsInfo,
+    StyleAnchorInfo,
+    StyleAnchorResponse,
+    StyleAnchorStatusResponse,
+    StyleAnchorUpdateResponse,
+    StyleAnchorDimensionUpdateResponse,
+    StyleAnchorDimensionsBatchUpdateResponse,
+    StyleAnchorDeleteResponse,
+    StyleAnchorValidateResponse,
+    StyleAnchorRunResponse,
 )
 
 
@@ -233,4 +244,15 @@ __all__ = [
     "ScreenplayCharactersStatsResponse",
     "ScreenplayLocationsStatsResponse",
     "ScreenplayUpdateResponse",
+    # 风格锚点
+    "StyleAnchorDimensionsInfo",
+    "StyleAnchorInfo",
+    "StyleAnchorResponse",
+    "StyleAnchorStatusResponse",
+    "StyleAnchorUpdateResponse",
+    "StyleAnchorDimensionUpdateResponse",
+    "StyleAnchorDimensionsBatchUpdateResponse",
+    "StyleAnchorDeleteResponse",
+    "StyleAnchorValidateResponse",
+    "StyleAnchorRunResponse",
 ]

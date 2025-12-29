@@ -13,6 +13,9 @@ from .prompts import (
     STYLE_ANCHOR_FIX_PROMPT,
     STYLE_ANCHOR_VALIDATE_PROMPT,
     STYLE_SIGNAL_EXTRACT_PROMPT,
+    STYLE_ANCHOR_FROM_WORLDBUILDING_PROMPT,
+    NOVEL_TYPE_TO_STYLE_HINTS,
+    PERIOD_TYPE_TO_STYLE_HINTS,
 )
 
 
@@ -382,6 +385,290 @@ class StyleAnchorExtractor:
     def _render_anchor_markdown(self, anchor_line: str) -> str:
         return "风格：\n" + anchor_line.strip() + "\n"
 
+    # ========================================================================
+    # 基于世界观数据的风格推理方法（方案 A+C）
+    # ========================================================================
+
+    def load_worldbuilding_data(self) -> Dict[str, Any]:
+        """从项目目录加载世界观数据"""
+        wb_path = self.output_manager.root_dir / "phase1_analysis" / "worldbuilding.json"
+        
+        if not wb_path.exists():
+            return {"success": False, "error": f"世界观数据不存在: {wb_path}，请先运行 WorldbuildingAgent"}
+        
+        try:
+            with open(wb_path, "r", encoding="utf-8") as f:
+                raw_data = json.load(f)
+            
+            # 处理嵌套结构：worldbuilding.json 可能有 worldbuilding_data 子字段
+            if "worldbuilding_data" in raw_data and raw_data["worldbuilding_data"]:
+                data = raw_data["worldbuilding_data"]
+            else:
+                # 直接使用顶层结构（兼容旧格式）
+                data = raw_data
+            
+            self.state.worldbuilding_data = data
+            
+            # 提取关键信息
+            meta = data.get("meta", {})
+            visual_guidelines = data.get("visual_guidelines", {})
+            
+            return {
+                "success": True,
+                "novel_type": meta.get("novel_type", "其他"),
+                "world_type": meta.get("world_type", "fictional"),
+                "has_visual_guidelines": bool(visual_guidelines.get("overall_aesthetic")),
+                "locations_count": len(data.get("locations", [])),
+                "artifacts_count": len(data.get("artifacts", [])),
+                "creatures_count": len(data.get("creatures", [])),
+                "factions_count": len(data.get("factions", [])),
+            }
+        except Exception as e:
+            return {"success": False, "error": f"加载世界观数据失败: {str(e)}"}
+
+    def load_character_visuals(self) -> Dict[str, Any]:
+        """从项目目录加载角色视觉档案"""
+        char_path = self.output_manager.root_dir / "phase1_analysis" / "characters.json"
+        
+        if not char_path.exists():
+            return {"success": False, "error": f"角色数据不存在: {char_path}", "characters": []}
+        
+        try:
+            with open(char_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            
+            characters = data.get("characters", [])
+            visual_profiles = []
+            
+            for char in characters:
+                vp = char.get("visual_profile", {})
+                if vp and not self._is_visual_profile_empty(vp):
+                    visual_profiles.append({
+                        "name": char.get("name", "未知"),
+                        "gender": char.get("gender", "未知"),
+                        "visual_profile": vp
+                    })
+            
+            self.state.character_visuals = visual_profiles
+            
+            return {
+                "success": True,
+                "total_characters": len(characters),
+                "characters_with_visual": len(visual_profiles),
+            }
+        except Exception as e:
+            return {"success": False, "error": f"加载角色数据失败: {str(e)}", "characters": []}
+
+    def _is_visual_profile_empty(self, vp: Dict) -> bool:
+        """检查视觉档案是否为空"""
+        if not vp:
+            return True
+        # 检查关键字段
+        key_fields = ["hair_color", "hair_style", "eye_color", "face_shape", "body_type"]
+        return all(not vp.get(f) for f in key_fields)
+
+    def _build_visual_descriptions_summary(self) -> str:
+        """从世界观数据构建视觉描述摘要"""
+        if not hasattr(self.state, 'worldbuilding_data') or not self.state.worldbuilding_data:
+            return "（无世界观视觉描述）"
+        
+        wb = self.state.worldbuilding_data
+        summaries = []
+        
+        # 地点视觉描述
+        locations = wb.get("locations", [])
+        for loc in locations[:5]:  # 最多取5个
+            visual_desc = loc.get("visual_description", "")
+            atmosphere = loc.get("atmosphere", "")
+            if visual_desc or atmosphere:
+                summaries.append(f"- 地点[{loc.get('name', '未知')}]: {visual_desc or atmosphere}")
+        
+        # 物品视觉描述
+        artifacts = wb.get("artifacts", [])
+        for art in artifacts[:3]:  # 最多取3个
+            visual_desc = art.get("visual_description", "")
+            if visual_desc:
+                summaries.append(f"- 物品[{art.get('name', '未知')}]: {visual_desc}")
+        
+        # 生物视觉描述
+        creatures = wb.get("creatures", [])
+        for creature in creatures[:3]:  # 最多取3个
+            visual_desc = creature.get("visual_description", "")
+            if visual_desc:
+                summaries.append(f"- 生物[{creature.get('name', '未知')}]: {visual_desc}")
+        
+        if not summaries:
+            return "（无具体视觉描述）"
+        
+        return "\n".join(summaries)
+
+    def _build_character_visual_summary(self) -> str:
+        """从角色数据构建视觉特征摘要"""
+        if not hasattr(self.state, 'character_visuals') or not self.state.character_visuals:
+            return "（无角色视觉档案）"
+        
+        summaries = []
+        for char in self.state.character_visuals[:5]:  # 最多取5个主要角色
+            name = char.get("name", "未知")
+            gender = char.get("gender", "未知")
+            vp = char.get("visual_profile", {})
+            
+            features = []
+            if vp.get("hair_color"):
+                features.append(f"{vp['hair_color']}发")
+            if vp.get("hair_style"):
+                features.append(vp["hair_style"])
+            if vp.get("clothing_style"):
+                features.append(vp["clothing_style"])
+            if vp.get("body_type"):
+                features.append(vp["body_type"])
+            
+            if features:
+                summaries.append(f"- {name}({gender}): {', '.join(features)}")
+        
+        if not summaries:
+            return "（无角色视觉特征）"
+        
+        return "\n".join(summaries)
+
+    def synthesize_from_worldbuilding(self) -> Dict[str, Any]:
+        """基于世界观数据合成风格锚点（核心方法）"""
+        if not hasattr(self.state, 'worldbuilding_data') or not self.state.worldbuilding_data:
+            return {"error": "请先加载世界观数据 (load_worldbuilding_data)"}
+        
+        wb = self.state.worldbuilding_data
+        meta = wb.get("meta", {})
+        era = wb.get("era", {})
+        vg = wb.get("visual_guidelines", {})
+        
+        # 提取基础信息
+        novel_type = meta.get("novel_type", "其他")
+        period_type = era.get("period_type", "fantasy")
+        world_type = meta.get("world_type", "fictional")
+        
+        # 构建 prompt 参数
+        prompt_params = {
+            "novel_type": novel_type,
+            "period_type": PERIOD_TYPE_TO_STYLE_HINTS.get(period_type, {}).get("era_style", period_type),
+            "world_type": world_type,
+            "overall_aesthetic": vg.get("overall_aesthetic", "未定义"),
+            "architecture_style": vg.get("architecture_style", "未定义"),
+            "clothing_style": vg.get("clothing_style", "未定义"),
+            "weapon_style": vg.get("weapon_style", "未定义"),
+            "color_palette": ", ".join(vg.get("color_palette", [])) or "未定义",
+            "lighting_atmosphere": vg.get("lighting_atmosphere", "未定义"),
+            "aesthetic_keywords": ", ".join(vg.get("aesthetic_keywords", [])) or "未定义",
+            "reference_inspirations": ", ".join(vg.get("reference_inspirations", [])) or "未定义",
+            "visual_descriptions_summary": self._build_visual_descriptions_summary(),
+            "character_visual_summary": self._build_character_visual_summary(),
+        }
+        
+        prompt = STYLE_ANCHOR_FROM_WORLDBUILDING_PROMPT.format(**prompt_params)
+        
+        try:
+            response = self._call_llm(prompt)
+            data = self._parse_json_response(response)
+            anchor_line = (data.get("anchor_line") or "").strip()
+            dimensions = data.get("dimensions") or {}
+            confidence = data.get("confidence", 0.8)
+            
+            anchor = StyleAnchor(
+                anchor_line=anchor_line,
+                dimensions=dimensions,
+                confidence=confidence,
+                source_scope="worldbuilding_data",
+            )
+            self.state.style_anchor = anchor
+            
+            # 记录使用的风格提示
+            style_hints = NOVEL_TYPE_TO_STYLE_HINTS.get(novel_type, {})
+            
+            return {
+                **anchor.to_dict(),
+                "source": "worldbuilding",
+                "novel_type": novel_type,
+                "period_type": period_type,
+                "style_hints_used": style_hints,
+                "reason": data.get("reason", ""),
+            }
+        except Exception as e:
+            msg = f"基于世界观生成风格锚点失败: {str(e)}"
+            self.state.errors.append(msg)
+            return {"error": str(e)}
+
+    def run_worldbuilding_extraction(self) -> Dict[str, Any]:
+        """执行基于世界观的完整风格提取流程"""
+        # Step 1: 加载世界观数据
+        wb_result = self.load_worldbuilding_data()
+        if not wb_result.get("success"):
+            return {"error": wb_result.get("error"), "step": "load_worldbuilding"}
+        
+        # Step 2: 加载角色视觉数据（可选，失败不阻断）
+        char_result = self.load_character_visuals()
+        # 不检查 success，角色数据是可选的
+        
+        # Step 3: 合成风格锚点
+        synth_result = self.synthesize_from_worldbuilding()
+        if "error" in synth_result:
+            return {"error": synth_result["error"], "step": "synthesize"}
+        
+        # Step 4: 验证和修正
+        for i in range(2):
+            v = self.validate_style_anchor()
+            if v.get("pass"):
+                break
+            self.fix_style_anchor()
+        
+        v_final = self.validate_style_anchor()
+        
+        return {
+            "success": True,
+            "worldbuilding_info": wb_result,
+            "character_info": char_result,
+            "anchor": self.state.style_anchor.to_dict() if self.state.style_anchor else None,
+            "validation": v_final,
+        }
+
+    def check_dependencies(self) -> Dict[str, Any]:
+        """检查依赖项是否满足"""
+        results = {
+            "chapters_exist": False,
+            "worldbuilding_exist": False,
+            "characters_exist": False,
+            "recommended_mode": "legacy",  # legacy or worldbuilding
+        }
+        
+        phase1_dir = self.output_manager.root_dir / "phase1_analysis"
+        
+        # 检查章节
+        chapters_dir = phase1_dir / "chapters"
+        if chapters_dir.exists():
+            chapter_files = list(chapters_dir.glob("chapter_*.txt")) or list(chapters_dir.glob("chapter_*.md"))
+            results["chapters_exist"] = len(chapter_files) > 0
+            results["chapter_count"] = len(chapter_files)
+        
+        # 检查世界观
+        wb_path = phase1_dir / "worldbuilding.json"
+        if wb_path.exists():
+            results["worldbuilding_exist"] = True
+        
+        # 检查角色
+        char_path = phase1_dir / "characters.json"
+        if char_path.exists():
+            results["characters_exist"] = True
+        
+        # 推荐模式
+        if results["worldbuilding_exist"]:
+            results["recommended_mode"] = "worldbuilding"
+            results["recommendation"] = "建议使用世界观模式 (process_from_worldbuilding)，数据更结构化"
+        elif results["chapters_exist"]:
+            results["recommended_mode"] = "legacy"
+            results["recommendation"] = "世界观数据不存在，使用章节抽样模式 (process_quick)"
+        else:
+            results["recommendation"] = "请先运行 ChapterSplitterAgent 分割章节"
+        
+        return results
+
     def save_results(self, md_filename: str = "整体风格.md") -> Dict[str, Any]:
         if not self.state.style_anchor:
             return {"error": "没有锚点可保存"}
@@ -419,3 +706,338 @@ class StyleAnchorExtractor:
             "artifact_id": artifact.id,
             "artifact_version": artifact.version,
         }
+
+    # ========================================================================
+    # 产物管理方法（增删改查）
+    # ========================================================================
+
+    def load_saved_anchor(self) -> Dict[str, Any]:
+        """加载已保存的风格锚点数据"""
+        style_file = self.output_manager.root_dir / "phase1_analysis" / "style_anchor.json"
+        
+        if not style_file.exists():
+            return {"success": False, "error": "风格锚点数据不存在", "exists": False}
+        
+        try:
+            with open(style_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            
+            # 重建 StyleAnchor 对象
+            anchor_data = data.get("style_anchor")
+            if anchor_data:
+                self.state.style_anchor = StyleAnchor.from_dict(anchor_data)
+            
+            # 恢复其他状态
+            self.state.samples = data.get("samples", [])
+            self.state.chapters_dir = data.get("source")
+            self.state.output_file = str(style_file)
+            
+            return {
+                "success": True,
+                "exists": True,
+                "created_at": data.get("created_at"),
+                "source": data.get("source"),
+                "style_anchor": anchor_data,
+                "samples_count": len(self.state.samples),
+            }
+        except Exception as e:
+            return {"success": False, "error": f"加载风格锚点失败: {str(e)}", "exists": True}
+
+    def get_style_anchor(self) -> Dict[str, Any]:
+        """获取当前风格锚点（优先从内存，否则从文件加载）"""
+        if self.state.style_anchor:
+            return {
+                "success": True,
+                "style_anchor": self.state.style_anchor.to_dict(),
+                "source": "memory",
+            }
+        
+        # 尝试从文件加载
+        result = self.load_saved_anchor()
+        if result.get("success"):
+            return {
+                "success": True,
+                "style_anchor": result.get("style_anchor"),
+                "source": "file",
+            }
+        return {"success": False, "error": result.get("error", "风格锚点不存在")}
+
+    def update_anchor_line(self, new_anchor_line: str) -> Dict[str, Any]:
+        """更新风格锚点句"""
+        # 确保已加载
+        if not self.state.style_anchor:
+            load_result = self.load_saved_anchor()
+            if not load_result.get("success"):
+                return {"success": False, "error": "请先生成或加载风格锚点"}
+        
+        old_anchor_line = self.state.style_anchor.anchor_line
+        self.state.style_anchor.anchor_line = new_anchor_line.strip()
+        
+        # 保存更新
+        save_result = self._save_anchor_data()
+        if "error" in save_result:
+            # 回滚
+            self.state.style_anchor.anchor_line = old_anchor_line
+            return {"success": False, "error": save_result["error"]}
+        
+        return {
+            "success": True,
+            "message": "风格锚点句已更新",
+            "old_anchor_line": old_anchor_line,
+            "new_anchor_line": self.state.style_anchor.anchor_line,
+        }
+
+    def update_dimension(self, dimension_key: str, dimension_value: str) -> Dict[str, Any]:
+        """更新单个风格维度"""
+        valid_dimensions = [
+            "main_style", "art_mother", "linework", "coloring_texture",
+            "lighting", "color_palette", "clarity_detail"
+        ]
+        
+        if dimension_key not in valid_dimensions:
+            return {
+                "success": False,
+                "error": f"无效的维度键: {dimension_key}，有效值: {valid_dimensions}"
+            }
+        
+        # 确保已加载
+        if not self.state.style_anchor:
+            load_result = self.load_saved_anchor()
+            if not load_result.get("success"):
+                return {"success": False, "error": "请先生成或加载风格锚点"}
+        
+        old_value = self.state.style_anchor.dimensions.get(dimension_key)
+        self.state.style_anchor.dimensions[dimension_key] = dimension_value.strip()
+        
+        # 保存更新
+        save_result = self._save_anchor_data()
+        if "error" in save_result:
+            # 回滚
+            if old_value is not None:
+                self.state.style_anchor.dimensions[dimension_key] = old_value
+            else:
+                del self.state.style_anchor.dimensions[dimension_key]
+            return {"success": False, "error": save_result["error"]}
+        
+        return {
+            "success": True,
+            "message": f"维度 {dimension_key} 已更新",
+            "dimension_key": dimension_key,
+            "old_value": old_value,
+            "new_value": dimension_value.strip(),
+        }
+
+    def update_dimensions_batch(self, dimensions: Dict[str, str]) -> Dict[str, Any]:
+        """批量更新风格维度"""
+        if not self.state.style_anchor:
+            load_result = self.load_saved_anchor()
+            if not load_result.get("success"):
+                return {"success": False, "error": "请先生成或加载风格锚点"}
+        
+        old_dimensions = self.state.style_anchor.dimensions.copy()
+        
+        valid_dimensions = [
+            "main_style", "art_mother", "linework", "coloring_texture",
+            "lighting", "color_palette", "clarity_detail"
+        ]
+        
+        updated = []
+        for key, value in dimensions.items():
+            if key in valid_dimensions and value is not None:
+                self.state.style_anchor.dimensions[key] = value.strip()
+                updated.append(key)
+        
+        # 保存更新
+        save_result = self._save_anchor_data()
+        if "error" in save_result:
+            self.state.style_anchor.dimensions = old_dimensions
+            return {"success": False, "error": save_result["error"]}
+        
+        return {
+            "success": True,
+            "message": f"已更新 {len(updated)} 个维度",
+            "updated_dimensions": updated,
+            "dimensions": self.state.style_anchor.dimensions,
+        }
+
+    def update_confidence(self, confidence: float) -> Dict[str, Any]:
+        """更新置信度"""
+        if not 0.0 <= confidence <= 1.0:
+            return {"success": False, "error": "置信度必须在 0.0 到 1.0 之间"}
+        
+        if not self.state.style_anchor:
+            load_result = self.load_saved_anchor()
+            if not load_result.get("success"):
+                return {"success": False, "error": "请先生成或加载风格锚点"}
+        
+        old_confidence = self.state.style_anchor.confidence
+        self.state.style_anchor.confidence = confidence
+        
+        save_result = self._save_anchor_data()
+        if "error" in save_result:
+            self.state.style_anchor.confidence = old_confidence
+            return {"success": False, "error": save_result["error"]}
+        
+        return {
+            "success": True,
+            "message": "置信度已更新",
+            "old_confidence": old_confidence,
+            "new_confidence": confidence,
+        }
+
+    def delete_style_anchor(self) -> Dict[str, Any]:
+        """删除风格锚点数据"""
+        style_json = self.output_manager.root_dir / "phase1_analysis" / "style_anchor.json"
+        style_md = self.output_manager.root_dir / "phase1_analysis" / "整体风格.md"
+        
+        deleted_files = []
+        errors = []
+        
+        if style_json.exists():
+            try:
+                style_json.unlink()
+                deleted_files.append(str(style_json))
+            except Exception as e:
+                errors.append(f"删除 JSON 失败: {str(e)}")
+        
+        if style_md.exists():
+            try:
+                style_md.unlink()
+                deleted_files.append(str(style_md))
+            except Exception as e:
+                errors.append(f"删除 MD 失败: {str(e)}")
+        
+        # 清空内存状态
+        self.state.style_anchor = None
+        self.state.samples = []
+        self.state.output_file = None
+        self.state.output_md_file = None
+        
+        if errors:
+            return {
+                "success": False,
+                "error": "; ".join(errors),
+                "deleted_files": deleted_files,
+            }
+        
+        return {
+            "success": True,
+            "message": "风格锚点已删除",
+            "deleted_files": deleted_files,
+        }
+
+    def regenerate_anchor_line(self) -> Dict[str, Any]:
+        """基于当前维度重新生成锚点句（使用LLM）"""
+        if not self.state.style_anchor:
+            load_result = self.load_saved_anchor()
+            if not load_result.get("success"):
+                return {"success": False, "error": "请先生成或加载风格锚点"}
+        
+        dimensions = self.state.style_anchor.dimensions
+        if not dimensions:
+            return {"success": False, "error": "没有维度数据，无法重新生成"}
+        
+        prompt = f"""根据以下风格维度，生成一句完整的风格锚点句。
+
+风格维度：
+{json.dumps(dimensions, ensure_ascii=False, indent=2)}
+
+硬性要求：
+- 必须为中文、单行、25-60字
+- 必须包含所有维度信息
+- 允许用括号收纳细节
+- 禁止写剧情/角色/场景事件
+- 禁止写参数/英文tag堆叠
+
+输出 JSON：
+```json
+{{
+  "anchor_line": "一行风格锚点句"
+}}
+```
+"""
+        
+        try:
+            response = self._call_llm(prompt)
+            data = self._parse_json_response(response)
+            new_anchor_line = (data.get("anchor_line") or "").strip()
+            
+            if not new_anchor_line:
+                return {"success": False, "error": "LLM 未返回有效锚点句"}
+            
+            old_anchor_line = self.state.style_anchor.anchor_line
+            self.state.style_anchor.anchor_line = new_anchor_line
+            
+            save_result = self._save_anchor_data()
+            if "error" in save_result:
+                self.state.style_anchor.anchor_line = old_anchor_line
+                return {"success": False, "error": save_result["error"]}
+            
+            return {
+                "success": True,
+                "message": "锚点句已重新生成",
+                "old_anchor_line": old_anchor_line,
+                "new_anchor_line": new_anchor_line,
+            }
+        except Exception as e:
+            return {"success": False, "error": f"重新生成失败: {str(e)}"}
+
+    def _save_anchor_data(self) -> Dict[str, Any]:
+        """内部方法：保存当前锚点数据到文件"""
+        if not self.state.style_anchor:
+            return {"error": "没有锚点可保存"}
+        
+        output_data = {
+            "created_at": datetime.now().isoformat(),
+            "source": self.state.chapters_dir or self.state.source_mode,
+            "samples": self.state.samples,
+            "style_anchor": self.state.style_anchor.to_dict(),
+            "errors": self.state.errors,
+        }
+        
+        try:
+            # 保存 JSON
+            json_path = self.output_manager.root_dir / "phase1_analysis" / "style_anchor.json"
+            json_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(json_path, "w", encoding="utf-8") as f:
+                json.dump(output_data, f, ensure_ascii=False, indent=2)
+            
+            self.state.output_file = str(json_path)
+            
+            # 保存 MD
+            md_path = self.output_manager.root_dir / "phase1_analysis" / "整体风格.md"
+            md_path.write_text(
+                self._render_anchor_markdown(self.state.style_anchor.anchor_line),
+                encoding="utf-8"
+            )
+            self.state.output_md_file = str(md_path)
+            
+            return {
+                "output_file": str(json_path),
+                "output_md_file": str(md_path),
+            }
+        except Exception as e:
+            return {"error": f"保存失败: {str(e)}"}
+
+    def get_style_anchor_status(self) -> Dict[str, Any]:
+        """获取风格锚点的状态信息"""
+        style_json = self.output_manager.root_dir / "phase1_analysis" / "style_anchor.json"
+        style_md = self.output_manager.root_dir / "phase1_analysis" / "整体风格.md"
+        
+        status = {
+            "exists": style_json.exists(),
+            "json_file": str(style_json) if style_json.exists() else None,
+            "md_file": str(style_md) if style_md.exists() else None,
+            "in_memory": self.state.style_anchor is not None,
+        }
+        
+        if style_json.exists():
+            try:
+                import os
+                stat = style_json.stat()
+                status["file_size"] = stat.st_size
+                status["modified_at"] = datetime.fromtimestamp(stat.st_mtime).isoformat()
+            except Exception:
+                pass
+        
+        return status

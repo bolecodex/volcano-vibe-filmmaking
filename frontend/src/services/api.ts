@@ -119,6 +119,16 @@ import type {
   FrameSplitRequest,
   BatchFrameUpdateRequest,
 } from '@/types/storyboard';
+import type {
+  StyleAnchorStatusResponse,
+  StyleAnchorResponse,
+  StyleAnchorRunResponse,
+  StyleAnchorDimensionsBatchUpdateRequest,
+  StyleAnchorDimensionsBatchUpdateResponse,
+  StyleAnchorDeleteResponse,
+  StyleAnchorValidateResponse,
+  StyleAnchorDependenciesResponse,
+} from '@/types/styleAnchor';
 
 const API_BASE = 'http://127.0.0.1:8765';
 
@@ -266,14 +276,6 @@ class ApiService {
     return data;
   }
 
-  /**
-   * 获取叙事分析状态
-   */
-  async getNarrativeStatus() {
-    const { data } = await this.client.get('/narrative/status');
-    return data;
-  }
-
   // ========== 分析任务 ==========
 
   /**
@@ -386,16 +388,6 @@ class ApiService {
    */
   async runWorldbuildingExtraction(): Promise<WorldbuildingRunResponse> {
     const { data } = await this.client.post<WorldbuildingRunResponse>('/worldbuilding/run', null, {
-      timeout: 600000,
-    });
-    return data;
-  }
-
-  /**
-   * 运行叙事分析
-   */
-  async runNarrativeExtraction() {
-    const { data } = await this.client.post('/narrative/run', null, {
       timeout: 600000,
     });
     return data;
@@ -1380,6 +1372,92 @@ class ApiService {
    */
   async validateStoryboard(): Promise<StoryboardResponse> {
     const { data } = await this.client.post<StoryboardResponse>('/storyboard/validate');
+    return data;
+  }
+
+  // ========== 风格锚点管理 ==========
+
+  /**
+   * 获取风格锚点状态
+   */
+  async getStyleAnchorStatus(): Promise<StyleAnchorStatusResponse> {
+    const { data } = await this.client.get<StyleAnchorStatusResponse>('/style-anchor/status');
+    return data;
+  }
+
+  /**
+   * 获取风格锚点
+   */
+  async getStyleAnchor(): Promise<StyleAnchorResponse> {
+    const { data } = await this.client.get<StyleAnchorResponse>('/style-anchor');
+    return data;
+  }
+
+  /**
+   * 检查风格锚点依赖项
+   */
+  async getStyleAnchorDependencies(): Promise<StyleAnchorDependenciesResponse> {
+    const { data } = await this.client.get<StyleAnchorDependenciesResponse>('/style-anchor/dependencies');
+    return data;
+  }
+
+  /**
+   * 运行风格提取（异步任务）- 使用世界观模式
+   */
+  async runStyleAnchorExtraction(mode: string = 'worldbuilding'): Promise<StyleAnchorRunResponse> {
+    const { data } = await this.client.post<StyleAnchorRunResponse>('/style-anchor/run', null, {
+      params: { mode },
+    });
+    return data;
+  }
+
+  /**
+   * 更新锚点句
+   */
+  async updateStyleAnchorLine(anchorLine: string): Promise<StyleAnchorResponse> {
+    const { data } = await this.client.put<StyleAnchorResponse>('/style-anchor/anchor-line', {
+      anchor_line: anchorLine,
+    });
+    return data;
+  }
+
+  /**
+   * 批量更新维度
+   */
+  async updateStyleAnchorDimensions(dimensions: StyleAnchorDimensionsBatchUpdateRequest): Promise<StyleAnchorDimensionsBatchUpdateResponse> {
+    const { data } = await this.client.put<StyleAnchorDimensionsBatchUpdateResponse>('/style-anchor/dimensions', dimensions);
+    return data;
+  }
+
+  /**
+   * 验证风格锚点
+   */
+  async validateStyleAnchor(): Promise<StyleAnchorValidateResponse> {
+    const { data } = await this.client.post<StyleAnchorValidateResponse>('/style-anchor/validate');
+    return data;
+  }
+
+  /**
+   * 修正风格锚点
+   */
+  async fixStyleAnchor(): Promise<StyleAnchorResponse> {
+    const { data } = await this.client.post<StyleAnchorResponse>('/style-anchor/fix');
+    return data;
+  }
+
+  /**
+   * 重新生成锚点句
+   */
+  async regenerateStyleAnchorLine(): Promise<StyleAnchorResponse> {
+    const { data } = await this.client.post<StyleAnchorResponse>('/style-anchor/regenerate');
+    return data;
+  }
+
+  /**
+   * 删除风格锚点
+   */
+  async deleteStyleAnchor(): Promise<StyleAnchorDeleteResponse> {
+    const { data } = await this.client.delete<StyleAnchorDeleteResponse>('/style-anchor');
     return data;
   }
 }

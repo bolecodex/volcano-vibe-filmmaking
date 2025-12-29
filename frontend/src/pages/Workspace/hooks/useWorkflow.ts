@@ -60,6 +60,14 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
     staleTime: 30000,
   });
 
+  // 获取风格锚点状态
+  const { data: styleAnchorStatus, refetch: refetchStyleAnchor } = useQuery({
+    queryKey: ['styleAnchorStatus', projectPath],
+    queryFn: () => api.getStyleAnchorStatus(),
+    enabled: enabled && !!projectPath && chaptersData?.success,
+    staleTime: 30000,
+  });
+
   // 刷新所有状态
   const refetchAll = useCallback(async () => {
     await Promise.all([
@@ -69,8 +77,9 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
       refetchNarrative(),
       refetchScreenplay(),
       refetchStoryboard(),
+      refetchStyleAnchor(),
     ]);
-  }, [refetchChapters, refetchCharacters, refetchWorldbuilding, refetchNarrative, refetchScreenplay, refetchStoryboard]);
+  }, [refetchChapters, refetchCharacters, refetchWorldbuilding, refetchNarrative, refetchScreenplay, refetchStoryboard, refetchStyleAnchor]);
 
   // 计算工作流步骤
   const steps = useMemo((): WorkflowStep[] => {
@@ -116,8 +125,9 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
     const storyboardFrames = storyboardStatus?.total_frames || 0;
     const step4Status: StepStatus = storyboardExists ? 'completed' : 'pending';
 
-    // 第五步：风格提取（暂时标记为待开始）
-    const step5Status: StepStatus = 'pending';
+    // 第五步：风格提取
+    const styleAnchorExists = styleAnchorStatus?.exists === true;
+    const step5Status: StepStatus = styleAnchorExists ? 'completed' : 'pending';
 
     // 第六步：配音角色（暂时标记为待开始）
     const step6Status: StepStatus = 'pending';
@@ -186,7 +196,7 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
         stepNumber: 5,
         name: '风格提取',
         status: step5Status,
-        canRerun: false,
+        canRerun: styleAnchorExists,
       },
       {
         id: 'voice-extraction',
@@ -198,7 +208,7 @@ export function useWorkflow({ projectPath, enabled = true }: UseWorkflowOptions)
     ];
 
     return result;
-  }, [chaptersData, charactersStatus, worldbuildingStatus, narrativeStatus, screenplayStatus, storyboardStatus]);
+  }, [chaptersData, charactersStatus, worldbuildingStatus, narrativeStatus, screenplayStatus, storyboardStatus, styleAnchorStatus]);
 
   // 计算当前步骤
   const currentStep = useMemo(() => {

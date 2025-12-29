@@ -15,7 +15,8 @@ import {
   Loader2,
   Clock,
   FileText,
-  RefreshCw
+  RefreshCw,
+  Palette
 } from 'lucide-react';
 import { api } from '@/services/api';
 
@@ -37,6 +38,12 @@ const TASK_CONFIG: Record<string, {
     icon: <Video size={24} />,
     color: 'cyan',
     gradient: 'from-cyan-500 to-blue-500',
+  },
+  'style_anchor': {
+    name: '风格提取',
+    icon: <Palette size={24} />,
+    color: 'fuchsia',
+    gradient: 'from-violet-500 to-fuchsia-500',
   },
 };
 

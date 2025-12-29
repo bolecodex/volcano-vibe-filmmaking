@@ -62,5 +62,6 @@ class TaskTypeEnum(str, Enum):
     WORLDBUILDING_EXTRACTION = "worldbuilding_extraction"
     SCREENPLAY_GENERATION = "screenplay_generation"
     STORYBOARD = "storyboard_generation"  # 分镜生成
+    STYLE_ANCHOR = "style_anchor"  # 风格锚点提取
     ANALYSIS_PHASE = "analysis_phase"
 
