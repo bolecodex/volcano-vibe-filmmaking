@@ -1311,6 +1311,10 @@ class ScreenplayExtractor:
     
     def _update_episode_stats(self, episode: Episode):
         """更新集统计信息"""
+        # 重新编号该集内的场景序号（从1开始）
+        for i, scene in enumerate(episode.scenes, 1):
+            scene.scene_number = i
+        
         stats = episode.episode_stats
         stats.scene_count = len(episode.scenes)
         stats.dialogue_count = sum(len(s.dialogues) for s in episode.scenes)
