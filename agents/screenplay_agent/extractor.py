@@ -589,22 +589,35 @@ class ScreenplayExtractor:
     # Layer 1: 章节级场景提取
     # ========================================================================
     
-    def _get_characters_info(self, max_chars: int = 2000) -> str:
-        """获取人物信息摘要"""
+    def _get_characters_info(self, max_chars: int = 3000) -> str:
+        """获取人物信息摘要，包含角色名称规范化说明"""
         if not self._characters_data:
             return "无人物数据"
         
         chars_info = []
         
-        # 优先获取主要角色
-        for char_type in ["main_characters", "supporting_characters"]:
-            for char in self._characters_data.get(char_type, [])[:10]:
-                info = f"- {char.get('name', '未知')}"
-                if char.get("aliases"):
-                    info += f" (别名: {', '.join(char['aliases'][:3])})"
+        # 添加角色名称规范化说明
+        chars_info.append("【重要】以下是角色的正式名称和别名对照表。")
+        chars_info.append("在 characters_present 中必须使用「正式名称」，不要使用别名！")
+        chars_info.append("")
+        
+        # 遍历所有角色类型
+        for char_type in ["main_characters", "supporting_characters", "minor_characters"]:
+            for char in self._characters_data.get(char_type, [])[:20]:
+                name = char.get('name', '未知')
+                aliases = char.get("aliases", [])
+                
+                # 格式：正式名称: XXX | 别名: A, B, C
+                if aliases:
+                    info = f"- 正式名称: {name} | 别名: {', '.join(aliases[:5])}"
+                else:
+                    info = f"- 正式名称: {name}"
+                
+                # 添加性格特征（如有）
                 if char.get("personality"):
-                    traits = char['personality'][:3] if isinstance(char['personality'], list) else [char['personality']]
-                    info += f": {', '.join(traits)}"
+                    traits = char['personality'][:2] if isinstance(char['personality'], list) else [char['personality']]
+                    info += f" | 特征: {', '.join(traits)}"
+                
                 chars_info.append(info)
         
         result = "\n".join(chars_info)
