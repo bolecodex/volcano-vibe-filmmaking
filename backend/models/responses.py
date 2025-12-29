@@ -1015,3 +1015,126 @@ class StyleAnchorRunResponse(BaseModel):
     anchor_line: Optional[str] = Field(None, description="生成的锚点句")
     output_file: Optional[str] = Field(None, description="输出文件路径")
 
+
+# ============ 角色视觉相关响应 ============
+
+class CharacterVisualImageInfo(BaseModel):
+    """角色图像信息"""
+    urls: List[str] = Field(default_factory=list, description="图像 URL 列表")
+    files: List[str] = Field(default_factory=list, description="本地文件路径列表")
+    generation_type: str = Field("txt2img", description="生成类型")
+    success: bool = Field(True, description="是否成功")
+    error: Optional[str] = Field(None, description="错误信息")
+
+
+class CharacterVisualPromptsInfo(BaseModel):
+    """角色提示词信息"""
+    portrait_cn: Optional[str] = Field(None, description="头像中文提示词")
+    portrait_en: Optional[str] = Field(None, description="头像英文提示词")
+    full_body_cn: Optional[str] = Field(None, description="全身照中文提示词")
+    full_body_en: Optional[str] = Field(None, description="全身照英文提示词")
+
+
+class CharacterVisualInfo(BaseModel):
+    """角色视觉信息"""
+    character_id: str = Field(..., description="角色ID")
+    character_name: str = Field(..., description="角色名称")
+    prompts: Optional[Dict[str, str]] = Field(None, description="提示词")
+    images: Optional[Dict[str, CharacterVisualImageInfo]] = Field(None, description="图像信息")
+    status: str = Field("pending", description="状态")
+    error: Optional[str] = Field(None, description="错误信息")
+    started_at: Optional[str] = Field(None, description="开始时间")
+    completed_at: Optional[str] = Field(None, description="完成时间")
+
+
+class CharacterVisualSummaryInfo(BaseModel):
+    """角色视觉摘要信息"""
+    character_name: str = Field(..., description="角色名称")
+    status: str = Field("pending", description="状态")
+    has_portrait: bool = Field(False, description="是否有头像")
+    has_full_body: bool = Field(False, description="是否有全身照")
+
+
+class CharacterVisualListResponse(BaseModel):
+    """角色视觉列表响应"""
+    success: bool
+    message: str
+    total: int = Field(0, description="总数")
+    visuals: List[CharacterVisualSummaryInfo] = Field(default_factory=list, description="视觉数据列表")
+
+
+class CharacterVisualDetailResponse(BaseModel):
+    """角色视觉详情响应"""
+    success: bool
+    message: str
+    visual: Optional[CharacterVisualInfo] = None
+
+
+class CharacterVisualUpdateResponse(BaseModel):
+    """角色视觉更新响应"""
+    success: bool
+    message: str
+    character_name: Optional[str] = None
+    prompts: Optional[Dict[str, str]] = None
+
+
+class CharacterVisualDeleteResponse(BaseModel):
+    """角色视觉删除响应"""
+    success: bool
+    message: str
+    character_name: Optional[str] = None
+    deleted_files: List[str] = Field(default_factory=list, description="已删除文件列表")
+
+
+class CharacterVisualRegenerateResponse(BaseModel):
+    """角色视觉重新生成响应"""
+    success: bool
+    message: str
+    character_name: Optional[str] = None
+    status: Optional[str] = None
+    prompts: Optional[Dict[str, str]] = None
+    images: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+
+
+class CharacterVisualImagePathResponse(BaseModel):
+    """角色图像路径响应"""
+    success: bool
+    message: str
+    character_name: Optional[str] = None
+    image_type: Optional[str] = None
+    path: Optional[str] = None
+
+
+class CharacterVisualStatisticsResponse(BaseModel):
+    """角色视觉统计响应"""
+    success: bool
+    message: str
+    exists: bool = Field(False, description="是否存在数据")
+    total_characters: int = Field(0, description="总角色数")
+    success_count: int = Field(0, description="成功数")
+    failed_count: int = Field(0, description="失败数")
+    portrait_count: int = Field(0, description="头像数")
+    full_body_count: int = Field(0, description="全身照数")
+    generated_at: Optional[str] = Field(None, description="生成时间")
+
+
+class CharacterVisualExportResponse(BaseModel):
+    """角色视觉导出响应"""
+    success: bool
+    message: str
+    export_dir: Optional[str] = None
+    exported_files: List[str] = Field(default_factory=list, description="已导出文件列表")
+    total_files: int = Field(0, description="总文件数")
+
+
+class CharacterVisualRunResponse(BaseModel):
+    """角色视觉生成运行响应"""
+    success: bool
+    message: str
+    total_characters: int = Field(0, description="处理角色数")
+    success_count: int = Field(0, description="成功数")
+    failed_count: int = Field(0, description="失败数")
+    elapsed_time: Optional[str] = Field(None, description="耗时")
+    output_file: Optional[str] = Field(None, description="输出文件")
+

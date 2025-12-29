@@ -136,6 +136,20 @@ from .responses import (
     StyleAnchorDeleteResponse,
     StyleAnchorValidateResponse,
     StyleAnchorRunResponse,
+    # 角色视觉
+    CharacterVisualImageInfo,
+    CharacterVisualPromptsInfo,
+    CharacterVisualInfo,
+    CharacterVisualSummaryInfo,
+    CharacterVisualListResponse,
+    CharacterVisualDetailResponse,
+    CharacterVisualUpdateResponse,
+    CharacterVisualDeleteResponse,
+    CharacterVisualRegenerateResponse,
+    CharacterVisualImagePathResponse,
+    CharacterVisualStatisticsResponse,
+    CharacterVisualExportResponse,
+    CharacterVisualRunResponse,
 )
 
 
@@ -255,4 +269,18 @@ __all__ = [
     "StyleAnchorDeleteResponse",
     "StyleAnchorValidateResponse",
     "StyleAnchorRunResponse",
+    # 角色视觉
+    "CharacterVisualImageInfo",
+    "CharacterVisualPromptsInfo",
+    "CharacterVisualInfo",
+    "CharacterVisualSummaryInfo",
+    "CharacterVisualListResponse",
+    "CharacterVisualDetailResponse",
+    "CharacterVisualUpdateResponse",
+    "CharacterVisualDeleteResponse",
+    "CharacterVisualRegenerateResponse",
+    "CharacterVisualImagePathResponse",
+    "CharacterVisualStatisticsResponse",
+    "CharacterVisualExportResponse",
+    "CharacterVisualRunResponse",
 ]
