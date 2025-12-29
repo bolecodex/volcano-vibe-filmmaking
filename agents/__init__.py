@@ -84,6 +84,30 @@ from .summary_agent import (
     SummaryAgent,
 )
 
+# 图像生成工具 (即梦4.5 Seedream) - LangChain Tool 版本
+from .image_tools import (
+    # LangChain Tools
+    seedream_text_to_image,
+    seedream_image_to_image,
+    seedream_generate_sequence,
+    # 工具列表
+    SEEDREAM_TOOLS,
+    # 枚举
+    ImageSize,
+    AspectRatio,
+)
+
+# Character Visual Agent (人物视觉设计)
+from .character_visual_agent import (
+    CharacterVisualAgent,
+    CharacterVisualGenerator,
+    CharacterVisualRequest,
+    CharacterVisualResult,
+    ImageResult,
+    SeedreamConfig,
+    ConcurrencyConfig,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -141,4 +165,19 @@ __all__ = [
     'ChapterSummary',
     'OverallSummary',
     'SummaryState',
+    # 图像生成工具 (即梦4.5 Seedream) - LangChain Tools
+    'seedream_text_to_image',
+    'seedream_image_to_image',
+    'seedream_generate_sequence',
+    'SEEDREAM_TOOLS',
+    'ImageSize',
+    'AspectRatio',
+    # Character Visual Agent (人物视觉设计)
+    'CharacterVisualAgent',
+    'CharacterVisualGenerator',
+    'CharacterVisualRequest',
+    'CharacterVisualResult',
+    'ImageResult',
+    'SeedreamConfig',
+    'ConcurrencyConfig',
 ]

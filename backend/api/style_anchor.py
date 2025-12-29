@@ -484,50 +484,58 @@ async def delete_style_anchor():
 async def _run_style_anchor_task(task_id: str, project_path: str, mode: str):
     """
     风格锚点提取任务执行函数（后台运行）
+    
+    增强版：提供详细的步骤进度和日志信息
     """
     import logging
     import traceback as tb_module
+    import asyncio
     
     logger = logging.getLogger(__name__)
     manager = get_task_manager()
     
+    def log_and_update(progress: int, message: str, log_level: str = "info"):
+        """同时记录日志和更新进度"""
+        manager.update_progress(task_id, progress, message)
+        log_func = getattr(logger, log_level, logger.info)
+        log_func(f"[Task {task_id}] {message}")
+    
     try:
         manager.start_task(task_id)
-        manager.update_progress(task_id, 5, "任务已启动...")
+        log_and_update(2, "🚀 任务已启动，正在初始化...")
         
-        manager.update_progress(task_id, 10, "正在初始化风格提取...")
-        
+        # 初始化
+        log_and_update(5, "📦 正在加载项目配置...")
         output_manager = OutputManager(str(project_path))
+        
+        if manager.is_cancelled(task_id):
+            logger.info(f"[Task {task_id}] 任务被取消（初始化阶段）")
+            return
+        
+        log_and_update(8, "🤖 正在创建风格提取Agent...")
         agent = StyleAnchorAgent(output_manager=output_manager, verbose=True)
+        extractor = agent.extractor
         
-        # 检查是否被取消
-        if manager.is_cancelled(task_id):
-            logger.info(f"[Task {task_id}] 任务被取消（初始化后）")
-            return
+        log_and_update(10, f"🎯 选择执行模式: {mode}")
         
-        manager.update_progress(task_id, 20, f"使用 {mode} 模式提取风格...")
+        # ========== 根据模式执行不同的流程 ==========
         
-        # 在线程中运行同步的Agent处理
-        import asyncio
-        
-        def run_extraction():
-            if mode == "quick":
-                return agent.process_quick()
-            elif mode == "worldbuilding":
-                return agent.process_from_worldbuilding()
-            else:  # auto
-                return agent.process_auto()
-        
-        result = await asyncio.to_thread(run_extraction)
+        if mode == "worldbuilding":
+            # 世界观模式 - 详细步骤
+            result = await _run_worldbuilding_mode(task_id, manager, extractor, log_and_update)
+        elif mode == "quick":
+            # 快速模式 - 章节抽样
+            result = await _run_quick_mode(task_id, manager, extractor, log_and_update)
+        else:
+            # 自动模式 - 检测后选择
+            result = await _run_auto_mode(task_id, manager, agent, extractor, log_and_update)
         
         # 检查是否被取消
         if manager.is_cancelled(task_id):
             return
-        
-        manager.update_progress(task_id, 90, "正在保存结果...")
         
         if result.get("success"):
-            manager.update_progress(task_id, 100, "风格提取完成")
+            log_and_update(100, "✅ 风格提取完成！")
             
             anchor_line = result.get("state", {}).get("style_anchor", {}).get("anchor_line")
             output_file = result.get("output_file")
@@ -551,6 +559,295 @@ async def _run_style_anchor_task(task_id: str, project_path: str, mode: str):
         error_msg = str(e)
         logger.error(f"[Task {task_id}] 未预期的异常: {error_msg}\n{tb_module.format_exc()}")
         manager.fail_task(task_id, error_msg)
+
+
+async def _run_worldbuilding_mode(task_id: str, manager, extractor, log_and_update) -> Dict[str, Any]:
+    """
+    世界观模式 - 详细执行流程
+    """
+    import asyncio
+    from core.domain import StyleAnchorState
+    
+    extractor.state = StyleAnchorState()
+    
+    log_and_update(15, "🌍 Step 1/5: 加载世界观数据...")
+    
+    def load_worldbuilding():
+        return extractor.load_worldbuilding_data()
+    
+    wb_result = await asyncio.to_thread(load_worldbuilding)
+    
+    if manager.is_cancelled(task_id):
+        return {"success": False, "error": "任务已取消"}
+    
+    if not wb_result.get("success"):
+        error_msg = wb_result.get("error", "世界观数据加载失败")
+        log_and_update(15, f"❌ 世界观加载失败: {error_msg}", "error")
+        return {"success": False, "error": error_msg}
+    
+    novel_type = wb_result.get("novel_type", "未知")
+    locations_count = wb_result.get("locations_count", 0)
+    artifacts_count = wb_result.get("artifacts_count", 0)
+    log_and_update(25, f"📖 世界观加载成功: 类型={novel_type}, 地点={locations_count}, 物品={artifacts_count}")
+    
+    # Step 2: 加载角色视觉档案
+    log_and_update(30, "👥 Step 2/5: 加载角色视觉档案...")
+    
+    def load_characters():
+        return extractor.load_character_visuals()
+    
+    char_result = await asyncio.to_thread(load_characters)
+    
+    if manager.is_cancelled(task_id):
+        return {"success": False, "error": "任务已取消"}
+    
+    if char_result.get("success"):
+        total_chars = char_result.get("total_characters", 0)
+        visual_chars = char_result.get("characters_with_visual", 0)
+        log_and_update(40, f"👤 角色加载成功: 总数={total_chars}, 有视觉档案={visual_chars}")
+    else:
+        log_and_update(40, "⚠️ 角色数据未找到（可选，继续执行）", "warning")
+    
+    # Step 3: 基于世界观合成风格锚点
+    log_and_update(45, "🧩 Step 3/5: 基于世界观合成风格锚点（LLM调用）...")
+    
+    def synthesize():
+        return extractor.synthesize_from_worldbuilding()
+    
+    synth_result = await asyncio.to_thread(synthesize)
+    
+    if manager.is_cancelled(task_id):
+        return {"success": False, "error": "任务已取消"}
+    
+    if "error" in synth_result:
+        error_msg = synth_result.get("error", "合成失败")
+        log_and_update(50, f"❌ 风格合成失败: {error_msg}", "error")
+        return {"success": False, "error": error_msg, "state": extractor.state.to_dict()}
+    
+    anchor_line = synth_result.get("anchor_line", "")[:50]  # 截断显示
+    log_and_update(55, f"🎨 候选锚点生成: {anchor_line}...")
+    
+    # Step 4: 自检与修正
+    log_and_update(60, "🔍 Step 4/5: 自检与修正...")
+    
+    validation_passed = False
+    for i in range(3):
+        if manager.is_cancelled(task_id):
+            return {"success": False, "error": "任务已取消"}
+        
+        log_and_update(65 + i * 5, f"   验证中（第{i+1}次）...")
+        
+        def validate():
+            return extractor.validate_style_anchor()
+        
+        v = await asyncio.to_thread(validate)
+        
+        if v.get("pass"):
+            log_and_update(75, "✅ 验证通过！")
+            validation_passed = True
+            break
+        
+        violations = v.get("violations", [])
+        log_and_update(70 + i * 5, f"⚠️ 未通过: {violations[:2]}...")  # 只显示前2个
+        
+        def fix():
+            return extractor.fix_style_anchor()
+        
+        await asyncio.to_thread(fix)
+    
+    if not validation_passed:
+        log_and_update(80, "⚠️ 验证未完全通过，继续保存")
+    
+    # 获取最终验证结果
+    def final_validate():
+        return extractor.validate_style_anchor()
+    
+    v_final = await asyncio.to_thread(final_validate)
+    
+    # Step 5: 保存结果
+    log_and_update(85, "💾 Step 5/5: 保存结果...")
+    
+    def save():
+        return extractor.save_results(md_filename="整体风格.md")
+    
+    save_result = await asyncio.to_thread(save)
+    
+    if "error" in save_result:
+        log_and_update(90, f"❌ 保存失败: {save_result.get('error')}", "error")
+        return {"success": False, "error": save_result.get("error"), "state": extractor.state.to_dict()}
+    
+    output_file = save_result.get("output_file", "")
+    log_and_update(95, f"📄 保存成功: {output_file}")
+    
+    return {
+        "success": True,
+        "mode": "worldbuilding",
+        "output_file": save_result.get("output_file"),
+        "output_md_file": save_result.get("output_md_file"),
+        "validation": v_final,
+        "worldbuilding_info": wb_result,
+        "character_info": char_result,
+        "state": extractor.state.to_dict(),
+    }
+
+
+async def _run_quick_mode(task_id: str, manager, extractor, log_and_update) -> Dict[str, Any]:
+    """
+    快速模式 - 章节抽样执行流程
+    """
+    import asyncio
+    from core.domain import StyleAnchorState
+    
+    extractor.state = StyleAnchorState()
+    
+    # Step 1: 加载章节
+    log_and_update(15, "📂 Step 1/5: 加载章节目录...")
+    
+    def load_chapters():
+        return extractor.load_chapters_from_project()
+    
+    try:
+        load_result = await asyncio.to_thread(load_chapters)
+        chapter_count = load_result.get("chapter_count", 0)
+        log_and_update(25, f"📚 已加载 {chapter_count} 个章节")
+    except Exception as e:
+        log_and_update(20, f"❌ 章节加载失败: {str(e)}", "error")
+        return {"success": False, "error": str(e)}
+    
+    if manager.is_cancelled(task_id):
+        return {"success": False, "error": "任务已取消"}
+    
+    # Step 2: 抽样抽取风格线索
+    log_and_update(30, "🔎 Step 2/5: 抽样抽取风格线索（LLM调用）...")
+    
+    def extract_signals():
+        return extractor.extract_style_signals_sampled(strategy="auto", max_samples=3)
+    
+    signals_result = await asyncio.to_thread(extract_signals)
+    
+    if manager.is_cancelled(task_id):
+        return {"success": False, "error": "任务已取消"}
+    
+    if "error" in signals_result:
+        log_and_update(35, f"❌ 风格线索抽取失败: {signals_result.get('error')}", "error")
+        return {"success": False, "error": signals_result.get("error"), "state": extractor.state.to_dict()}
+    
+    selected = signals_result.get("selected", [])
+    processed = signals_result.get("processed", 0)
+    failed = signals_result.get("failed", 0)
+    log_and_update(45, f"📊 抽样完成: 章节={selected}, 成功={processed}, 失败={failed}")
+    
+    # Step 3: 生成风格锚点
+    log_and_update(50, "🧩 Step 3/5: 生成风格锚点（LLM调用）...")
+    
+    def draft():
+        return extractor.draft_style_anchor()
+    
+    draft_result = await asyncio.to_thread(draft)
+    
+    if manager.is_cancelled(task_id):
+        return {"success": False, "error": "任务已取消"}
+    
+    if "error" in draft_result:
+        log_and_update(55, f"❌ 锚点生成失败: {draft_result.get('error')}", "error")
+        return {"success": False, "error": draft_result.get("error"), "state": extractor.state.to_dict()}
+    
+    anchor_line = draft_result.get("anchor_line", "")[:50]
+    log_and_update(60, f"🎨 候选锚点: {anchor_line}...")
+    
+    # Step 4: 自检与修正
+    log_and_update(65, "🔍 Step 4/5: 自检与修正...")
+    
+    validation_passed = False
+    for i in range(3):
+        if manager.is_cancelled(task_id):
+            return {"success": False, "error": "任务已取消"}
+        
+        log_and_update(68 + i * 3, f"   验证中（第{i+1}次）...")
+        
+        def validate():
+            return extractor.validate_style_anchor()
+        
+        v = await asyncio.to_thread(validate)
+        
+        if v.get("pass"):
+            log_and_update(78, "✅ 验证通过！")
+            validation_passed = True
+            break
+        
+        violations = v.get("violations", [])
+        log_and_update(70 + i * 3, f"⚠️ 未通过: {violations[:2]}...")
+        
+        def fix():
+            return extractor.fix_style_anchor()
+        
+        await asyncio.to_thread(fix)
+    
+    if not validation_passed:
+        log_and_update(80, "⚠️ 验证未完全通过，继续保存")
+    
+    def final_validate():
+        return extractor.validate_style_anchor()
+    
+    v_final = await asyncio.to_thread(final_validate)
+    
+    # Step 5: 保存结果
+    log_and_update(85, "💾 Step 5/5: 保存结果...")
+    
+    def save():
+        return extractor.save_results(md_filename="整体风格.md")
+    
+    save_result = await asyncio.to_thread(save)
+    
+    if "error" in save_result:
+        log_and_update(90, f"❌ 保存失败: {save_result.get('error')}", "error")
+        return {"success": False, "error": save_result.get("error"), "state": extractor.state.to_dict()}
+    
+    log_and_update(95, f"📄 保存成功: {save_result.get('output_file')}")
+    
+    return {
+        "success": True,
+        "mode": "quick",
+        "output_file": save_result.get("output_file"),
+        "output_md_file": save_result.get("output_md_file"),
+        "validation": v_final,
+        "state": extractor.state.to_dict(),
+    }
+
+
+async def _run_auto_mode(task_id: str, manager, agent, extractor, log_and_update) -> Dict[str, Any]:
+    """
+    自动模式 - 检测依赖后选择最佳模式
+    """
+    import asyncio
+    
+    log_and_update(12, "📋 检测项目依赖...")
+    
+    def check_deps():
+        return extractor.check_dependencies()
+    
+    deps = await asyncio.to_thread(check_deps)
+    
+    wb_exist = deps.get("worldbuilding_exist", False)
+    char_exist = deps.get("characters_exist", False)
+    chapters_exist = deps.get("chapters_exist", False)
+    recommended = deps.get("recommended_mode", "legacy")
+    
+    log_and_update(15, f"🔍 依赖检测: 世界观={'✅' if wb_exist else '❌'}, 角色={'✅' if char_exist else '❌'}, 章节={'✅' if chapters_exist else '❌'}")
+    
+    if manager.is_cancelled(task_id):
+        return {"success": False, "error": "任务已取消"}
+    
+    if recommended == "worldbuilding":
+        log_and_update(18, "🚀 自动选择: 世界观模式（数据更完整）")
+        return await _run_worldbuilding_mode(task_id, manager, extractor, log_and_update)
+    elif chapters_exist:
+        log_and_update(18, "🚀 自动选择: 章节抽样模式")
+        return await _run_quick_mode(task_id, manager, extractor, log_and_update)
+    else:
+        error_msg = deps.get("recommendation", "无法处理：缺少必要数据")
+        log_and_update(20, f"❌ {error_msg}", "error")
+        return {"success": False, "error": error_msg}
 
 
 @router.post("/run", response_model=TaskCreateResponse, summary="运行风格提取（异步）")
