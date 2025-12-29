@@ -42,6 +42,7 @@ interface WorkflowSidebarProps {
   onSubTaskClick?: (stepId: string, subTaskId: string) => void;
   onStepClick?: (stepId: string) => void;
   onStartStep?: (stepId: string) => void;
+  onViewTaskDetail?: (taskId: string, taskType: string) => void;
   disabled?: boolean;
   runningTasks?: ParallelTaskState[];
 }
@@ -71,6 +72,7 @@ export default function WorkflowSidebar({
   onSubTaskClick,
   onStepClick,
   onStartStep,
+  onViewTaskDetail,
   disabled = false,
   runningTasks = [],
 }: WorkflowSidebarProps) {
@@ -175,6 +177,7 @@ export default function WorkflowSidebar({
               onSubTaskClick={onSubTaskClick}
               onStepClick={onStepClick}
               onStartStep={onStartStep}
+              onViewTaskDetail={onViewTaskDetail}
               canStart={canStartStep(step.id, index)}
               disabled={disabled}
               runningTask={getRunningTaskForStep(step.id)}
@@ -200,6 +203,7 @@ function WorkflowTab({
   onSubTaskClick,
   onStepClick,
   onStartStep,
+  onViewTaskDetail,
   canStart,
   disabled,
   runningTask,
@@ -213,6 +217,7 @@ function WorkflowTab({
   onSubTaskClick?: (stepId: string, subTaskId: string) => void;
   onStepClick?: (stepId: string) => void;
   onStartStep?: (stepId: string) => void;
+  onViewTaskDetail?: (taskId: string, taskType: string) => void;
   canStart: boolean;
   disabled: boolean;
   runningTask?: ParallelTaskState;
@@ -344,7 +349,7 @@ function WorkflowTab({
 
       {/* 运行中进度条 */}
       {isRunning && !hasSubTasks && runningTask && (
-        <div className="px-3 pb-2">
+        <div className="px-3 pb-2 space-y-1.5">
           <div className="h-0.5 bg-[#0a0a0a] rounded-full overflow-hidden">
             <motion.div
               className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full"
@@ -353,6 +358,19 @@ function WorkflowTab({
               transition={{ duration: 0.3 }}
             />
           </div>
+          {/* 查看详情按钮 */}
+          {runningTask.taskId && onViewTaskDetail && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewTaskDetail(runningTask.taskId!, runningTask.taskType);
+              }}
+              className="w-full px-2 py-1 text-[10px] text-blue-400 hover:text-blue-300 
+                       hover:bg-blue-500/10 rounded transition-colors text-center"
+            >
+              查看详情 →
+            </button>
+          )}
         </div>
       )}
 
@@ -377,6 +395,7 @@ function WorkflowTab({
                     runningTask={runningSubTask}
                     onRerun={() => onRerun(step.id, subTask.id)}
                     onClick={() => onSubTaskClick?.(step.id, subTask.id)}
+                    onViewDetail={runningSubTask?.taskId ? () => onViewTaskDetail?.(runningSubTask.taskId!, runningSubTask.taskType) : undefined}
                     disabled={disabled}
                   />
                 );
@@ -416,6 +435,7 @@ function SubTaskTab({
   runningTask,
   onRerun,
   onClick,
+  onViewDetail,
   disabled,
 }: {
   subTask: SubTask;
@@ -423,6 +443,7 @@ function SubTaskTab({
   runningTask?: ParallelTaskState;
   onRerun: () => void;
   onClick: () => void;
+  onViewDetail?: () => void;
   disabled: boolean;
 }) {
   const isCompleted = subTask.status === 'completed' && !runningTask;
@@ -495,13 +516,27 @@ function SubTaskTab({
           
           {/* 进度条 */}
           {isRunning && progress !== undefined && (
-            <div className="mt-1.5 h-0.5 bg-[#0a0a0a] rounded-full overflow-hidden">
-              <motion.div
-                className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full"
-                initial={{ width: 0 }}
-                animate={{ width: `${progress}%` }}
-                transition={{ duration: 0.3 }}
-              />
+            <div className="mt-1.5 space-y-1">
+              <div className="h-0.5 bg-[#0a0a0a] rounded-full overflow-hidden">
+                <motion.div
+                  className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${progress}%` }}
+                  transition={{ duration: 0.3 }}
+                />
+              </div>
+              {/* 查看详情按钮 */}
+              {onViewDetail && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onViewDetail();
+                  }}
+                  className="text-[9px] text-blue-400 hover:text-blue-300 transition-colors"
+                >
+                  查看详情 →
+                </button>
+              )}
             </div>
           )}
         </div>

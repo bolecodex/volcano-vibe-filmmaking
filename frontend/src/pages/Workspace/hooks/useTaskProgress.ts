@@ -600,86 +600,136 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
     }, 3000);
   }, [addLog, executeTaskConcurrent]);
 
-  // 恢复未完成的任务
+  // 恢复未完成的任务（同时检查 localStorage 和后端）
   const resumePendingTasks = useCallback(async () => {
     if (!projectPath || isResumingRef.current) return;
     
     isResumingRef.current = true;
     
-    const storedTasks = getProjectTasks(projectPath);
-    if (storedTasks.length === 0) {
-      isResumingRef.current = false;
-      return;
+    // 1. 首先从后端查询当前项目运行中的任务
+    let backendRunningTasks: TaskInfo[] = [];
+    try {
+      // 查询 pending 状态的任务
+      const pendingResponse = await api.getTasksList({ 
+        project_path: projectPath, 
+        status: 'pending',
+        limit: 20 
+      });
+      if (pendingResponse.tasks) {
+        backendRunningTasks = [...backendRunningTasks, ...pendingResponse.tasks];
+      }
+      
+      // 查询 running 状态的任务
+      const runningResponse = await api.getTasksList({ 
+        project_path: projectPath, 
+        status: 'running',
+        limit: 20 
+      });
+      if (runningResponse.tasks) {
+        backendRunningTasks = [...backendRunningTasks, ...runningResponse.tasks];
+      }
+    } catch (error) {
+      console.error('查询后端任务失败:', error);
     }
 
-    addLog(`📋 发现 ${storedTasks.length} 个未完成的任务，正在检查状态...`);
+    // 2. 同时检查 localStorage 中存储的任务
+    const storedTasks = getProjectTasks(projectPath);
+    
+    // 3. 合并两个来源的任务（去重）
+    const allTaskIds = new Set<string>();
+    const activeTasks: { taskId: string; taskType: string; info: TaskInfo }[] = [];
+    const completedOrFailedTaskIds: string[] = [];
 
-    // 查询每个任务的当前状态
-    const activeTasks: { stored: StoredTask; info: TaskInfo }[] = [];
-    const completedOrFailedTasks: StoredTask[] = [];
+    // 处理后端返回的任务
+    for (const task of backendRunningTasks) {
+      if (!allTaskIds.has(task.task_id)) {
+        allTaskIds.add(task.task_id);
+        // 将后端的 task_type 转换为前端的 taskType
+        const frontendTaskType = REVERSE_TASK_TYPE_MAP[task.task_type as TaskTypeEnum] || task.task_type;
+        activeTasks.push({
+          taskId: task.task_id,
+          taskType: frontendTaskType,
+          info: task,
+        });
+      }
+    }
 
+    // 处理 localStorage 中存储的任务
     for (const stored of storedTasks) {
-      try {
-        const response = await api.getTaskStatus(stored.taskId);
-        if (response.task) {
-          const status = response.task.status;
-          if (status === 'pending' || status === 'running') {
-            activeTasks.push({ stored, info: response.task });
+      if (!allTaskIds.has(stored.taskId)) {
+        allTaskIds.add(stored.taskId);
+        try {
+          const response = await api.getTaskStatus(stored.taskId);
+          if (response.task) {
+            const status = response.task.status;
+            if (status === 'pending' || status === 'running') {
+              activeTasks.push({
+                taskId: stored.taskId,
+                taskType: stored.taskType,
+                info: response.task,
+              });
+            } else {
+              completedOrFailedTaskIds.push(stored.taskId);
+            }
           } else {
-            // 任务已完成/失败/取消
-            completedOrFailedTasks.push(stored);
+            completedOrFailedTaskIds.push(stored.taskId);
           }
-        } else {
-          // 任务不存在
-          completedOrFailedTasks.push(stored);
+        } catch {
+          completedOrFailedTaskIds.push(stored.taskId);
         }
-      } catch {
-        // API 错误，移除任务
-        completedOrFailedTasks.push(stored);
       }
     }
 
     // 清理已完成的任务
-    for (const task of completedOrFailedTasks) {
-      removeTask(task.taskId);
+    for (const taskId of completedOrFailedTaskIds) {
+      removeTask(taskId);
     }
 
     if (activeTasks.length === 0) {
-      addLog(`✅ 所有历史任务已完成`);
+      // 没有运行中的任务
       isResumingRef.current = false;
       return;
     }
 
     // 恢复活动任务
-    addLog(`🔄 恢复 ${activeTasks.length} 个运行中的任务...`);
+    addLog(`🔄 检测到 ${activeTasks.length} 个后台运行中的任务，正在恢复...`);
 
     // 初始化并发任务状态
-    const initialTasks: ParallelTaskState[] = activeTasks.map(({ stored, info }) => ({
-      taskType: stored.taskType,
-      taskId: stored.taskId,
-      name: TASK_NAMES[stored.taskType] || stored.taskType,
-      description: info.current_step || TASK_DESCRIPTIONS[stored.taskType] || '处理中...',
+    const initialTasks: ParallelTaskState[] = activeTasks.map(({ taskId, taskType, info }) => ({
+      taskType,
+      taskId,
+      name: TASK_NAMES[taskType] || taskType,
+      description: info.current_step || TASK_DESCRIPTIONS[taskType] || '处理中...',
       progress: info.progress,
       status: info.status === 'running' ? 'running' : 'pending',
     }));
 
-    setParallelTasks(initialTasks);
+    // 初始化带日志的任务状态
+    const initialTasksWithLogs: ParallelTaskWithLogs[] = activeTasks.map(({ taskId, taskType, info }) => ({
+      taskType,
+      taskId,
+      name: TASK_NAMES[taskType] || taskType,
+      description: info.current_step || TASK_DESCRIPTIONS[taskType] || '处理中...',
+      progress: info.progress,
+      status: info.status === 'running' ? 'running' : 'pending',
+      logs: info.current_step ? [{
+        timestamp: new Date().toISOString(),
+        message: info.current_step,
+        level: 'info' as const,
+      }] : [],
+    }));
 
-    setState({
-      isProcessing: true,
-      overallProgress: 0,
-      currentTask: {
-        name: `恢复 ${activeTasks.length} 个任务`,
-        description: '正在恢复任务订阅...',
-        progress: 0,
-      },
-      logs: [],
-    });
+    setParallelTasks(initialTasks);
+    setParallelTasksWithLogs(initialTasksWithLogs);
+
+    // 后台模式：不设置 isProcessing，只更新 parallelTasks 来显示侧边栏进度
+    // 保持当前的 state，不覆盖
+    addLog(`正在恢复 ${activeTasks.length} 个后台任务的订阅...`);
 
     // 并发订阅所有活动任务
     const results = await Promise.allSettled(
-      activeTasks.map(({ stored }) => 
-        subscribeToTask(stored.taskId, stored.taskType)
+      activeTasks.map(({ taskId, taskType }) => 
+        subscribeToTask(taskId, taskType)
       )
     );
 
@@ -687,23 +737,16 @@ export function useTaskProgress(options?: UseTaskProgressOptions): UseTaskProgre
     const succeeded = results.filter(r => r.status === 'fulfilled' && r.value === true).length;
     const failed = activeTasks.length - succeeded;
 
-    // 完成
-    setState(prev => ({
-      ...prev,
-      isProcessing: false,
-      overallProgress: 100,
-      currentTask: null,
-    }));
-
-    if (failed === 0) {
-      addLog(`🎉 所有任务已完成：${succeeded} 个成功`);
-    } else {
-      addLog(`⚠️ 任务执行完毕：${succeeded} 个成功，${failed} 个失败`, 'warn');
+    if (failed === 0 && succeeded > 0) {
+      addLog(`🎉 所有后台任务已完成：${succeeded} 个成功`);
+    } else if (failed > 0) {
+      addLog(`⚠️ 后台任务执行完毕：${succeeded} 个成功，${failed} 个失败`, 'warn');
     }
 
-    // 清理并发任务状态
+    // 清理并发任务状态（延迟清理，让 UI 有时间显示最终状态）
     setTimeout(() => {
       setParallelTasks([]);
+      setParallelTasksWithLogs([]);
     }, 3000);
 
     isResumingRef.current = false;

@@ -214,6 +214,11 @@ CHAPTER_TO_SCENES_PROMPT_STANDARD = """将以下小说章节内容转换为剧�
    - 重要镜头建议
    - 音效/配乐提示
 
+6. **⚠️ 角色名称规范化（必须遵守）**:
+   - characters_present 和 dialogues.character 必须使用「人物信息」中的「正式名称」
+   - 不要使用别名！例如：如果正式名称是"山羊头"，别名是"人羊"、"裁判"，则必须填写"山羊头"
+   - 这样可以确保同一角色在不同场景中被正确统计
+
 ## 输出 JSON
 
 ```json
@@ -229,14 +234,14 @@ CHAPTER_TO_SCENES_PROMPT_STANDARD = """将以下小说章节内容转换为剧�
         "time": "日"
       }},
       "description": "场景环境描述（1-3句）",
-      "characters_present": ["角色1", "角色2"],
+      "characters_present": ["角色正式名称1", "角色正式名称2"],
       "action_lines": [
         "动作描写1",
         "动作描写2"
       ],
       "dialogues": [
         {{
-          "character": "角色名",
+          "character": "角色正式名称",
           "parenthetical": "表演指示",
           "line": "台词内容",
           "extension": "",
@@ -305,6 +310,11 @@ CHAPTER_TO_SCENES_PROMPT_COMPRESSED = """将以下小说章节内容转换为精
 - 动作描写精简到1-2句
 - 只标注必要的技术备注
 
+### ⚠️ 角色名称规范化（必须遵守）
+
+- characters_present 和 dialogues.character 必须使用「人物信息」中的「正式名称」
+- 不要使用别名！例如：如果正式名称是"山羊头"，别名是"人羊"、"裁判"，则必须填写"山羊头"
+
 ## 输出 JSON
 
 ```json
@@ -320,11 +330,11 @@ CHAPTER_TO_SCENES_PROMPT_COMPRESSED = """将以下小说章节内容转换为精
         "time": "日/夜"
       }},
       "description": "精简场景描述（1句）",
-      "characters_present": ["角色"],
+      "characters_present": ["角色正式名称"],
       "action_lines": ["关键动作"],
       "dialogues": [
         {{
-          "character": "角色名",
+          "character": "角色正式名称",
           "parenthetical": "简短指示",
           "line": "核心台词",
           "extension": "",
@@ -405,6 +415,11 @@ CHAPTER_TO_SCENES_PROMPT_EXPANDED = """将以下小说章节内容转换为详�
 - 动作描写3-5句
 - 提供详细技术备注
 
+### ⚠️ 角色名称规范化（必须遵守）
+
+- characters_present 和 dialogues.character 必须使用「人物信息」中的「正式名称」
+- 不要使用别名！例如：如果正式名称是"山羊头"，别名是"人羊"、"裁判"，则必须填写"山羊头"
+
 ## 输出 JSON
 
 ```json
@@ -420,7 +435,7 @@ CHAPTER_TO_SCENES_PROMPT_EXPANDED = """将以下小说章节内容转换为详�
         "time": "日/夜/黄昏"
       }},
       "description": "详细场景描述（3-5句，包含氛围渲染）",
-      "characters_present": ["所有在场角色"],
+      "characters_present": ["角色正式名称1", "角色正式名称2"],
       "action_lines": [
         "详细动作1",
         "详细动作2",
@@ -429,7 +444,7 @@ CHAPTER_TO_SCENES_PROMPT_EXPANDED = """将以下小说章节内容转换为详�
       ],
       "dialogues": [
         {{
-          "character": "角色名",
+          "character": "角色正式名称",
           "parenthetical": "详细表演指示",
           "line": "完整台词",
           "extension": "",
