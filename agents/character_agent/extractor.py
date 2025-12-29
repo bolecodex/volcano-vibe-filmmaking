@@ -64,16 +64,34 @@ class CharacterExtractor:
         self.max_chapter_tokens = 6000  # 章节内容最大 token
         self.max_snippets_tokens = 3000  # 片段合并最大 token
     
-    def _report_progress(self, progress: int, message: str, step: str = ""):
-        """报告进度"""
+    def _report_progress(
+        self, 
+        progress: int, 
+        message: str, 
+        step: str = "",
+        detail: Dict[str, Any] = None
+    ):
+        """
+        报告进度
+        
+        Args:
+            progress: 进度百分比 (0-100)
+            message: 进度消息
+            step: 当前步骤标识
+            detail: 详细信息字典，包含 current_chapter, total_chapters 等
+        """
         if self.progress_callback:
-            self.progress_callback({
+            data = {
                 "type": "progress",
                 "phase": "analysis",
                 "step": step or "characters",
+                "agent_id": "characters",  # 标识当前 agent
                 "message": message,
                 "progress": progress
-            })
+            }
+            if detail:
+                data["detail"] = detail
+            self.progress_callback(data)
     
     def set_llm(self, llm: Any):
         """设置 LLM 实例"""
@@ -702,6 +720,7 @@ class CharacterExtractor:
         # 使用锁保护结果统计和进度计数
         lock = threading.Lock()
         processed_count = [0]  # 使用列表以便在闭包中修改
+        refined_names = []  # 记录已精炼的角色名
         
         def refine_single(char: "Character") -> Dict[str, Any]:
             """精炼单个角色（线程安全）"""
@@ -719,25 +738,55 @@ class CharacterExtractor:
                 try:
                     result = future.result()
                     with lock:
+                        processed_count[0] += 1
+                        current_count = processed_count[0]
+                        
                         if result["status"] == "refined":
                             results["refined"] += 1
+                            refined_names.append(char.name)
+                            status_icon = "✅"
+                            status_text = "成功"
                         elif result["status"] == "error":
                             results["errors"] += 1
+                            status_icon = "❌"
+                            status_text = "失败"
                         else:
                             results["skipped"] += 1
+                            status_icon = "⏭️"
+                            status_text = "跳过"
                         
                         # 更新进度：精炼阶段占 60% - 80%，共 20% 进度空间
-                        processed_count[0] += 1
-                        progress = 60 + int((processed_count[0] / total_count) * 20)
+                        progress = 60 + int((current_count / total_count) * 20)
                         self._report_progress(
                             progress,
-                            f"正在精炼角色 ({processed_count[0]}/{total_count})",
-                            "refine"
+                            f"✨ 精炼角色 [{char.name}] {status_icon} ({current_count}/{total_count})",
+                            "refine",
+                            {
+                                "current_character": char.name,
+                                "processed_count": current_count,
+                                "total_count": total_count,
+                                "refined_count": results["refined"],
+                                "errors_count": results["errors"],
+                                "current_step": "refine_character"
+                            }
                         )
                 except Exception as e:
                     with lock:
+                        processed_count[0] += 1
                         results["errors"] += 1
                         self.state.errors.append(f"精炼角色 {char.name} 异常: {str(e)}")
+                        
+                        progress = 60 + int((processed_count[0] / total_count) * 20)
+                        self._report_progress(
+                            progress,
+                            f"❌ 精炼角色 [{char.name}] 异常 ({processed_count[0]}/{total_count})",
+                            "refine",
+                            {
+                                "current_character": char.name,
+                                "error": str(e)[:50],
+                                "current_step": "refine_error"
+                            }
+                        )
         
         return results
     
@@ -991,6 +1040,14 @@ class CharacterExtractor:
         Returns:
             提取结果摘要
         """
+        # Phase 1: 加载章节
+        self._report_progress(
+            28, 
+            "📂 正在加载章节文件...", 
+            "load",
+            {"current_step": "load"}
+        )
+        
         chapters = self.read_all_chapters()
         if not chapters:
             return {"error": "没有章节可处理"}
@@ -1005,63 +1062,157 @@ class CharacterExtractor:
             "phase6_classify": {},
         }
         
-        self._report_progress(30, f"开始提取角色，共 {total_chapters} 章节", "extract")
+        self._report_progress(
+            30, 
+            f"📖 开始提取角色，共 {total_chapters} 章节", 
+            "extract",
+            {"total_chapters": total_chapters, "current_step": "extract"}
+        )
         
         # Phase 2: 逐章节提取 (30% - 55%)
+        characters_found_total = 0
         for i, (index, content) in enumerate(chapters):
             # 计算进度: 30% + (当前进度 / 总章节) * 25%
             progress = 30 + int((i / total_chapters) * 25)
+            
+            # LLM 调用前的日志
             self._report_progress(
                 progress, 
-                f"正在提取第 {index} 章角色 ({i+1}/{total_chapters})",
-                "extract"
+                f"⏳ [LLM] 正在分析第 {index} 章 ({i+1}/{total_chapters})...",
+                "extract",
+                {
+                    "current_chapter": index,
+                    "total_chapters": total_chapters,
+                    "chapter_index": i + 1,
+                    "characters_found": characters_found_total,
+                    "current_step": "llm_extract"
+                }
             )
             
             result = self.extract_chapter_characters(index, content)
+            
             if "error" not in result:
                 results["phase2_extract"]["processed"] += 1
+                new_chars = result.get("new_characters", 0)
+                merged_chars = result.get("merged_characters", 0)
+                chapter_chars = result.get("characters_found", 0)
+                characters_found_total = len(self.state.characters)
+                
+                # LLM 调用后的日志
+                self._report_progress(
+                    progress + 1, 
+                    f"✅ 第 {index} 章完成，发现 {chapter_chars} 个角色 (新增 {new_chars}, 合并 {merged_chars})",
+                    "extract",
+                    {
+                        "current_chapter": index,
+                        "total_chapters": total_chapters,
+                        "chapter_index": i + 1,
+                        "characters_found": characters_found_total,
+                        "new_characters": new_chars,
+                        "merged_characters": merged_chars,
+                        "current_step": "chapter_done"
+                    }
+                )
+            else:
+                self._report_progress(
+                    progress, 
+                    f"⚠️ 第 {index} 章处理出错: {result.get('error', '未知错误')[:50]}",
+                    "extract",
+                    {"current_chapter": index, "error": True}
+                )
         
         results["phase2_extract"]["total_characters"] = len(self.state.characters)
         self._report_progress(
             55, 
-            f"章节提取完成，发现 {len(self.state.characters)} 个角色",
-            "extract"
+            f"📊 章节提取完成，共发现 {len(self.state.characters)} 个角色",
+            "extract",
+            {"characters_found": len(self.state.characters), "current_step": "extract_done"}
         )
         
         # Phase 3: 过滤一次性角色 (55% - 60%)
-        self._report_progress(56, "正在过滤一次性角色...", "filter")
+        before_filter = len(self.state.characters)
+        self._report_progress(
+            56, 
+            f"🔄 正在过滤一次性角色 (当前 {before_filter} 个)...", 
+            "filter",
+            {"before_count": before_filter, "current_step": "filter"}
+        )
         results["phase3_filter"] = self.filter_one_time_characters()
+        after_filter = len(self.state.characters)
+        filtered_count = before_filter - after_filter
         self._report_progress(
             60, 
-            f"过滤完成，保留 {len(self.state.characters)} 个角色",
-            "filter"
+            f"✅ 过滤完成: 从 {before_filter} 个中筛选出 {after_filter} 个重要角色",
+            "filter",
+            {
+                "before_count": before_filter,
+                "after_count": after_filter,
+                "filtered_count": filtered_count,
+                "current_step": "filter_done"
+            }
         )
         
         # Phase 4: 精炼描述 (60% - 80%)
-        self._report_progress(61, "正在精炼角色描述...", "refine")
+        unrefined_count = len(self.state.get_unrefined_characters())
+        self._report_progress(
+            61, 
+            f"✨ 正在精炼 {unrefined_count} 个角色的描述...", 
+            "refine",
+            {"total_to_refine": unrefined_count, "current_step": "refine"}
+        )
         results["phase4_refine"] = self.refine_all_characters()
+        refined_count = results["phase4_refine"].get("refined", 0)
         self._report_progress(
             80, 
-            f"精炼完成，成功精炼 {results['phase4_refine'].get('refined', 0)} 个角色",
-            "refine"
+            f"✅ 精炼完成，成功精炼 {refined_count} 个角色",
+            "refine",
+            {"refined_count": refined_count, "current_step": "refine_done"}
         )
         
         # Phase 5: 最终去重 (80% - 88%)
-        self._report_progress(81, "正在进行最终去重检查...", "dedup")
+        self._report_progress(
+            81, 
+            f"🔗 正在进行最终去重检查 ({len(self.state.characters)} 个角色)...", 
+            "dedup",
+            {"characters_count": len(self.state.characters), "current_step": "dedup"}
+        )
         results["phase5_dedup"] = self.final_dedup_check()
+        dedup_count = results["phase5_dedup"].get("duplicates_found", 0)
         self._report_progress(
             88, 
-            f"去重完成，合并了 {results['phase5_dedup'].get('duplicates_found', 0)} 对重复角色",
-            "dedup"
+            f"✅ 去重完成，合并了 {dedup_count} 对重复角色",
+            "dedup",
+            {"duplicates_found": dedup_count, "current_step": "dedup_done"}
         )
         
         # Phase 6: 分类 (88% - 95%)
-        self._report_progress(89, "正在分类角色...", "classify")
+        self._report_progress(
+            89, 
+            f"🏷️ 正在分类 {len(self.state.characters)} 个角色...", 
+            "classify",
+            {"characters_count": len(self.state.characters), "current_step": "classify"}
+        )
         results["phase6_classify"] = self.classify_characters()
+        classified_count = results["phase6_classify"].get("classified_count", 0)
+        
+        # 统计分类结果
+        main_count = sum(1 for c in self.state.characters.values() 
+                        if c.character_type in [CharacterType.PROTAGONIST, CharacterType.DEUTERAGONIST])
+        supporting_count = sum(1 for c in self.state.characters.values() 
+                              if c.character_type == CharacterType.SUPPORTING)
+        minor_count = len(self.state.characters) - main_count - supporting_count
+        
         self._report_progress(
             95, 
-            f"分类完成，共分类 {results['phase6_classify'].get('classified_count', 0)} 个角色",
-            "classify"
+            f"✅ 分类完成: 主角 {main_count}, 配角 {supporting_count}, 龙套 {minor_count}",
+            "classify",
+            {
+                "classified_count": classified_count,
+                "main_characters": main_count,
+                "supporting_characters": supporting_count,
+                "minor_characters": minor_count,
+                "current_step": "classify_done"
+            }
         )
         
         return results

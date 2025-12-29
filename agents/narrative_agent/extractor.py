@@ -81,16 +81,34 @@ class NarrativeExtractor:
         """设置 LLM 实例"""
         self.llm = llm
     
-    def _report_progress(self, progress: int, message: str, step: str = "narrative"):
-        """报告进度"""
+    def _report_progress(
+        self, 
+        progress: int, 
+        message: str, 
+        step: str = "narrative",
+        detail: Dict[str, Any] = None
+    ):
+        """
+        报告进度
+        
+        Args:
+            progress: 进度百分比 (0-100)
+            message: 进度消息
+            step: 当前步骤标识
+            detail: 详细信息字典
+        """
         if self.progress_callback:
-            self.progress_callback({
+            data = {
                 "type": "progress",
                 "phase": "analysis",
                 "step": step,
+                "agent_id": "narrative",  # 标识当前 agent
                 "message": message,
                 "progress": progress
-            })
+            }
+            if detail:
+                data["detail"] = detail
+            self.progress_callback(data)
     
     # ========================================================================
     # 初始化方法
@@ -891,11 +909,17 @@ class NarrativeExtractor:
         """执行完整分析流程"""
         from concurrent.futures import ThreadPoolExecutor, as_completed
         import time
+        import threading
         
         start_time = time.time()
         
         # 报告开始进度
-        self._report_progress(66, "开始叙事结构分析...")
+        self._report_progress(
+            66, 
+            "📖 开始叙事结构分析...",
+            "narrative",
+            {"current_step": "init"}
+        )
         
         results = {
             "layer1": {"status": "pending"},
@@ -909,76 +933,179 @@ class NarrativeExtractor:
             self.state.current_layer = 1
             chapters = self.get_chapter_list()
             total_chapters = len(chapters)
-            self._report_progress(67, f"第一层分析: 共 {total_chapters} 个章节...")
+            self._report_progress(
+                67, 
+                f"📖 [第一层] 开始分析 {total_chapters} 个章节的叙事结构...",
+                "narrative",
+                {"layer": 1, "total_chapters": total_chapters, "current_step": "layer1_start"}
+            )
             
             def analyze_chapter(chapter_id):
                 return self.analyze_single_chapter(chapter_id)
             
+            # 使用锁保护进度计数
+            lock = threading.Lock()
+            processed_count = [0]
+            failed_count = [0]
+            
             with ThreadPoolExecutor(max_workers=30) as executor:
                 futures = {executor.submit(analyze_chapter, ch["index"]): ch["index"] for ch in chapters}
-                processed = 0
                 for future in as_completed(futures):
                     chapter_id = futures[future]
                     try:
                         result = future.result()
-                        if "error" not in result:
-                            processed += 1
-                            # 计算第一层进度 (67-72)
-                            layer1_progress = 67 + int((processed / total_chapters) * 5)
-                            self._report_progress(layer1_progress, f"第一层: 章节 {chapter_id} 完成 ({processed}/{total_chapters})")
+                        with lock:
+                            if "error" not in result:
+                                processed_count[0] += 1
+                                processed = processed_count[0]
+                                # 计算第一层进度 (67-72)
+                                layer1_progress = 67 + int((processed / total_chapters) * 5)
+                                self._report_progress(
+                                    layer1_progress, 
+                                    f"📖 [第一层] 章节 {chapter_id} 分析完成 ({processed}/{total_chapters})",
+                                    "narrative",
+                                    {
+                                        "layer": 1,
+                                        "current_chapter": chapter_id,
+                                        "processed": processed,
+                                        "total_chapters": total_chapters,
+                                        "current_step": "layer1_chapter"
+                                    }
+                                )
+                            else:
+                                failed_count[0] += 1
                     except Exception:
-                        pass
+                        with lock:
+                            failed_count[0] += 1
             
+            processed = processed_count[0]
+            failed = failed_count[0]
             results["layer1"] = {
                 "status": "completed",
                 "processed": processed,
+                "failed": failed,
                 "total": len(chapters)
             }
-            self._report_progress(72, f"第一层完成: {processed}/{total_chapters} 成功")
+            self._report_progress(
+                72, 
+                f"✅ [第一层] 完成: {processed}/{total_chapters} 章节分析成功",
+                "narrative",
+                {
+                    "layer": 1,
+                    "processed": processed,
+                    "failed": failed,
+                    "total_chapters": total_chapters,
+                    "current_step": "layer1_done"
+                }
+            )
             
             # 第二层：并发分析所有分组
             self.state.current_layer = 2
             num_groups = self.state.num_groups
-            self._report_progress(73, f"第二层分析: 共 {num_groups} 个分组...")
+            self._report_progress(
+                73, 
+                f"📚 [第二层] 开始分析 {num_groups} 个分组的情节结构...",
+                "narrative",
+                {"layer": 2, "num_groups": num_groups, "current_step": "layer2_start"}
+            )
             
             def analyze_group(group_id):
                 return self.analyze_chapter_group(group_id)
             
+            # 重置计数器
+            processed_count[0] = 0
+            failed_count[0] = 0
+            
             with ThreadPoolExecutor(max_workers=10) as executor:
                 futures = {executor.submit(analyze_group, gid): gid for gid in range(num_groups)}
-                processed = 0
                 for future in as_completed(futures):
                     group_id = futures[future]
                     try:
                         result = future.result()
-                        if "error" not in result:
-                            processed += 1
-                            # 计算第二层进度 (73-76)
-                            layer2_progress = 73 + int((processed / num_groups) * 3)
-                            self._report_progress(layer2_progress, f"第二层: 分组 {group_id} 完成 ({processed}/{num_groups})")
+                        with lock:
+                            if "error" not in result:
+                                processed_count[0] += 1
+                                processed = processed_count[0]
+                                # 计算第二层进度 (73-76)
+                                layer2_progress = 73 + int((processed / num_groups) * 3)
+                                # 计算分组的章节范围
+                                per_group = self.state.chapters_per_group
+                                start_ch = group_id * per_group + 1
+                                end_ch = min((group_id + 1) * per_group, total_chapters)
+                                self._report_progress(
+                                    layer2_progress, 
+                                    f"📚 [第二层] 分组 {group_id+1} 完成 (章节 {start_ch}-{end_ch}) ({processed}/{num_groups})",
+                                    "narrative",
+                                    {
+                                        "layer": 2,
+                                        "current_group": group_id + 1,
+                                        "processed": processed,
+                                        "num_groups": num_groups,
+                                        "chapter_range": f"{start_ch}-{end_ch}",
+                                        "current_step": "layer2_group"
+                                    }
+                                )
+                            else:
+                                failed_count[0] += 1
                     except Exception:
-                        pass
+                        with lock:
+                            failed_count[0] += 1
             
+            processed = processed_count[0]
+            failed = failed_count[0]
             results["layer2"] = {
                 "status": "completed",
                 "processed": processed,
+                "failed": failed,
                 "total": num_groups
             }
-            self._report_progress(76, f"第二层完成: {processed}/{num_groups} 成功")
+            self._report_progress(
+                76, 
+                f"✅ [第二层] 完成: {processed}/{num_groups} 分组分析成功",
+                "narrative",
+                {
+                    "layer": 2,
+                    "processed": processed,
+                    "failed": failed,
+                    "num_groups": num_groups,
+                    "current_step": "layer2_done"
+                }
+            )
             
             # 第三层：全局合成
             self.state.current_layer = 3
-            self._report_progress(77, "第三层: 全局合成叙事结构...")
+            self._report_progress(
+                77, 
+                "🎭 [第三层] 正在合成完整故事线...",
+                "narrative",
+                {"layer": 3, "current_step": "layer3_start"}
+            )
             synth_result = self.synthesize_narrative()
             
             if "error" in synth_result:
                 results["layer3"] = {"status": "failed", "error": synth_result["error"]}
+                self._report_progress(
+                    79, 
+                    f"⚠️ [第三层] 合成出现问题",
+                    "narrative",
+                    {"layer": 3, "error": synth_result["error"][:50], "current_step": "layer3_error"}
+                )
             else:
                 results["layer3"] = {"status": "completed"}
-                self._report_progress(79, "第三层: 全局合成完成")
+                self._report_progress(
+                    79, 
+                    "✅ [第三层] 叙事结构合成完成",
+                    "narrative",
+                    {"layer": 3, "current_step": "layer3_done"}
+                )
             
             # 保存
-            self._report_progress(80, "保存叙事结构分析结果...")
+            self._report_progress(
+                80, 
+                "💾 正在保存叙事结构分析结果...",
+                "narrative",
+                {"current_step": "save"}
+            )
             save_result = self.save_results()
             results["save"] = {
                 "status": "completed",
@@ -986,7 +1113,17 @@ class NarrativeExtractor:
             }
             
             total_time = time.time() - start_time
-            self._report_progress(80, f"叙事结构分析完成 (耗时: {total_time:.1f}s)")
+            self._report_progress(
+                80, 
+                f"✅ 叙事结构分析完成 (耗时: {total_time:.1f}s)",
+                "narrative",
+                {
+                    "total_duration": round(total_time, 1),
+                    "chapters_analyzed": total_chapters,
+                    "groups_analyzed": num_groups,
+                    "current_step": "complete"
+                }
+            )
             
             return {
                 "success": True,
@@ -995,6 +1132,12 @@ class NarrativeExtractor:
             }
             
         except Exception as e:
+            self._report_progress(
+                80, 
+                f"❌ 叙事结构分析失败: {str(e)[:50]}",
+                "narrative",
+                {"error": str(e)[:100], "current_step": "error"}
+            )
             return {
                 "success": False,
                 "error": str(e),

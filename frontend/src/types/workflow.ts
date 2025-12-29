@@ -44,6 +44,39 @@ export interface TaskProgressData {
   progress: number;
   current_step: string;
   status?: string;
+  agent_id?: string;  // 标识来自哪个 agent
+  detail?: TaskProgressDetail;  // 详细信息
+}
+
+// 任务进度详情
+export interface TaskProgressDetail {
+  current_step?: string;
+  current_chapter?: number;
+  total_chapters?: number;
+  chapter_index?: number;
+  characters_found?: number;
+  new_characters?: number;
+  merged_characters?: number;
+  layer?: number;
+  current_group?: number;
+  num_groups?: number;
+  processed?: number;
+  failed?: number;
+  duration?: number;
+  error?: string;
+  [key: string]: any;  // 允许其他自定义字段
+}
+
+// 并行任务状态（带独立日志）
+export interface ParallelTaskWithLogs {
+  taskType: string;
+  taskId: string | null;
+  name: string;
+  description: string;
+  progress: number;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  logs: LogEntry[];  // 独立的日志数组
+  detail?: TaskProgressDetail;  // 详细信息
 }
 
 // 处理状态

@@ -136,7 +136,7 @@ export default function ChapterGrid({
       </div>
 
       {/* 章节网格 */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
+      <div className="flex-1 overflow-y-auto custom-scrollbar overflow-x-visible">
         {filteredChapters.length === 0 ? (
           <div className="flex items-center justify-center h-full">
             <div className="text-center">
@@ -149,14 +149,15 @@ export default function ChapterGrid({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-4 p-1">
             {filteredChapters.map((chapter) => (
-              <ChapterCard
-                key={chapter.index}
-                chapter={chapter}
-                isSelected={selectedChapterId === chapter.index}
-                onClick={() => onChapterClick(chapter.index)}
-              />
+              <div key={chapter.index} className="relative z-0">
+                <ChapterCard
+                  chapter={chapter}
+                  isSelected={selectedChapterId === chapter.index}
+                  onClick={() => onChapterClick(chapter.index)}
+                />
+              </div>
             ))}
           </div>
         )}
@@ -187,32 +188,32 @@ function ChapterCard({
   };
 
   return (
-    <div className="group cursor-pointer" onClick={onClick}>
+    <div className="group cursor-pointer relative z-0" onClick={onClick}>
       {/* 卡片封面 */}
       <div
         className={`
           aspect-[4/3] rounded-xl mb-2 overflow-hidden relative flex items-center justify-center
           transition-all
           ${isSelected
-            ? 'bg-violet-500/10 ring-1 ring-violet-500/40'
+            ? 'bg-gradient-to-br from-blue-500/10 to-cyan-400/10 ring-1 ring-blue-500/30'
             : isWarning
             ? 'bg-amber-500/10 border border-amber-500/20 group-hover:ring-1 group-hover:ring-amber-500/30'
-            : 'bg-[#2a2a2e] group-hover:ring-1 group-hover:ring-white/20'
+            : 'bg-[#2a2a2e] group-hover:ring-1 group-hover:ring-white/10'
           }
         `}
       >
         {/* 章节编号 */}
         <span
           className={`
-            text-3xl font-bold
-            ${isSelected ? 'text-violet-500/30' : isWarning ? 'text-amber-500/20' : 'text-white/5'}
+            text-3xl font-bold transition-colors
+            ${isSelected ? 'text-blue-400/30' : isWarning ? 'text-amber-500/20' : 'text-white/5'}
           `}
         >
           {chapterNumber}
         </span>
 
         {/* 悬停遮罩 */}
-        <div className="absolute inset-0 bg-[#1a1a1d]/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
+        <div className="absolute inset-0 bg-[#1a1a1d]/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all rounded-xl">
           <div className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-sm flex items-center justify-center">
             <Play size={20} className="text-white ml-0.5" fill="currentColor" />
           </div>
@@ -221,10 +222,10 @@ function ChapterCard({
         {/* 字数标签 */}
         <div
           className={`
-            absolute top-2 right-2 px-2 py-0.5 rounded text-[10px]
+            absolute top-2 right-2 px-2 py-0.5 rounded text-[10px] z-10
             ${isWarning
               ? 'bg-amber-500 text-[#1a1a1d] font-medium'
-              : 'bg-[#1a1a1d]/80 text-zinc-400'
+              : 'bg-[#1a1a1d]/90 text-zinc-400 backdrop-blur-sm'
             }
           `}
         >
