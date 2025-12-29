@@ -85,6 +85,7 @@ def _generate_image_core(
     max_images: int = 1,
     save_to_path: Optional[str] = None,
     image_format: str = "png",
+    filename_prefix: str = "seedream",
 ) -> Dict[str, Any]:
     """
     核心图像生成实现 (内部使用)
@@ -99,6 +100,7 @@ def _generate_image_core(
         max_images: 最大图像数 (1-15)
         save_to_path: 本地保存路径
         image_format: "png"/"jpg"
+        filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.{ext}
     
     Returns:
         生成结果字典
@@ -148,7 +150,7 @@ def _generate_image_core(
             ext = "png" if image_format.lower() == "png" else "jpg"
             
             for index, item in enumerate(output):
-                file_path = save_dir / f"seedream_{index}.{ext}"
+                file_path = save_dir / f"{filename_prefix}_{index}.{ext}"
                 try:
                     if hasattr(item, 'read'):
                         with open(file_path, "wb") as f:
@@ -176,6 +178,7 @@ def seedream_text_to_image(
     size: str = "2K",
     aspect_ratio: str = "1:1",
     save_path: str = "",
+    filename_prefix: str = "seedream",
 ) -> str:
     """
     即梦4.5 文生图 - 根据文字描述生成图像
@@ -185,6 +188,7 @@ def seedream_text_to_image(
         size: 图像分辨率 - "2K" (2048px) 或 "4K" (4096px)
         aspect_ratio: 宽高比 - "1:1"(正方形), "16:9"(横屏), "9:16"(竖屏), "4:3", "3:4"
         save_path: 本地保存路径 (可选，留空则只返回URL)
+        filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.png
         
     Returns:
         JSON格式结果: {"success": true, "urls": [...], "files": [...]}
@@ -194,6 +198,7 @@ def seedream_text_to_image(
         size=size,
         aspect_ratio=aspect_ratio,
         save_to_path=save_path if save_path else None,
+        filename_prefix=filename_prefix,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -205,6 +210,7 @@ def seedream_image_to_image(
     size: str = "2K",
     aspect_ratio: str = "match_input_image",
     save_path: str = "",
+    filename_prefix: str = "seedream",
 ) -> str:
     """
     即梦4.5 图生图 - 基于参考图像生成新图像
@@ -213,16 +219,34 @@ def seedream_image_to_image(
     
     Args:
         prompt: 图像描述/变换提示词
-        reference_images: 参考图像，多个用逗号分隔 (支持URL或Base64 Data URL)
+        reference_images: 参考图像，多个用 "|" 分隔 (支持URL或Base64 Data URL)
         size: 图像分辨率 - "2K" 或 "4K"
         aspect_ratio: 宽高比，默认 "match_input_image" 保持原图比例
         save_path: 本地保存路径 (可选)
+        filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.png
         
     Returns:
         JSON格式结果: {"success": true, "urls": [...], "files": [...]}
     """
     # 解析图像列表
-    images = [img.strip() for img in reference_images.split(",") if img.strip()]
+    # 注意: 不能用逗号分隔，因为 Base64 Data URL 中包含逗号
+    # 格式: "data:image/png;base64,iVBORw0..." 会被错误分割
+    # 使用 "|" 作为分隔符，或者检测单个 Data URL
+    images = []
+    ref_str = reference_images.strip()
+    
+    if ref_str.startswith("data:"):
+        # 单个 Base64 Data URL
+        images = [ref_str]
+    elif "|" in ref_str:
+        # 使用 | 分隔多个图像
+        images = [img.strip() for img in ref_str.split("|") if img.strip()]
+    elif ref_str.startswith("http://") or ref_str.startswith("https://"):
+        # HTTP URL，可以用逗号分隔（URL 中不会有逗号）
+        images = [img.strip() for img in ref_str.split(",") if img.strip()]
+    else:
+        # 其他情况，当作单个图像处理
+        images = [ref_str] if ref_str else []
     
     result = _generate_image_core(
         prompt=prompt,
@@ -230,6 +254,7 @@ def seedream_image_to_image(
         aspect_ratio=aspect_ratio,
         image_input=images,
         save_to_path=save_path if save_path else None,
+        filename_prefix=filename_prefix,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -241,6 +266,7 @@ def seedream_generate_sequence(
     size: str = "2K",
     aspect_ratio: str = "16:9",
     save_path: str = "",
+    filename_prefix: str = "seedream",
 ) -> str:
     """
     即梦4.5 序列生成 - 生成多张相关联的图像
@@ -253,6 +279,7 @@ def seedream_generate_sequence(
         size: 图像分辨率
         aspect_ratio: 宽高比
         save_path: 本地保存路径 (可选)
+        filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.png
         
     Returns:
         JSON格式结果: {"success": true, "urls": [...], "count": N}
@@ -264,6 +291,7 @@ def seedream_generate_sequence(
         sequential_image_generation="auto",
         max_images=max_images,
         save_to_path=save_path if save_path else None,
+        filename_prefix=filename_prefix,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 

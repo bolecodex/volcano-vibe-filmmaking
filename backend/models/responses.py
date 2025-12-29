@@ -10,6 +10,7 @@ from .types import (
     CharacterTypeEnum,
     RelationTypeEnum,
     TaskStatusEnum,
+    TaskTypeEnum,
 )
 from .requests import Settings
 

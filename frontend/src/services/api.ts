@@ -129,6 +129,22 @@ import type {
   StyleAnchorValidateResponse,
   StyleAnchorDependenciesResponse,
 } from '@/types/styleAnchor';
+import type {
+  CharacterVisualStatusResponse,
+  CharacterVisualListResponse,
+  CharacterVisualDetailResponse,
+  CharacterVisualUpdateResponse,
+  CharacterVisualDeleteResponse,
+  CharacterVisualRegenerateResponse,
+  CharacterVisualImagePathResponse,
+  CharacterVisualExportResponse,
+  CharacterVisualRunResponse,
+  CharacterVisualTaskResponse,
+  CharacterVisualPromptsUpdateRequest,
+  CharacterVisualRegenerateRequest,
+  CharacterVisualExportRequest,
+  ImageType,
+} from '@/types/characterVisual';
 
 const API_BASE = 'http://127.0.0.1:8765';
 
@@ -1458,6 +1474,131 @@ class ApiService {
    */
   async deleteStyleAnchor(): Promise<StyleAnchorDeleteResponse> {
     const { data } = await this.client.delete<StyleAnchorDeleteResponse>('/style-anchor');
+    return data;
+  }
+
+  // ========== 角色视觉管理 ==========
+
+  /**
+   * 获取角色视觉生成状态
+   */
+  async getCharacterVisualStatus(): Promise<CharacterVisualStatusResponse> {
+    const { data } = await this.client.get<CharacterVisualStatusResponse>('/character-visual/status');
+    return data;
+  }
+
+  /**
+   * 获取角色视觉列表
+   */
+  async getCharacterVisualList(): Promise<CharacterVisualListResponse> {
+    const { data } = await this.client.get<CharacterVisualListResponse>('/character-visual');
+    return data;
+  }
+
+  /**
+   * 获取角色视觉详情
+   */
+  async getCharacterVisualDetail(characterName: string): Promise<CharacterVisualDetailResponse> {
+    const { data } = await this.client.get<CharacterVisualDetailResponse>(
+      `/character-visual/${encodeURIComponent(characterName)}`
+    );
+    return data;
+  }
+
+  /**
+   * 更新角色提示词
+   */
+  async updateCharacterVisualPrompts(
+    characterName: string,
+    prompts: CharacterVisualPromptsUpdateRequest
+  ): Promise<CharacterVisualUpdateResponse> {
+    const { data } = await this.client.put<CharacterVisualUpdateResponse>(
+      `/character-visual/${encodeURIComponent(characterName)}/prompts`,
+      prompts
+    );
+    return data;
+  }
+
+  /**
+   * 删除角色视觉数据
+   */
+  async deleteCharacterVisual(characterName: string): Promise<CharacterVisualDeleteResponse> {
+    const { data } = await this.client.delete<CharacterVisualDeleteResponse>(
+      `/character-visual/${encodeURIComponent(characterName)}`
+    );
+    return data;
+  }
+
+  /**
+   * 重新生成角色图像
+   */
+  async regenerateCharacterVisual(
+    characterName: string,
+    request?: CharacterVisualRegenerateRequest
+  ): Promise<CharacterVisualRegenerateResponse> {
+    const { data } = await this.client.post<CharacterVisualRegenerateResponse>(
+      `/character-visual/${encodeURIComponent(characterName)}/regenerate`,
+      request || {},
+      { timeout: 300000 } // 5分钟超时，生成图像需要时间
+    );
+    return data;
+  }
+
+  /**
+   * 获取角色图像URL（用于直接显示）
+   */
+  getCharacterVisualImageUrl(characterName: string, imageType: ImageType): string {
+    return `${API_BASE}/api/character-visual/${encodeURIComponent(characterName)}/image/${imageType}`;
+  }
+
+  /**
+   * 获取角色图像路径
+   */
+  async getCharacterVisualImagePath(
+    characterName: string,
+    imageType: ImageType
+  ): Promise<CharacterVisualImagePathResponse> {
+    const { data } = await this.client.get<CharacterVisualImagePathResponse>(
+      `/character-visual/${encodeURIComponent(characterName)}/image-path/${imageType}`
+    );
+    return data;
+  }
+
+  /**
+   * 导出视觉数据
+   */
+  async exportCharacterVisuals(request?: CharacterVisualExportRequest): Promise<CharacterVisualExportResponse> {
+    const { data } = await this.client.post<CharacterVisualExportResponse>(
+      '/character-visual/export',
+      request || {}
+    );
+    return data;
+  }
+
+  /**
+   * 异步运行角色视觉生成（返回任务ID）
+   */
+  async runCharacterVisualGeneration(generateImages: boolean = true): Promise<CharacterVisualTaskResponse> {
+    const { data } = await this.client.post<CharacterVisualTaskResponse>(
+      '/character-visual/run',
+      null,
+      { params: { generate_images: generateImages } }
+    );
+    return data;
+  }
+
+  /**
+   * 同步运行角色视觉生成（阻塞式）
+   */
+  async runCharacterVisualGenerationSync(generateImages: boolean = true): Promise<CharacterVisualRunResponse> {
+    const { data } = await this.client.post<CharacterVisualRunResponse>(
+      '/character-visual/run-sync',
+      null,
+      {
+        params: { generate_images: generateImages },
+        timeout: 600000, // 10分钟超时
+      }
+    );
     return data;
   }
 }

@@ -524,9 +524,11 @@ class CharacterVisualGenerator:
         logger.debug(f"   分辨率: {size}, 宽高比: {aspect_ratio}")
         logger.debug(f"   提示词: {prompt[:100]}...")
         
+        # 使用扁平目录结构，文件命名为: {角色名}_head_{序号}.png
         if save_path is None:
-            save_path = str(self.output_dir / "portraits" / character_name)
-        logger.debug(f"   保存路径: {save_path}")
+            save_path = str(self.output_dir)
+        filename_prefix = f"{character_name}_head"
+        logger.debug(f"   保存路径: {save_path}, 文件名前缀: {filename_prefix}")
         
         try:
             logger.debug("   调用 seedream_text_to_image API...")
@@ -535,6 +537,7 @@ class CharacterVisualGenerator:
                 "size": size,
                 "aspect_ratio": aspect_ratio,
                 "save_path": save_path,
+                "filename_prefix": filename_prefix,
             })
             
             result = json.loads(result_json)
@@ -596,9 +599,11 @@ class CharacterVisualGenerator:
         logger.debug(f"   参考头像: {portrait_path}")
         logger.debug(f"   提示词: {prompt[:100]}...")
         
+        # 使用扁平目录结构，文件命名为: {角色名}_body_{序号}.png
         if save_path is None:
-            save_path = str(self.output_dir / "full_body" / character_name)
-        logger.debug(f"   保存路径: {save_path}")
+            save_path = str(self.output_dir)
+        filename_prefix = f"{character_name}_body"
+        logger.debug(f"   保存路径: {save_path}, 文件名前缀: {filename_prefix}")
         
         try:
             # 将头像转为 Base64
@@ -613,6 +618,7 @@ class CharacterVisualGenerator:
                 "size": size,
                 "aspect_ratio": aspect_ratio,
                 "save_path": save_path,
+                "filename_prefix": filename_prefix,
             })
             
             result = json.loads(result_json)
@@ -656,6 +662,9 @@ class CharacterVisualGenerator:
     ) -> CharacterVisualResult:
         """
         处理单个角色的完整流程（头像→全身照）
+        
+        注意：使用 asyncio.to_thread() 将同步阻塞操作放到线程池中，
+        以实现真正的并发执行。
         """
         async with semaphore:
             character_id = character.get("id", character.get("name", "unknown"))
@@ -672,25 +681,28 @@ class CharacterVisualGenerator:
                 started_at=datetime.now().isoformat(),
             )
             
-            self._log(f"🚀 开始处理角色: {character_name}")
+            self._log(f"      🚀 [{character_name}] 开始处理...")
             
             try:
-                # 1. 生成提示词
-                logger.debug(f"   Step 1: 生成提示词...")
-                prompts = self.generate_prompts_for_character(character, style_context)
+                # 1. 生成提示词 (使用线程池执行同步方法)
+                self._log(f"      📝 [{character_name}] Step 1: 生成提示词...")
+                prompts = await asyncio.to_thread(
+                    self.generate_prompts_for_character, character, style_context
+                )
                 result.prompts = prompts
-                logger.debug(f"   提示词生成完成")
+                prompt_preview = prompts.get("portrait_en", "")[:40]
+                self._log(f"      ✓  [{character_name}] 提示词完成: {prompt_preview}...")
                 
                 if not generate_images:
                     result.status = "success"
                     result.completed_at = datetime.now().isoformat()
-                    self._log(f"✅ 角色提示词生成完成: {character_name}")
-                    logger.debug(f"   跳过图像生成 (generate_images=False)")
+                    self._log(f"      ✅ [{character_name}] 仅提示词模式完成")
                     return result
                 
-                # 2. 生成头像 (文生图)
-                logger.debug(f"   Step 2: 生成头像 (文生图)...")
-                portrait_result = self.generate_portrait(
+                # 2. 生成头像 (文生图，使用线程池执行)
+                self._log(f"      🎨 [{character_name}] Step 2: 生成头像 (txt2img)...")
+                portrait_result = await asyncio.to_thread(
+                    self.generate_portrait,
                     character_name=character_name,
                     prompt=prompts["portrait_en"],
                     size="2K",
@@ -702,17 +714,17 @@ class CharacterVisualGenerator:
                     result.status = "failed"
                     result.error = f"头像生成失败: {portrait_result.error}"
                     result.completed_at = datetime.now().isoformat()
-                    self._log(f"❌ 角色头像生成失败: {character_name}")
-                    logger.error(f"   头像生成失败: {portrait_result.error}")
+                    self._log(f"      ❌ [{character_name}] 头像生成失败: {portrait_result.error}", logging.WARNING)
                     return result
                 
                 portrait_file = portrait_result.files[0] if portrait_result.files else None
-                logger.debug(f"   头像文件: {portrait_file}")
+                self._log(f"      ✓  [{character_name}] 头像生成成功")
                 
-                # 3. 生成全身照 (图生图，依赖头像)
+                # 3. 生成全身照 (图生图，依赖头像，使用线程池执行)
                 if portrait_file and "full_body" in character.get("output_types", ["portrait", "full_body"]):
-                    logger.debug(f"   Step 3: 生成全身照 (图生图)...")
-                    full_body_result = self.generate_full_body(
+                    self._log(f"      🎨 [{character_name}] Step 3: 生成全身照 (img2img)...")
+                    full_body_result = await asyncio.to_thread(
+                        self.generate_full_body,
                         character_name=character_name,
                         prompt=prompts["full_body_en"],
                         portrait_path=portrait_file,
@@ -721,17 +733,16 @@ class CharacterVisualGenerator:
                     )
                     result.images["full_body"] = full_body_result
                     if full_body_result.success:
-                        logger.debug(f"   全身照文件: {full_body_result.files[0] if full_body_result.files else 'N/A'}")
+                        self._log(f"      ✓  [{character_name}] 全身照生成成功")
                     else:
-                        logger.warning(f"   全身照生成失败: {full_body_result.error}")
+                        self._log(f"      ⚠️  [{character_name}] 全身照失败: {full_body_result.error}", logging.WARNING)
                 else:
-                    logger.debug(f"   跳过全身照生成")
+                    self._log(f"      ⏭️  [{character_name}] 跳过全身照")
                 
                 result.status = "success"
                 result.completed_at = datetime.now().isoformat()
                 elapsed = (datetime.fromisoformat(result.completed_at) - datetime.fromisoformat(result.started_at)).total_seconds()
-                self._log(f"✅ 角色处理完成: {character_name}")
-                logger.info(f"   ✅ 处理完成: {character_name} (耗时: {elapsed:.1f}s)")
+                self._log(f"      ✅ [{character_name}] 处理完成 ({elapsed:.1f}s)")
                 
             except Exception as e:
                 result.status = "failed"
@@ -765,30 +776,42 @@ class CharacterVisualGenerator:
         style_ctx = style_context or self.style_context
         max_concurrent = max_concurrency or self.concurrency_config.max_concurrency
         
-        logger.info(f"[Generator.process_characters_concurrent] 开始并发处理")
-        logger.info(f"   角色数量: {len(characters)}")
-        logger.info(f"   最大并发: {max_concurrent}")
-        logger.info(f"   生成图像: {generate_images}")
+        total = len(characters)
+        self._log(f"[Generator] 🔄 开始并发处理 {total} 个角色...")
+        self._log(f"   ⚙️ 最大并发: {max_concurrent}, 生成图像: {'是' if generate_images else '否'}")
         
         semaphore = asyncio.Semaphore(max_concurrent)
         
-        logger.debug("   创建并发任务...")
+        # 创建包装任务以输出进度
+        async def task_with_progress(idx: int, char: Dict[str, Any]):
+            char_name = char.get("name", "未知")
+            self._log(f"   [{idx}/{total}] 🚀 开始处理: {char_name}")
+            task_start = datetime.now()
+            result = await self._process_single_character(char, style_ctx, semaphore, generate_images)
+            task_elapsed = (datetime.now() - task_start).total_seconds()
+            
+            if result.status == "success":
+                self._log(f"   [{idx}/{total}] ✅ 完成: {char_name} ({task_elapsed:.1f}s)")
+            else:
+                self._log(f"   [{idx}/{total}] ❌ 失败: {char_name} - {result.error}")
+            return result
+        
         tasks = [
-            self._process_single_character(char, style_ctx, semaphore, generate_images)
-            for char in characters
+            task_with_progress(i+1, char)
+            for i, char in enumerate(characters)
         ]
         
-        logger.info(f"   🔄 启动 {len(tasks)} 个并发任务...")
+        self._log(f"   🔄 启动 {len(tasks)} 个并发任务...")
         start_time = datetime.now()
         results = await asyncio.gather(*tasks, return_exceptions=True)
         elapsed = (datetime.now() - start_time).total_seconds()
         
-        logger.info(f"   ⏱️ 并发执行完成，耗时: {elapsed:.1f}s")
+        self._log(f"   ⏱️ 并发执行完成，总耗时: {elapsed:.1f}s")
         
         processed_results = []
         for i, result in enumerate(results):
             if isinstance(result, Exception):
-                logger.error(f"   任务 {i+1} 异常: {result}")
+                self._log(f"   ❌ 任务 {i+1} 异常: {result}", logging.ERROR)
                 processed_results.append(CharacterVisualResult(
                     character_id=characters[i].get("id", "unknown"),
                     character_name=characters[i].get("name", "Unknown"),
@@ -802,7 +825,7 @@ class CharacterVisualGenerator:
         # 统计结果
         success_count = sum(1 for r in processed_results if r.status == "success")
         failed_count = len(processed_results) - success_count
-        logger.info(f"   📊 处理统计: 成功 {success_count}, 失败 {failed_count}")
+        self._log(f"   📊 处理统计: 成功 {success_count}/{total}, 失败 {failed_count}/{total}")
         
         # 缓存结果
         for result in processed_results:
@@ -821,11 +844,46 @@ class CharacterVisualGenerator:
     ) -> List[CharacterVisualResult]:
         """
         同步版本的并发处理
+        
+        注意：此方法会检测是否在运行中的事件循环内调用。
+        - 如果在事件循环外调用（如直接命令行），使用 asyncio.run()
+        - 如果在事件循环内调用（如 FastAPI），使用 nest_asyncio 或线程池
         """
         logger.debug("[Generator.process_characters_sync] 调用同步包装器...")
-        return asyncio.run(self.process_characters_concurrent(
-            characters, style_context, max_concurrency, generate_images
-        ))
+        
+        try:
+            # 检查是否有运行中的事件循环
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            # 没有运行中的事件循环，可以使用 asyncio.run()
+            loop = None
+        
+        if loop is None:
+            # 没有运行中的事件循环，直接使用 asyncio.run()
+            logger.debug("   没有运行中的事件循环，使用 asyncio.run()")
+            return asyncio.run(self.process_characters_concurrent(
+                characters, style_context, max_concurrency, generate_images
+            ))
+        else:
+            # 在运行中的事件循环内，使用线程池执行
+            logger.debug("   检测到运行中的事件循环，使用线程池执行")
+            import concurrent.futures
+            
+            def run_in_new_loop():
+                new_loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(new_loop)
+                try:
+                    return new_loop.run_until_complete(
+                        self.process_characters_concurrent(
+                            characters, style_context, max_concurrency, generate_images
+                        )
+                    )
+                finally:
+                    new_loop.close()
+            
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(run_in_new_loop)
+                return future.result()
     
     # ========================================================================
     # 结果保存

@@ -17,6 +17,7 @@ interface CharacterPanelProps {
   isOpen: boolean;
   onClose: () => void;
   projectPath: string | null;
+  onOpenVisualPanel?: () => void;
 }
 
 // 检查值是否有效（过滤 null、undefined 和字符串 "null"）
@@ -32,7 +33,7 @@ const typeColors: Record<CharacterType, { bg: string; text: string; label: strin
   minor: { bg: 'bg-zinc-500/20', text: 'text-zinc-400', label: '次要' },
 };
 
-export default function CharacterPanel({ isOpen, onClose, projectPath }: CharacterPanelProps) {
+export default function CharacterPanel({ isOpen, onClose, projectPath, onOpenVisualPanel }: CharacterPanelProps) {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<CharacterType | 'all'>('all');
@@ -175,17 +176,34 @@ export default function CharacterPanel({ isOpen, onClose, projectPath }: Charact
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            {onOpenVisualPanel && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenVisualPanel();
+                }}
+                className="px-4 py-2 text-sm font-medium bg-gradient-to-r from-pink-500/20 to-purple-500/20 
+                         text-pink-400 rounded-lg hover:from-pink-500/30 hover:to-purple-500/30 
+                         transition-all flex items-center gap-2 border border-pink-500/30
+                         hover:border-pink-500/50 hover:shadow-lg hover:shadow-pink-500/10
+                         active:scale-[0.98] cursor-pointer select-none min-w-[140px] justify-center"
+                title="角色视觉生成"
+              >
+                <Palette size={14} />
+                生成角色图像
+              </button>
+            )}
             <button
               onClick={() => refetch()}
-              className="p-2 text-zinc-500 hover:text-white rounded-lg hover:bg-white/[0.05] transition-colors"
+              className="p-2.5 text-zinc-500 hover:text-white rounded-lg hover:bg-white/[0.08] transition-colors"
               title="刷新"
             >
               <RefreshCw size={16} />
             </button>
             <button
               onClick={onClose}
-              className="p-2 text-zinc-500 hover:text-white rounded-lg hover:bg-white/[0.05] transition-colors"
+              className="p-2.5 text-zinc-500 hover:text-white rounded-lg hover:bg-white/[0.08] transition-colors"
             >
               <X size={18} />
             </button>
