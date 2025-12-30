@@ -78,7 +78,7 @@ app.whenReady().then(() => {
           "default-src 'self'; " +
           "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
           "style-src 'self' 'unsafe-inline'; " +
-          "img-src 'self' data: https:; " +
+          "img-src 'self' data: https: http://localhost:* http://127.0.0.1:*; " +
           "font-src 'self' data:; " +
           "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:*;"
         ],

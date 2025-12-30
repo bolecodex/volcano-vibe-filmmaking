@@ -162,16 +162,16 @@ class CharacterVisualAgent:
         加载角色和风格数据
         
         从项目目录加载:
-        - phase1_analysis/characters/characters.json
-        - phase1_analysis/style_anchor/style_anchor.json
-        - phase1_analysis/worldbuilding/worldbuilding.json (可选)
+        - phase1_analysis/characters.json (标准路径)
+        - phase1_analysis/style_anchor.json
+        - phase1_analysis/worldbuilding.json (可选)
         
         Returns:
             加载结果
         """
-        logger.info("=" * 50)
-        logger.info("📂 [load_inputs] 开始加载输入数据...")
-        logger.debug(f"   工作目录: {self.output_manager.root_dir}")
+        self._log("=" * 50)
+        self._log("📂 [load_inputs] 开始加载输入数据...")
+        self._log(f"   📁 工作目录: {self.output_manager.root_dir}")
         
         result = {
             "character_count": 0,
@@ -179,53 +179,76 @@ class CharacterVisualAgent:
             "worldbuilding_loaded": False,
         }
         
-        # 加载角色数据
-        characters_file = self.output_manager.root_dir / "phase1_analysis" / "characters" / "characters.json"
-        logger.debug(f"   尝试加载角色文件: {characters_file}")
-        if characters_file.exists():
+        # 加载角色数据 - 尝试多个可能的路径
+        possible_paths = [
+            self.output_manager.root_dir / "phase1_analysis" / "characters.json",  # 标准路径
+            self.output_manager.root_dir / "phase1_analysis" / "characters" / "characters.json",  # 备用路径
+        ]
+        
+        characters_file = None
+        for path in possible_paths:
+            if path.exists():
+                characters_file = path
+                break
+        
+        if characters_file:
+            self._log(f"   📄 加载角色文件: {characters_file}")
             with open(characters_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 # 处理不同格式
-                if isinstance(data, dict) and "characters" in data:
-                    self.characters_data = list(data["characters"].values()) if isinstance(data["characters"], dict) else data["characters"]
+                if isinstance(data, dict):
+                    # 标准格式: {"main_characters": [...], "supporting_characters": [...], "minor_characters": [...]}
+                    if "main_characters" in data or "supporting_characters" in data or "minor_characters" in data:
+                        self.characters_data = (
+                            data.get("main_characters", []) +
+                            data.get("supporting_characters", []) +
+                            data.get("minor_characters", [])
+                        )
+                    # 兼容旧格式: {"characters": [...]}
+                    elif "characters" in data:
+                        self.characters_data = list(data["characters"].values()) if isinstance(data["characters"], dict) else data["characters"]
+                    else:
+                        self.characters_data = []
                 elif isinstance(data, list):
                     self.characters_data = data
                 else:
                     self.characters_data = []
                 result["character_count"] = len(self.characters_data)
-            logger.info(f"   ✅ 角色数据加载成功: {result['character_count']} 个角色")
+            self._log(f"   ✅ 角色数据加载成功: {result['character_count']} 个角色")
             # 列出前几个角色名
             char_names = [c.get("name", "未知") for c in self.characters_data[:5]]
-            logger.debug(f"   角色列表 (前5个): {', '.join(char_names)}")
+            if len(self.characters_data) > 5:
+                self._log(f"   👥 角色列表: {', '.join(char_names)} ... (共 {result['character_count']} 个)")
+            else:
+                self._log(f"   👥 角色列表: {', '.join(char_names)}")
         else:
-            self._log(f"⚠️ 角色文件不存在: {characters_file}", logging.WARNING)
+            self._log(f"⚠️ 角色文件不存在，已尝试路径: {possible_paths}", logging.WARNING)
         
         # 加载风格锚点
-        style_file = self.output_manager.root_dir / "phase1_analysis" / "style_anchor" / "style_anchor.json"
-        logger.debug(f"   尝试加载风格锚点: {style_file}")
+        style_file = self.output_manager.root_dir / "phase1_analysis" / "style_anchor.json"
         if style_file.exists():
             with open(style_file, "r", encoding="utf-8") as f:
                 self.style_anchor_data = json.load(f)
                 result["style_anchor_loaded"] = True
-            logger.info("   ✅ 风格锚点加载成功")
+            self._log("   ✅ 风格锚点加载成功")
             if "dimensions" in self.style_anchor_data:
                 dims = self.style_anchor_data["dimensions"]
-                logger.debug(f"   风格维度: {list(dims.keys())}")
+                self._log(f"   🎨 风格维度: {', '.join(list(dims.keys())[:4])}...")
         else:
             self._log(f"⚠️ 风格锚点文件不存在: {style_file}", logging.WARNING)
         
         # 加载世界观设定（可选）
-        worldbuilding_file = self.output_manager.root_dir / "phase1_analysis" / "worldbuilding" / "worldbuilding.json"
-        logger.debug(f"   尝试加载世界观设定: {worldbuilding_file}")
+        worldbuilding_file = self.output_manager.root_dir / "phase1_analysis" / "worldbuilding.json"
         if worldbuilding_file.exists():
             with open(worldbuilding_file, "r", encoding="utf-8") as f:
                 self.worldbuilding_data = json.load(f)
                 result["worldbuilding_loaded"] = True
-            logger.info("   ✅ 世界观设定加载成功")
+            self._log("   ✅ 世界观设定加载成功")
         else:
-            logger.debug("   世界观设定文件不存在 (可选)")
+            self._log("   ⚠️ 世界观设定文件不存在 (可选)", logging.DEBUG)
         
-        logger.info(f"📂 [load_inputs] 加载完成 - 角色: {result['character_count']}, 风格: {result['style_anchor_loaded']}, 世界观: {result['worldbuilding_loaded']}")
+        self._log(f"📂 [load_inputs] 加载完成")
+        self._log(f"   📊 角色: {result['character_count']}, 风格: {'✓' if result['style_anchor_loaded'] else '✗'}, 世界观: {'✓' if result['worldbuilding_loaded'] else '✗'}")
         return result
     
     def get_target_characters(
@@ -242,18 +265,30 @@ class CharacterVisualAgent:
             目标角色列表
         """
         if types is None:
-            types = ["protagonist", "deuteragonist", "antagonist", "supporting"]
+            # 包含所有角色类型，与角色提取接口保持一致
+            types = ["protagonist", "deuteragonist", "antagonist", "supporting", "minor"]
         
-        logger.info(f"🎯 [get_target_characters] 筛选角色类型: {types}")
+        self._log(f"🎯 [get_target_characters] 筛选角色类型: {', '.join(types)}")
         
         self.target_characters = [
             char for char in self.characters_data
             if char.get("type") in types
         ]
         
-        logger.info(f"   筛选结果: {len(self.target_characters)} 个目标角色")
+        self._log(f"   📊 筛选结果: {len(self.target_characters)} 个目标角色")
+        
+        # 按类型分组显示
+        type_counts = {}
         for char in self.target_characters:
-            logger.debug(f"   - {char.get('name')} (类型: {char.get('type')}, 性别: {char.get('gender', 'N/A')})")
+            char_type = char.get("type", "未知")
+            type_counts[char_type] = type_counts.get(char_type, 0) + 1
+        
+        type_summary = ", ".join([f"{t}: {c}" for t, c in type_counts.items()])
+        self._log(f"   👥 类型分布: {type_summary}")
+        
+        # 列出角色名
+        char_names = [char.get("name", "未知") for char in self.target_characters]
+        self._log(f"   📝 角色: {', '.join(char_names)}")
         
         return self.target_characters
     
@@ -269,18 +304,25 @@ class CharacterVisualAgent:
         Returns:
             风格上下文
         """
-        logger.info("=" * 50)
-        logger.info("🎨 [merge_style] 开始融合风格信息...")
-        logger.debug(f"   风格锚点数据: {bool(self.style_anchor_data)}")
-        logger.debug(f"   世界观数据: {bool(self.worldbuilding_data)}")
+        self._log("=" * 50)
+        self._log("🎨 [merge_style] 开始融合风格信息...")
+        self._log(f"   📊 输入数据: 风格锚点={'✓' if self.style_anchor_data else '✗'}, 世界观={'✓' if self.worldbuilding_data else '✗'}")
         
         result = self.generator.merge_style(
             style_anchor=self.style_anchor_data,
             worldbuilding=self.worldbuilding_data
         )
         
-        logger.info(f"   融合结果 - 时代: {result.get('era', 'N/A')}, 画风: {result.get('art_style', 'N/A')}")
-        logger.debug(f"   风格标签 (EN): {result.get('style_tags_en', [])}")
+        self._log("✅ 风格融合完成")
+        self._log(f"   🏛️ 时代: {result.get('era', 'N/A')[:50]}...")
+        self._log(f"   🎨 画风: {result.get('art_style', 'N/A')[:50]}...")
+        self._log(f"   🎭 色调: {result.get('color_tone', 'N/A')[:50]}...")
+        
+        # 显示风格标签
+        tags = result.get('style_tags_en', [])
+        if tags:
+            self._log(f"   🏷️ 标签: {', '.join(tags[:5])}...")
+        
         return result
     
     # ========================================================================
@@ -298,7 +340,7 @@ class CharacterVisualAgent:
         Returns:
             提示词字典
         """
-        logger.info(f"✨ [generate_prompts_for_character] 为角色生成提示词: {character_name}")
+        self._log(f"✨ [generate_prompts_for_character] 为角色生成提示词: {character_name}")
         
         # 查找角色
         character = None
@@ -308,76 +350,112 @@ class CharacterVisualAgent:
                 break
         
         if not character:
-            logger.warning(f"   ❌ 未找到角色: {character_name}")
+            self._log(f"   ❌ 未找到角色: {character_name}", logging.WARNING)
             return {"error": f"未找到角色: {character_name}"}
         
-        logger.debug(f"   角色信息 - 类型: {character.get('type')}, 性别: {character.get('gender')}")
+        self._log(f"   👤 角色信息: 类型={character.get('type')}, 性别={character.get('gender')}")
         
         result = self.generator.generate_prompts_for_character(character)
         
         if "error" not in result:
-            logger.info(f"   ✅ 提示词生成成功")
-            logger.debug(f"   Portrait (EN): {result.get('portrait_en', '')[:80]}...")
+            self._log(f"   ✅ 提示词生成成功")
+            portrait_preview = result.get('portrait_en', '')[:60]
+            self._log(f"   📷 Portrait: {portrait_preview}...")
         else:
-            logger.error(f"   ❌ 提示词生成失败: {result.get('error')}")
+            self._log(f"   ❌ 提示词生成失败: {result.get('error')}", logging.ERROR)
         
         return result
     
     @traceable(name="CharacterVisualAgent.generate_prompts_batch")
-    def generate_prompts_batch(self) -> Dict[str, Any]:
+    def generate_prompts_batch(self, max_concurrency: int = 5) -> Dict[str, Any]:
         """
-        批量生成提示词
+        批量并发生成提示词
+        
+        Args:
+            max_concurrency: 最大并发数（默认 5）
         
         Returns:
             生成结果摘要
         """
-        logger.info("=" * 50)
-        logger.info("✨ [generate_prompts_batch] 批量生成提示词...")
+        import time
+        import concurrent.futures
+        
+        self._log("=" * 50)
+        self._log("✨ [generate_prompts_batch] 批量并发生成提示词...")
         
         if not self.target_characters:
-            logger.debug("   目标角色列表为空，重新获取...")
+            self._log("   📋 加载目标角色列表...")
             self.get_target_characters()
         
-        logger.info(f"   待处理角色数: {len(self.target_characters)}")
+        total = len(self.target_characters)
+        self._log(f"   📋 待处理角色数: {total}")
+        self._log(f"   ⚙️ 并发数: {max_concurrency}")
         
-        success = 0
-        failed = 0
-        results = []
+        if total == 0:
+            self._log("   ⚠️ 没有需要处理的角色")
+            return {"success": 0, "failed": 0, "total": 0, "results": []}
         
-        for idx, char in enumerate(self.target_characters, 1):
+        # 列出所有待处理角色
+        char_names = [c.get("name", "未知") for c in self.target_characters]
+        self._log(f"   📝 角色列表: {', '.join(char_names)}")
+        
+        start_time = time.time()
+        
+        def generate_single_prompt(char_with_idx):
+            """生成单个角色的提示词"""
+            idx, char = char_with_idx
             char_name = char.get("name", "未知")
-            logger.info(f"   [{idx}/{len(self.target_characters)}] 处理角色: {char_name}")
+            char_type = char.get("type", "未知")
+            char_start = time.time()
             
             try:
                 prompts = self.generator.generate_prompts_for_character(char)
+                char_elapsed = time.time() - char_start
+                
                 if "error" not in prompts:
-                    success += 1
                     # 缓存提示词
                     char["_prompts"] = prompts
-                    results.append({
+                    portrait_preview = prompts.get('portrait_en', '')[:60]
+                    self._log(f"   ✅ [{idx}/{total}] {char_name} ({char_type}) - {char_elapsed:.1f}s")
+                    self._debug(f"      📷 Portrait: {portrait_preview}...")
+                    return {
                         "character_name": char.get("name"),
                         "status": "success",
                         "prompts": prompts,
-                    })
-                    logger.debug(f"      ✅ 成功")
+                    }
                 else:
-                    failed += 1
-                    results.append({
+                    self._log(f"   ❌ [{idx}/{total}] {char_name}: {prompts.get('error')}", logging.WARNING)
+                    return {
                         "character_name": char.get("name"),
                         "status": "failed",
                         "error": prompts.get("error"),
-                    })
-                    logger.warning(f"      ❌ 失败: {prompts.get('error')}")
+                    }
             except Exception as e:
-                failed += 1
-                results.append({
+                self._log(f"   ❌ [{idx}/{total}] {char_name}: {e}", logging.ERROR)
+                return {
                     "character_name": char.get("name"),
                     "status": "failed",
                     "error": str(e),
-                })
-                logger.error(f"      ❌ 异常: {e}")
+                }
         
-        logger.info(f"✨ [generate_prompts_batch] 完成 - 成功: {success}, 失败: {failed}")
+        # 并发执行
+        self._log(f"   🚀 启动并发任务...")
+        results = []
+        
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_concurrency) as executor:
+            # 提交所有任务
+            char_with_indices = list(enumerate(self.target_characters, 1))
+            future_results = list(executor.map(generate_single_prompt, char_with_indices))
+            results = future_results
+        
+        # 统计结果
+        success = sum(1 for r in results if r.get("status") == "success")
+        failed = len(results) - success
+        
+        elapsed = time.time() - start_time
+        self._log(f"✨ [generate_prompts_batch] 完成")
+        self._log(f"   📊 结果: 成功 {success}/{total}, 失败 {failed}/{total}")
+        self._log(f"   ⏱️ 总耗时: {elapsed:.1f}s (并发加速)")
         
         return {
             "success": success,
@@ -529,29 +607,40 @@ class CharacterVisualAgent:
         """
         import time
         
-        logger.info("=" * 50)
-        logger.info(f"🚀 [generate_images_concurrent] 开始并发生成图像")
-        logger.info(f"   并发数: {max_concurrency}")
+        self._log("=" * 50)
+        self._log(f"🚀 [generate_images_concurrent] 开始并发生成图像")
+        self._log(f"   ⚙️ 并发数: {max_concurrency}")
         
         if not self.target_characters:
-            logger.debug("   目标角色列表为空，重新获取...")
+            self._log("   📋 加载目标角色列表...")
             self.get_target_characters()
         
         if output_types is None:
             output_types = ["portrait", "full_body"]
         
-        logger.info(f"   输出类型: {output_types}")
-        logger.info(f"   角色数量: {len(self.target_characters)}")
+        total = len(self.target_characters)
+        self._log(f"   📋 输出类型: {', '.join(output_types)}")
+        self._log(f"   👥 角色数量: {total}")
+        
+        if total == 0:
+            self._log("   ⚠️ 没有需要处理的角色")
+            return {"success": 0, "failed": 0, "total": 0, "results": []}
+        
+        # 列出所有待处理角色
+        char_names = [c.get("name", "未知") for c in self.target_characters]
+        self._log(f"   📝 角色列表: {', '.join(char_names)}")
         
         # 为每个角色添加输出类型
         for char in self.target_characters:
             char["output_types"] = output_types
         
         start_time = time.time()
-        logger.info(f"   开始时间: {datetime.now().strftime('%H:%M:%S')}")
+        self._log(f"   ⏰ 开始时间: {datetime.now().strftime('%H:%M:%S')}")
         
         # 并发处理
-        logger.info("   🔄 启动并发任务...")
+        self._log("   🔄 启动并发任务...")
+        self._log(f"   💡 预计生成 {total * len(output_types)} 张图像")
+        
         results = self.generator.process_characters_sync(
             characters=self.target_characters,
             max_concurrency=max_concurrency,
@@ -563,17 +652,20 @@ class CharacterVisualAgent:
         success = sum(1 for r in results if r.status == "success")
         failed = len(results) - success
         
-        logger.info("=" * 50)
-        logger.info(f"🚀 [generate_images_concurrent] 生成完成")
-        logger.info(f"   总耗时: {elapsed:.2f}s")
-        logger.info(f"   成功: {success}, 失败: {failed}")
+        self._log("=" * 50)
+        self._log(f"🚀 [generate_images_concurrent] 生成完成")
+        self._log(f"   ⏱️ 总耗时: {elapsed:.2f}s")
+        self._log(f"   📊 结果: 成功 {success}/{total}, 失败 {failed}/{total}")
         
         # 打印每个角色的结果摘要
+        self._log("   📋 详细结果:")
         for r in results:
             status_icon = "✅" if r.status == "success" else "❌"
             portrait_ok = "portrait" in r.images and r.images["portrait"].success
             full_body_ok = "full_body" in r.images and r.images["full_body"].success
-            logger.debug(f"   {status_icon} {r.character_name}: portrait={portrait_ok}, full_body={full_body_ok}")
+            portrait_str = "✓" if portrait_ok else "✗"
+            full_body_str = "✓" if full_body_ok else "✗"
+            self._log(f"      {status_icon} {r.character_name}: 头像={portrait_str}, 全身={full_body_str}")
         
         return {
             "success": success,
@@ -595,15 +687,15 @@ class CharacterVisualAgent:
         Returns:
             保存信息
         """
-        logger.info("=" * 50)
-        logger.info("💾 [save_results] 保存生成结果...")
+        self._log("=" * 50)
+        self._log("💾 [save_results] 保存生成结果...")
         
         result = self.generator.save_results()
         
-        logger.info(f"   输出文件: {result.get('output_file', 'N/A')}")
-        logger.info(f"   README: {result.get('readme_file', 'N/A')}")
-        logger.info(f"   总角色数: {result.get('total_characters', 0)}")
-        logger.info(f"   成功: {result.get('success_count', 0)}, 失败: {result.get('failed_count', 0)}")
+        self._log(f"   📄 输出文件: {result.get('output_file', 'N/A')}")
+        self._log(f"   📖 README: {result.get('readme_file', 'N/A')}")
+        self._log(f"   👥 总角色数: {result.get('total_characters', 0)}")
+        self._log(f"   📊 成功: {result.get('success_count', 0)}, 失败: {result.get('failed_count', 0)}")
         
         return result
     
@@ -649,11 +741,14 @@ class CharacterVisualAgent:
             with open(results_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
             
+            # 兼容两种格式: "characters" (新格式) 和 "results" (旧格式)
+            results = data.get("characters", data.get("results", []))
+            
             return {
                 "success": True,
-                "total": len(data.get("results", [])),
+                "total": len(results),
                 "generated_at": data.get("generated_at"),
-                "results": data.get("results", [])
+                "results": results
             }
         except Exception as e:
             return {
@@ -662,17 +757,56 @@ class CharacterVisualAgent:
                 "results": []
             }
     
-    def get_all_visuals(self) -> List[Dict[str, Any]]:
+    def get_all_visuals(self, include_pending: bool = True) -> List[Dict[str, Any]]:
         """
         获取所有角色视觉数据
         
+        Args:
+            include_pending: 是否包含未生成的目标角色（默认 True）
+        
         Returns:
-            角色视觉数据列表
+            角色视觉数据列表（包含已生成和待生成的角色）
         """
+        # 加载已保存的视觉结果
         loaded = self.load_saved_results()
-        if loaded.get("success"):
-            return loaded.get("results", [])
-        return []
+        saved_visuals = loaded.get("results", []) if loaded.get("success") else []
+        
+        if not include_pending:
+            return saved_visuals
+        
+        # 加载角色数据以获取所有目标角色
+        if not self.characters_data:
+            self.load_inputs()
+        
+        # 获取目标角色类型（包含所有角色类型，与角色提取接口保持一致）
+        target_types = ["protagonist", "deuteragonist", "antagonist", "supporting", "minor"]
+        target_characters = [
+            char for char in self.characters_data
+            if char.get("type") in target_types
+        ]
+        
+        # 创建已保存角色的名称集合
+        saved_names = {v.get("character_name") for v in saved_visuals}
+        
+        # 合并结果：已保存的 + 未生成的目标角色
+        result = list(saved_visuals)
+        
+        for char in target_characters:
+            char_name = char.get("name", "")
+            if char_name and char_name not in saved_names:
+                # 添加未生成的角色，状态为 pending
+                result.append({
+                    "character_id": char.get("id", char_name),
+                    "character_name": char_name,
+                    "status": "pending",
+                    "prompts": None,
+                    "images": {},
+                    "error": None,
+                    "started_at": None,
+                    "completed_at": None,
+                })
+        
+        return result
     
     def get_visual_by_character(self, character_name: str) -> Optional[Dict[str, Any]]:
         """
@@ -1078,10 +1212,14 @@ class CharacterVisualAgent:
                 "error": "项目未初始化，请先使用 ChapterSplitterAgent 分割章节"
             }
         
-        # 检查前置 Agent 是否已执行
-        characters_file = self.output_manager.root_dir / "phase1_analysis" / "characters" / "characters.json"
-        if not characters_file.exists():
-            logger.error(f"   ❌ 角色数据不存在: {characters_file}")
+        # 检查前置 Agent 是否已执行 - 检查多个可能的路径
+        possible_paths = [
+            self.output_manager.root_dir / "phase1_analysis" / "characters.json",  # 标准路径
+            self.output_manager.root_dir / "phase1_analysis" / "characters" / "characters.json",  # 备用路径
+        ]
+        characters_file_exists = any(p.exists() for p in possible_paths)
+        if not characters_file_exists:
+            logger.error(f"   ❌ 角色数据不存在，已检查路径: {possible_paths}")
             return {
                 "success": False,
                 "error": "角色数据不存在，请先运行 CharacterAgent"

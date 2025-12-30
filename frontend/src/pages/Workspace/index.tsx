@@ -13,6 +13,7 @@ import WorkflowSidebar from './components/WorkflowSidebar';
 import ChapterGrid from './components/ChapterGrid';
 import ChapterSlidePanel, { PanelHandle } from './components/ChapterSlidePanel';
 import CharacterPanel from './components/CharacterPanel';
+import CharacterVisualPanel from './components/CharacterVisualPanel';
 import WorldbuildingPanel from './components/WorldbuildingPanel';
 import NarrativePanel from './components/NarrativePanel';
 import ScreenplayPanel from './components/ScreenplayPanel';
@@ -42,6 +43,9 @@ export default function WorkspacePage() {
   
   // 控制角色面板显示
   const [isCharacterPanelOpen, setIsCharacterPanelOpen] = useState(false);
+  
+  // 控制角色视觉面板显示
+  const [isCharacterVisualPanelOpen, setIsCharacterVisualPanelOpen] = useState(false);
   
   // 控制世界观面板显示
   const [isWorldbuildingPanelOpen, setIsWorldbuildingPanelOpen] = useState(false);
@@ -291,6 +295,8 @@ export default function WorkspacePage() {
       } else if (subTaskId === 'narrative') {
         setIsNarrativePanelOpen(true);
       }
+    } else if (stepId === 'character-visual') {
+      setIsCharacterVisualPanelOpen(true);
     }
   }, []);
 
@@ -302,6 +308,8 @@ export default function WorkspacePage() {
       setIsStoryboardPanelOpen(true);
     } else if (stepId === 'style-extraction') {
       setIsStyleAnchorPanelOpen(true);
+    } else if (stepId === 'character-visual') {
+      setIsCharacterVisualPanelOpen(true);
     }
   }, []);
 
@@ -597,6 +605,14 @@ export default function WorkspacePage() {
       <CharacterPanel
         isOpen={isCharacterPanelOpen}
         onClose={() => setIsCharacterPanelOpen(false)}
+        projectPath={projectPath}
+        onOpenVisualPanel={() => setIsCharacterVisualPanelOpen(true)}
+      />
+
+      {/* 角色视觉面板 */}
+      <CharacterVisualPanel
+        isOpen={isCharacterVisualPanelOpen}
+        onClose={() => setIsCharacterVisualPanelOpen(false)}
         projectPath={projectPath}
       />
 
