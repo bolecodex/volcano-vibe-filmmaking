@@ -254,6 +254,18 @@ async def stream_task_progress(
                         TaskStatus.FAILED.value,
                         TaskStatus.CANCELLED.value
                     ]:
+                        # 发送最终状态事件后再退出
+                        if current_task.status == TaskStatus.COMPLETED.value:
+                            final_event = "completed"
+                            final_data = {"task_id": task_id, "result": current_task.result}
+                        elif current_task.status == TaskStatus.FAILED.value:
+                            final_event = "error"
+                            final_data = {"task_id": task_id, "error": current_task.error}
+                        else:
+                            final_event = "cancelled"
+                            final_data = {"task_id": task_id}
+                        
+                        yield f"event: {final_event}\ndata: {json.dumps(final_data, ensure_ascii=False)}\n\n"
                         break
                         
         except asyncio.CancelledError:

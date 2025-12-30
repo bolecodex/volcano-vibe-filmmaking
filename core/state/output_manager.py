@@ -56,12 +56,15 @@ class ArtifactType(Enum):
     WORLDBUILDING = "worldbuilding"
     STORYLINES = "storylines"
     ANALYSIS_REPORT = "analysis_report"
+    VIRAL_MOMENTS = "viral_moments"  # 爆点识别结果
     
     # Phase 2 - 剧本阶段
     SCREENPLAY = "screenplay"
     DIALOGUES = "dialogues"
     EPISODE_STRUCTURE = "episode_structure"
     SCREENPLAY_REPORT = "screenplay_report"
+    SHORT_DRAMA = "short_drama"  # 短剧适配结果
+    VIDEO_CLIPS = "video_clips"  # 短视频切片规划
     
     # Phase 2.5 - 配音阶段
     VOICE_PROFILES = "voice_profiles"
@@ -69,9 +72,11 @@ class ArtifactType(Enum):
     
     # Phase 3 - 视觉阶段
     STORYBOARDS = "storyboards"
+    STORYBOARD = "storyboard"  # 单数形式兼容
     CHARACTER_DESIGNS = "character_designs"
     SCENE_RENDERS = "scene_renders"
     VISUAL_REPORT = "visual_report"
+    ANIME_ENHANCED_STORYBOARD = "anime_enhanced_storyboard"  # 动漫特效增强分镜
 
 
 class ReviewStatus(Enum):
@@ -153,19 +158,24 @@ class OutputManager:
         ArtifactType.WORLDBUILDING: OutputPhase.ANALYSIS,
         ArtifactType.STORYLINES: OutputPhase.ANALYSIS,
         ArtifactType.ANALYSIS_REPORT: OutputPhase.ANALYSIS,
+        ArtifactType.VIRAL_MOMENTS: OutputPhase.ANALYSIS,
         # Phase 2
         ArtifactType.SCREENPLAY: OutputPhase.SCREENPLAY,
         ArtifactType.DIALOGUES: OutputPhase.SCREENPLAY,
         ArtifactType.EPISODE_STRUCTURE: OutputPhase.SCREENPLAY,
         ArtifactType.SCREENPLAY_REPORT: OutputPhase.SCREENPLAY,
+        ArtifactType.SHORT_DRAMA: OutputPhase.SCREENPLAY,
+        ArtifactType.VIDEO_CLIPS: OutputPhase.SCREENPLAY,
         # Phase 2.5 - 配音
         ArtifactType.VOICE_PROFILES: OutputPhase.SCREENPLAY,
         ArtifactType.VOICE_SCRIPTS: OutputPhase.SCREENPLAY,
         # Phase 3
         ArtifactType.STORYBOARDS: OutputPhase.VISUAL,
+        ArtifactType.STORYBOARD: OutputPhase.VISUAL,
         ArtifactType.CHARACTER_DESIGNS: OutputPhase.VISUAL,
         ArtifactType.SCENE_RENDERS: OutputPhase.VISUAL,
         ArtifactType.VISUAL_REPORT: OutputPhase.VISUAL,
+        ArtifactType.ANIME_ENHANCED_STORYBOARD: OutputPhase.VISUAL,
     }
     
     # 目录类型的产出物
