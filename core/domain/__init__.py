@@ -159,6 +159,30 @@ from .style_anchor import (
     StyleAnchorState,
 )
 
+# 亮点分析相关
+from .highlight import (
+    HighlightType,
+    Highlight,
+    Synopsis,
+    HighlightAnalysis,
+    HighlightState,
+)
+
+# 实体提取相关
+from .entity import (
+    EntityType,
+    GenderType,
+    AgeGroup,
+    CharacterEntityType,
+    CharacterImages,
+    CharacterContext,
+    CharacterEntity,
+    SceneContext,
+    SceneEntity,
+    EntityExtractionResult,
+    EntityState,
+)
+
 __all__ = [
     # Chapter
     "InputType",
@@ -287,5 +311,23 @@ __all__ = [
     # Style Anchor
     "StyleAnchor",
     "StyleAnchorState",
+    # Highlight
+    "HighlightType",
+    "Highlight",
+    "Synopsis",
+    "HighlightAnalysis",
+    "HighlightState",
+    # Entity
+    "EntityType",
+    "GenderType",
+    "AgeGroup",
+    "CharacterEntityType",
+    "CharacterImages",
+    "CharacterContext",
+    "CharacterEntity",
+    "SceneContext",
+    "SceneEntity",
+    "EntityExtractionResult",
+    "EntityState",
 ]
 

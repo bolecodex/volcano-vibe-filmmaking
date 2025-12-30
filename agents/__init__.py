@@ -108,6 +108,50 @@ from .character_visual_agent import (
     ConcurrencyConfig,
 )
 
+# Highlight Agent (亮点分析)
+from .highlight_agent import (
+    HighlightAgent,
+    HighlightExtractor,
+    analyze_novel_highlights,
+)
+
+# 亮点分析领域模型
+from core.domain.highlight import (
+    HighlightType,
+    Highlight,
+    Synopsis,
+    HighlightAnalysis,
+    HighlightState,
+)
+
+# Style Prompt Agent (风格提示词生成)
+from .style_prompt_agent import (
+    StylePromptAgent,
+    StylePromptExtractor,
+)
+
+# Entity Agent (实体提取：角色+场景)
+from .entity_agent import (
+    EntityAgent,
+    EntityExtractor,
+    extract_entities,
+)
+
+# 实体提取领域模型
+from core.domain.entity import (
+    EntityType,
+    GenderType,
+    AgeGroup,
+    CharacterEntityType,
+    CharacterImages,
+    CharacterContext,
+    CharacterEntity,
+    SceneContext,
+    SceneEntity,
+    EntityExtractionResult,
+    EntityState,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -180,4 +224,31 @@ __all__ = [
     'ImageResult',
     'SeedreamConfig',
     'ConcurrencyConfig',
+    # Highlight Agent (亮点分析)
+    'HighlightAgent',
+    'HighlightExtractor',
+    'analyze_novel_highlights',
+    'HighlightType',
+    'Highlight',
+    'Synopsis',
+    'HighlightAnalysis',
+    'HighlightState',
+    # Style Prompt Agent (风格提示词生成)
+    'StylePromptAgent',
+    'StylePromptExtractor',
+    # Entity Agent (实体提取)
+    'EntityAgent',
+    'EntityExtractor',
+    'extract_entities',
+    'EntityType',
+    'GenderType',
+    'AgeGroup',
+    'CharacterEntityType',
+    'CharacterImages',
+    'CharacterContext',
+    'CharacterEntity',
+    'SceneContext',
+    'SceneEntity',
+    'EntityExtractionResult',
+    'EntityState',
 ]

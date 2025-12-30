@@ -1,0 +1,286 @@
+{
+    "code": 200,
+    "msg": "操作成功",
+    "data": [
+        {
+            "elementId": "3145943522404308937",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "3264735284897579394",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "刘天铎",
+                "tone": "沉稳可靠的青年",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，男性，青年，亚洲人，利落短发，黑色发色。服饰穿搭：浅灰色修身西装外套，内搭简约白色衬衫，深色垂感西裤，黑色德比皮鞋。其他：眼神锐利沉稳，神态从容自信，透着冷静理智的气质。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 3531513363637970638,
+                "dramaCharacterImageId": 9550095270392461957,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "3531513363637970638",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2769503065081197798",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "1176913690376687807",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "胡芳",
+                "tone": "温暖真诚的少女",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，利落短发，黑色发色。服饰穿搭：纯白色医生白大褂，内搭浅蓝色圆领打底衫，藏青色修身西裤，白色低跟护士鞋，佩戴细框近视眼镜。其他：眼神温柔且带着果断坚定的气质，面容清秀干练，透着医者仁心的善意。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 4699074455904738102,
+                "dramaCharacterImageId": 6145853328794395336,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "4699074455904738102",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "1355766823985202349",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2237735736523040399",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "周晓晓",
+                "tone": "怯生生的少女",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，齐肩直发，黑色发色。服饰穿搭：浅灰色宽松大学外套，内搭白色圆领T恤，浅蓝色直筒牛仔裤，白色帆布鞋。其他：脸色苍白，眼神怯弱温顺，气质柔弱懂事。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 7033998087306707842,
+                "dramaCharacterImageId": 2865124803243375445,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "7033998087306707842",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "1215429041324420036",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "1234547445146945055",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "张伟",
+                "tone": "活泼略带油滑的青年",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，男性，青年，亚洲人，短发，黑色发色。服饰穿搭：藏青色修身西装外套，内搭白色翻领衬衫，深色西裤，黑色亮面皮鞋。其他：嘴角带狡黠的笑意，眼神活络灵动，带着憨厚的善良感。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 4065083900181873867,
+                "dramaCharacterImageId": 4752867227608992521,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "4065083900181873867",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "1376530955149453514",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "3845608810742892437",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "李大明",
+                "tone": "粗犷豪爽的大叔",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，男性，中年，亚洲人，寸头，黑色发色。服饰穿搭：藏青色保安作训服，配套保安大檐帽，黑色作训靴，腰间别着保安对讲机。其他：面容憨厚硬朗，眼神正直爽朗，带着朴实的笑意。姿态：站立。",
+                "ageGroup": "middle_aged",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 6237065264694434585,
+                "dramaCharacterImageId": 7980925737183518251,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "6237065264694434585",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "1603729413085694942",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "1643402272526215821",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "钱铁成",
+                "tone": "沧桑沉稳的老者",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，男性，老年，亚洲人，短发，花白发色。服饰穿搭：藏青色老式中山装，内搭白色翻领棉T恤，脚穿黑色老北京布鞋。其他：面色略带潮红，眼神温和沉稳，面容带着历经岁月的沧桑感，气质厚重内敛重情义。姿态：站立。",
+                "ageGroup": "elderly",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2040226258814816754,
+                "dramaCharacterImageId": 9746050041674277820,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "2040226258814816754",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "5186508761918666774",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "3101214816441702671",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "张月明",
+                "tone": "温和慈祥的老妇人",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，女性，老年，亚洲人，梳着整齐的银发发髻，银白色发色。服饰穿搭：藏青色斜襟盘扣布衫，深色宽松棉裤，黑色手工布鞋。其他：面容温和慈祥，气质沉稳善良。姿态：站立。",
+                "ageGroup": "elderly",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 9268863084607774198,
+                "dramaCharacterImageId": 2026853872683535860,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "9268863084607774198",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "1127323514804392930",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "1342250265513026732",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "王德发",
+                "tone": "粗鲁急躁的中年男人",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，男性，中年，亚洲人，短发，黑色发色。服饰穿搭：浅灰色速干运动短袖，藏蓝色宽松运动短裤，黑白拼色跑步鞋。其他：喘粗气，眼睛血红，神态粗鲁急躁，身形肥胖。姿态：站立。",
+                "ageGroup": "middle_aged",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 8893739216698215265,
+                "dramaCharacterImageId": 6335025210700507869,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "8893739216698215265",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "3346541263166529430",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "1586269595502852150",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "苏瑶",
+                "tone": "冰冷高傲的御姐",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，低盘发，黑色发色。服饰穿搭：剪裁合身的藏青色西装套裙，内搭米白色真丝衬衫，搭配价值不菲的漆皮高跟长靴，佩戴简约精致的铂金锁骨链。其他：表情高傲冷漠，气质刻薄疏离，带着投行高管的强势干练感。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 9826935587618702247,
+                "dramaCharacterImageId": 6249064715343792822,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "9826935587618702247",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "1403262361639068048",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "8256355786475367066",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "刘欣",
+                "tone": "尖酸刻薄的中年女人",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": ""
+                },
+                "prompt": "写实。全景，正面拍摄，女性，中年，亚洲人，低盘发，黑色发色。服饰穿搭：深炭灰色西装套裙，内搭挺括白色衬衫，脚踩黑色细高跟皮鞋。其他：身材干瘦，一脸刻薄相，眼神带着算计与狠毒，气质自私贪婪。姿态：站立。",
+                "ageGroup": "middle_aged",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 5288063401541042980,
+                "dramaCharacterImageId": 4926744330783786485,
+                "toneAudioUrl": "",
+                "toneId": 0,
+                "planCharacterId": "5288063401541042980",
+                "consistencyFlag": false
+            }
+        }
+    ]
+}
