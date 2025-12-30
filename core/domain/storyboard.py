@@ -52,6 +52,23 @@ class CameraAngle(Enum):
     OVER_SHOULDER = "越肩"      # 对话场景常用
 
 
+class CameraPosition(Enum):
+    """机位方向"""
+    FRONT = "正面机位"          # 正对着拍摄对象
+    SIDE = "侧面机位"           # 90度侧面
+    BACK = "背面机位"           # 背对镜头
+    THREE_QUARTER = "斜侧机位"  # 45度侧面
+
+
+class VoiceType(Enum):
+    """声音类型"""
+    NARRATION = "旁白"          # 旁白解说
+    CHARACTER = "角色"          # 角色对白
+    INNER_MONOLOGUE = "内心独白" # 角色心声
+    OFF_SCREEN = "画外音"       # 画面外声音
+
+
+
 class FrameType(Enum):
     """帧类型（节拍类型）"""
     ESTABLISHING = "建立镜头"    # 场景开场
@@ -62,6 +79,16 @@ class FrameType(Enum):
     TRANSITION = "过渡"          # 过渡镜头
     EMOTIONAL = "情绪"           # 情绪转折
     CLIMAX = "高潮"              # 高潮镜头
+
+
+@dataclass
+class SubFrame:
+    """子帧 (时间轴分段)"""
+    time_range: str             # 时间范围 (e.g. "0.0-1.5s")
+    action: str                 # 分段动作描述
+    camera: str = ""            # 对应的镜头配合
+    audio: str = ""             # 对应的声音配合
+    duration: float = 0.0       # 分段时长
 
 
 @dataclass
@@ -76,9 +103,16 @@ class StoryboardFrame:
     # 镜头设计
     shot_type: str                                  # 景别
     camera_movement: str                            # 镜头运动
+    camera_movement: str                            # 镜头运动
     movement_direction: str = ""                    # 运动方向（如 "左→右"）
+    movement_motivation: str = ""                   # [V2] 运镜动机
     camera_angle: str = "平视"                      # 机位角度
+    camera_position: str = "正面机位"               # [V2] 机位方向
+    composition: str = ""                           # [V2] 完整构图描述 (三合一)
     composition_notes: str = ""                     # 构图说明
+    
+    # 子帧信息
+    sub_frames: List[SubFrame] = field(default_factory=list) # [V2] 时间轴分段
     
     # 画面内容
     visual_description: str = ""                    # 画面描述
@@ -90,6 +124,7 @@ class StoryboardFrame:
     mood: str = ""                                  # 情绪氛围
     
     # 声音设计
+    voice_type: str = "角色"                        # [V2] 声音类型 (旁白/角色/内心独白/画外音)
     dialogue: Optional[str] = None                  # 对白
     dialogue_character: Optional[str] = None        # 说话角色
     sound_effects: List[str] = field(default_factory=list)  # 音效
@@ -113,9 +148,20 @@ class StoryboardFrame:
             "episode_number": self.episode_number,
             "shot_type": self.shot_type,
             "camera_movement": self.camera_movement,
+
             "movement_direction": self.movement_direction,
+            "movement_motivation": self.movement_motivation,
             "camera_angle": self.camera_angle,
+            "camera_position": self.camera_position,
+            "composition": self.composition,
             "composition_notes": self.composition_notes,
+            "sub_frames": [ {
+                "time_range": sf.time_range,
+                "action": sf.action,
+                "camera": sf.camera,
+                "audio": sf.audio,
+                "duration": sf.duration
+            } for sf in self.sub_frames ],
             "visual_description": self.visual_description,
             "characters_in_frame": self.characters_in_frame,
             "character_positions": self.character_positions,
@@ -123,6 +169,7 @@ class StoryboardFrame:
             "background_description": self.background_description,
             "lighting": self.lighting,
             "mood": self.mood,
+            "voice_type": self.voice_type,
             "dialogue": self.dialogue,
             "dialogue_character": self.dialogue_character,
             "sound_effects": self.sound_effects,
@@ -145,15 +192,21 @@ class StoryboardFrame:
             shot_type=data.get("shot_type", "中景"),
             camera_movement=data.get("camera_movement", "静止"),
             movement_direction=data.get("movement_direction", ""),
+            movement_motivation=data.get("movement_motivation", ""),
             camera_angle=data.get("camera_angle", "平视"),
+            camera_position=data.get("camera_position", "正面机位"),
+            composition=data.get("composition", ""),
             composition_notes=data.get("composition_notes", ""),
+            sub_frames=[SubFrame(**sf) for sf in data.get("sub_frames", [])],
             visual_description=data.get("visual_description", ""),
             characters_in_frame=data.get("characters_in_frame", []),
             character_positions=data.get("character_positions", {}),
             action_description=data.get("action_description", ""),
             background_description=data.get("background_description", ""),
             lighting=data.get("lighting", ""),
+
             mood=data.get("mood", ""),
+            voice_type=data.get("voice_type", "角色"),
             dialogue=data.get("dialogue"),
             dialogue_character=data.get("dialogue_character"),
             sound_effects=data.get("sound_effects", []),

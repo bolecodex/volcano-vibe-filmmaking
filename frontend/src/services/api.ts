@@ -928,6 +928,7 @@ class ApiService {
 
     eventSource.addEventListener('completed', (e) => {
       isTaskFinished = true;
+      eventSource.close(); // 关闭连接，防止自动重连
       try {
         const data = JSON.parse(e.data);
         callbacks.onComplete(data);
@@ -938,6 +939,7 @@ class ApiService {
     
     eventSource.addEventListener('cancelled', () => {
       isTaskFinished = true;
+      eventSource.close(); // 关闭连接，防止自动重连
       // 取消被视为一种完成状态，不是错误
       callbacks.onComplete({ cancelled: true });
     });
@@ -950,6 +952,7 @@ class ApiService {
       
       if (e.data) {
         isTaskFinished = true;
+        eventSource.close(); // 关闭连接，防止自动重连
         try {
           const data = JSON.parse(e.data);
           callbacks.onError(data.error || '任务失败');

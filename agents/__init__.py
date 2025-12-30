@@ -152,6 +152,24 @@ from core.domain.entity import (
     EntityState,
 )
 
+# Viral Detector Agent (爆点识别)
+from .viral_detector import (
+    ViralDetectorAgent,
+    ViralMomentDetector,
+)
+
+# Short Drama Adapter Agent (短剧适配)
+from .short_drama_adapter import (
+    ShortDramaAdapterAgent,
+    ShortDramaAdapter,
+)
+
+# Anime Enhancer Agent (动漫特效增强)
+from .anime_enhancer import (
+    AnimeEnhancerAgent,
+    AnimeEffectEnhancer,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -251,4 +269,13 @@ __all__ = [
     'SceneEntity',
     'EntityExtractionResult',
     'EntityState',
+    # Viral Detector Agent (爆点识别)
+    'ViralDetectorAgent',
+    'ViralMomentDetector',
+    # Short Drama Adapter Agent (短剧适配)
+    'ShortDramaAdapterAgent',
+    'ShortDramaAdapter',
+    # Anime Enhancer Agent (动漫特效增强)
+    'AnimeEnhancerAgent',
+    'AnimeEffectEnhancer',
 ]
