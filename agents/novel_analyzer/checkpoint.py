@@ -39,6 +39,7 @@ class ExecutionCheckpoint:
     - 执行标识和元信息
     - 各阶段的执行结果
     - 当前进度和完成状态
+    - 故事信息（标题、概要）用于项目列表展示
     """
     
     def __init__(
@@ -54,6 +55,9 @@ class ExecutionCheckpoint:
         is_completed: bool = False,
         content_length: int = 0,
         error_message: Optional[str] = None,
+        # 故事信息（用于项目列表展示）
+        story_title: Optional[str] = None,
+        story_summary: Optional[str] = None,
     ):
         self.execution_id = execution_id
         self.source_file = source_file
@@ -66,6 +70,9 @@ class ExecutionCheckpoint:
         self.is_completed = is_completed
         self.content_length = content_length
         self.error_message = error_message
+        # 故事信息
+        self.story_title = story_title
+        self.story_summary = story_summary
     
     def to_dict(self) -> Dict[str, Any]:
         """转换为字典"""
@@ -81,6 +88,9 @@ class ExecutionCheckpoint:
             "phase_results": self.phase_results,
             "is_completed": self.is_completed,
             "error_message": self.error_message,
+            # 故事信息
+            "story_title": self.story_title,
+            "story_summary": self.story_summary,
         }
     
     @classmethod
@@ -98,10 +108,13 @@ class ExecutionCheckpoint:
             phase_results=data.get("phase_results", {}),
             is_completed=data.get("is_completed", False),
             error_message=data.get("error_message"),
+            # 故事信息
+            story_title=data.get("story_title"),
+            story_summary=data.get("story_summary"),
         )
     
     def get_summary(self) -> Dict[str, Any]:
-        """获取检查点摘要"""
+        """获取检查点摘要（用于项目列表展示）"""
         return {
             "execution_id": self.execution_id,
             "source_file": self.source_file,
@@ -110,6 +123,9 @@ class ExecutionCheckpoint:
             "is_completed": self.is_completed,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
+            # 故事信息（用于项目列表展示）
+            "story_title": self.story_title,
+            "story_summary": self.story_summary,
         }
 
 
@@ -314,6 +330,40 @@ class CheckpointManager:
         
         checkpoint.current_phase = AnalysisPhase.FAILED.value
         checkpoint.error_message = error_message
+        checkpoint.updated_at = datetime.utcnow().isoformat() + "Z"
+        
+        self._save_checkpoint(checkpoint)
+        return checkpoint
+    
+    def update_story_info(
+        self,
+        execution_id: str,
+        story_title: Optional[str] = None,
+        story_summary: Optional[str] = None,
+    ) -> Optional[ExecutionCheckpoint]:
+        """
+        更新故事信息（标题和概要）
+        
+        在 Phase 1 完成后调用，用于保存从 HighlightAgent 获取的故事信息，
+        以便在项目列表中展示。
+        
+        Args:
+            execution_id: 执行 ID
+            story_title: 故事标题
+            story_summary: 故事概要
+            
+        Returns:
+            更新后的检查点
+        """
+        checkpoint = self.load_checkpoint(execution_id)
+        if not checkpoint:
+            return None
+        
+        if story_title is not None:
+            checkpoint.story_title = story_title
+        if story_summary is not None:
+            checkpoint.story_summary = story_summary
+        
         checkpoint.updated_at = datetime.utcnow().isoformat() + "Z"
         
         self._save_checkpoint(checkpoint)

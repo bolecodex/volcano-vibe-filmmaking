@@ -3,49 +3,21 @@
   "msg": "操作成功",
   "data": [
     {
-      "elementId": "1959165852831172184",
+      "elementId": "3131073066182599442",
       "elementType": "CHARACTER",
       "transStatus": "PENDING",
-      "transId": "903268067447217402",
+      "transId": "4176330389299617090",
       "elementUrl": "",
       "elementCtx": {
-        "name": "石昊",
-        "tone": "刻苦坚韧的少年",
-        "style": "半写实国风",
+        "name": "小明",
+        "tone": "充满好奇心的热血少年",
+        "style": "日漫异世界",
         "gender": "男性",
         "images": {
           "frontPath": ""
         },
-        "prompt": "半写实国风。全景，正面拍摄，男性，儿童，亚洲人，利落束发，黑色发色。服饰穿搭：粗布短打上衣，搭配同色系粗布长裤，腰间系着麻布宽腰带，脚上穿着纳底粗麻布鞋。其他：眼神专注认真，脸颊带着少年的青涩稚气，身体挺拔有力。姿态：站立。简单背景。",
-        "ageGroup": "儿童",
-        "sourceId": 0,
-        "sourceType": 0,
-        "characterType": "human",
-        "imageSourceType": 0,
-        "dramaCharacterId": 0,
-        "dramaCharacterImageId": 0,
-        "toneAudioUrl": "",
-        "toneId": 0,
-        "planCharacterId": "",
-        "consistencyFlag": false
-      }
-    },
-    {
-      "elementId": "6345816994519118408",
-      "elementType": "CHARACTER",
-      "transStatus": "PENDING",
-      "transId": "6801140756013921048",
-      "elementUrl": "",
-      "elementCtx": {
-        "name": "石云峰",
-        "tone": "和蔼威严的老者",
-        "style": "半写实国风",
-        "gender": "男性",
-        "images": {
-          "frontPath": ""
-        },
-        "prompt": "半写实国风。全景，正面拍摄，男性，老年，亚洲人，花白长发用木质发簪束在脑后，花白发色。服饰穿搭：藏青色粗布长袍，袖口绣有简约云纹暗花，衣襟用布扣系好，脚上穿着黑布面千层底布鞋。其他：面带温和笑意，面容布满岁月皱纹，腰背依旧挺直。姿态：站立。简单背景。",
-        "ageGroup": "老年",
+        "prompt": "日漫异世界。全景，正面拍摄，男性，青少年，亚洲人，短发，黑色发色。服饰穿搭：浅亚麻色连帽短斗篷，内搭米白色粗麻布衬衫，深棕色工装长裤，磨旧牛皮短靴，腰间系着皮质工具包。其他：眼神明亮充满好奇，脸颊带着少年的青涩，身形挺拔。姿态：站立。简单背景。",
+        "ageGroup": "青少年",
         "sourceId": 0,
         "sourceType": 0,
         "characterType": "human",

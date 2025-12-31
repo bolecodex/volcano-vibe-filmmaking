@@ -386,11 +386,14 @@ class NovelAnalyzerOrchestrator:
             self._log("✅ Phase 1 完成")
             self._emit_progress("phase1", "并行分析完成", 30)
             
-            # 保存 Phase 1 检查点
+            # 保存 Phase 1 检查点（包含故事标题和概要）
             self._save_checkpoint_for_phase("phase1", {
                 "phase1_highlight": highlight_result,
                 "phase1_style": style_result,
             }, next_phase=AnalysisPhase.PHASE2_ENTITY.value)
+            
+            # 保存故事标题和概要到检查点（用于项目列表展示）
+            self._save_story_info_to_checkpoint()
             
             # ============================================================
             # Phase 2: 串行执行 EntityAgent
@@ -599,6 +602,38 @@ class NovelAnalyzerOrchestrator:
             self._log(f"   💾 检查点已保存: {phase}")
         except Exception as e:
             self._log(f"   ⚠️ 检查点保存失败: {str(e)}")
+    
+    def _save_story_info_to_checkpoint(self):
+        """
+        保存故事标题和概要到检查点
+        
+        在 Phase 1 完成后调用，从 HighlightAgent 的结果中提取故事标题和概要，
+        用于在项目列表中展示。
+        """
+        if not self.enable_checkpoint or not self._checkpoint_manager:
+            return
+        
+        if not self._current_execution_id:
+            return
+        
+        # 从 synopsis 中获取故事标题和概要
+        story_title = None
+        story_summary = None
+        
+        if self.state.synopsis:
+            story_title = self.state.synopsis.title
+            story_summary = self.state.synopsis.summary
+        
+        if story_title or story_summary:
+            try:
+                self._checkpoint_manager.update_story_info(
+                    self._current_execution_id,
+                    story_title=story_title,
+                    story_summary=story_summary,
+                )
+                self._log(f"   📝 故事信息已保存: {story_title}")
+            except Exception as e:
+                self._log(f"   ⚠️ 故事信息保存失败: {str(e)}")
     
     def _mark_checkpoint_completed(self):
         """标记检查点完成"""
