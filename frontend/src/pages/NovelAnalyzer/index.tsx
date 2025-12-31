@@ -497,7 +497,21 @@ const ResultViewerPanel: React.FC<ResultViewerPanelProps> = ({ result, onReset }
 };
 
 // ========== 子组件：概览 ==========
-const OverviewTab: React.FC<{ result: NovelAnalysisResult }> = ({ result }) => (
+const OverviewTab: React.FC<{ result: NovelAnalysisResult }> = ({ result }) => {
+  // 计算分镜数量（兼容新旧格式）
+  const getStoryboardCount = () => {
+    if (!result.storyboard) return 0;
+    // 新格式：scenes[].shots[]
+    if (result.storyboard.scenes?.length) {
+      return result.storyboard.scenes.reduce((acc: number, scene: any) => 
+        acc + (scene.shots?.length || 0), 0
+      );
+    }
+    // 旧格式：shots[]
+    return result.storyboard.shots?.length || 0;
+  };
+
+  return (
   <div className="space-y-6">
     {/* 统计卡片 */}
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -518,7 +532,7 @@ const OverviewTab: React.FC<{ result: NovelAnalysisResult }> = ({ result }) => (
       />
       <StatCard 
         label="分镜数量" 
-        value={result.storyboard?.shots?.length || 0} 
+        value={getStoryboardCount()} 
         icon="🎬"
       />
     </div>
@@ -551,7 +565,8 @@ const OverviewTab: React.FC<{ result: NovelAnalysisResult }> = ({ result }) => (
       </div>
     )}
   </div>
-);
+  );
+};
 
 const StatCard: React.FC<{ label: string; value: string | number; icon: string }> = ({ label, value, icon }) => (
   <div className="bg-gradient-to-br from-white/10 to-white/5 rounded-xl p-4 border border-white/10">
@@ -738,18 +753,145 @@ const EntitiesTab: React.FC<{ entities?: any }> = ({ entities }) => {
 
 // ========== 子组件：分镜 ==========
 const StoryboardTab: React.FC<{ storyboard?: any }> = ({ storyboard }) => {
-  if (!storyboard || !storyboard.shots?.length) {
+  // 支持两种数据格式：
+  // 1. 新格式：storyboard.scenes[].shots[]
+  // 2. 旧格式：storyboard.shots[]
+  const scenes = storyboard?.scenes || [];
+  const flatShots = storyboard?.shots || [];
+  
+  // 计算总镜头数
+  const totalShots = scenes.length > 0 
+    ? scenes.reduce((acc: number, scene: any) => acc + (scene.shots?.length || 0), 0)
+    : flatShots.length;
+  
+  if (!storyboard || (scenes.length === 0 && flatShots.length === 0)) {
     return <div className="text-white/50 text-center py-8">暂无分镜数据</div>;
   }
 
+  // 如果是新格式（scenes），展示场景和镜头的层级结构
+  if (scenes.length > 0) {
+    return (
+      <div className="space-y-6">
+        <h3 className="text-white font-bold text-xl">
+          🎬 分镜列表 ({scenes.length} 个场景，{totalShots} 个镜头)
+        </h3>
+        
+        <div className="space-y-6 max-h-[600px] overflow-y-auto pr-2">
+          {scenes.map((scene: any, sceneIdx: number) => (
+            <div key={sceneIdx} className="bg-white/5 rounded-xl border border-white/10 overflow-hidden">
+              {/* 场景标题 */}
+              <div className="px-4 py-3 bg-gradient-to-r from-purple-500/20 to-cyan-500/20 border-b border-white/10">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 bg-purple-500/30 rounded-lg flex items-center justify-center text-white font-bold text-sm">
+                    {scene.sceneId || sceneIdx + 1}
+                  </div>
+                  <div className="flex-1">
+                    <h4 className="text-white font-medium">
+                      {scene.sceneName || `场景 ${sceneIdx + 1}`}
+                    </h4>
+                    <div className="flex items-center gap-4 text-xs text-white/50 mt-1">
+                      {scene.location && <span>📍 {scene.location}</span>}
+                      {scene.timeOfDay && <span>🕐 {scene.timeOfDay}</span>}
+                      {scene.atmosphere && <span>✨ {scene.atmosphere}</span>}
+                    </div>
+                  </div>
+                  <div className="text-white/40 text-sm">
+                    {scene.shots?.length || 0} 镜头
+                  </div>
+                </div>
+                {scene.description && (
+                  <p className="text-white/60 text-sm mt-2">{scene.description}</p>
+                )}
+              </div>
+              
+              {/* 场景内的镜头列表 */}
+              <div className="p-4 space-y-3">
+                {scene.shots?.map((shot: any, shotIdx: number) => (
+                  <div 
+                    key={shotIdx} 
+                    className="bg-black/20 rounded-lg p-3 border border-white/5 hover:border-cyan-500/30 transition-all"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 bg-gradient-to-br from-cyan-500 to-purple-500 rounded flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
+                        {shot.shotNumber || shotIdx + 1}
+                      </div>
+                      <div className="flex-1 space-y-1.5">
+                        {/* 镜头类型和景别 */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {shot.shotType && (
+                            <span className="px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded text-xs">
+                              {shot.shotType}
+                            </span>
+                          )}
+                          {shot.camera?.angle && (
+                            <span className="px-2 py-0.5 bg-purple-500/20 text-purple-300 rounded text-xs">
+                              {shot.camera.angle}
+                            </span>
+                          )}
+                          {shot.camera?.movement && shot.camera.movement !== '静止镜头' && (
+                            <span className="px-2 py-0.5 bg-orange-500/20 text-orange-300 rounded text-xs">
+                              {shot.camera.movement}
+                            </span>
+                          )}
+                        </div>
+                        
+                        {/* 构图描述 */}
+                        {shot.composition && (
+                          <p className="text-white/80 text-sm">{shot.composition}</p>
+                        )}
+                        
+                        {/* 角色 */}
+                        {shot.characters && shot.characters.length > 0 && (
+                          <p className="text-white/60 text-sm">
+                            👥 {Array.isArray(shot.characters) ? shot.characters.join(', ') : shot.characters}
+                          </p>
+                        )}
+                        
+                        {/* 对白 */}
+                        {shot.dialogues && shot.dialogues.length > 0 && (
+                          <div className="space-y-1">
+                            {shot.dialogues.map((dialogue: any, dIdx: number) => (
+                              <p key={dIdx} className="text-yellow-400/80 text-sm italic">
+                                💬 {dialogue.speaker && `${dialogue.speaker}: `}"{dialogue.text}"
+                                {dialogue.type === 'narration' && <span className="text-white/40 ml-2">(旁白)</span>}
+                                {dialogue.type === 'inner' && <span className="text-white/40 ml-2">(内心)</span>}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                        
+                        {/* AI 提示词 */}
+                        {shot.prompts?.image && (
+                          <details className="mt-2">
+                            <summary className="text-green-400/70 text-xs cursor-pointer hover:text-green-400">
+                              🖼️ 图像提示词
+                            </summary>
+                            <p className="text-white/50 text-xs mt-1 pl-2 border-l border-white/10">
+                              {shot.prompts.image}
+                            </p>
+                          </details>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // 旧格式：扁平的 shots 数组
   return (
     <div className="space-y-6">
       <h3 className="text-white font-bold text-xl">
-        🎬 分镜列表 ({storyboard.shots.length} 个镜头)
+        🎬 分镜列表 ({flatShots.length} 个镜头)
       </h3>
       
       <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2">
-        {storyboard.shots.slice(0, 30).map((shot: ShotItem, i: number) => (
+        {flatShots.slice(0, 30).map((shot: ShotItem, i: number) => (
           <div key={i} className="bg-white/5 rounded-xl p-4 border border-white/10 hover:border-cyan-500/30 transition-all">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 bg-gradient-to-br from-cyan-500 to-purple-500 rounded-lg flex items-center justify-center text-white font-bold flex-shrink-0">
@@ -781,9 +923,9 @@ const StoryboardTab: React.FC<{ storyboard?: any }> = ({ storyboard }) => {
           </div>
         ))}
         
-        {storyboard.shots.length > 30 && (
+        {flatShots.length > 30 && (
           <div className="text-center text-white/40 py-4">
-            ... 还有 {storyboard.shots.length - 30} 个镜头未显示 ...
+            ... 还有 {flatShots.length - 30} 个镜头未显示 ...
           </div>
         )}
       </div>

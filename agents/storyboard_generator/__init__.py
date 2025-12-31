@@ -8,17 +8,24 @@
 - 镜头设计: 为每个场景设计镜头序列
 - 提示词生成: 生成 AI 绘图提示词 (image/video)
 
+🚀 两种模式:
+- unified_mode=True (默认): 单次推理模式，一次LLM调用完成所有生成，速度快、上下文完整
+- unified_mode=False: 分步模式，多次LLM调用，适合超长内容
+
 使用示例:
     from agents.storyboard_generator import StoryboardGeneratorAgent, generate_storyboard
     
-    # 方式1: 使用 Agent 类
-    agent = StoryboardGeneratorAgent()
-    result = agent.generate(novel_content)
-    
-    # 方式2: 使用便捷函数
+    # 方式1: 使用便捷函数（默认单次推理模式，推荐）
     result = generate_storyboard(novel_content)
     
-    # 方式3: 从分析结果生成
+    # 方式2: 使用 Agent 类
+    agent = StoryboardGeneratorAgent(unified_mode=True)  # 默认
+    result = agent.generate(novel_content)
+    
+    # 方式3: 对于超长内容，使用分步模式
+    result = generate_storyboard(novel_content, unified_mode=False)
+    
+    # 方式4: 从分析结果生成
     result = agent.generate_from_analysis(
         content=novel_content,
         art_style=art_style_result,
@@ -38,10 +45,11 @@
                     "timeOfDay": "...",
                     "description": "...",
                     "atmosphere": "...",
-                    "shots": [...]
+                    "shots": [...]  # 每个 shot 包含 prompts: {image, video}
                 }
             ]
-        }
+        },
+        "mode": "unified" | "step_by_step"
     }
 """
 

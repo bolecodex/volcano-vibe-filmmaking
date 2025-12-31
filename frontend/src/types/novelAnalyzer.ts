@@ -138,16 +138,72 @@ export interface SceneEntity {
 }
 
 /**
- * 分镜数据
+ * 分镜数据（支持新旧两种格式）
  */
 export interface StoryboardData {
-  shots: ShotItem[];
+  // 新格式：场景列表（每个场景包含多个镜头）
+  scenes?: StoryboardScene[];
+  meta?: StoryboardMeta;
+  // 旧格式：扁平镜头列表
+  shots?: ShotItem[];
   total_shots?: number;
   [key: string]: any;
 }
 
 /**
- * 单个镜头
+ * 分镜元信息
+ */
+export interface StoryboardMeta {
+  generated_at?: string;
+  source?: string;
+  art_style?: string;
+  total_scenes?: number;
+  total_shots?: number;
+}
+
+/**
+ * 分镜场景
+ */
+export interface StoryboardScene {
+  sceneId: number;
+  sceneName: string;
+  location?: string;
+  timeOfDay?: string;
+  description?: string;
+  atmosphere?: string;
+  shots: StoryboardShot[];
+}
+
+/**
+ * 镜头信息（新格式）
+ */
+export interface StoryboardShot {
+  shotNumber: number;
+  shotType?: string;
+  camera?: {
+    angle?: string;
+    movement?: string;
+  };
+  characters?: string[];
+  composition?: string;
+  dialogues?: StoryboardDialogue[];
+  prompts?: {
+    image?: string;
+    video?: string;
+  };
+}
+
+/**
+ * 对白信息
+ */
+export interface StoryboardDialogue {
+  type?: 'narration' | 'dialogue' | 'inner' | 'off_screen';
+  speaker?: string;
+  text: string;
+}
+
+/**
+ * 单个镜头（旧格式）
  */
 export interface ShotItem {
   shot_id: number | string;
