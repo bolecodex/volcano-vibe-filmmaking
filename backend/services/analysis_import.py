@@ -17,7 +17,7 @@ from backend.models.analysis_db import (
     NovelAnalysis, Synopsis, SynopsisMainCharacter,
     ArtStyle, StyleKeyword, Highlight, HighlightKeyElement,
     Character, Scene, StoryboardScene, StoryboardShot,
-    ShotCharacter, ShotDialogue, ImportLog, get_database
+    ShotCharacter, ShotDialogue, ImportLog, ShotImageHistory, get_database
 )
 
 
@@ -1067,6 +1067,407 @@ class AnalysisImportService:
                 'prompt': s.prompt,
                 'style': s.style
             } for s in scenes]
+        finally:
+            session.close()
+    
+    # ============ 分镜头图片历史记录方法 ============
+    
+    def add_shot_image_history(
+        self,
+        shot_id: int,
+        image_url: Optional[str] = None,
+        image_path: Optional[str] = None,
+        generation_type: Optional[str] = None,
+        generation_params: Optional[Dict] = None,
+        reference_characters: Optional[List[str]] = None,
+        prompt_used: Optional[str] = None,
+        status: str = 'completed',
+        error_message: Optional[str] = None,
+        file_size: Optional[int] = None,
+        image_width: Optional[int] = None,
+        image_height: Optional[int] = None,
+        created_by: str = 'api',
+        note: Optional[str] = None,
+        set_as_current: bool = True
+    ) -> Optional[Dict[str, Any]]:
+        """
+        添加分镜头图片历史记录
+        
+        自动计算版本号，并可选择设置为当前版本。
+        
+        Args:
+            shot_id: 镜头记录ID
+            image_url: 图片URL
+            image_path: 本地路径
+            generation_type: 生成类型 (txt2img/img2img)
+            generation_params: 生成参数
+            reference_characters: 参考角色列表
+            prompt_used: 实际使用的提示词
+            status: 状态 (completed/failed)
+            error_message: 错误信息
+            file_size: 文件大小
+            image_width: 图片宽度
+            image_height: 图片高度
+            created_by: 创建来源 (api/batch/manual)
+            note: 备注
+            set_as_current: 是否设置为当前版本
+            
+        Returns:
+            创建的历史记录信息
+        """
+        session = self.db.get_session()
+        try:
+            # 验证镜头是否存在
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if not shot:
+                return None
+            
+            # 获取当前最大版本号
+            max_version = session.query(ShotImageHistory.version).filter(
+                ShotImageHistory.shot_id == shot_id
+            ).order_by(ShotImageHistory.version.desc()).first()
+            
+            new_version = (max_version[0] + 1) if max_version else 1
+            
+            # 如果设置为当前版本，先取消所有其他版本的 is_current
+            if set_as_current:
+                session.query(ShotImageHistory).filter(
+                    ShotImageHistory.shot_id == shot_id,
+                    ShotImageHistory.is_current == True
+                ).update({'is_current': False})
+            
+            # 创建新的历史记录
+            history = ShotImageHistory(
+                shot_id=shot_id,
+                version=new_version,
+                is_current=set_as_current,
+                image_url=image_url,
+                image_path=image_path,
+                generation_type=generation_type,
+                generation_params=json.dumps(generation_params, ensure_ascii=False) if generation_params else None,
+                reference_characters=json.dumps(reference_characters, ensure_ascii=False) if reference_characters else None,
+                prompt_used=prompt_used,
+                status=status,
+                error_message=error_message,
+                file_size=file_size,
+                image_width=image_width,
+                image_height=image_height,
+                created_by=created_by,
+                note=note
+            )
+            session.add(history)
+            session.flush()
+            
+            # 如果设置为当前版本，同步更新 storyboard_shots 表
+            if set_as_current and status == 'completed':
+                shot.image_status = 'completed'
+                shot.image_url = image_url
+                shot.image_path = image_path
+                shot.generation_params = json.dumps(generation_params, ensure_ascii=False) if generation_params else None
+                shot.generated_at = datetime.utcnow()
+            
+            session.commit()
+            
+            return {
+                'id': history.id,
+                'shot_id': shot_id,
+                'version': new_version,
+                'is_current': set_as_current,
+                'status': status,
+                'created_at': history.created_at.isoformat() if history.created_at else None
+            }
+            
+        except Exception as e:
+            session.rollback()
+            raise AnalysisImportError(f"添加历史记录失败: {str(e)}")
+        finally:
+            session.close()
+    
+    def get_shot_image_history(
+        self,
+        shot_id: int,
+        include_deleted: bool = False
+    ) -> List[Dict[str, Any]]:
+        """
+        获取镜头的所有图片历史记录
+        
+        Args:
+            shot_id: 镜头记录ID
+            include_deleted: 是否包含已删除的记录
+            
+        Returns:
+            历史记录列表，按版本号降序排列
+        """
+        session = self.db.get_session()
+        try:
+            query = session.query(ShotImageHistory).filter(
+                ShotImageHistory.shot_id == shot_id
+            )
+            
+            if not include_deleted:
+                query = query.filter(ShotImageHistory.status != 'deleted')
+            
+            histories = query.order_by(ShotImageHistory.version.desc()).all()
+            
+            return [{
+                'id': h.id,
+                'shot_id': h.shot_id,
+                'version': h.version,
+                'is_current': h.is_current,
+                'image_url': h.image_url,
+                'image_path': h.image_path,
+                'image_thumbnail': h.image_thumbnail,
+                'generation_type': h.generation_type,
+                'generation_params': json.loads(h.generation_params) if h.generation_params else None,
+                'reference_characters': json.loads(h.reference_characters) if h.reference_characters else None,
+                'prompt_used': h.prompt_used,
+                'status': h.status,
+                'error_message': h.error_message,
+                'file_size': h.file_size,
+                'image_width': h.image_width,
+                'image_height': h.image_height,
+                'created_by': h.created_by,
+                'created_at': h.created_at.isoformat() if h.created_at else None,
+                'note': h.note
+            } for h in histories]
+            
+        finally:
+            session.close()
+    
+    def get_shot_image_history_version(
+        self,
+        shot_id: int,
+        version: int
+    ) -> Optional[Dict[str, Any]]:
+        """
+        获取镜头指定版本的历史记录
+        
+        Args:
+            shot_id: 镜头记录ID
+            version: 版本号
+            
+        Returns:
+            历史记录详情
+        """
+        session = self.db.get_session()
+        try:
+            history = session.query(ShotImageHistory).filter(
+                ShotImageHistory.shot_id == shot_id,
+                ShotImageHistory.version == version
+            ).first()
+            
+            if not history:
+                return None
+            
+            return {
+                'id': history.id,
+                'shot_id': history.shot_id,
+                'version': history.version,
+                'is_current': history.is_current,
+                'image_url': history.image_url,
+                'image_path': history.image_path,
+                'image_thumbnail': history.image_thumbnail,
+                'generation_type': history.generation_type,
+                'generation_params': json.loads(history.generation_params) if history.generation_params else None,
+                'reference_characters': json.loads(history.reference_characters) if history.reference_characters else None,
+                'prompt_used': history.prompt_used,
+                'status': history.status,
+                'error_message': history.error_message,
+                'file_size': history.file_size,
+                'image_width': history.image_width,
+                'image_height': history.image_height,
+                'created_by': history.created_by,
+                'created_at': history.created_at.isoformat() if history.created_at else None,
+                'note': history.note
+            }
+            
+        finally:
+            session.close()
+    
+    def set_shot_image_current_version(
+        self,
+        shot_id: int,
+        version: int
+    ) -> bool:
+        """
+        设置指定版本为当前版本
+        
+        同时更新 storyboard_shots 表中的图片信息
+        
+        Args:
+            shot_id: 镜头记录ID
+            version: 要设置的版本号
+            
+        Returns:
+            是否设置成功
+        """
+        session = self.db.get_session()
+        try:
+            # 查找目标版本
+            target_history = session.query(ShotImageHistory).filter(
+                ShotImageHistory.shot_id == shot_id,
+                ShotImageHistory.version == version,
+                ShotImageHistory.status != 'deleted'
+            ).first()
+            
+            if not target_history:
+                return False
+            
+            # 取消所有版本的 is_current
+            session.query(ShotImageHistory).filter(
+                ShotImageHistory.shot_id == shot_id
+            ).update({'is_current': False})
+            
+            # 设置目标版本为当前版本
+            target_history.is_current = True
+            
+            # 更新 storyboard_shots 表
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if shot:
+                shot.image_url = target_history.image_url
+                shot.image_path = target_history.image_path
+                # 解析并重新保存 generation_params
+                if target_history.generation_params:
+                    shot.generation_params = target_history.generation_params
+                shot.image_status = target_history.status
+            
+            session.commit()
+            return True
+            
+        except Exception as e:
+            session.rollback()
+            raise AnalysisImportError(f"设置当前版本失败: {str(e)}")
+        finally:
+            session.close()
+    
+    def delete_shot_image_version(
+        self,
+        shot_id: int,
+        version: int,
+        hard_delete: bool = False
+    ) -> bool:
+        """
+        删除指定版本的历史记录
+        
+        默认为软删除（设置 status='deleted'），如果是当前版本则不允许删除。
+        
+        Args:
+            shot_id: 镜头记录ID
+            version: 要删除的版本号
+            hard_delete: 是否硬删除（从数据库完全移除）
+            
+        Returns:
+            是否删除成功
+        """
+        session = self.db.get_session()
+        try:
+            history = session.query(ShotImageHistory).filter(
+                ShotImageHistory.shot_id == shot_id,
+                ShotImageHistory.version == version
+            ).first()
+            
+            if not history:
+                return False
+            
+            # 不允许删除当前版本
+            if history.is_current:
+                raise AnalysisImportError("不能删除当前使用的版本，请先切换到其他版本")
+            
+            if hard_delete:
+                session.delete(history)
+            else:
+                history.status = 'deleted'
+            
+            session.commit()
+            return True
+            
+        except AnalysisImportError:
+            session.rollback()
+            raise
+        except Exception as e:
+            session.rollback()
+            raise AnalysisImportError(f"删除版本失败: {str(e)}")
+        finally:
+            session.close()
+    
+    def update_shot_image_version_note(
+        self,
+        shot_id: int,
+        version: int,
+        note: str
+    ) -> bool:
+        """
+        更新指定版本的备注
+        
+        Args:
+            shot_id: 镜头记录ID
+            version: 版本号
+            note: 备注内容
+            
+        Returns:
+            是否更新成功
+        """
+        session = self.db.get_session()
+        try:
+            history = session.query(ShotImageHistory).filter(
+                ShotImageHistory.shot_id == shot_id,
+                ShotImageHistory.version == version
+            ).first()
+            
+            if not history:
+                return False
+            
+            history.note = note
+            session.commit()
+            return True
+            
+        except Exception as e:
+            session.rollback()
+            raise AnalysisImportError(f"更新备注失败: {str(e)}")
+        finally:
+            session.close()
+    
+    def get_shot_current_version(self, shot_id: int) -> Optional[int]:
+        """
+        获取镜头当前使用的版本号
+        
+        Args:
+            shot_id: 镜头记录ID
+            
+        Returns:
+            当前版本号，如果没有历史记录则返回 None
+        """
+        session = self.db.get_session()
+        try:
+            history = session.query(ShotImageHistory).filter(
+                ShotImageHistory.shot_id == shot_id,
+                ShotImageHistory.is_current == True
+            ).first()
+            
+            return history.version if history else None
+        finally:
+            session.close()
+    
+    def get_shot_version_count(self, shot_id: int, include_deleted: bool = False) -> int:
+        """
+        获取镜头的历史版本数量
+        
+        Args:
+            shot_id: 镜头记录ID
+            include_deleted: 是否包含已删除的版本
+            
+        Returns:
+            版本数量
+        """
+        session = self.db.get_session()
+        try:
+            query = session.query(ShotImageHistory).filter(
+                ShotImageHistory.shot_id == shot_id
+            )
+            if not include_deleted:
+                query = query.filter(ShotImageHistory.status != 'deleted')
+            
+            return query.count()
         finally:
             session.close()
 
