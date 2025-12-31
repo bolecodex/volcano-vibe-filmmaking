@@ -153,6 +153,13 @@ import type {
   NovelAnalysisResult,
   AnalysisProgressEvent,
   AnalysisLogEvent,
+  CheckpointsListResponse,
+  CheckpointDetailResponse,
+  CheckpointResumeRequest,
+  CheckpointResumeResponse,
+  CheckpointDeleteResponse,
+  CheckpointCleanupRequest,
+  CheckpointCleanupResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -1719,6 +1726,53 @@ class ApiService {
     });
 
     return eventSource;
+  }
+
+  // ========== 检查点/执行记录管理 ==========
+
+  /**
+   * 列出执行记录
+   */
+  async getCheckpointsList(includeCompleted: boolean = false, checkpointDir?: string): Promise<CheckpointsListResponse> {
+    const { data } = await this.client.get<CheckpointsListResponse>('/novel-analyzer/checkpoints/list', {
+      params: {
+        include_completed: includeCompleted,
+        checkpoint_dir: checkpointDir,
+      },
+    });
+    return data;
+  }
+
+  /**
+   * 获取执行记录详情
+   */
+  async getCheckpointDetail(executionId: string): Promise<CheckpointDetailResponse> {
+    const { data } = await this.client.get<CheckpointDetailResponse>(`/novel-analyzer/checkpoints/${executionId}`);
+    return data;
+  }
+
+  /**
+   * 恢复中断执行
+   */
+  async resumeCheckpoint(request: CheckpointResumeRequest): Promise<CheckpointResumeResponse> {
+    const { data } = await this.client.post<CheckpointResumeResponse>('/novel-analyzer/checkpoints/resume', request);
+    return data;
+  }
+
+  /**
+   * 删除执行记录
+   */
+  async deleteCheckpoint(executionId: string): Promise<CheckpointDeleteResponse> {
+    const { data } = await this.client.delete<CheckpointDeleteResponse>(`/novel-analyzer/checkpoints/${executionId}`);
+    return data;
+  }
+
+  /**
+   * 清理旧记录
+   */
+  async cleanupCheckpoints(request: CheckpointCleanupRequest): Promise<CheckpointCleanupResponse> {
+    const { data } = await this.client.post<CheckpointCleanupResponse>('/novel-analyzer/checkpoints/cleanup', request);
+    return data;
   }
 }
 
