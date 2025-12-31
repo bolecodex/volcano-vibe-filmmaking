@@ -13,6 +13,7 @@ from .style_anchor import router as style_anchor_router
 from .character_visual import router as character_visual_router
 from .tasks import router as tasks_router
 from .novel_analyzer import router as novel_analyzer_router
+from .analysis_storage import router as analysis_storage_router
 
 # 创建主路由
 api_router = APIRouter()
@@ -28,5 +29,6 @@ api_router.include_router(style_anchor_router, prefix="/style-anchor", tags=["�
 api_router.include_router(character_visual_router, prefix="/character-visual", tags=["角色视觉"])
 api_router.include_router(tasks_router, prefix="/tasks", tags=["异步任务"])
 api_router.include_router(novel_analyzer_router, prefix="/novel-analyzer", tags=["小说分析"])
+api_router.include_router(analysis_storage_router, prefix="/analysis", tags=["分析结果存储"])
 
 __all__ = ["api_router"]
