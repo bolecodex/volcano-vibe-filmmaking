@@ -183,6 +183,12 @@ from .entity import (
     EntityState,
 )
 
+# 场景相关
+from .scene import (
+    Scene as EnvironmentScene,  # 避免与 screenplay.Scene 冲突
+    SceneState,
+)
+
 __all__ = [
     # Chapter
     "InputType",
@@ -329,5 +335,8 @@ __all__ = [
     "SceneEntity",
     "EntityExtractionResult",
     "EntityState",
+    # Scene
+    "EnvironmentScene",
+    "SceneState",
 ]
 

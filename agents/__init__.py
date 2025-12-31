@@ -84,6 +84,12 @@ from .summary_agent import (
     SummaryAgent,
 )
 
+# Scene Agent (场景提取)
+from .scene_agent import (
+    SceneAgent,
+    SceneExtractor,
+)
+
 # 图像生成工具 (即梦4.5 Seedream) - LangChain Tool 版本
 from .image_tools import (
     # LangChain Tools
@@ -227,6 +233,9 @@ __all__ = [
     'ChapterSummary',
     'OverallSummary',
     'SummaryState',
+    # Scene Agent
+    'SceneAgent',
+    'SceneExtractor',
     # 图像生成工具 (即梦4.5 Seedream) - LangChain Tools
     'seedream_text_to_image',
     'seedream_image_to_image',
