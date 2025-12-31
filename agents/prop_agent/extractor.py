@@ -247,7 +247,7 @@ class PropExtractor:
         
         for prop in self.state.props:
             # 直接生成提示词，不需要调用 LLM
-            prompt = f"""画风:{style}，特写，正面拍摄，白色背景
+            prompt = f"""画风:{style}，特写，正面拍摄
 道具描述：{prop.description}
 细节描述：{prop.details}"""
             prompts.append(prompt)
