@@ -19,6 +19,7 @@ import type {
   ImportAnalysisRequest,
   ImportAnalysisResponse,
   EntitiesListResponse,
+  StoryboardListResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -370,6 +371,19 @@ class ApiService {
    */
   async generateSceneImage(analysisId: string, sceneId: number): Promise<{ success: boolean; message: string; task_id?: string }> {
     const { data } = await this.client.post(`/analysis/${analysisId}/scenes/${sceneId}/generate-image`);
+    return data;
+  }
+
+  // ========== 分镜头管理 ==========
+
+  /**
+   * 获取分镜头列表
+   * 
+   * @param analysisId 分析任务 ID
+   * @returns 分镜头列表响应
+   */
+  async getStoryboardList(analysisId: string): Promise<StoryboardListResponse> {
+    const { data } = await this.client.get<StoryboardListResponse>(`/analysis/${analysisId}/storyboard`);
     return data;
   }
 }

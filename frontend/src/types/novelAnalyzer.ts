@@ -427,3 +427,61 @@ export interface EntitiesListResponse {
   };
 }
 
+// ========== 分镜头列表类型 ==========
+
+/**
+ * 分镜头对白
+ */
+export interface StoryboardShotDialogue {
+  type: 'narration' | 'dialogue' | 'inner' | 'off_screen';
+  speaker: string;
+  text: string;
+}
+
+/**
+ * 分镜头详情
+ */
+export interface StoryboardShotDetail {
+  id: number;
+  shot_number: number;
+  shot_type: string;
+  camera_angle: string;
+  camera_movement: string;
+  composition: string;
+  image_prompt: string;
+  video_prompt: string;
+  image_status: 'pending' | 'generating' | 'completed' | 'error';
+  image_url: string | null;
+  image_path: string | null;
+  video_status: 'pending' | 'generating' | 'completed' | 'error';
+  video_url: string | null;
+  video_path: string | null;
+  characters: string[];
+  dialogues: StoryboardShotDialogue[];
+}
+
+/**
+ * 分镜头场景
+ */
+export interface StoryboardSceneDetail {
+  id: number;
+  scene_id: number;
+  scene_name: string;
+  location: string;
+  time_of_day: string;
+  description: string;
+  atmosphere: string;
+  shots: StoryboardShotDetail[];
+}
+
+/**
+ * 获取分镜头列表响应
+ */
+export interface StoryboardListResponse {
+  success: boolean;
+  message: string | null;
+  data: {
+    scenes: StoryboardSceneDetail[];
+  };
+}
+

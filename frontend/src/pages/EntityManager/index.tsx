@@ -23,17 +23,27 @@ import {
   Layers,
   Eye,
   MoreHorizontal,
-  Zap
+  Zap,
+  Clapperboard,
+  Video,
+  Camera,
+  MessageCircle,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  Play
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { 
   CharacterWithImages, 
   SceneWithImages,
-  EntityImage 
+  EntityImage,
+  StoryboardSceneDetail,
+  StoryboardShotDetail 
 } from '@/types/novelAnalyzer';
 
 // Tab 类型
-type TabType = 'characters' | 'scenes';
+type TabType = 'characters' | 'scenes' | 'storyboard';
 
 // 生成状态
 interface GeneratingState {
@@ -74,6 +84,7 @@ export default function EntityManagerPage() {
   // 数据状态
   const [characters, setCharacters] = useState<CharacterWithImages[]>([]);
   const [scenes, setScenes] = useState<SceneWithImages[]>([]);
+  const [storyboardScenes, setStoryboardScenes] = useState<StoryboardSceneDetail[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>('');
   
@@ -92,13 +103,23 @@ export default function EntityManagerPage() {
     
     try {
       setIsLoading(true);
-      const response = await api.getEntitiesList(analysisId);
       
-      if (response.success && response.data) {
-        setCharacters(response.data.characters || []);
-        setScenes(response.data.scenes || []);
+      // 并行加载实体列表和分镜头列表
+      const [entitiesResponse, storyboardResponse] = await Promise.all([
+        api.getEntitiesList(analysisId),
+        api.getStoryboardList(analysisId).catch(() => ({ success: false, data: { scenes: [] } }))
+      ]);
+      
+      if (entitiesResponse.success && entitiesResponse.data) {
+        setCharacters(entitiesResponse.data.characters || []);
+        setScenes(entitiesResponse.data.scenes || []);
       } else {
-        setError(response.message || '加载失败');
+        setError(entitiesResponse.message || '加载失败');
+      }
+      
+      // 加载分镜头数据（即使失败也不影响其他数据）
+      if (storyboardResponse.success && storyboardResponse.data) {
+        setStoryboardScenes(storyboardResponse.data.scenes || []);
       }
     } catch (err) {
       console.error('Failed to load entities:', err);
@@ -269,6 +290,11 @@ export default function EntityManagerPage() {
                     <Layers size={10} />
                     {scenes.length} 个场景
                   </span>
+                  <span className="text-white/20">·</span>
+                  <span className="flex items-center gap-1">
+                    <Clapperboard size={10} />
+                    {storyboardScenes.reduce((acc, s) => acc + s.shots.length, 0)} 个镜头
+                  </span>
                 </p>
               </div>
             </div>
@@ -310,6 +336,14 @@ export default function EntityManagerPage() {
               count={scenes.length}
               color="violet"
             />
+            <TabButton
+              active={activeTab === 'storyboard'}
+              onClick={() => setActiveTab('storyboard')}
+              icon={<Clapperboard size={15} />}
+              label="分镜头列表"
+              count={storyboardScenes.reduce((acc, s) => acc + s.shots.length, 0)}
+              color="amber"
+            />
           </div>
         </div>
       </div>
@@ -318,7 +352,7 @@ export default function EntityManagerPage() {
       <main className="flex-1 overflow-y-auto relative z-10">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-8">
           <AnimatePresence mode="wait">
-            {activeTab === 'characters' ? (
+            {activeTab === 'characters' && (
               <motion.div
                 key="characters"
                 variants={containerVariants}
@@ -344,7 +378,8 @@ export default function EntityManagerPage() {
                   </div>
                 )}
               </motion.div>
-            ) : (
+            )}
+            {activeTab === 'scenes' && (
               <motion.div
                 key="scenes"
                 variants={containerVariants}
@@ -365,6 +400,27 @@ export default function EntityManagerPage() {
                           isSelected={selectedCard === `scene-${scene.id}`}
                           onSelect={() => setSelectedCard(selectedCard === `scene-${scene.id}` ? null : `scene-${scene.id}`)}
                         />
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
+            {activeTab === 'storyboard' && (
+              <motion.div
+                key="storyboard"
+                variants={containerVariants}
+                initial="hidden"
+                animate="show"
+                exit={{ opacity: 0, y: -20 }}
+              >
+                {storyboardScenes.length === 0 ? (
+                  <EmptyState type="storyboard" />
+                ) : (
+                  <div className="space-y-6">
+                    {storyboardScenes.map((scene) => (
+                      <motion.div key={scene.id} variants={cardVariants}>
+                        <StoryboardSceneCard scene={scene} />
                       </motion.div>
                     ))}
                   </div>
@@ -418,18 +474,26 @@ function TabButton({
   icon: React.ReactNode; 
   label: string; 
   count: number;
-  color: 'cyan' | 'violet';
+  color: 'cyan' | 'violet' | 'amber';
 }) {
   const colorClasses = {
     cyan: {
       active: 'text-cyan-400',
       indicator: 'bg-gradient-to-r from-cyan-400 to-cyan-500',
-      glow: 'shadow-cyan-500/30'
+      glow: 'shadow-cyan-500/30',
+      badge: 'bg-cyan-500/20 text-cyan-300'
     },
     violet: {
       active: 'text-violet-400',
       indicator: 'bg-gradient-to-r from-violet-400 to-violet-500',
-      glow: 'shadow-violet-500/30'
+      glow: 'shadow-violet-500/30',
+      badge: 'bg-violet-500/20 text-violet-300'
+    },
+    amber: {
+      active: 'text-amber-400',
+      indicator: 'bg-gradient-to-r from-amber-400 to-orange-500',
+      glow: 'shadow-amber-500/30',
+      badge: 'bg-amber-500/20 text-amber-300'
     }
   };
 
@@ -447,7 +511,7 @@ function TabButton({
         {label}
         <span className={`text-xs px-2 py-0.5 rounded-full ${
           active 
-            ? `${color === 'cyan' ? 'bg-cyan-500/20 text-cyan-300' : 'bg-violet-500/20 text-violet-300'}` 
+            ? colorClasses[color].badge
             : 'bg-white/5 text-white/30'
         }`}>
           {count}
@@ -465,7 +529,25 @@ function TabButton({
 }
 
 // 空状态组件
-function EmptyState({ type }: { type: 'characters' | 'scenes' }) {
+function EmptyState({ type }: { type: 'characters' | 'scenes' | 'storyboard' }) {
+  const config = {
+    characters: {
+      icon: <User size={36} className="text-white/15" />,
+      title: '暂无角色数据',
+      description: '分析结果中未包含角色信息，请检查原文是否有角色描述'
+    },
+    scenes: {
+      icon: <MapPin size={36} className="text-white/15" />,
+      title: '暂无场景数据',
+      description: '分析结果中未包含场景信息，请检查原文是否有场景描述'
+    },
+    storyboard: {
+      icon: <Clapperboard size={36} className="text-white/15" />,
+      title: '暂无分镜头数据',
+      description: '分析结果中未包含分镜头信息，请先完成故事分析'
+    }
+  };
+
   return (
     <motion.div 
       initial={{ opacity: 0, y: 20 }}
@@ -474,21 +556,15 @@ function EmptyState({ type }: { type: 'characters' | 'scenes' }) {
     >
       <div className="relative inline-block">
         <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.08] flex items-center justify-center mx-auto mb-6">
-          {type === 'characters' ? (
-            <User size={36} className="text-white/15" />
-          ) : (
-            <MapPin size={36} className="text-white/15" />
-          )}
+          {config[type].icon}
         </div>
         <div className="absolute -inset-4 bg-gradient-to-r from-violet-500/5 to-cyan-500/5 rounded-full blur-2xl" />
       </div>
       <h3 className="text-white/60 font-medium text-lg mb-2">
-        暂无{type === 'characters' ? '角色' : '场景'}数据
+        {config[type].title}
       </h3>
       <p className="text-white/30 text-sm max-w-xs mx-auto">
-        {type === 'characters' 
-          ? '分析结果中未包含角色信息，请检查原文是否有角色描述' 
-          : '分析结果中未包含场景信息，请检查原文是否有场景描述'}
+        {config[type].description}
       </p>
     </motion.div>
   );
@@ -792,5 +868,216 @@ function GenerateButton({
     >
       {content[state]}
     </motion.button>
+  );
+}
+
+// 分镜场景卡片组件
+function StoryboardSceneCard({ scene }: { scene: StoryboardSceneDetail }) {
+  const [isExpanded, setIsExpanded] = useState(true);
+  
+  return (
+    <motion.div
+      layout
+      className="bg-gradient-to-b from-white/[0.04] to-white/[0.01] border border-white/[0.08] rounded-2xl overflow-hidden"
+    >
+      {/* 场景头部 */}
+      <div 
+        className="p-4 flex items-center justify-between cursor-pointer hover:bg-white/[0.02] transition-colors"
+        onClick={() => setIsExpanded(!isExpanded)}
+      >
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 flex items-center justify-center border border-amber-500/20">
+            <Film size={18} className="text-amber-400" />
+          </div>
+          <div>
+            <h3 className="text-base font-medium text-white flex items-center gap-2">
+              <span className="text-amber-400/80 text-sm">场景 {scene.scene_id}</span>
+              <span className="text-white/20">|</span>
+              {scene.scene_name}
+            </h3>
+            <div className="flex items-center gap-3 mt-1 text-xs text-white/40">
+              <span className="flex items-center gap-1">
+                <MapPin size={10} />
+                {scene.location}
+              </span>
+              <span className="flex items-center gap-1">
+                <Clock size={10} />
+                {scene.time_of_day}
+              </span>
+              <span className="flex items-center gap-1">
+                <Clapperboard size={10} />
+                {scene.shots.length} 个镜头
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs px-2.5 py-1 bg-amber-500/10 text-amber-300/70 rounded-lg border border-amber-500/20">
+            {scene.atmosphere}
+          </span>
+          <motion.div
+            animate={{ rotate: isExpanded ? 180 : 0 }}
+            transition={{ duration: 0.2 }}
+            className="p-1.5 rounded-lg hover:bg-white/10 text-white/40"
+          >
+            <ChevronDown size={16} />
+          </motion.div>
+        </div>
+      </div>
+      
+      {/* 场景描述 */}
+      {scene.description && (
+        <div className="px-4 pb-3">
+          <p className="text-white/30 text-sm leading-relaxed pl-14">
+            {scene.description}
+          </p>
+        </div>
+      )}
+      
+      {/* 镜头列表 */}
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="border-t border-white/[0.06]"
+          >
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+              {scene.shots.map((shot) => (
+                <StoryboardShotCard key={shot.id} shot={shot} sceneId={scene.scene_id} />
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
+// 分镜头卡片组件
+function StoryboardShotCard({ shot, sceneId }: { shot: StoryboardShotDetail; sceneId: number }) {
+  const hasImage = shot.image_url || shot.image_path;
+  const hasVideo = shot.video_url || shot.video_path;
+  
+  // 状态样式映射
+  const statusStyles = {
+    pending: 'bg-white/5 text-white/40',
+    generating: 'bg-amber-500/20 text-amber-300',
+    completed: 'bg-emerald-500/20 text-emerald-300',
+    error: 'bg-red-500/20 text-red-300'
+  };
+  
+  return (
+    <motion.div
+      layout
+      whileHover={{ y: -2 }}
+      className="group bg-gradient-to-b from-white/[0.03] to-transparent border border-white/[0.06] rounded-xl overflow-hidden hover:border-amber-500/30 transition-all"
+    >
+      {/* 镜头图片区域 */}
+      <div className="aspect-video relative overflow-hidden bg-gradient-to-br from-amber-500/5 to-orange-500/5">
+        {hasImage ? (
+          <img 
+            src={shot.image_url || shot.image_path || ''} 
+            alt={`镜头 ${shot.shot_number}`}
+            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-2">
+              <Camera size={20} className="text-white/15" />
+            </div>
+            <span className="text-white/20 text-xs">待生成</span>
+          </div>
+        )}
+        
+        {/* 镜头编号角标 */}
+        <div className="absolute top-2 left-2 px-2 py-0.5 bg-black/70 backdrop-blur-sm rounded-md text-[10px] text-white/80 font-medium border border-white/10">
+          {sceneId}-{shot.shot_number}
+        </div>
+        
+        {/* 视频状态角标 */}
+        {hasVideo && (
+          <div className="absolute top-2 right-2 p-1.5 bg-black/70 backdrop-blur-sm rounded-md border border-white/10">
+            <Play size={10} className="text-emerald-400" />
+          </div>
+        )}
+        
+        {/* 悬浮信息层 */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col justify-end p-3">
+          <p className="text-white/80 text-xs leading-relaxed line-clamp-3">
+            {shot.composition}
+          </p>
+        </div>
+      </div>
+      
+      {/* 镜头信息 */}
+      <div className="p-3 space-y-2">
+        {/* 镜头类型标签 */}
+        <div className="flex flex-wrap gap-1.5">
+          <span className="text-[10px] px-1.5 py-0.5 bg-amber-500/10 text-amber-300/70 rounded border border-amber-500/20">
+            {shot.shot_type}
+          </span>
+          <span className="text-[10px] px-1.5 py-0.5 bg-violet-500/10 text-violet-300/70 rounded border border-violet-500/20">
+            {shot.camera_angle}
+          </span>
+          {shot.camera_movement !== '静止镜头' && (
+            <span className="text-[10px] px-1.5 py-0.5 bg-cyan-500/10 text-cyan-300/70 rounded border border-cyan-500/20">
+              {shot.camera_movement}
+            </span>
+          )}
+        </div>
+        
+        {/* 角色列表 */}
+        {shot.characters && shot.characters.length > 0 && (
+          <div className="flex items-center gap-1.5">
+            <User size={10} className="text-white/30" />
+            <span className="text-[10px] text-white/40">
+              {shot.characters.join('、')}
+            </span>
+          </div>
+        )}
+        
+        {/* 对白 */}
+        {shot.dialogues && shot.dialogues.length > 0 && (
+          <div className="space-y-1">
+            {shot.dialogues.slice(0, 2).map((dialogue, idx) => (
+              <div key={idx} className="flex items-start gap-1.5">
+                <MessageCircle size={10} className="text-white/30 mt-0.5 flex-shrink-0" />
+                <span className="text-[10px] text-white/40 line-clamp-1">
+                  <span className="text-white/50">{dialogue.speaker}:</span> {dialogue.text}
+                </span>
+              </div>
+            ))}
+            {shot.dialogues.length > 2 && (
+              <span className="text-[10px] text-white/30 pl-4">
+                +{shot.dialogues.length - 2} 条对白
+              </span>
+            )}
+          </div>
+        )}
+        
+        {/* 状态指示器 */}
+        <div className="flex items-center gap-2 pt-1 border-t border-white/[0.04]">
+          <div className="flex items-center gap-1">
+            <ImageIcon size={10} className="text-white/30" />
+            <span className={`text-[9px] px-1.5 py-0.5 rounded ${statusStyles[shot.image_status]}`}>
+              {shot.image_status === 'pending' ? '待生成' : 
+               shot.image_status === 'generating' ? '生成中' :
+               shot.image_status === 'completed' ? '已完成' : '失败'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            <Video size={10} className="text-white/30" />
+            <span className={`text-[9px] px-1.5 py-0.5 rounded ${statusStyles[shot.video_status]}`}>
+              {shot.video_status === 'pending' ? '待生成' : 
+               shot.video_status === 'generating' ? '生成中' :
+               shot.video_status === 'completed' ? '已完成' : '失败'}
+            </span>
+          </div>
+        </div>
+      </div>
+    </motion.div>
   );
 }
