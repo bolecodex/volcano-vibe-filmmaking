@@ -79,6 +79,10 @@ export default function ExecutionDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>('');
   
+  // 导入状态
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState<string>('');
+  
   // 流式输出状态
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(taskIdFromUrl);
@@ -157,6 +161,51 @@ export default function ExecutionDetailPage() {
     setLogs([]);
     logIdCounter.current = 0;
   }, []);
+
+  // 导入分析结果并跳转到主体列表页面
+  const handleImportAndNavigate = useCallback(async () => {
+    // 获取 analysis_id：优先使用 taskIdFromUrl，其次使用 activeTaskId，最后使用 executionId
+    const analysisId = taskIdFromUrl || activeTaskId || executionId;
+    
+    if (!analysisId) {
+      setImportError('无法获取分析ID');
+      return;
+    }
+    
+    setIsImporting(true);
+    setImportError('');
+    
+    try {
+      const response = await api.importAnalysisResult({ analysis_id: analysisId });
+      
+      if (response.success) {
+        // 导入成功，跳转到主体列表页面
+        navigate(`/entities?id=${analysisId}`);
+      } else {
+        // 检查是否是"已导入"的错误
+        const errorMsg = response.message || response.error || '';
+        if (errorMsg.includes('已导入') || errorMsg.includes('already imported') || errorMsg.includes('duplicate')) {
+          // 已经导入过，直接跳转
+          navigate(`/entities?id=${analysisId}`);
+        } else {
+          setImportError(errorMsg || '导入失败');
+        }
+      }
+    } catch (err: any) {
+      console.error('Import failed:', err);
+      const errorMsg = err.response?.data?.message || err.message || '导入失败';
+      
+      // 检查是否是"已导入"的错误
+      if (errorMsg.includes('已导入') || errorMsg.includes('already imported') || errorMsg.includes('duplicate')) {
+        // 已经导入过，直接跳转
+        navigate(`/entities?id=${analysisId}`);
+      } else {
+        setImportError(errorMsg);
+      }
+    } finally {
+      setIsImporting(false);
+    }
+  }, [taskIdFromUrl, activeTaskId, executionId, navigate]);
 
   // 更新流式内容项数据
   const updateStreamItem = useCallback((id: string, updates: Partial<StreamItem>) => {
@@ -1105,15 +1154,30 @@ export default function ExecutionDetailPage() {
             </div>
 
             {/* 右侧按钮 */}
-            <button
-              disabled={!isCompleted || isLiveMode}
-              className="px-5 py-2 bg-white text-black text-sm font-medium rounded-lg transition-all 
-                       disabled:bg-white/10 disabled:text-white/30 disabled:cursor-not-allowed
-                       hover:bg-white/90 flex items-center gap-2"
-            >
-              <Play size={14} className={isCompleted ? 'fill-current' : ''} />
-              查看视频
-            </button>
+            <div className="flex items-center gap-3">
+              {importError && (
+                <span className="text-xs text-red-400">{importError}</span>
+              )}
+              <button
+                onClick={handleImportAndNavigate}
+                disabled={!isCompleted || isLiveMode || isImporting}
+                className="px-5 py-2 bg-white text-black text-sm font-medium rounded-lg transition-all 
+                         disabled:bg-white/10 disabled:text-white/30 disabled:cursor-not-allowed
+                         hover:bg-white/90 flex items-center gap-2"
+              >
+                {isImporting ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    导入中...
+                  </>
+                ) : (
+                  <>
+                    <Play size={14} className={isCompleted ? 'fill-current' : ''} />
+                    查看视频
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>

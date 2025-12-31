@@ -16,6 +16,9 @@ import type {
   CheckpointDeleteResponse,
   CheckpointCleanupRequest,
   CheckpointCleanupResponse,
+  ImportAnalysisRequest,
+  ImportAnalysisResponse,
+  EntitiesListResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -317,6 +320,56 @@ class ApiService {
    */
   async cleanupCheckpoints(request: CheckpointCleanupRequest): Promise<CheckpointCleanupResponse> {
     const { data } = await this.client.post<CheckpointCleanupResponse>('/novel-analyzer/checkpoints/cleanup', request);
+    return data;
+  }
+
+  // ========== 分析结果导入 ==========
+
+  /**
+   * 导入分析结果到数据库
+   * 
+   * @param request 导入请求，包含 analysis_id
+   * @returns 导入响应
+   */
+  async importAnalysisResult(request: ImportAnalysisRequest): Promise<ImportAnalysisResponse> {
+    const { data } = await this.client.post<ImportAnalysisResponse>('/analysis/import', request);
+    return data;
+  }
+
+  // ========== 主体管理 ==========
+
+  /**
+   * 获取主体列表（角色和场景）
+   * 
+   * @param analysisId 分析任务 ID
+   * @returns 主体列表响应
+   */
+  async getEntitiesList(analysisId: string): Promise<EntitiesListResponse> {
+    const { data } = await this.client.get<EntitiesListResponse>(`/analysis/${analysisId}/entities`);
+    return data;
+  }
+
+  /**
+   * 生成角色图片
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @returns 生成响应
+   */
+  async generateCharacterImage(analysisId: string, characterId: number): Promise<{ success: boolean; message: string; task_id?: string }> {
+    const { data } = await this.client.post(`/analysis/${analysisId}/characters/${characterId}/generate-image`);
+    return data;
+  }
+
+  /**
+   * 生成场景图片
+   * 
+   * @param analysisId 分析任务 ID
+   * @param sceneId 场景 ID
+   * @returns 生成响应
+   */
+  async generateSceneImage(analysisId: string, sceneId: number): Promise<{ success: boolean; message: string; task_id?: string }> {
+    const { data } = await this.client.post(`/analysis/${analysisId}/scenes/${sceneId}/generate-image`);
     return data;
   }
 }

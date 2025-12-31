@@ -361,3 +361,69 @@ export interface CheckpointCleanupResponse {
   cleaned_count: number;
 }
 
+// ========== 分析结果导入类型 ==========
+
+/**
+ * 导入分析结果请求
+ */
+export interface ImportAnalysisRequest {
+  analysis_id: string;
+}
+
+/**
+ * 导入分析结果响应
+ */
+export interface ImportAnalysisResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    analysis_id: string;
+    imported_at: string;
+  };
+  error?: string;
+}
+
+// ========== 主体管理类型 ==========
+
+/**
+ * 主体图片信息
+ */
+export interface EntityImage {
+  id: number;
+  path: string;
+  url: string;
+  is_current: boolean;
+  created_at: string;
+}
+
+/**
+ * 角色主体详情（包含图片）
+ */
+export interface CharacterWithImages extends CharacterEntity {
+  id: number;
+  analysis_id: string;
+  images: EntityImage[];
+}
+
+/**
+ * 场景主体详情（包含图片）
+ */
+export interface SceneWithImages extends SceneEntity {
+  id: number;
+  analysis_id: string;
+  images: EntityImage[];
+}
+
+/**
+ * 获取主体列表响应
+ */
+export interface EntitiesListResponse {
+  success: boolean;
+  message: string;
+  data: {
+    analysis_id: string;
+    characters: CharacterWithImages[];
+    scenes: SceneWithImages[];
+  };
+}
+
