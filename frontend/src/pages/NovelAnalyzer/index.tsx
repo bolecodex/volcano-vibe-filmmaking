@@ -1,25 +1,133 @@
 /**
- * 小说分析页面
+ * 小说分析页面 - 重构版
  * 
- * 完整的小说分析流程：
- * - 输入小说内容（文件选择/文本粘贴）
- * - 实时进度展示
- * - 分析结果查看
+ * 特性：
+ * - 卡片式布局展示分析结果
+ * - 可折叠的区块设计
+ * - 简洁的日志输出模式
  */
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/services/api';
 import type { 
   NovelAnalysisResult, 
   PhasesState,
-  HighlightItem,
   CharacterEntity,
   SceneEntity,
-  ShotItem,
 } from '@/types/novelAnalyzer';
 
 // ========== 页面状态类型 ==========
 type PageState = 'input' | 'progress' | 'result' | 'error';
+
+// ========== 图标组件 ==========
+const ChevronDown: React.FC<{ className?: string }> = ({ className }) => (
+  <svg className={className} width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>
+);
+
+const PaletteIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C12.82 22 13.46 21.35 13.46 20.54C13.46 20.16 13.31 19.81 13.07 19.55C12.83 19.28 12.69 18.94 12.69 18.54C12.69 17.73 13.35 17.08 14.15 17.08H16C19.31 17.08 22 14.39 22 11.08C22 5.89 17.52 2 12 2Z" stroke="currentColor" strokeWidth="1.5"/>
+    <circle cx="6.5" cy="11.5" r="1.5" fill="currentColor"/>
+    <circle cx="9.5" cy="7.5" r="1.5" fill="currentColor"/>
+    <circle cx="14.5" cy="7.5" r="1.5" fill="currentColor"/>
+    <circle cx="17.5" cy="11.5" r="1.5" fill="currentColor"/>
+  </svg>
+);
+
+const UserIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.5"/>
+    <path d="M4 20C4 16.6863 7.58172 14 12 14C16.4183 14 20 16.6863 20 20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+  </svg>
+);
+
+const MapIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M3 6L9 3L15 6L21 3V18L15 21L9 18L3 21V6Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
+    <path d="M9 3V18M15 6V21" stroke="currentColor" strokeWidth="1.5"/>
+  </svg>
+);
+
+// ========== 可折叠区块组件 ==========
+interface CollapsibleSectionProps {
+  title: string;
+  icon: React.ReactNode;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+  badge?: string;
+}
+
+const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
+  title,
+  icon,
+  defaultOpen = true,
+  children,
+  badge,
+}) => {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+
+  return (
+    <div className="mb-6">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full flex items-center justify-between py-3 text-left group"
+      >
+        <div className="flex items-center gap-3">
+          <span className="text-emerald-400">{icon}</span>
+          <span className="text-lg font-semibold text-emerald-400">{title}</span>
+          {badge && (
+            <span className="px-2 py-0.5 text-xs bg-emerald-500/20 text-emerald-400 rounded-full">
+              {badge}
+            </span>
+          )}
+        </div>
+        <ChevronDown 
+          className={`text-white/40 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+        />
+      </button>
+      <div className={`overflow-hidden transition-all duration-300 ${isOpen ? 'max-h-[2000px] opacity-100' : 'max-h-0 opacity-0'}`}>
+        <div className="pl-8 pt-2">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ========== 可展开详情组件 ==========
+interface ExpandableDetailProps {
+  title: string;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+const ExpandableDetail: React.FC<ExpandableDetailProps> = ({ title, icon, children }) => {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <div className="border border-white/10 rounded-lg overflow-hidden my-4">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full flex items-center justify-between px-4 py-3 bg-white/5 hover:bg-white/10 transition-colors"
+      >
+        <div className="flex items-center gap-2 text-white/70">
+          {icon}
+          <span className="text-sm">{title}</span>
+        </div>
+        <ChevronDown 
+          className={`text-white/40 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} 
+        />
+      </button>
+      {isOpen && (
+        <div className="px-4 py-3 bg-black/20">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ========== 主页面组件 ==========
 const NovelAnalyzerPage: React.FC = () => {
@@ -52,25 +160,25 @@ const NovelAnalyzerPage: React.FC = () => {
   };
 
   return (
-    <div className="novel-analyzer-page min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+    <div className="novel-analyzer-page min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
       {/* Header */}
-      <header className="bg-black/30 backdrop-blur-sm border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <header className="bg-black/40 backdrop-blur-sm border-b border-white/5">
+        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <button
               onClick={() => navigate('/')}
-              className="text-white/60 hover:text-white transition-colors"
+              className="text-white/50 hover:text-white transition-colors text-sm"
             >
               ← 返回首页
             </button>
-            <h1 className="text-2xl font-bold bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">
+            <h1 className="text-xl font-bold text-white">
               📚 小说智能分析
             </h1>
           </div>
           {pageState !== 'input' && (
             <button
               onClick={handleReset}
-              className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-all"
+              className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white/80 text-sm rounded-lg transition-all"
             >
               重新开始
             </button>
@@ -79,7 +187,7 @@ const NovelAnalyzerPage: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-6 py-8">
+      <main className="max-w-5xl mx-auto px-6 py-8">
         {pageState === 'input' && (
           <NovelInputPanel onAnalysisStart={handleAnalysisStart} />
         )}
@@ -154,9 +262,9 @@ const NovelInputPanel: React.FC<NovelInputPanelProps> = ({ onAnalysisStart }) =>
     <div className="space-y-6">
       {/* 标题区域 */}
       <div className="text-center mb-8">
-        <h2 className="text-3xl font-bold text-white mb-3">开始分析您的小说</h2>
-        <p className="text-white/60 max-w-2xl mx-auto">
-          上传或粘贴小说内容，AI 将自动提取故事梗概、美术风格、角色场景，并生成分镜脚本
+        <h2 className="text-2xl font-bold text-white mb-2">开始分析您的小说</h2>
+        <p className="text-white/50 text-sm">
+          上传或粘贴小说内容，AI 将自动提取美术风格、角色和场景信息
         </p>
       </div>
 
@@ -164,7 +272,7 @@ const NovelInputPanel: React.FC<NovelInputPanelProps> = ({ onAnalysisStart }) =>
         {/* 左侧：文件上传区 */}
         <div className="lg:col-span-1">
           <div 
-            className="h-64 border-2 border-dashed border-white/20 rounded-2xl bg-white/5 hover:bg-white/10 hover:border-cyan-400/50 transition-all cursor-pointer flex flex-col items-center justify-center"
+            className="h-48 border border-dashed border-white/20 rounded-xl bg-white/5 hover:bg-white/10 hover:border-emerald-500/50 transition-all cursor-pointer flex flex-col items-center justify-center"
             onClick={() => fileInputRef.current?.click()}
           >
             <input
@@ -174,27 +282,27 @@ const NovelInputPanel: React.FC<NovelInputPanelProps> = ({ onAnalysisStart }) =>
               onChange={handleFileSelect}
               className="hidden"
             />
-            <div className="text-5xl mb-4">📄</div>
-            <div className="text-white font-medium mb-2">
+            <div className="text-4xl mb-3">📄</div>
+            <div className="text-white/80 font-medium text-sm">
               {fileName || '点击选择文件'}
             </div>
-            <div className="text-white/40 text-sm">
+            <div className="text-white/40 text-xs mt-1">
               支持 .txt, .md 格式
             </div>
           </div>
 
           {/* 选项区 */}
-          <div className="mt-6 p-4 bg-white/5 rounded-xl border border-white/10">
+          <div className="mt-4 p-4 bg-white/5 rounded-xl border border-white/10">
             <label className="flex items-center gap-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={enableStoryboard}
                 onChange={(e) => setEnableStoryboard(e.target.checked)}
-                className="w-5 h-5 rounded bg-white/10 border-white/20 text-cyan-400 focus:ring-cyan-400/50"
+                className="w-4 h-4 rounded bg-white/10 border-white/20 text-emerald-400"
               />
               <div>
-                <div className="text-white font-medium">生成分镜脚本</div>
-                <div className="text-white/40 text-sm">Phase 4: 根据内容生成详细分镜</div>
+                <div className="text-white/80 text-sm">生成分镜脚本</div>
+                <div className="text-white/40 text-xs">根据内容生成详细分镜</div>
               </div>
             </label>
           </div>
@@ -202,21 +310,21 @@ const NovelInputPanel: React.FC<NovelInputPanelProps> = ({ onAnalysisStart }) =>
 
         {/* 右侧：文本输入区 */}
         <div className="lg:col-span-2">
-          <div className="relative h-96">
+          <div className="relative h-64">
             <textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="在此粘贴小说内容..."
-              className="w-full h-full p-6 bg-black/30 border border-white/10 rounded-2xl text-white placeholder-white/30 resize-none focus:outline-none focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20 transition-all font-mono text-sm"
+              className="w-full h-full p-4 bg-black/30 border border-white/10 rounded-xl text-white/90 placeholder-white/30 resize-none focus:outline-none focus:border-emerald-500/50 transition-all text-sm"
             />
-            <div className="absolute bottom-4 right-4 flex items-center gap-4">
-              <span className="text-white/40 text-sm">
+            <div className="absolute bottom-3 right-3 flex items-center gap-3">
+              <span className="text-white/40 text-xs">
                 {content.length.toLocaleString()} 字符
               </span>
               {content.length > 0 && (
                 <button
                   onClick={() => setContent('')}
-                  className="text-white/40 hover:text-white text-sm"
+                  className="text-white/40 hover:text-white text-xs"
                 >
                   清空
                 </button>
@@ -231,37 +339,21 @@ const NovelInputPanel: React.FC<NovelInputPanelProps> = ({ onAnalysisStart }) =>
         <button
           onClick={handleSubmit}
           disabled={loading || !content.trim()}
-          className="px-12 py-4 bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-400 hover:to-purple-400 disabled:from-gray-600 disabled:to-gray-600 disabled:cursor-not-allowed text-white font-bold text-lg rounded-xl shadow-lg shadow-purple-500/25 transition-all transform hover:scale-105 disabled:scale-100"
+          className="px-10 py-3 bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 disabled:from-gray-600 disabled:to-gray-600 disabled:cursor-not-allowed text-white font-medium rounded-lg shadow-lg shadow-emerald-500/25 transition-all"
         >
-          {loading ? (
-            <span className="flex items-center gap-2">
-              <span className="animate-spin">⏳</span> 提交中...
-            </span>
-          ) : (
-            <span>🚀 开始智能分析</span>
-          )}
+          {loading ? '提交中...' : '🚀 开始智能分析'}
         </button>
-      </div>
-
-      {/* 分析流程说明 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
-        {[
-          { phase: 'Phase 1', title: '梗概 + 风格', desc: '并行分析故事和画风', icon: '🌟' },
-          { phase: 'Phase 2', title: '实体提取', desc: '识别角色与场景', icon: '👥' },
-          { phase: 'Phase 3', title: '结果聚合', desc: '整合分析数据', icon: '📦' },
-          { phase: 'Phase 4', title: '分镜生成', desc: '生成镜头脚本', icon: '🎬' },
-        ].map((item, i) => (
-          <div key={i} className="p-4 bg-white/5 rounded-xl border border-white/10 text-center">
-            <div className="text-3xl mb-2">{item.icon}</div>
-            <div className="text-cyan-400 text-xs font-medium mb-1">{item.phase}</div>
-            <div className="text-white font-medium mb-1">{item.title}</div>
-            <div className="text-white/40 text-xs">{item.desc}</div>
-          </div>
-        ))}
       </div>
     </div>
   );
 };
+
+// ========== 日志条目类型 ==========
+interface LogEntry {
+  time: string;
+  message: string;
+  type: 'info' | 'success' | 'error' | 'loading';
+}
 
 // ========== 分析进度面板 ==========
 interface AnalysisProgressPanelProps {
@@ -277,61 +369,54 @@ const AnalysisProgressPanel: React.FC<AnalysisProgressPanelProps> = ({
 }) => {
   const [progress, setProgress] = useState(0);
   const [currentStep, setCurrentStep] = useState('准备中...');
-  const [logs, setLogs] = useState<string[]>([]);
-  const [phases, setPhases] = useState<PhasesState>({
-    phase1: 'pending',
-    phase2: 'pending',
-    phase3: 'pending',
-    phase4: 'pending',
-  });
+  const [logs, setLogs] = useState<LogEntry[]>([]);
   const logContainerRef = useRef<HTMLDivElement>(null);
 
+  const addLog = (message: string, type: LogEntry['type'] = 'info') => {
+    const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    setLogs(prev => [...prev, { time, message, type }]);
+  };
+
   useEffect(() => {
+    addLog('正在连接分析服务...', 'loading');
+    
     const eventSource = api.subscribeNovelAnalysisProgress(taskId, {
       onProgress: (data) => {
         setProgress(data.progress);
         setCurrentStep(data.current_step);
         
-        // 更新阶段状态
+        // 根据进度步骤添加格式化日志
         const step = data.current_step.toLowerCase();
-        if (step.includes('phase1') || step.includes('phase 1') || step.includes('梗概') || step.includes('风格')) {
-          setPhases(p => ({ ...p, phase1: 'running' }));
-        } else if (step.includes('phase2') || step.includes('phase 2') || step.includes('实体')) {
-          setPhases(p => ({ ...p, phase1: 'completed', phase2: 'running' }));
-        } else if (step.includes('phase3') || step.includes('phase 3') || step.includes('聚合')) {
-          setPhases(p => ({ ...p, phase2: 'completed', phase3: 'running' }));
-        } else if (step.includes('phase4') || step.includes('phase 4') || step.includes('分镜')) {
-          setPhases(p => ({ ...p, phase3: 'completed', phase4: 'running' }));
+        if (step.includes('phase1') || step.includes('梗概') || step.includes('风格')) {
+          if (!logs.some(l => l.message.includes('提取风格'))) {
+            addLog('🎨 提取风格中...', 'loading');
+          }
+        } else if (step.includes('phase2') || step.includes('实体')) {
+          addLog('👤 提取角色和场景中...', 'loading');
+        } else if (step.includes('phase3') || step.includes('聚合')) {
+          addLog('📦 聚合分析结果中...', 'loading');
+        } else if (step.includes('phase4') || step.includes('分镜')) {
+          addLog('🎬 生成分镜脚本中...', 'loading');
         }
-        
-        // 添加日志
-        const time = new Date().toLocaleTimeString();
-        setLogs(prev => [...prev, `[${time}] ${data.current_step}`]);
       },
       onLog: (message, level) => {
-        const time = new Date().toLocaleTimeString();
-        const prefix = level === 'stream' ? '' : `[${time}] `;
-        setLogs(prev => {
-          // 流式输出合并到最后一行
-          if (level === 'stream' && prev.length > 0) {
-            const newLogs = [...prev];
-            newLogs[newLogs.length - 1] += message;
-            return newLogs;
+        // 过滤和格式化日志
+        if (message.includes('风格匹配完成') || message.includes('匹配风格')) {
+          const match = message.match(/匹配风格:\s*(\S+)/);
+          if (match) {
+            addLog(`✅ 匹配风格: ${match[1]}`, 'success');
           }
-          return [...prev, `${prefix}${message}`];
-        });
+        } else if (message.includes('角色数') || message.includes('EntityAgent 完成')) {
+          addLog('✅ 角色和场景提取完成', 'success');
+        }
       },
       onComplete: (data) => {
         setProgress(100);
-        setPhases({
-          phase1: 'completed',
-          phase2: 'completed',
-          phase3: 'completed',
-          phase4: 'completed',
-        });
-        onComplete(data);
+        addLog('✅ 分析完成！', 'success');
+        setTimeout(() => onComplete(data), 500);
       },
       onError: (error) => {
+        addLog(`❌ 分析失败: ${error}`, 'error');
         onError(error);
       },
     });
@@ -339,7 +424,7 @@ const AnalysisProgressPanel: React.FC<AnalysisProgressPanelProps> = ({
     return () => {
       eventSource.close();
     };
-  }, [taskId, onComplete, onError]);
+  }, [taskId]);
 
   // 日志自动滚动
   useEffect(() => {
@@ -348,87 +433,53 @@ const AnalysisProgressPanel: React.FC<AnalysisProgressPanelProps> = ({
     }
   }, [logs]);
 
-  const phaseLabels = [
-    { key: 'phase1', label: '梗概 + 风格分析', icon: '🌟' },
-    { key: 'phase2', label: '实体提取', icon: '👥' },
-    { key: 'phase3', label: '结果聚合', icon: '📦' },
-    { key: 'phase4', label: '分镜生成', icon: '🎬' },
-  ];
-
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
+    <div className="max-w-2xl mx-auto space-y-6">
       {/* 标题 */}
       <div className="text-center">
-        <h2 className="text-3xl font-bold text-white mb-3">🔄 分析进行中</h2>
-        <p className="text-white/60">请稍候，AI 正在分析您的小说内容...</p>
+        <h2 className="text-2xl font-bold text-white mb-2">🔄 分析进行中</h2>
+        <p className="text-white/50 text-sm">请稍候，AI 正在分析您的小说内容...</p>
       </div>
 
-      {/* 总进度条 */}
-      <div className="bg-black/30 rounded-2xl p-6 border border-white/10">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-white font-medium">总体进度</span>
-          <span className="text-cyan-400 font-bold text-xl">{progress}%</span>
+      {/* 进度条 */}
+      <div className="bg-black/30 rounded-xl p-5 border border-white/10">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-white/70 text-sm">分析进度</span>
+          <span className="text-emerald-400 font-bold">{progress}%</span>
         </div>
-        <div className="h-4 bg-white/10 rounded-full overflow-hidden">
+        <div className="h-2 bg-white/10 rounded-full overflow-hidden">
           <div 
-            className="h-full bg-gradient-to-r from-cyan-500 to-purple-500 rounded-full transition-all duration-500 ease-out"
+            className="h-full bg-gradient-to-r from-emerald-500 to-cyan-500 rounded-full transition-all duration-500 ease-out"
             style={{ width: `${progress}%` }}
           />
         </div>
-        <div className="mt-3 text-white/60 text-sm truncate">{currentStep}</div>
-      </div>
-
-      {/* 阶段指示器 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {phaseLabels.map(({ key, label, icon }) => {
-          const status = phases[key as keyof PhasesState];
-          return (
-            <div 
-              key={key}
-              className={`p-4 rounded-xl border transition-all ${
-                status === 'completed' 
-                  ? 'bg-green-500/20 border-green-500/50' 
-                  : status === 'running'
-                  ? 'bg-cyan-500/20 border-cyan-500/50 animate-pulse'
-                  : 'bg-white/5 border-white/10'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <div className="text-2xl">
-                  {status === 'completed' ? '✅' : status === 'running' ? '🔄' : '⏳'}
-                </div>
-                <div>
-                  <div className="text-white font-medium text-sm">{icon} {label}</div>
-                  <div className={`text-xs ${
-                    status === 'completed' ? 'text-green-400' : 
-                    status === 'running' ? 'text-cyan-400' : 'text-white/40'
-                  }`}>
-                    {status === 'completed' ? '已完成' : status === 'running' ? '进行中...' : '等待中'}
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+        <div className="mt-2 text-white/50 text-xs truncate">{currentStep}</div>
       </div>
 
       {/* 日志区域 */}
-      <div className="bg-black/30 rounded-2xl border border-white/10 overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/10 flex items-center gap-2">
-          <span className="text-lg">📝</span>
-          <span className="text-white font-medium">运行日志</span>
+      <div className="bg-black/30 rounded-xl border border-white/10 overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/10 flex items-center gap-2">
+          <span className="text-sm text-white/70">📝 运行日志</span>
         </div>
         <div 
           ref={logContainerRef}
-          className="h-64 overflow-y-auto p-4 font-mono text-sm"
+          className="h-48 overflow-y-auto p-4 font-mono text-xs space-y-1"
         >
           {logs.map((log, i) => (
-            <div key={i} className="text-white/70 py-0.5 break-all">
-              {log}
+            <div 
+              key={i} 
+              className={`py-0.5 ${
+                log.type === 'success' ? 'text-emerald-400' :
+                log.type === 'error' ? 'text-red-400' :
+                log.type === 'loading' ? 'text-white/60' :
+                'text-white/50'
+              }`}
+            >
+              <span className="text-white/30">[{log.time}]</span> {log.message}
             </div>
           ))}
           {logs.length === 0 && (
-            <div className="text-white/40 text-center py-8">
+            <div className="text-white/30 text-center py-6">
               等待日志输出...
             </div>
           )}
@@ -445,522 +496,249 @@ interface ResultViewerPanelProps {
 }
 
 const ResultViewerPanel: React.FC<ResultViewerPanelProps> = ({ result, onReset }) => {
-  const [activeTab, setActiveTab] = useState<string>('overview');
-
-  const tabs = [
-    { key: 'overview', label: '概览', icon: '📊' },
-    { key: 'synopsis', label: '梗概', icon: '📋' },
-    { key: 'style', label: '美术风格', icon: '🎨' },
-    { key: 'entities', label: '角色场景', icon: '👥' },
-    { key: 'storyboard', label: '分镜', icon: '🎬' },
-    { key: 'raw', label: '原始JSON', icon: '📄' },
-  ];
-
   return (
-    <div className="space-y-6">
-      {/* 标题区域 */}
-      <div className="text-center">
-        <h2 className="text-3xl font-bold text-white mb-3">✅ 分析完成</h2>
-        <p className="text-white/60">
-          {result.synopsis?.title || '小说分析结果'}
-        </p>
-      </div>
-
-      {/* Tab 导航 */}
-      <div className="flex flex-wrap justify-center gap-2">
-        {tabs.map(tab => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
-              activeTab === tab.key
-                ? 'bg-gradient-to-r from-cyan-500 to-purple-500 text-white'
-                : 'bg-white/5 text-white/60 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            {tab.icon} {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab 内容 */}
-      <div className="bg-black/30 rounded-2xl border border-white/10 p-6 min-h-[400px]">
-        {activeTab === 'overview' && <OverviewTab result={result} />}
-        {activeTab === 'synopsis' && <SynopsisTab synopsis={result.synopsis} highlights={result.highlights} />}
-        {activeTab === 'style' && <StyleTab artStyle={result.art_style} />}
-        {activeTab === 'entities' && <EntitiesTab entities={result.entities} />}
-        {activeTab === 'storyboard' && <StoryboardTab storyboard={result.storyboard} />}
-        {activeTab === 'raw' && <RawJsonTab data={result} />}
-      </div>
-    </div>
-  );
-};
-
-// ========== 子组件：概览 ==========
-const OverviewTab: React.FC<{ result: NovelAnalysisResult }> = ({ result }) => {
-  // 计算分镜数量（兼容新旧格式和嵌套格式）
-  const getStoryboardCount = () => {
-    if (!result.storyboard) return 0;
-    // 处理可能的嵌套结构 storyboard.storyboard
-    const actualStoryboard = result.storyboard.storyboard || result.storyboard;
-    // 新格式：scenes[].shots[]
-    if (actualStoryboard.scenes?.length) {
-      return actualStoryboard.scenes.reduce((acc: number, scene: any) => 
-        acc + (scene.shots?.length || 0), 0
-      );
-    }
-    // 旧格式：shots[]
-    return actualStoryboard.shots?.length || 0;
-  };
-
-  return (
-  <div className="space-y-6">
-    {/* 统计卡片 */}
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <StatCard 
-        label="作品标题" 
-        value={result.synopsis?.title || '未知'} 
-        icon="📚"
-      />
-      <StatCard 
-        label="角色数量" 
-        value={result.entities?.character_count || 0} 
-        icon="👤"
-      />
-      <StatCard 
-        label="场景数量" 
-        value={result.entities?.scene_count || 0} 
-        icon="🏠"
-      />
-      <StatCard 
-        label="分镜数量" 
-        value={getStoryboardCount()} 
-        icon="🎬"
-      />
-    </div>
-
-    {/* 格式化报告预览 */}
-    {result.formatted_output && (
-      <div>
-        <h3 className="text-white font-bold text-lg mb-4">📝 分析报告</h3>
-        <div className="bg-white/5 rounded-xl p-4 max-h-[400px] overflow-y-auto">
-          <pre className="text-white/80 text-sm whitespace-pre-wrap font-mono">
-            {result.formatted_output}
-          </pre>
+    <div className="max-w-4xl mx-auto">
+      {/* 标题栏 */}
+      <div className="flex items-center justify-between mb-8 pb-4 border-b border-white/10">
+        <div className="flex items-center gap-3">
+          <span className="text-2xl">📄</span>
+          <div>
+            <h2 className="text-xl font-bold text-white">
+              {result.synopsis?.title || '小说分析结果'}
+            </h2>
+            <p className="text-white/40 text-xs mt-0.5">内容由 AI 生成</p>
+          </div>
+          <span className="px-2 py-1 text-xs bg-emerald-500/20 text-emerald-400 rounded-full ml-2">
+            ✅ 已完成
+          </span>
         </div>
       </div>
-    )}
 
-    {/* 保存的文件 */}
-    {result.saved_files && Object.keys(result.saved_files).length > 0 && (
-      <div>
-        <h3 className="text-white font-bold text-lg mb-4">💾 已保存文件</h3>
-        <div className="space-y-2">
-          {Object.entries(result.saved_files).map(([key, path]) => (
-            <div key={key} className="flex items-center gap-3 p-3 bg-white/5 rounded-lg">
-              <span className="text-cyan-400">📄</span>
-              <span className="text-white/60 text-sm">{key}:</span>
-              <span className="text-white text-sm truncate">{path}</span>
-            </div>
+      {/* 美术风格区块 */}
+      <CollapsibleSection
+        title="美术风格"
+        icon={<PaletteIcon className="w-5 h-5" />}
+        defaultOpen={true}
+      >
+        <ArtStyleCard artStyle={result.art_style} />
+      </CollapsibleSection>
+
+      {/* 角色主体区块 */}
+      <CollapsibleSection
+        title="角色主体"
+        icon={<UserIcon className="w-5 h-5" />}
+        badge={`${result.entities?.character_count || 0} 个`}
+        defaultOpen={true}
+      >
+        <div className="space-y-6">
+          {result.entities?.characters?.map((char, i) => (
+            <CharacterCard key={i} character={char} index={i} />
           ))}
-        </div>
-      </div>
-    )}
-  </div>
-  );
-};
-
-const StatCard: React.FC<{ label: string; value: string | number; icon: string }> = ({ label, value, icon }) => (
-  <div className="bg-gradient-to-br from-white/10 to-white/5 rounded-xl p-4 border border-white/10">
-    <div className="text-3xl mb-2">{icon}</div>
-    <div className="text-2xl font-bold text-white mb-1">{value}</div>
-    <div className="text-white/50 text-sm">{label}</div>
-  </div>
-);
-
-// ========== 子组件：梗概 ==========
-const SynopsisTab: React.FC<{ synopsis?: any; highlights?: HighlightItem[] }> = ({ synopsis, highlights }) => (
-  <div className="space-y-8">
-    {synopsis && (
-      <div>
-        <h3 className="text-white font-bold text-xl mb-4">📖 故事梗概</h3>
-        <div className="space-y-4 bg-white/5 rounded-xl p-6">
-          <div>
-            <span className="text-white/50">标题：</span>
-            <span className="text-white font-medium ml-2">{synopsis.title}</span>
-          </div>
-          <div>
-            <span className="text-white/50">类型：</span>
-            <span className="text-cyan-400 ml-2">{synopsis.genre}</span>
-          </div>
-          <div>
-            <span className="text-white/50">简介：</span>
-            <p className="text-white/80 mt-2">{synopsis.summary}</p>
-          </div>
-          <div>
-            <span className="text-white/50">核心冲突：</span>
-            <p className="text-white/80 mt-2">{synopsis.core_conflict}</p>
-          </div>
-          {synopsis.themes?.length > 0 && (
-            <div>
-              <span className="text-white/50">主题：</span>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {synopsis.themes.map((theme: string, i: number) => (
-                  <span key={i} className="px-3 py-1 bg-purple-500/20 text-purple-300 rounded-full text-sm">
-                    {theme}
-                  </span>
-                ))}
-              </div>
-            </div>
+          {(!result.entities?.characters || result.entities.characters.length === 0) && (
+            <div className="text-white/40 text-sm">暂无角色数据</div>
           )}
         </div>
-      </div>
-    )}
+      </CollapsibleSection>
 
-    {highlights && highlights.length > 0 && (
-      <div>
-        <h3 className="text-white font-bold text-xl mb-4">✨ 故事亮点</h3>
-        <div className="space-y-4">
-          {highlights.map((h, i) => (
-            <div key={i} className="bg-white/5 rounded-xl p-4 border-l-4 border-cyan-500">
-              <h4 className="text-white font-medium mb-2">
-                {h.index}. {h.title}
-                {h.highlight_type && (
-                  <span className="ml-2 text-xs px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded">
-                    {h.highlight_type}
-                  </span>
-                )}
-              </h4>
-              <p className="text-white/70 text-sm">{h.description}</p>
-            </div>
+      {/* 场景主体区块 */}
+      <CollapsibleSection
+        title="场景主体"
+        icon={<MapIcon className="w-5 h-5" />}
+        badge={`${result.entities?.scene_count || 0} 个`}
+        defaultOpen={true}
+      >
+        <div className="space-y-6">
+          {result.entities?.scenes?.map((scene, i) => (
+            <SceneCard key={i} scene={scene} index={i} />
           ))}
+          {(!result.entities?.scenes || result.entities.scenes.length === 0) && (
+            <div className="text-white/40 text-sm">暂无场景数据</div>
+          )}
+        </div>
+      </CollapsibleSection>
+
+      {/* 底部工具栏 */}
+      <div className="mt-8 pt-6 border-t border-white/10 flex items-center justify-between">
+        <div className="flex items-center gap-4 text-sm text-white/40">
+          <span>模型：智能选择</span>
+          <span>画面比例：9:16</span>
+        </div>
+        <div className="flex gap-3">
+          <button
+            onClick={onReset}
+            className="px-4 py-2 text-white/60 hover:text-white text-sm transition-colors"
+          >
+            重新分析
+          </button>
+          <button className="px-6 py-2 bg-emerald-500 hover:bg-emerald-400 text-white text-sm rounded-lg transition-colors">
+            查看视频
+          </button>
         </div>
       </div>
-    )}
-  </div>
-);
+    </div>
+  );
+};
 
-// ========== 子组件：美术风格 ==========
-const StyleTab: React.FC<{ artStyle?: any }> = ({ artStyle }) => {
+// ========== 美术风格卡片 ==========
+interface ArtStyleCardProps {
+  artStyle?: any;
+}
+
+const ArtStyleCard: React.FC<ArtStyleCardProps> = ({ artStyle }) => {
   if (!artStyle) {
-    return <div className="text-white/50 text-center py-8">暂无美术风格数据</div>;
+    return <div className="text-white/40 text-sm">暂无美术风格数据</div>;
   }
 
-  return (
-    <div className="space-y-6">
-      <h3 className="text-white font-bold text-xl">🎨 美术风格</h3>
-      
-      <div className="grid lg:grid-cols-2 gap-6">
-        <div className="bg-white/5 rounded-xl p-6 space-y-4">
-          <div>
-            <span className="text-white/50">基础风格：</span>
-            <p className="text-white font-medium mt-1">{artStyle.base_style}</p>
-          </div>
-          <div>
-            <span className="text-white/50">情绪基调：</span>
-            <p className="text-white/80 mt-1">{artStyle.mood}</p>
-          </div>
-          <div>
-            <span className="text-white/50">类型：</span>
-            <p className="text-white/80 mt-1">{artStyle.genre}</p>
-          </div>
-        </div>
+  // 兼容新旧格式
+  const styleName = artStyle.matched_style_name || artStyle.base_style || '未知';
+  const styleDesc = artStyle.matched_style_description || artStyle.detailed_description || '';
+  const confidence = artStyle.match_confidence;
 
-        <div className="bg-white/5 rounded-xl p-6">
-          <span className="text-white/50">风格关键词：</span>
-          <div className="flex flex-wrap gap-2 mt-3">
-            {artStyle.style_keywords?.map((kw: string, i: number) => (
-              <span 
-                key={i} 
-                className="px-3 py-1 bg-gradient-to-r from-cyan-500/20 to-purple-500/20 text-white border border-white/20 rounded-full text-sm"
-              >
-                {kw}
-              </span>
-            ))}
-          </div>
-        </div>
+  return (
+    <div className="space-y-4">
+      {/* 基础风格词 */}
+      <div className="flex items-center gap-2">
+        <span className="text-white/50 text-sm">基础画风风格词：</span>
+        <span className="text-white font-medium">{styleName}</span>
+        {confidence && (
+          <span className="px-2 py-0.5 text-xs bg-emerald-500/20 text-emerald-400 rounded-full">
+            置信度 {(confidence * 100).toFixed(0)}%
+          </span>
+        )}
       </div>
 
-      {artStyle.detailed_prompt && (
-        <div className="bg-white/5 rounded-xl p-6">
-          <span className="text-white/50">详细描述：</span>
-          <p className="text-white/80 mt-2 leading-relaxed">{artStyle.detailed_prompt}</p>
-        </div>
+      {/* 风格描述 */}
+      <p className="text-white/70 text-sm leading-relaxed">
+        {styleDesc}
+      </p>
+
+      {/* 可展开的视觉元素 */}
+      {(artStyle.color_scheme || artStyle.match_reason) && (
+        <ExpandableDetail 
+          title="视觉风格元素" 
+          icon={<span className="text-xs">👁</span>}
+        >
+          <div className="space-y-3 text-sm">
+            {artStyle.match_reason && (
+              <div>
+                <span className="text-white/50">匹配理由：</span>
+                <p className="text-white/70 mt-1">{artStyle.match_reason}</p>
+              </div>
+            )}
+            {artStyle.color_scheme?.primary_colors && (
+              <div>
+                <span className="text-white/50">主色调：</span>
+                <span className="text-white/70 ml-2">
+                  {artStyle.color_scheme.primary_colors.join('、')}
+                </span>
+              </div>
+            )}
+            {artStyle.mood && (
+              <div>
+                <span className="text-white/50">情绪基调：</span>
+                <span className="text-white/70 ml-2">{artStyle.mood}</span>
+              </div>
+            )}
+          </div>
+        </ExpandableDetail>
       )}
     </div>
   );
 };
 
-// ========== 子组件：实体 ==========
-const EntitiesTab: React.FC<{ entities?: any }> = ({ entities }) => {
-  if (!entities) {
-    return <div className="text-white/50 text-center py-8">暂无实体数据</div>;
-  }
+// ========== 角色主体卡片 ==========
+interface CharacterCardProps {
+  character: CharacterEntity;
+  index: number;
+}
+
+const CharacterCard: React.FC<CharacterCardProps> = ({ character, index }) => {
+  const ctx = character.elementCtx || {};
+  const name = ctx.name || `角色 ${index + 1}`;
+  const gender = ctx.gender || '';
+  const ageGroup = ctx.ageGroup || '';
+  const prompt = ctx.prompt || '';
+
+  // 生成简要描述和外观描述
+  const briefDesc = prompt.split('。')[0] || '';
+  const appearanceDesc = prompt;
 
   return (
-    <div className="space-y-8">
-      {/* 角色列表 */}
-      <div>
-        <h3 className="text-white font-bold text-xl mb-4">
-          👤 角色列表 ({entities.character_count || 0})
-        </h3>
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {entities.characters?.map((char: CharacterEntity, i: number) => (
-            <div key={i} className="bg-white/5 rounded-xl p-4 border border-white/10 hover:border-cyan-500/50 transition-all">
-              <h4 className="text-white font-medium mb-2">{char.elementCtx?.name}</h4>
-              <div className="space-y-1 text-sm">
-                <p className="text-white/60">
-                  性别: <span className="text-white/80">{char.elementCtx?.gender || '-'}</span>
-                </p>
-                <p className="text-white/60">
-                  年龄段: <span className="text-white/80">{char.elementCtx?.ageGroup || '-'}</span>
-                </p>
-                {char.elementCtx?.prompt && (
-                  <p className="text-white/50 text-xs mt-2 line-clamp-3">
-                    {char.elementCtx.prompt}
-                  </p>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 场景列表 */}
-      <div>
-        <h3 className="text-white font-bold text-xl mb-4">
-          🏠 场景列表 ({entities.scene_count || 0})
-        </h3>
-        <div className="grid md:grid-cols-2 gap-4">
-          {entities.scenes?.map((scene: SceneEntity, i: number) => (
-            <div key={i} className="bg-white/5 rounded-xl p-4 border border-white/10 hover:border-purple-500/50 transition-all">
-              <h4 className="text-white font-medium mb-2">{scene.elementCtx?.name}</h4>
-              <div className="space-y-1 text-sm">
-                <p className="text-white/60">
-                  风格: <span className="text-white/80">{scene.elementCtx?.style || '-'}</span>
-                </p>
-                {scene.elementCtx?.prompt && (
-                  <p className="text-white/50 text-xs mt-2 line-clamp-3">
-                    {scene.elementCtx.prompt}
-                  </p>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// ========== 子组件：分镜 ==========
-const StoryboardTab: React.FC<{ storyboard?: any }> = ({ storyboard }) => {
-  // 处理多种数据格式：
-  // 1. 嵌套格式：storyboard.storyboard.scenes[] (后端返回的格式)
-  // 2. 新格式：storyboard.scenes[].shots[]
-  // 3. 旧格式：storyboard.shots[]
-  
-  // 解包可能的嵌套结构
-  const actualStoryboard = storyboard?.storyboard || storyboard;
-  
-  const scenes = actualStoryboard?.scenes || [];
-  const flatShots = actualStoryboard?.shots || [];
-  
-  // 计算总镜头数
-  const totalShots = scenes.length > 0 
-    ? scenes.reduce((acc: number, scene: any) => acc + (scene.shots?.length || 0), 0)
-    : flatShots.length;
-  
-  if (!actualStoryboard || (scenes.length === 0 && flatShots.length === 0)) {
-    return <div className="text-white/50 text-center py-8">暂无分镜数据</div>;
-  }
-
-  // 如果是新格式（scenes），展示场景和镜头的层级结构
-  if (scenes.length > 0) {
-    return (
-      <div className="space-y-6">
-        <h3 className="text-white font-bold text-xl">
-          🎬 分镜列表 ({scenes.length} 个场景，{totalShots} 个镜头)
-        </h3>
-        
-        <div className="space-y-6 max-h-[600px] overflow-y-auto pr-2">
-          {scenes.map((scene: any, sceneIdx: number) => (
-            <div key={sceneIdx} className="bg-white/5 rounded-xl border border-white/10 overflow-hidden">
-              {/* 场景标题 */}
-              <div className="px-4 py-3 bg-gradient-to-r from-purple-500/20 to-cyan-500/20 border-b border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-purple-500/30 rounded-lg flex items-center justify-center text-white font-bold text-sm">
-                    {scene.sceneId || sceneIdx + 1}
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="text-white font-medium">
-                      {scene.sceneName || `场景 ${sceneIdx + 1}`}
-                    </h4>
-                    <div className="flex items-center gap-4 text-xs text-white/50 mt-1">
-                      {scene.location && <span>📍 {scene.location}</span>}
-                      {scene.timeOfDay && <span>🕐 {scene.timeOfDay}</span>}
-                      {scene.atmosphere && <span>✨ {scene.atmosphere}</span>}
-                    </div>
-                  </div>
-                  <div className="text-white/40 text-sm">
-                    {scene.shots?.length || 0} 镜头
-                  </div>
-                </div>
-                {scene.description && (
-                  <p className="text-white/60 text-sm mt-2">{scene.description}</p>
-                )}
-              </div>
-              
-              {/* 场景内的镜头列表 */}
-              <div className="p-4 space-y-3">
-                {scene.shots?.map((shot: any, shotIdx: number) => (
-                  <div 
-                    key={shotIdx} 
-                    className="bg-black/20 rounded-lg p-3 border border-white/5 hover:border-cyan-500/30 transition-all"
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 bg-gradient-to-br from-cyan-500 to-purple-500 rounded flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
-                        {shot.shotNumber || shotIdx + 1}
-                      </div>
-                      <div className="flex-1 space-y-1.5">
-                        {/* 镜头类型和景别 */}
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {shot.shotType && (
-                            <span className="px-2 py-0.5 bg-cyan-500/20 text-cyan-300 rounded text-xs">
-                              {shot.shotType}
-                            </span>
-                          )}
-                          {shot.camera?.angle && (
-                            <span className="px-2 py-0.5 bg-purple-500/20 text-purple-300 rounded text-xs">
-                              {shot.camera.angle}
-                            </span>
-                          )}
-                          {shot.camera?.movement && shot.camera.movement !== '静止镜头' && (
-                            <span className="px-2 py-0.5 bg-orange-500/20 text-orange-300 rounded text-xs">
-                              {shot.camera.movement}
-                            </span>
-                          )}
-                        </div>
-                        
-                        {/* 构图描述 */}
-                        {shot.composition && (
-                          <p className="text-white/80 text-sm">{shot.composition}</p>
-                        )}
-                        
-                        {/* 角色 */}
-                        {shot.characters && shot.characters.length > 0 && (
-                          <p className="text-white/60 text-sm">
-                            👥 {Array.isArray(shot.characters) ? shot.characters.join(', ') : shot.characters}
-                          </p>
-                        )}
-                        
-                        {/* 对白 */}
-                        {shot.dialogues && shot.dialogues.length > 0 && (
-                          <div className="space-y-1">
-                            {shot.dialogues.map((dialogue: any, dIdx: number) => (
-                              <p key={dIdx} className="text-yellow-400/80 text-sm italic">
-                                💬 {dialogue.speaker && `${dialogue.speaker}: `}"{dialogue.text}"
-                                {dialogue.type === 'narration' && <span className="text-white/40 ml-2">(旁白)</span>}
-                                {dialogue.type === 'inner' && <span className="text-white/40 ml-2">(内心)</span>}
-                              </p>
-                            ))}
-                          </div>
-                        )}
-                        
-                        {/* AI 提示词 */}
-                        {shot.prompts?.image && (
-                          <details className="mt-2">
-                            <summary className="text-green-400/70 text-xs cursor-pointer hover:text-green-400">
-                              🖼️ 图像提示词
-                            </summary>
-                            <p className="text-white/50 text-xs mt-1 pl-2 border-l border-white/10">
-                              {shot.prompts.image}
-                            </p>
-                          </details>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  // 旧格式：扁平的 shots 数组
-  return (
-    <div className="space-y-6">
-      <h3 className="text-white font-bold text-xl">
-        🎬 分镜列表 ({flatShots.length} 个镜头)
-      </h3>
+    <div className="space-y-3">
+      <h4 className="text-white font-medium">
+        角色名称：{name}
+        {gender && <span className="text-white/40 text-sm ml-2">({gender})</span>}
+      </h4>
       
-      <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2">
-        {flatShots.slice(0, 30).map((shot: ShotItem, i: number) => (
-          <div key={i} className="bg-white/5 rounded-xl p-4 border border-white/10 hover:border-cyan-500/30 transition-all">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 bg-gradient-to-br from-cyan-500 to-purple-500 rounded-lg flex items-center justify-center text-white font-bold flex-shrink-0">
-                {shot.shot_id || i + 1}
-              </div>
-              <div className="flex-1 space-y-2">
-                {shot.scene && (
-                  <p className="text-cyan-400 text-sm">📍 {shot.scene}</p>
-                )}
-                {shot.description && (
-                  <p className="text-white/80 text-sm">{shot.description}</p>
-                )}
-                {shot.characters && shot.characters.length > 0 && (
-                  <p className="text-white/60 text-sm">
-                    👥 {Array.isArray(shot.characters) ? shot.characters.join(', ') : shot.characters}
-                  </p>
-                )}
-                {shot.camera && (
-                  <p className="text-purple-400 text-sm">🎥 {shot.camera}</p>
-                )}
-                {shot.action && (
-                  <p className="text-white/60 text-sm">⚡ {shot.action}</p>
-                )}
-                {shot.dialogue && (
-                  <p className="text-yellow-400/80 text-sm italic">💬 "{shot.dialogue}"</p>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
-        
-        {flatShots.length > 30 && (
-          <div className="text-center text-white/40 py-4">
-            ... 还有 {flatShots.length - 30} 个镜头未显示 ...
-          </div>
+      <ul className="space-y-2 text-sm">
+        {briefDesc && (
+          <li className="flex">
+            <span className="text-white/50 shrink-0">• 简要描述：</span>
+            <span className="text-white/70 ml-1">{briefDesc}</span>
+          </li>
         )}
-      </div>
+        {appearanceDesc && (
+          <li className="flex">
+            <span className="text-white/50 shrink-0">• 外观描述：</span>
+            <span className="text-white/70 ml-1">{appearanceDesc}</span>
+          </li>
+        )}
+        <li className="flex items-center">
+          <span className="text-white/50 shrink-0">• 推荐音色</span>
+          <span className="ml-2 px-2 py-0.5 text-xs bg-white/10 text-white/50 rounded-full flex items-center gap-1">
+            ⚠ 暂无推荐语音
+          </span>
+        </li>
+      </ul>
     </div>
   );
 };
 
-// ========== 子组件：原始 JSON ==========
-const RawJsonTab: React.FC<{ data: any }> = ({ data }) => (
-  <div className="space-y-4">
-    <h3 className="text-white font-bold text-xl">📄 原始 JSON 数据</h3>
-    <div className="bg-black/50 rounded-xl p-4 max-h-[500px] overflow-auto">
-      <pre className="text-green-400 text-xs font-mono">
-        {JSON.stringify(data, null, 2)}
-      </pre>
+// ========== 场景主体卡片 ==========
+interface SceneCardProps {
+  scene: SceneEntity;
+  index: number;
+}
+
+const SceneCard: React.FC<SceneCardProps> = ({ scene, index }) => {
+  const ctx = scene.elementCtx || {};
+  const name = ctx.name || `场景 ${index + 1}`;
+  const style = ctx.style || '';
+  const prompt = ctx.prompt || '';
+
+  return (
+    <div className="space-y-3">
+      <h4 className="text-white font-medium">
+        场景名称：{name}
+        {style && <span className="text-white/40 text-sm ml-2">({style})</span>}
+      </h4>
+      
+      {prompt && (
+        <ul className="space-y-2 text-sm">
+          <li className="flex">
+            <span className="text-white/50 shrink-0">• 场景描述：</span>
+            <span className="text-white/70 ml-1">{prompt}</span>
+          </li>
+        </ul>
+      )}
     </div>
-  </div>
-);
+  );
+};
 
 // ========== 错误面板 ==========
-const ErrorPanel: React.FC<{ error: string; onReset: () => void }> = ({ error, onReset }) => (
-  <div className="max-w-xl mx-auto text-center py-12">
-    <div className="text-6xl mb-6">❌</div>
-    <h2 className="text-2xl font-bold text-white mb-4">分析失败</h2>
-    <p className="text-white/60 mb-8">{error}</p>
+interface ErrorPanelProps {
+  error: string;
+  onReset: () => void;
+}
+
+const ErrorPanel: React.FC<ErrorPanelProps> = ({ error, onReset }) => (
+  <div className="max-w-lg mx-auto text-center py-12">
+    <div className="text-5xl mb-4">❌</div>
+    <h2 className="text-xl font-bold text-white mb-2">分析失败</h2>
+    <p className="text-white/50 text-sm mb-6">{error}</p>
     <button
       onClick={onReset}
-      className="px-8 py-3 bg-gradient-to-r from-cyan-500 to-purple-500 text-white font-medium rounded-xl hover:opacity-90 transition-all"
+      className="px-6 py-2 bg-emerald-500 hover:bg-emerald-400 text-white rounded-lg transition-colors"
     >
       重新开始
     </button>
@@ -968,4 +746,3 @@ const ErrorPanel: React.FC<{ error: string; onReset: () => void }> = ({ error, o
 );
 
 export default NovelAnalyzerPage;
-
