@@ -12,8 +12,8 @@ from typing import List, Optional, Dict, Any
 class Prop:
     """道具信息"""
     name: str  # 道具名称
-    description: str  # 道具描述（材质、形状、颜色、纹理、装饰等详细视觉特征，60-80字）
-    details: str  # 细节描述（独特细节，30-40字）
+    description: str  # 道具描述（核心视觉特征，不超过30字）
+    details: str  # 细节描述（关键细节，不超过25字）
     source_chapter: Optional[str] = None  # 来源章节
     
     def to_dict(self) -> Dict[str, Any]:
