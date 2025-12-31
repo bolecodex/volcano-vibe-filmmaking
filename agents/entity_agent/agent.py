@@ -47,6 +47,8 @@ class EntityAgent:
         llm_config: Optional[LLMConfig] = None,
         style: str = "写实",
         verbose: bool = True,
+        streaming: bool = False,
+        on_token: Optional[callable] = None,
     ):
         """
         初始化实体提取 Agent
@@ -56,24 +58,39 @@ class EntityAgent:
             llm_config: LLM 配置（可选，默认使用全局配置）
             style: 画风设定（默认：写实）
             verbose: 是否输出详细日志
+            streaming: 是否启用流式输出
+            on_token: 流式输出时的 token 回调函数
         """
         self.verbose = verbose
         self.style = style
+        self.streaming = streaming
+        self.on_token = on_token
         
-        # 创建 LLM
+        # 创建 LLM（启用流式输出时设置 streaming=True）
         if llm_config:
             if model:
                 llm_config.model = model
+            if streaming:
+                llm_config.streaming = True
             self.llm = llm_config.create_llm()
         elif model:
             config = get_llm_config()
             config.model = model
+            if streaming:
+                config.streaming = True
             self.llm = config.create_llm()
         else:
-            self.llm = create_llm()
+            config = get_llm_config()
+            if streaming:
+                config.streaming = True
+            self.llm = config.create_llm()
         
-        # 创建提取器
-        self.extractor = EntityExtractor(llm=self.llm)
+        # 创建提取器（支持流式输出）
+        self.extractor = EntityExtractor(
+            llm=self.llm,
+            streaming=streaming,
+            on_token=on_token
+        )
         
         # 消息日志
         self.messages: list = []

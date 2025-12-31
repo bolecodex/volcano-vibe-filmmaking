@@ -1,6 +1,7 @@
 """
 风格提示词提取器
 负责分析小说内容并生成美术风格提示词
+支持流式输出
 """
 
 from __future__ import annotations
@@ -10,8 +11,9 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
+from core.config.streaming import StreamingCallback, stream_llm_call
 from .prompts import (
     STYLE_PROMPT_SYSTEM,
     STYLE_ANALYSIS_PROMPT,
@@ -109,16 +111,37 @@ class StylePromptState:
 
 
 class StylePromptExtractor:
-    """风格提示词提取器"""
+    """风格提示词提取器（支持流式输出）"""
     
-    def __init__(self, llm: Any = None):
+    def __init__(
+        self, 
+        llm: Any = None,
+        streaming: bool = False,
+        on_token: Optional[Callable[[str], None]] = None,
+    ):
+        """
+        初始化风格提示词提取器
+        
+        Args:
+            llm: LLM 实例
+            streaming: 是否启用流式输出
+            on_token: 流式输出时的 token 回调函数
+        """
         self.llm = llm
         self.state = StylePromptState()
         self.max_content_chars = 15000  # 最大内容字符数
+        self.streaming = streaming
+        self.on_token = on_token
     
     def set_llm(self, llm: Any):
         """设置 LLM 实例"""
         self.llm = llm
+    
+    def set_streaming(self, streaming: bool, on_token: Optional[Callable[[str], None]] = None):
+        """设置流式输出"""
+        self.streaming = streaming
+        if on_token:
+            self.on_token = on_token
     
     def _ensure_llm(self):
         """确保 LLM 已设置"""
@@ -178,7 +201,7 @@ class StylePromptExtractor:
         return content[:half] + "\n\n... [内容过长已截断] ...\n\n" + content[-half:]
     
     def _call_llm(self, prompt: str, system_prompt: Optional[str] = None) -> str:
-        """调用 LLM"""
+        """调用 LLM（支持流式输出）"""
         self._ensure_llm()
         
         try:
@@ -193,8 +216,16 @@ class StylePromptExtractor:
             messages.append(SystemMessage(content=system_prompt))
         messages.append(HumanMessage(content=prompt))
         
-        response = self.llm.invoke(messages)
-        return response.content
+        if self.streaming:
+            # 流式调用
+            tokens = []
+            for token in stream_llm_call(self.llm, messages, on_token=self.on_token):
+                tokens.append(token)
+            return "".join(tokens)
+        else:
+            # 普通调用
+            response = self.llm.invoke(messages)
+            return response.content
     
     def _parse_json_response(self, response: str) -> Any:
         """解析 JSON 响应"""

@@ -79,6 +79,7 @@ class LLMConfig:
     base_url: Optional[str] = None
     temperature: float = 0.7
     max_tokens: Optional[int] = 60000
+    streaming: bool = False  # 是否启用流式输出
     extra_params: dict = field(default_factory=dict)
     
     # 默认模型配置
@@ -202,6 +203,7 @@ class LLMConfig:
                 "base_url": self.base_url,
                 "api_key": self.api_key,
                 "temperature": self.temperature,
+                "streaming": self.streaming,
                 **self.extra_params,
             }
             if self.max_tokens:
@@ -216,6 +218,7 @@ class LLMConfig:
                     "model": model_name,
                     "base_url": self.base_url,
                     "temperature": self.temperature,
+                    "streaming": self.streaming,
                     **self.extra_params,
                 }
                 if self.api_key:
@@ -229,6 +232,7 @@ class LLMConfig:
             params = {
                 "model": model_name,
                 "temperature": self.temperature,
+                "streaming": self.streaming,
                 **self.extra_params,
             }
             if self.api_key:
@@ -243,6 +247,7 @@ class LLMConfig:
             params = {
                 "model": model_name,
                 "temperature": self.temperature,
+                "streaming": self.streaming,
                 **self.extra_params,
             }
             if self.api_key:

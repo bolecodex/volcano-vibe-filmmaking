@@ -1,0 +1,166 @@
+{
+  "code": 200,
+  "msg": "操作成功",
+  "data": [
+    {
+      "elementId": "539296558964578866",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "4146432265128470595",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "猩红灯光车厢站台",
+        "image": "",
+        "style": "写实",
+        "prompt": "写实。站台上挤满狂奔的人群，身后是亮着猩红色灯光的金属车厢像巨兽食道。冷硬的金属车厢散发诡异猩红灯光，整体色调暗沉压抑。地面冰冷斑驳，站台边缘残留慌乱脚印。人群脸上满是惊慌失措的神情，氛围是绝望夺命的紧张感。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "3199043456685081212",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "9254910117856523901",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "饕餮之宴车厢",
+        "image": "",
+        "style": "写实",
+        "prompt": "写实。封闭的金属车厢内摆放着十张独立餐桌，桌上堆满榴莲、香菜、肥肉等令人作呕的食物。昏暗猩红灯光笼罩车厢，整体色调诡异压抑。每个人脸上都是痛苦恶心的表情，有人强忍着吞咽食物。氛围是窒息的绝望感。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "2151056277456918319",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "2505368539234704188",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "梦想成真超市一楼奢侈品区",
+        "image": "",
+        "style": "写实",
+        "prompt": "写实。金碧辉煌的奢侈品大厅，展台上摆满折叠屏手机、VR头盔，货架挂满名牌包和高级时装，珠宝柜台的钻石翡翠散发璀璨光芒。明亮奢华的水晶灯光照射全场，整体色调金碧辉煌。人群疯狂哄抢商品，脸上满是贪婪狂喜的神情，氛围是癫狂的欲望感。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "1255961599615119596",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "3159616038171680805",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "梦想成真超市二楼文物区",
+        "image": "",
+        "style": "写实",
+        "prompt": "写实。古色古香的文物展区，陈列着唐寅字画、青铜器、唐三彩等文物，空气中弥漫古朴陈旧气息。柔和暖黄的射灯灯光聚焦文物，整体色调古朴厚重。人们对着文物垂涎三尺，仔细挑选古董，氛围是贪婪的肃穆感。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "9853330318124714689",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "9647224149546546449",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "梦想成真超市三楼实验区",
+        "image": "",
+        "style": "写实",
+        "prompt": "写实。冰冷的金属文件柜和实验台摆满标注化学分子式的药剂瓶，没有金银珠宝装饰。冷白的实验灯光照射全场，整体色调冰冷单调。人们在实验台前翻看泛黄文件和药剂瓶，氛围是冷静的神秘感。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "4326435559869011057",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "1583755750119254806",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "超市丝袜陷阱现场",
+        "image": "",
+        "style": "写实",
+        "prompt": "写实。保安李大明被黑色丝袜缠住吊在半空，胡芳手持手术刀切割丝袜。冷白的超市灯光略显昏暗，整体色调昏暗紧张。货架上的丝袜像活物般缠绕人体，地面散落丢弃的商品。氛围是惊悚的危机感。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "4968014551498024584",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "3748899245248957858",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "超市寒潮帐篷内",
+        "image": "",
+        "style": "写实",
+        "prompt": "写实。十多人挤在军绿色大帐篷里，外面墙壁和货架结满白霜，气温骤降。昏暗的帐篷灯光带来微弱暖意，整体色调冰冷萧瑟。人们瑟瑟发抖，脸上满是劫后余生的庆幸神情。氛围是绝望后的暖意。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "479014449571418386",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "6826855298218428969",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "超市狗洞逃生站台",
+        "image": "",
+        "style": "写实",
+        "prompt": "写实。超市玻璃门紧闭，旁边是狭小肮脏的狗洞，人们排队钻洞或从刚打开的大门冲出。昏暗的站台灯光，整体色调慌乱紧张。人们带着仅剩的物品狼狈不堪，脸上满是惊魂未定的神情。氛围是绝望后的狂喜感。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    }
+  ]
+}

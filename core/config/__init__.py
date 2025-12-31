@@ -1,7 +1,7 @@
 """
 配置模块
 
-提供全局配置管理，包括 LLM 配置。
+提供全局配置管理，包括 LLM 配置和流式输出支持。
 """
 
 from .llm_config import (
@@ -19,7 +19,15 @@ from .llm_config import (
     list_model_presets,
 )
 
+from .streaming import (
+    StreamingCallback,
+    stream_llm_call,
+    stream_llm_call_with_callback,
+    astream_llm_call,
+)
+
 __all__ = [
+    # LLM 配置
     "LLMConfig",
     "get_llm_config",
     "set_llm_config",
@@ -32,5 +40,10 @@ __all__ = [
     "MODEL_PRESETS",
     "register_model_preset",
     "list_model_presets",
+    # 流式输出
+    "StreamingCallback",
+    "stream_llm_call",
+    "stream_llm_call_with_callback",
+    "astream_llm_call",
 ]
 

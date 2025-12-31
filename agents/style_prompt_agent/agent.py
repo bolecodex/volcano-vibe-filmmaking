@@ -35,6 +35,8 @@ class StylePromptAgent:
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
         verbose: bool = True,
+        streaming: bool = False,
+        on_token: Optional[callable] = None,
     ):
         """
         初始化 Agent
@@ -43,24 +45,38 @@ class StylePromptAgent:
             model: 指定使用的模型名称
             llm_config: LLM 配置对象
             verbose: 是否输出详细日志
+            streaming: 是否启用流式输出
+            on_token: 流式输出时的 token 回调函数
         """
         self.verbose = verbose
+        self.streaming = streaming
+        self.on_token = on_token
         
-        # 配置 LLM
+        # 配置 LLM（启用流式输出时设置 streaming=True）
         if llm_config:
             if model:
                 llm_config.model = model
+            if streaming:
+                llm_config.streaming = True
             self.llm = llm_config.create_llm()
         elif model:
             config = get_llm_config()
             config.model = model
+            if streaming:
+                config.streaming = True
             self.llm = config.create_llm()
         else:
-            self.llm = create_llm()
+            config = get_llm_config()
+            if streaming:
+                config.streaming = True
+            self.llm = config.create_llm()
         
-        # 初始化提取器
-        self.extractor = StylePromptExtractor()
-        self.extractor.set_llm(self.llm)
+        # 初始化提取器（支持流式输出）
+        self.extractor = StylePromptExtractor(
+            llm=self.llm,
+            streaming=streaming,
+            on_token=on_token
+        )
         
         self.messages: list = []
     

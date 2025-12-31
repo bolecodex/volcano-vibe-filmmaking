@@ -5,12 +5,13 @@
 - 使用 LLM 分析小说内容
 - 提取角色和场景信息
 - 生成绘画提示词
+- 支持流式输出
 """
 
 import re
 import json
 from pathlib import Path
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Callable, Iterator
 
 from langsmith import traceable
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -24,6 +25,7 @@ from core.domain.entity import (
     SceneContext,
     EntityExtractionResult,
 )
+from core.config.streaming import StreamingCallback, stream_llm_call
 from .prompts import (
     CHARACTER_EXTRACTION_PROMPT,
     SCENE_EXTRACTION_PROMPT,
@@ -34,15 +36,24 @@ from .prompts import (
 class EntityExtractor:
     """实体提取器"""
     
-    def __init__(self, llm: Any = None):
+    def __init__(
+        self, 
+        llm: Any = None,
+        streaming: bool = False,
+        on_token: Optional[Callable[[str], None]] = None,
+    ):
         """
         初始化实体提取器
         
         Args:
             llm: LLM 实例
+            streaming: 是否启用流式输出
+            on_token: 流式输出时的 token 回调函数
         """
         self.llm = llm
         self.state = EntityState()
+        self.streaming = streaming
+        self.on_token = on_token
         
         # 配置
         self.max_content_chars = 32000  # 内容最大字符数
@@ -50,6 +61,12 @@ class EntityExtractor:
     def set_llm(self, llm: Any):
         """设置 LLM 实例"""
         self.llm = llm
+    
+    def set_streaming(self, streaming: bool, on_token: Optional[Callable[[str], None]] = None):
+        """设置流式输出"""
+        self.streaming = streaming
+        if on_token:
+            self.on_token = on_token
     
     def _ensure_llm(self):
         """确保 LLM 已设置"""
@@ -62,7 +79,7 @@ class EntityExtractor:
     
     @traceable(name="EntityExtractor._call_llm", run_type="llm")
     def _call_llm(self, prompt: str, system_prompt: str = None) -> str:
-        """调用 LLM 并返回响应文本"""
+        """调用 LLM 并返回响应文本（支持流式输出）"""
         self._ensure_llm()
         
         messages = []
@@ -70,8 +87,16 @@ class EntityExtractor:
             messages.append(SystemMessage(content=system_prompt))
         messages.append(HumanMessage(content=prompt))
         
-        response = self.llm.invoke(messages)
-        return response.content
+        if self.streaming:
+            # 流式调用
+            tokens = []
+            for token in stream_llm_call(self.llm, messages, on_token=self.on_token):
+                tokens.append(token)
+            return "".join(tokens)
+        else:
+            # 普通调用
+            response = self.llm.invoke(messages)
+            return response.content
     
     def _parse_json_response(self, response: str) -> Any:
         """解析 LLM 返回的 JSON"""
