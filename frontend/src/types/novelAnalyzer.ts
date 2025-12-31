@@ -260,3 +260,104 @@ export interface PhasesState {
   phase4: PhaseStatus;
 }
 
+// ========== 检查点/执行记录类型 ==========
+
+/**
+ * 执行记录摘要（列表项）
+ */
+export interface ExecutionRecordSummary {
+  execution_id: string;
+  source_file?: string;
+  current_phase: string;
+  completed_phases: string[];
+  is_completed: boolean;
+  created_at: string;
+  updated_at: string;
+  error?: string;
+  story_title?: string;     // 故事标题
+  story_summary?: string;   // 故事概要
+}
+
+/**
+ * 执行记录详情
+ */
+export interface ExecutionRecordDetail {
+  execution_id: string;
+  source_file?: string;
+  content_hash?: string;
+  current_phase: string;
+  completed_phases: string[];
+  phase_results: {
+    phase1_highlight?: any;
+    phase1_style?: any;
+    phase2_entities?: any;
+    phase3_aggregated?: any;
+    phase4_storyboard?: any;
+    [key: string]: any;
+  };
+  is_completed: boolean;
+  error?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * 列出执行记录响应
+ */
+export interface CheckpointsListResponse {
+  success: boolean;
+  message: string;
+  data: ExecutionRecordSummary[];
+  total: number;
+}
+
+/**
+ * 获取执行记录详情响应
+ */
+export interface CheckpointDetailResponse {
+  success: boolean;
+  message: string;
+  data: ExecutionRecordDetail;
+}
+
+/**
+ * 恢复执行请求
+ */
+export interface CheckpointResumeRequest {
+  execution_id: string;
+  content?: string;
+}
+
+/**
+ * 恢复执行响应
+ */
+export interface CheckpointResumeResponse {
+  success: boolean;
+  message: string;
+  task_id?: string;
+}
+
+/**
+ * 删除执行记录响应
+ */
+export interface CheckpointDeleteResponse {
+  success: boolean;
+  message: string;
+}
+
+/**
+ * 清理执行记录请求
+ */
+export interface CheckpointCleanupRequest {
+  older_than_days: number;
+}
+
+/**
+ * 清理执行记录响应
+ */
+export interface CheckpointCleanupResponse {
+  success: boolean;
+  message: string;
+  cleaned_count: number;
+}
+

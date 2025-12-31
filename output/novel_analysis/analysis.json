@@ -1,32 +1,145 @@
 {
-  "synopsis": null,
-  "art_style": {
-    "base_style": "国风半写实",
-    "style_keywords": [
-      "国风半写实"
-    ],
-    "detailed_prompt": "整体采用国风半写实插画风格，融合江南温婉与侠义热血的双重氛围基调，日常场景以低饱和暖调水墨色彩营造雅致感，高潮场景运用中等对比度侧光增强戏剧张力。主色调以黛瓦灰、米白、赭石暖棕构建江南水乡底色，行侠与公堂场景点缀朱砂红、石青等高饱和正色突出正邪冲突。人物面部着重刻画情绪变化：张三英气硬朗的少年侠气，小红前期愁容满面后期明媚舒展，恶霸面露凶相的蛮横，县令威严公正的神态，精准传递角色特质。",
-    "mood": "前期略带紧张，整体热血正义，后期温馨圆满",
-    "genre": "历史武侠"
+  "synopsis": {
+    "title": "石村晨歌",
+    "genre": "玄幻、蛮荒求生",
+    "summary": "苍莽山脉中的石村生存环境极端恶劣，史前荒兽、太古遗种横行，村民每日清晨集体锻体以获取活命本钱。晨练队伍中混进了刚学会走路的小不点，他奶声奶气效仿大孩子动作，歪歪扭扭憨态可掬，缓和了原本严肃的锻体氛围。小不点自幼失去父母，靠百兽奶长大，面对大孩子的取笑毫不在意。早饭过后，老人们讨论深夜频繁有巨兽路过的异常，推测大荒深处出现异变甚至可能诞生山宝，但深知自身无力涉足山脉核心区域。因食物匮乏难以支撑孩子成长，狩猎头领石林虎不顾夜间危险，提出白天进山狩猎。最后，全村青壮年在老族长带领下，对着村头雷击木祭灵，祈祷狩猎平安归来。",
+    "core_conflict": "石村村民在蛮荒险恶的生存环境下，既要应对食物匮乏的生存刚需，又要直面大荒异变带来的未知危机，必须在风险中寻找生机",
+    "themes": [
+      "小不点",
+      "老族长石云峰",
+      "狩猎头领石林虎"
+    ]
   },
-  "highlights": [],
+  "art_style": {
+    "base_style": "宫崎骏",
+    "style_keywords": [
+      "宫崎骏"
+    ],
+    "detailed_prompt": "宫崎骏风格（温暖柔和的色彩，细腻的场景描绘，充满想象力的奇幻元素，治愈系氛围）",
+    "mood": "温暖治愈为主，兼具热血励志与轻松幽默",
+    "genre": "东方蛮荒玄幻"
+  },
+  "highlights": [
+    {
+      "index": 1,
+      "title": "朝霞下的奶萌混练日常",
+      "description": "将蛮荒求生的硬核锻体场景，与奶娃混练的反差感结合，用细节营造出治愈又鲜活的村落日常氛围，打破了蛮荒题材的单一沉重感",
+      "type": "visual"
+    },
+    {
+      "index": 2,
+      "title": "",
+      "description": "通过老人们的对话，展现出石村村民在生存困境中的清醒认知，将对山宝的渴望与自身实力的落差形成强烈对比，凸显蛮荒求生的残酷现实",
+      "type": "visual"
+    },
+    {
+      "index": 3,
+      "title": "雷击木下的信仰之光",
+      "description": "将村民的精神信仰具象化，在未知危险面前，祭灵祈祷成为凝聚全村的精神支柱，展现石村的人文温度",
+      "type": "visual"
+    }
+  ],
   "entities": {
     "characters": [
       {
-        "elementId": "7979447331266221152",
+        "elementId": "8992232617402190149",
         "elementType": "CHARACTER",
         "transStatus": "PENDING",
-        "transId": "1822242220437034364",
+        "transId": "8564948898106660819",
         "elementUrl": "",
         "elementCtx": {
-          "name": "张三",
-          "tone": "坚毅仗义的游侠少年",
-          "style": "国风半写实",
+          "name": "小不点",
+          "tone": "憨态可掬的懵懂小顽童",
+          "style": "宫崎骏",
           "gender": "男性",
           "images": {
             "frontPath": ""
           },
-          "prompt": "国风半写实。全景，正面拍摄，男性，青年，亚洲人，高束马尾，黑色发色。服饰穿搭：青色传统游侠劲装，腰间系黑色布带，斜挎木质剑鞘配长剑，脚蹬黑色粗布布鞋。其他：眼神锐利坚毅，面容俊朗英气。姿态：站立。简单背景。",
+          "prompt": "宫崎骏。全景，正面拍摄，男性，儿童，亚洲人，短发，黑色发色。服饰穿搭：围着柔软的浅棕色兽皮肚兜。其他：白嫩如白瓷娃娃，大眼睛乌溜溜转动，嘴角残留奶渍，动作歪歪扭扭憨态可掬。姿态：站立。简单背景。",
+          "ageGroup": "儿童",
+          "sourceId": 0,
+          "sourceType": 0,
+          "characterType": "human",
+          "imageSourceType": 0,
+          "dramaCharacterId": 0,
+          "dramaCharacterImageId": 0,
+          "toneAudioUrl": "",
+          "toneId": 0,
+          "planCharacterId": "",
+          "consistencyFlag": false
+        }
+      },
+      {
+        "elementId": "1035072479566818172",
+        "elementType": "CHARACTER",
+        "transStatus": "PENDING",
+        "transId": "7424940495837784461",
+        "elementUrl": "",
+        "elementCtx": {
+          "name": "晨练指导教头",
+          "tone": "严肃认真的锻体教头",
+          "style": "宫崎骏",
+          "gender": "男性",
+          "images": {
+            "frontPath": ""
+          },
+          "prompt": "宫崎骏。全景，正面拍摄，男性，中年，亚洲人，披散长发，黑色发色。服饰穿搭：贴身剪裁的深棕色兽皮衣。其他：古铜色皮肤肌体强健如虎豹，眼眸炯炯有神，神色严肃威严。姿态：站立。简单背景。",
+          "ageGroup": "中年",
+          "sourceId": 0,
+          "sourceType": 0,
+          "characterType": "human",
+          "imageSourceType": 0,
+          "dramaCharacterId": 0,
+          "dramaCharacterImageId": 0,
+          "toneAudioUrl": "",
+          "toneId": 0,
+          "planCharacterId": "",
+          "consistencyFlag": false
+        }
+      },
+      {
+        "elementId": "7705679342536587563",
+        "elementType": "CHARACTER",
+        "transStatus": "PENDING",
+        "transId": "7082093545975474964",
+        "elementUrl": "",
+        "elementCtx": {
+          "name": "石云峰",
+          "tone": "和蔼慈祥的老族长",
+          "style": "宫崎骏",
+          "gender": "男性",
+          "images": {
+            "frontPath": ""
+          },
+          "prompt": "宫崎骏。全景，正面拍摄，男性，老年，亚洲人，须发皆白，白色发色。服饰穿搭：粗布拼接兽皮的宽松长袍。其他：脸上带着岁月皱纹，精气神充足，笑容和蔼可亲。姿态：站立。简单背景。",
+          "ageGroup": "老年",
+          "sourceId": 0,
+          "sourceType": 0,
+          "characterType": "human",
+          "imageSourceType": 0,
+          "dramaCharacterId": 0,
+          "dramaCharacterImageId": 0,
+          "toneAudioUrl": "",
+          "toneId": 0,
+          "planCharacterId": "",
+          "consistencyFlag": false
+        }
+      },
+      {
+        "elementId": "4078443295809645006",
+        "elementType": "CHARACTER",
+        "transStatus": "PENDING",
+        "transId": "3635995141726086396",
+        "elementUrl": "",
+        "elementCtx": {
+          "name": "石林虎",
+          "tone": "坚毅可靠的狩猎头领",
+          "style": "宫崎骏",
+          "gender": "男性",
+          "images": {
+            "frontPath": ""
+          },
+          "prompt": "宫崎骏。全景，正面拍摄，男性，青年，亚洲人，短发，黑色发色。服饰穿搭：下半身围着深褐色兽皮战裙，上半身赤裸。其他：两米多高如人熊般壮硕，古铜色肌肉如蛇蟒游动，背着三百余斤阔剑神色坚毅。姿态：站立。简单背景。",
           "ageGroup": "青年",
           "sourceId": 0,
           "sourceType": 0,
@@ -41,80 +154,24 @@
         }
       },
       {
-        "elementId": "487331259961757869",
+        "elementId": "8888596619887813680",
         "elementType": "CHARACTER",
         "transStatus": "PENDING",
-        "transId": "6571715911897379930",
+        "transId": "4429444359089877177",
         "elementUrl": "",
         "elementCtx": {
-          "name": "小红",
-          "tone": "温柔娇俏的富商之女",
-          "style": "国风半写实",
-          "gender": "女性",
+          "name": "五色雀",
+          "tone": "灵动小巧的彩雀",
+          "style": "宫崎骏",
+          "gender": "无",
           "images": {
             "frontPath": ""
           },
-          "prompt": "国风半写实。全景，正面拍摄，女性，青少年，亚洲人，双丫髻，黑色发色。服饰穿搭：粉色交领襦裙，裙摆绣着浅白色小花，外披浅粉色薄款披帛，脚蹬绣花木屐。其他：眼神柔和带感激，面容娇俏清秀。姿态：站立。简单背景。",
-          "ageGroup": "青少年",
+          "prompt": "宫崎骏。全景，正面拍摄，无性别，无年龄，禽鸟，彩羽，五色羽毛。服饰穿搭：无。其他：灵动小巧，蹦跳轻盈惹人追逐。姿态：站立。简单背景。",
+          "ageGroup": "无",
           "sourceId": 0,
           "sourceType": 0,
-          "characterType": "human",
-          "imageSourceType": 0,
-          "dramaCharacterId": 0,
-          "dramaCharacterImageId": 0,
-          "toneAudioUrl": "",
-          "toneId": 0,
-          "planCharacterId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "558606922170298334",
-        "elementType": "CHARACTER",
-        "transStatus": "PENDING",
-        "transId": "9932696248426354849",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "恶霸",
-          "tone": "凶横阴鸷的地方恶徒",
-          "style": "国风半写实",
-          "gender": "男性",
-          "images": {
-            "frontPath": ""
-          },
-          "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，油头后梳，黑色发色。服饰穿搭：藏青色织金锦缎长袍，腰间挂着羊脂白玉佩，脚蹬厚底云头鞋。其他：面露凶横，眼神阴鸷，体态肥胖臃肿。姿态：站立。简单背景。",
-          "ageGroup": "中年",
-          "sourceId": 0,
-          "sourceType": 0,
-          "characterType": "human",
-          "imageSourceType": 0,
-          "dramaCharacterId": 0,
-          "dramaCharacterImageId": 0,
-          "toneAudioUrl": "",
-          "toneId": 0,
-          "planCharacterId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "3139114131789165333",
-        "elementType": "CHARACTER",
-        "transStatus": "PENDING",
-        "transId": "1923454266552010296",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "富商",
-          "tone": "温和憔悴的受害富商",
-          "style": "国风半写实",
-          "gender": "男性",
-          "images": {
-            "frontPath": ""
-          },
-          "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，束发戴玉冠，黑色发色。服饰穿搭：宝蓝色绸缎长衫，腰间系素色丝绦，脚蹬黑色布鞋。其他：面容温和略带憔悴，身形略显消瘦。姿态：站立。简单背景。",
-          "ageGroup": "中年",
-          "sourceId": 0,
-          "sourceType": 0,
-          "characterType": "human",
+          "characterType": "creature",
           "imageSourceType": 0,
           "dramaCharacterId": 0,
           "dramaCharacterImageId": 0,
@@ -127,16 +184,16 @@
     ],
     "scenes": [
       {
-        "elementId": "8829526921597313925",
+        "elementId": "1934680668875140507",
         "elementType": "SCENE",
         "transStatus": "PENDING",
-        "transId": "7178974890241792667",
+        "transId": "7207257834911717641",
         "elementUrl": "",
         "elementCtx": {
-          "name": "江南水乡街头",
+          "name": "石村晨练空地",
           "image": "",
-          "style": "国风半写实",
-          "prompt": "国风半写实。明朝嘉靖年间的江南水乡街头，青石板路蜿蜒延伸，两侧是白墙黑瓦的临街商铺与临水民居，河道旁停泊着乌篷小船。光影效果：午后柔和的自然光，色调描述：清新淡雅的水墨色调。环境细节：石桥横跨河道，岸边摆着竹制小摊，挂着写着字号的布幌子，水面泛着细碎波光。氛围描述：市井烟火气浓厚，带着江南水乡温婉宁静的日常氛围。",
+          "style": "宫崎骏治愈系乡村古风",
+          "prompt": "宫崎骏。苍莽巍峨群山环抱的石村清晨空地，数十个孩子迎着朝霞哼哈锻体。光影效果：清晨暖金色朝霞如碎金般洒落在地面和人身。色调描述：暖橙霞光与青绿山林交织的柔和治愈色调。环境细节：歪歪扭扭混在队伍里的小不点，中年教头严肃指点，老人盘坐巨石吞吐天精，壮汉挥舞骨棒阔剑风声如雷。氛围描述：既有锻体的严肃感又带着孩童嬉闹的轻松温馨。",
           "sourceId": 0,
           "sourceType": 0,
           "dramaSceneId": 0,
@@ -147,16 +204,16 @@
         }
       },
       {
-        "elementId": "9420651042402236100",
+        "elementId": "6301464415969007567",
         "elementType": "SCENE",
         "transStatus": "PENDING",
-        "transId": "1672027680623241386",
+        "transId": "5427124326196584382",
         "elementUrl": "",
         "elementCtx": {
-          "name": "富商宅院客厅",
+          "name": "石云峰族长院落",
           "image": "",
-          "style": "国风半写实",
-          "prompt": "国风半写实。明朝富商宅院的中式客厅，红木雕花桌椅整齐摆放，案几上摆着青瓷花瓶与卷轴书画，墙面挂着山水字画。光影效果：柔和自然光透过雕花窗棂洒入地面，形成错落的光影纹路，色调描述：沉稳雅致的深木色搭配浅米色墙面。环境细节：地面铺着木质地板，角落摆放着盆栽翠竹，案几旁立着落地宫灯。氛围描述：典雅庄重，带着世家宅院的静谧氛围。",
+          "style": "宫崎骏质朴乡村院落画风",
+          "prompt": "宫崎骏。巨石堆砌的古朴乡村院落，紧挨着焦黑粗壮的雷击老柳树。光影效果：清晨柔光洒满小院每个角落。色调描述：暖棕石墙与浅绿草木交织的自然质朴色调。环境细节：灶台陶罐熬煮着飘着药草香的兽奶，小不点捧着陶罐吸兽奶，几名白发老人围坐讨论要事。氛围描述：宁静祥和的原始乡村日常氛围。",
           "sourceId": 0,
           "sourceType": 0,
           "dramaSceneId": 0,
@@ -167,36 +224,16 @@
         }
       },
       {
-        "elementId": "6273521164234112848",
+        "elementId": "351698565961405308",
         "elementType": "SCENE",
         "transStatus": "PENDING",
-        "transId": "7222156849042596468",
+        "transId": "2026303091543410788",
         "elementUrl": "",
         "elementCtx": {
-          "name": "县衙公堂",
+          "name": "石村狩猎祭祀雷击木",
           "image": "",
-          "style": "国风半写实",
-          "prompt": "国风半写实。明朝县衙公堂，正中央摆着县令的雕花公案，上方挂着鎏金的\"明镜高悬\"牌匾，两侧站着持水火棍的衙役。光影效果：庄严肃穆的顶光，色调描述：偏冷的深木色为主，点缀红色官印与衙役服饰的红色。环境细节：公案上摆着惊堂木、笔墨纸砚与堆叠的卷宗，地面铺着青石板。氛围描述：威严肃穆，带着官场的正式严肃氛围。",
-          "sourceId": 0,
-          "sourceType": 0,
-          "dramaSceneId": 0,
-          "imageSourceType": 0,
-          "dramaSceneImageId": 0,
-          "planSceneId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "713621473286134317",
-        "elementType": "SCENE",
-        "transStatus": "PENDING",
-        "transId": "5958735657358403639",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "江南水乡婚后临水宅院",
-          "image": "",
-          "style": "国风半写实",
-          "prompt": "国风半写实。明朝江南水乡的临水宅院，白墙黑瓦的民居依河而建，院中小花园种着盛放的荷花，屋前木质回廊延伸至河道旁。光影效果：清晨柔和的暖光，色调描述：清新明亮的浅色调搭配荷花的粉色与荷叶的绿色。环境细节：回廊上摆着竹制桌椅，河道上飘着薄薄的水雾，水面倒映着白墙黑瓦。氛围描述：温馨祥和，带着江南水乡的闲适幸福氛围。",
+          "style": "宫崎骏神圣原始祈福画风",
+          "prompt": "宫崎骏。石村村头的焦黑粗壮雷击老柳树，数十名青壮年壮汉在此集合祈福。光影效果：清晨柔和天光笼罩整个祭祀场地。色调描述：肃穆暖灰与山林青绿交织的神圣色调。环境细节：壮汉背着骨棒阔剑神色虔诚，老族长石云峰带头对着老柳树祈祷。氛围描述：带着原始部落淳朴敬畏感的祈福氛围。",
           "sourceId": 0,
           "sourceType": 0,
           "dramaSceneId": 0,
@@ -207,39 +244,42 @@
         }
       }
     ],
-    "character_count": 4,
-    "scene_count": 4
+    "character_count": 5,
+    "scene_count": 3
   },
   "storyboard": {
     "storyboard": {
       "scenes": [
         {
           "sceneId": 1,
-          "sceneName": "水乡路见不平",
-          "location": "江南水乡临河青石板路",
-          "timeOfDay": "上午",
-          "description": "黛瓦白墙的江南水乡临河街道，河面上飘着乌篷船，石板路上行人寥寥，阳光透过柳树洒下斑驳光影",
-          "atmosphere": "紧张侠义、路见不平",
+          "sceneName": "迎霞晨练",
+          "location": "石村村前空地",
+          "timeOfDay": "清晨",
+          "description": "苍莽山脉环绕的石村空地，朝霞如碎金洒满大地，孩子们列队锻体，中年教头认真指点",
+          "atmosphere": "严肃庄重又暗藏童真暖意",
           "shots": [
             {
               "shotNumber": 1,
-              "shotType": "大远景镜头",
+              "shotType": "大远景鸟瞰镜头",
               "camera": {
                 "angle": "鸟瞰",
                 "movement": "静止镜头"
               },
-              "characters": [],
-              "composition": "江南水乡全景构图，青石板路沿河蜿蜒，乌篷船在河面缓缓划过，柳树垂落河面",
+              "characters": [
+                "晨练指导教头",
+                "小不点"
+              ],
+              "composition": "石村嵌在苍莽群山之间，村前空地的孩子队列如星点，朝霞金辉覆盖整个村落与山脉",
               "dialogues": [
                 {
                   "type": "narration",
                   "speaker": "旁白",
-                  "text": "嘉靖年间江南水乡，少年游侠张三仗剑而行"
+                  "text": "石村，位于苍莽山脉中，清晨朝霞灿灿，孩子们正在迎霞锻体"
                 }
               ],
               "prompts": {
-                "image": "大远景，鸟瞰视角，柔和自然光，江南水乡临河青石板路全景，黛瓦白墙搭配浅绿垂柳，河面飘着乌篷船，低饱和暖调水墨国风半写实风格，氛围悠然暗藏紧张",
-                "video": "镜头静止，乌篷船缓慢划过河面，柳树枝条随风轻摆"
+                "image": "大远景鸟瞰，柔和朝霞金辉，石村嵌在苍莽翠绿山脉间，村前空地孩子列队晨练，宫崎骏温暖治愈风格，细腻山野场景，奇幻洪荒氛围",
+                "video": "静止鸟瞰镜头，朝霞光线缓缓在山坳间铺展，孩子们的身影在晨光中逐渐清晰"
               }
             },
             {
@@ -247,116 +287,138 @@
               "shotType": "中景镜头",
               "camera": {
                 "angle": "平视",
-                "movement": "跟拍镜头"
+                "movement": "静止镜头"
               },
               "characters": [
-                "恶霸",
-                "小红"
+                "晨练指导教头"
               ],
-              "composition": "恶霸带着家仆推搡小红，小红踉跄后退险些跌入河中，恶霸面露凶横",
+              "composition": "@晨练指导教头#站在队列前方，神色严肃训话，古铜色肌肉紧绷，兽皮衣贴身利落",
               "dialogues": [
                 {
                   "type": "dialogue",
-                  "speaker": "恶霸",
-                  "text": "小娘子，跟爷回去享福吧！"
+                  "speaker": "晨练指导教头",
+                  "text": "太阳初升，生之气最盛，迎霞锻体充盈生机，将来才能在山脉中有活命本钱"
                 }
               ],
               "prompts": {
-                "image": "中景，平视视角，侧光突出正邪对比，@恶霸#推搡@小红#，小红面露惊恐后退，背景是水乡石板路，国风半写实风格，氛围紧张",
-                "video": "镜头跟拍恶霸动作，恶霸伸手抓向小红，小红躲闪后退"
+                "image": "中景平视，朝霞柔光，@晨练指导教头#严肃训话，身后是列队的孩子，宫崎骏风格暖色调，古铜色皮肤细节清晰",
+                "video": "静止镜头，教头严肃开口，身体微微前倾，目光扫过队列"
               }
             },
             {
               "shotNumber": 3,
-              "shotType": "特写镜头",
+              "shotType": "中近景镜头",
               "camera": {
-                "angle": "仰拍",
-                "movement": "静止镜头"
+                "angle": "平视",
+                "movement": "跟拍镜头"
               },
               "characters": [
-                "张三"
+                "小不点"
               ],
-              "composition": "张三拔剑出鞘的特写，剑刃反光，眼神锐利坚毅",
+              "composition": "@小不点#混在队列末尾，歪歪扭扭挥手臂，嘴角残留奶渍，走神慢半拍回应",
               "dialogues": [
                 {
                   "type": "dialogue",
-                  "speaker": "张三",
-                  "text": "光天化日，竟敢强抢民女！"
+                  "speaker": "小不点",
+                  "text": "明白呀"
                 }
               ],
               "prompts": {
-                "image": "特写，仰拍视角，侧光打亮剑刃与张三面部，@张三#拔剑出鞘，眼神锐利，国风半写实风格，氛围激昂侠义",
-                "video": "镜头静止，剑刃出鞘瞬间反光闪过，张三眼神坚定"
+                "image": "中近景平视，暖光洒在@小不点#白嫩的脸上，奶渍清晰可见，动作憨态可掬，宫崎骏治愈风格，柔和色彩",
+                "video": "跟拍小不点的动作，他歪歪扭扭挥手臂，奶声奶气回应时小脑袋晃了晃"
               }
             },
             {
               "shotNumber": 4,
+              "shotType": "远景仰拍镜头",
+              "camera": {
+                "angle": "仰拍",
+                "movement": "摇镜头"
+              },
+              "characters": [],
+              "composition": "苍莽山峰上荒兽剪影吞月而啸，天空掠过巨翼投下大片阴影，洪荒感拉满",
+              "dialogues": [
+                {
+                  "type": "narration",
+                  "speaker": "旁白",
+                  "text": "山中多史前生物出没，荒兽毒虫异常可怖"
+                }
+              ],
+              "prompts": {
+                "image": "远景仰拍，柔和朝霞背景，山峰上荒兽剪影，天空巨翼掠过投下阴影，宫崎骏奇幻风格，暗色调对比暖光",
+                "video": "摇镜头从山峰移向天空，巨翼缓缓划过，阴影在地面移动"
+              }
+            },
+            {
+              "shotNumber": 5,
               "shotType": "中景镜头",
               "camera": {
-                "angle": "越肩视角（张三）",
+                "angle": "平视",
                 "movement": "静止镜头"
               },
-              "characters": [
-                "张三",
-                "小红"
-              ],
-              "composition": "张三挡在小红身前，小红躲在身后面露感激，恶霸愣在原地",
+              "characters": [],
+              "composition": "成年男子在旁侧场地挥白骨大棒阔剑，肌肉隆起如蛇蟒游动，风声如雷，老人盘坐巨石吞吐天精",
               "dialogues": [],
               "prompts": {
-                "image": "中景，越肩视角，侧光突出张三背影，@张三#挡在@小红#身前，小红眼神柔和带感激，国风半写实风格，氛围安稳",
-                "video": "镜头静止，张三稳稳站立挡在小红身前，小红微微低头面露感激"
+                "image": "中景平视，暖光下成年男子古铜色肌肉线条清晰，挥骨棒带动气流，宫崎骏写实细腻风格，力量感十足",
+                "video": "静止镜头，成年男子挥棒动作连贯，肌肉随动作起伏"
               }
             }
           ]
         },
         {
           "sceneId": 2,
-          "sceneName": "深宅诉冤",
-          "location": "富商雅致宅院客厅",
-          "timeOfDay": "下午",
-          "description": "江南富商宅院的木质客厅，摆放着红木桌椅，窗边摆着青瓷花瓶插着白梅，光线柔和",
-          "atmosphere": "悲伤恳切、坚定决绝",
+          "sceneName": "追逐五色雀",
+          "location": "村前空地边缘",
+          "timeOfDay": "清晨",
+          "description": "晨练结束孩子们四散，小不点追逐五色雀摔屁墩儿也不哭",
+          "atmosphere": "活泼童真",
           "shots": [
             {
               "shotNumber": 1,
-              "shotType": "远景镜头",
+              "shotType": "中景推镜头",
               "camera": {
                 "angle": "平视",
                 "movement": "推镜头"
               },
               "characters": [
-                "张三",
-                "小红"
+                "晨练指导教头"
               ],
-              "composition": "小红带着张三走进宅院客厅，富商端坐主位面露憔悴",
-              "dialogues": [],
+              "composition": "@晨练指导教头#喊收功，孩子们欢呼着四散跑开",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "晨练指导教头",
+                  "text": "好了，收功！"
+                }
+              ],
               "prompts": {
-                "image": "远景，平视推镜，暖调柔光，@小红#带@张三#走进富商宅院客厅，@富商#端坐主位，国风半写实风格，氛围悲伤",
-                "video": "镜头缓慢推近，画面聚焦到富商憔悴的面容"
+                "image": "中景推镜头，暖光下孩子们欢呼四散，教头站在原地，宫崎骏明亮活泼风格",
+                "video": "推镜头聚焦教头喊收功的瞬间，孩子们从镜头前跑过"
               }
             },
             {
               "shotNumber": 2,
-              "shotType": "中景镜头",
+              "shotType": "近景跟拍镜头",
               "camera": {
                 "angle": "平视",
-                "movement": "静止镜头"
+                "movement": "跟拍镜头"
               },
               "characters": [
-                "富商",
-                "张三"
+                "小不点",
+                "五色雀"
               ],
-              "composition": "富商握住张三的手诉说冤屈，眼神带着恳求",
+              "composition": "@小不点#一屁股坐地上喘气，看到@五色雀#蹦跳立刻爬起来追",
               "dialogues": [
                 {
                   "type": "dialogue",
-                  "speaker": "富商",
-                  "text": "侠士，求您为我讨回公道！"
+                  "speaker": "小不点",
+                  "text": "咿呀，呼……跑不动了。"
                 }
               ],
               "prompts": {
-                "image": "中景，平视视角，暖调柔光，@富商#握住@张三#的手诉说冤屈，面容憔悴，国风半写实风格，氛围恳切",
-                "video": "镜头静止，富商微微哽咽诉说，张三认真倾听"
+                "image": "近景跟拍，@小不点#气喘吁吁的小脸，@五色雀#灵动蹦跳，宫崎骏治愈童真风格",
+                "video": "跟拍小不点从坐起到追五色雀的动作，脚步踉跄"
               }
             },
             {
@@ -367,297 +429,212 @@
                 "movement": "静止镜头"
               },
               "characters": [
-                "张三"
+                "小不点"
               ],
-              "composition": "张三握拳的特写，指节发白，眼神坚定",
-              "dialogues": [
-                {
-                  "type": "dialogue",
-                  "speaker": "张三",
-                  "text": "老伯放心，我定将恶霸绳之以法！"
-                }
-              ],
+              "composition": "@小不点#摔屁墩儿，气呼呼鼓着脸爬起来，没哭",
+              "dialogues": [],
               "prompts": {
-                "image": "特写，平视视角，侧光打亮拳头，@张三#握拳的手，指节发白，国风半写实风格，氛围坚定",
-                "video": "镜头静止，张三握拳微微用力，眼神坚毅"
+                "image": "特写平视，@小不点#气鼓鼓的小脸，眼角没泪，宫崎骏柔和色彩",
+                "video": "静止特写，小不点爬起来拍掉身上土，气呼呼跺了下脚"
               }
             }
           ]
         },
         {
           "sceneId": 3,
-          "sceneName": "夜探取证",
-          "location": "恶霸府邸后巷",
-          "timeOfDay": "傍晚",
-          "description": "恶霸府邸阴暗后巷，墙面爬着青苔，巷口挂着昏黄灯笼，阴影密布",
-          "atmosphere": "隐秘紧张",
+          "sceneName": "石云峰喊小不点吃奶",
+          "location": "石云峰巨石院落",
+          "timeOfDay": "清晨早饭时间",
+          "description": "石云峰熬兽奶喊小不点，大孩子起哄，小不点憨笑喝奶",
+          "atmosphere": "温暖治愈",
           "shots": [
             {
               "shotNumber": 1,
-              "shotType": "远景镜头",
+              "shotType": "中景俯拍镜头",
               "camera": {
                 "angle": "俯拍",
                 "movement": "静止镜头"
               },
               "characters": [
-                "张三"
+                "石云峰"
               ],
-              "composition": "张三躲在巷口阴影里，观察恶霸府邸后门动静",
+              "composition": "@石云峰#在灶台前熬兽奶，加药草用木勺搅动，陶罐内白色汁液沸腾奶香弥漫",
               "dialogues": [],
               "prompts": {
-                "image": "远景，俯拍视角，昏暗灯笼光，@张三#躲在巷口阴影里，背景是恶霸府邸后门，国风半写实风格，氛围隐秘",
-                "video": "镜头静止，张三在阴影里微微探头观察"
+                "image": "中景俯拍，@石云峰#熬煮兽奶，灶台冒着热气，宫崎骏暖色调治愈风格，细节细腻",
+                "video": "静止俯拍镜头，陶罐内奶液翻滚，石云峰缓慢搅动木勺"
               }
             },
             {
               "shotNumber": 2,
               "shotType": "中近景镜头",
               "camera": {
-                "angle": "主观视角（张三）",
-                "movement": "跟拍镜头"
+                "angle": "平视",
+                "movement": "静止镜头"
               },
               "characters": [
-                "恶霸"
+                "石云峰",
+                "小不点"
               ],
-              "composition": "恶霸和师爷在后门勾结交谈，偷偷传递银票",
-              "dialogues": [],
+              "composition": "@小不点#跑回来气喘吁吁坐地上，@石云峰#喊他过来吃东西",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "石云峰",
+                  "text": "小不点，过来吃东西。"
+                }
+              ],
               "prompts": {
-                "image": "中近景，主观视角，昏暗侧光，@恶霸#和师爷传递银票交谈，国风半写实风格，氛围紧张",
-                "video": "镜头跟拍恶霸动作，师爷将银票塞进恶霸手中"
+                "image": "中近景平视，@石云峰#笑着喊小不点，小不点喘着气坐地上，宫崎骏温暖风格",
+                "video": "静止镜头，石云峰招手喊小不点，小不点抬头看他"
               }
             },
             {
               "shotNumber": 3,
-              "shotType": "特写镜头",
-              "camera": {
-                "angle": "平视",
-                "movement": "静止镜头"
-              },
-              "characters": [
-                "张三"
-              ],
-              "composition": "张三将偷拿到的罪证塞进怀中，动作利落",
-              "dialogues": [],
-              "prompts": {
-                "image": "特写，平视视角，暗光打亮手部，@张三#将罪证塞进怀中，国风半写实风格，氛围紧张",
-                "video": "镜头静止，张三快速将罪证藏好"
-              }
-            }
-          ]
-        },
-        {
-          "sceneId": 4,
-          "sceneName": "公堂对峙",
-          "location": "县衙公堂",
-          "timeOfDay": "正午",
-          "description": "县衙公堂庄严肃穆，县令端坐公案后，两侧站着衙役，堂前摆放惊堂木",
-          "atmosphere": "严肃激昂",
-          "shots": [
-            {
-              "shotNumber": 1,
-              "shotType": "大远景镜头",
-              "camera": {
-                "angle": "平视",
-                "movement": "静止镜头"
-              },
-              "characters": [
-                "县令",
-                "恶霸"
-              ],
-              "composition": "公堂全貌，县令端坐，恶霸嚣张站在堂前",
-              "dialogues": [
-                {
-                  "type": "dialogue",
-                  "speaker": "恶霸",
-                  "text": "污蔑！张三你这刁民竟敢污蔑本官！"
-                }
-              ],
-              "prompts": {
-                "image": "大远景，平视视角，明亮正午光，公堂全貌，县令端坐，@恶霸#嚣张站立，国风半写实风格，氛围严肃",
-                "video": "镜头静止，恶霸拍着胸口叫嚣"
-              }
-            },
-            {
-              "shotNumber": 2,
-              "shotType": "中景镜头",
-              "camera": {
-                "angle": "越肩视角（县令）",
-                "movement": "静止镜头"
-              },
-              "characters": [
-                "张三"
-              ],
-              "composition": "张三将罪证呈给县令，眼神坚定",
-              "dialogues": [
-                {
-                  "type": "dialogue",
-                  "speaker": "张三",
-                  "text": "大人，这就是恶霸勾结官府欺压百姓的证据！"
-                }
-              ],
-              "prompts": {
-                "image": "中景，越肩视角，侧光突出证据，@张三#呈上证物，眼神坚定，国风半写实风格，氛围激昂",
-                "video": "镜头静止，张三双手将证据递到公案前"
-              }
-            },
-            {
-              "shotNumber": 3,
-              "shotType": "特写镜头",
-              "camera": {
-                "angle": "平视",
-                "movement": "静止镜头"
-              },
-              "characters": [
-                "恶霸"
-              ],
-              "composition": "恶霸惊慌失措的表情，额头冒汗",
-              "dialogues": [],
-              "prompts": {
-                "image": "特写，平视视角，侧光打亮面部，@恶霸#惊慌失措的表情，额头冒汗，国风半写实风格，氛围慌乱",
-                "video": "镜头静止，恶霸眼神躲闪，额头冒出冷汗"
-              }
-            },
-            {
-              "shotNumber": 4,
-              "shotType": "中景镜头",
-              "camera": {
-                "angle": "平视",
-                "movement": "静止镜头"
-              },
-              "characters": [
-                "县令",
-                "恶霸"
-              ],
-              "composition": "县令惊堂木一拍，下令衙役拿下恶霸",
-              "dialogues": [
-                {
-                  "type": "dialogue",
-                  "speaker": "县令",
-                  "text": "大胆恶贼，还不束手就擒！"
-                }
-              ],
-              "prompts": {
-                "image": "中景，平视视角，明亮光效，县令拍惊堂木，衙役拿下@恶霸#，国风半写实风格，氛围威严",
-                "video": "镜头静止，县令拍下惊堂木，衙役上前按住恶霸"
-              }
-            },
-            {
-              "shotNumber": 5,
               "shotType": "近景镜头",
               "camera": {
                 "angle": "平视",
                 "movement": "静止镜头"
               },
               "characters": [
-                "小红",
-                "张三"
+                "石云峰"
               ],
-              "composition": "小红看向张三眼神含情脉脉，富商在旁激动落泪",
-              "dialogues": [],
-              "prompts": {
-                "image": "近景，平视视角，暖调柔光，@小红#看向@张三#眼神含情，富商在旁落泪，国风半写实风格，氛围温馨",
-                "video": "镜头静止，小红微微低头面带羞涩，张三回以微笑"
-              }
-            }
-          ]
-        },
-        {
-          "sceneId": 5,
-          "sceneName": "喜结连理",
-          "location": "江南宅院庭院",
-          "timeOfDay": "上午",
-          "description": "江南宅院庭院挂满红灯笼，宾客满堂，庭院中央摆着拜天地的香案",
-          "atmosphere": "喜庆温馨",
-          "shots": [
-            {
-              "shotNumber": 1,
-              "shotType": "大远景镜头",
-              "camera": {
-                "angle": "鸟瞰",
-                "movement": "静止镜头"
-              },
-              "characters": [],
-              "composition": "庭院挂满红灯笼，宾客穿梭，香案摆放在庭院中央",
-              "dialogues": [
-                {
-                  "type": "narration",
-                  "speaker": "旁白",
-                  "text": "数月之后，张三与小红喜结连理"
-                }
-              ],
-              "prompts": {
-                "image": "大远景，鸟瞰视角，明亮正午光，江南宅院庭院挂满红灯笼，宾客满堂，国风半写实风格，氛围喜庆",
-                "video": "镜头静止，宾客穿梭交谈，红灯笼随风轻摆"
-              }
-            },
-            {
-              "shotNumber": 2,
-              "shotType": "中景镜头",
-              "camera": {
-                "angle": "平视",
-                "movement": "静止镜头"
-              },
-              "characters": [
-                "张三",
-                "小红"
-              ],
-              "composition": "张三和小红拜天地，两人面带微笑",
+              "composition": "大孩子起哄喊小不点吃奶，@石云峰#笑骂大孩子",
               "dialogues": [
                 {
                   "type": "dialogue",
-                  "speaker": "司仪",
-                  "text": "一拜天地！"
+                  "speaker": "石云峰",
+                  "text": "你们这群小皮猴子，还不都是从他这个年龄过来的。"
                 }
               ],
               "prompts": {
-                "image": "中景，平视视角，暖调柔光，@张三#与@小红#拜天地，两人面带微笑，国风半写实风格，氛围温馨",
-                "video": "镜头静止，张三和小红弯腰行礼"
+                "image": "近景平视，@石云峰#笑骂的表情，大孩子躲在一旁起哄，宫崎骏活泼风格",
+                "video": "静止镜头，石云峰挥了下手笑骂，大孩子笑着跑开"
               }
             },
             {
-              "shotNumber": 3,
+              "shotNumber": 4,
               "shotType": "特写镜头",
               "camera": {
                 "angle": "平视",
                 "movement": "静止镜头"
               },
               "characters": [
-                "张三",
-                "小红"
+                "小不点"
               ],
-              "composition": "两人交拜时相视而笑的脸，眼神充满爱意",
+              "composition": "@小不点#眯着眼憨笑，用木勺舀奶喝的香甜",
               "dialogues": [],
               "prompts": {
-                "image": "特写，平视视角，暖调柔光，@张三#与@小红#相视而笑，眼神含情，国风半写实风格，氛围甜蜜",
-                "video": "镜头静止，两人对视微笑，眼神充满爱意"
+                "image": "特写平视，@小不点#眯着眼睛憨笑，木勺舀着兽奶，嘴角沾了奶渍，宫崎骏治愈风格",
+                "video": "静止特写，小不点喝了一口奶，满足的眯起眼睛"
               }
             }
           ]
         },
         {
-          "sceneId": 6,
-          "sceneName": "游侠传奇",
-          "location": "江南水乡集市",
-          "timeOfDay": "下午",
-          "description": "水乡集市热闹非凡，小贩叫卖声此起彼伏，河上飘着乌篷船",
-          "atmosphere": "祥和侠义",
+          "sceneId": 4,
+          "sceneName": "长老议事大荒异动",
+          "location": "石云峰巨石院落",
+          "timeOfDay": "上午",
+          "description": "长老们讨论深夜大荒异动，石林虎汇报食物短缺",
+          "atmosphere": "凝重担忧",
           "shots": [
             {
               "shotNumber": 1,
-              "shotType": "大远景镜头",
+              "shotType": "中景镜头",
               "camera": {
                 "angle": "平视",
-                "movement": "摇镜头"
+                "movement": "静止镜头"
               },
               "characters": [
-                "张三",
-                "小红"
+                "石云峰"
               ],
-              "composition": "张三牵着小红的手走过集市，小贩热情招呼",
+              "composition": "几位白发长老围坐，@石云峰#神色凝重讨论深夜异动",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "长老",
+                  "text": "最近不太对劲啊，深夜总是有大家伙路过，动静实在太大了"
+                }
+              ],
+              "prompts": {
+                "image": "中景平视，长老们围坐神色凝重，暖光下氛围凝重，宫崎骏写实风格",
+                "video": "静止镜头，长老们眉头紧锁讨论"
+              }
+            },
+            {
+              "shotNumber": 2,
+              "shotType": "中近景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "推镜头"
+              },
+              "characters": [
+                "石林虎"
+              ],
+              "composition": "@石林虎#走进院落，背着三百余斤阔剑，肌肉如蛇蟒游动",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "石林虎",
+                  "text": "可是食物真的不多了。"
+                }
+              ],
+              "prompts": {
+                "image": "中近景推镜头，@石林虎#高大壮硕，阔剑背在身后，神色坚毅，宫崎骏风格细节清晰",
+                "video": "推镜头聚焦石林虎，他走进院落站定开口"
+              }
+            },
+            {
+              "shotNumber": 3,
+              "shotType": "中景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "石云峰",
+                "石林虎"
+              ],
+              "composition": "@石云峰#皱眉点头，@石林虎#说白天进山小心应该没问题",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "石林虎",
+                  "text": "白天倒是没有什么异常，我带些人出去，小心一点应该没问题。"
+                }
+              ],
+              "prompts": {
+                "image": "中景平视，石云峰和石林虎对话，氛围凝重，宫崎骏风格暖色调",
+                "video": "静止镜头，石林虎坚定开口，石云峰点头同意"
+              }
+            }
+          ]
+        },
+        {
+          "sceneId": 5,
+          "sceneName": "狩猎队祭灵出发",
+          "location": "村头雷击木前",
+          "timeOfDay": "上午",
+          "description": "狩猎队集合祭灵祈祷，石云峰带领众人拜老柳树",
+          "atmosphere": "虔诚庄重",
+          "shots": [
+            {
+              "shotNumber": 1,
+              "shotType": "远景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "石云峰",
+                "石林虎"
+              ],
+              "composition": "几十名青壮年在村头集合，@石云峰#带众人站在雷击木前",
               "dialogues": [],
               "prompts": {
-                "image": "大远景，平视摇镜，暖调柔光，@张三#牵着@小红#走过水乡集市，热闹非凡，国风半写实风格，氛围祥和",
-                "video": "镜头缓慢摇拍，张三和小红牵手走过集市，小贩热情招呼"
+                "image": "远景平视，狩猎队集合在雷击木前，雷击木焦黑巨大，宫崎骏奇幻风格，庄重氛围",
+                "video": "静止镜头，狩猎队整齐站在雷击木前"
               }
             },
             {
@@ -668,42 +645,19 @@
                 "movement": "静止镜头"
               },
               "characters": [
-                "张三"
+                "石云峰"
               ],
-              "composition": "张三出手赶走欺负小贩的地痞，地痞狼狈逃窜",
+              "composition": "@石云峰#对着老柳树认真祈祷，众人低头虔诚祭拜",
               "dialogues": [
                 {
                   "type": "dialogue",
-                  "speaker": "张三",
-                  "text": "光天化日竟敢欺压百姓，滚！"
+                  "speaker": "石云峰",
+                  "text": "祭灵，请保佑族人，让孩子们打到肥美的猎物，平安归来。"
                 }
               ],
               "prompts": {
-                "image": "中景，平视视角，侧光突出侠义感，@张三#出手赶走地痞，地痞狼狈逃窜，国风半写实风格，氛围激昂",
-                "video": "镜头静止，张三伸手抓住地痞手腕，地痞疼得大叫逃窜"
-              }
-            },
-            {
-              "shotNumber": 3,
-              "shotType": "远景镜头",
-              "camera": {
-                "angle": "平视",
-                "movement": "拉镜头"
-              },
-              "characters": [
-                "张三"
-              ],
-              "composition": "张三背着剑消失在巷口，留下传奇背影",
-              "dialogues": [
-                {
-                  "type": "narration",
-                  "speaker": "旁白",
-                  "text": "张三继续行侠仗义，成为江南水乡一代传奇游侠"
-                }
-              ],
-              "prompts": {
-                "image": "远景，平视拉镜，暖调柔光，@张三#背着剑消失在巷口，背影坚毅，国风半写实风格，氛围悠然传奇",
-                "video": "镜头缓慢拉远，张三背影逐渐消失在巷口，集市依旧热闹"
+                "image": "中景平视，@石云峰#虔诚祈祷，众人低头，雷击木柳树枝条垂落，宫崎骏治愈奇幻风格",
+                "video": "静止镜头，石云峰开口祈祷，众人神情肃穆"
               }
             }
           ]

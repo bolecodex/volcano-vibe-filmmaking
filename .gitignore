@@ -34,10 +34,15 @@ data/
 # Novel project output
 my_novel_project/
 
+# Output directory
+output/
+
 # Test output
 tests/output/
 tests/reports/
 
 # Drafts storage (development)
 drafts/
+output/
+
 
