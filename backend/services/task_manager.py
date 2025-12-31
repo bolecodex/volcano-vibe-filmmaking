@@ -409,6 +409,58 @@ class TaskManager:
             }
         })
     
+    def send_phase_start(
+        self,
+        task_id: str,
+        phase: str,
+        message: str
+    ):
+        """
+        发送阶段开始事件到 SSE 订阅者
+        
+        用于通知前端某个分析阶段已开始，前端可以立即显示对应的标题
+        
+        Args:
+            task_id: 任务ID
+            phase: 阶段名称 (phase1, phase2, phase3, phase4)
+            message: 阶段描述信息
+        """
+        self._notify_subscribers(task_id, {
+            "event": "phase_start",
+            "data": {
+                "task_id": task_id,
+                "phase": phase,
+                "message": message,
+                "timestamp": datetime.now().isoformat()
+            }
+        })
+    
+    def send_phase_result(
+        self,
+        task_id: str,
+        phase: str,
+        result: Dict[str, Any]
+    ):
+        """
+        发送阶段结果事件到 SSE 订阅者
+        
+        用于在每个分析阶段完成时推送结构化结果，实现流式展示
+        
+        Args:
+            task_id: 任务ID
+            phase: 阶段名称 (style, entities, storyboard, synopsis)
+            result: 阶段结果数据
+        """
+        self._notify_subscribers(task_id, {
+            "event": "phase_result",
+            "data": {
+                "task_id": task_id,
+                "phase": phase,
+                "result": result,
+                "timestamp": datetime.now().isoformat()
+            }
+        })
+    
     def start_task(self, task_id: str):
         """标记任务开始（同时设置初始心跳时间）"""
         started_at = datetime.now().isoformat()
@@ -628,6 +680,8 @@ def create_orchestrator_callbacks(task_id: str) -> Dict[str, Callable]:
             "on_progress": Callable[[str, str, int], None],  # (phase, message, progress)
             "on_log": Callable[[str], None],                 # (message)
             "on_token": Callable[[str], None],               # (token) - 用于流式输出
+            "on_phase_start": Callable[[str, str], None],    # (phase, message) - 阶段开始回调
+            "on_phase_complete": Callable[[str, Dict], None], # (phase, result) - 阶段完成回调
         }
     """
     manager = get_task_manager()
@@ -649,9 +703,19 @@ def create_orchestrator_callbacks(task_id: str) -> Dict[str, Callable]:
         """流式 token 回调 - 将 token 作为日志发送"""
         manager.send_log(task_id, token, level="stream")
     
+    def on_phase_start(phase: str, message: str):
+        """阶段开始回调 - 通知前端阶段已开始"""
+        manager.send_phase_start(task_id, phase, message)
+    
+    def on_phase_complete(phase: str, result: Dict[str, Any]):
+        """阶段完成回调 - 推送结构化阶段结果"""
+        manager.send_phase_result(task_id, phase, result)
+    
     return {
         "on_progress": on_progress,
         "on_log": on_log,
         "on_token": on_token,
+        "on_phase_start": on_phase_start,
+        "on_phase_complete": on_phase_complete,
     }
 

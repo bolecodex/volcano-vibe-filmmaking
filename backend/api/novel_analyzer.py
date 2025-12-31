@@ -130,6 +130,8 @@ async def _run_analysis_task(
             on_progress=callbacks["on_progress"],
             on_log=callbacks["on_log"],
             on_token=callbacks["on_token"],
+            on_phase_start=callbacks["on_phase_start"],
+            on_phase_complete=callbacks["on_phase_complete"],
         )
         
         # 检查是否被取消
@@ -606,6 +608,8 @@ async def _run_resume_task(
             on_progress=callbacks["on_progress"],
             on_log=callbacks["on_log"],
             on_token=callbacks["on_token"],
+            on_phase_start=callbacks["on_phase_start"],
+            on_phase_complete=callbacks["on_phase_complete"],
             enable_checkpoint=True,
             auto_resume=False,
             checkpoint_dir=checkpoint_dir,

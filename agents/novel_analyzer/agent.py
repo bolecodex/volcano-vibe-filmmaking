@@ -93,6 +93,8 @@ class NovelAnalyzerOrchestrator:
         enable_storyboard: bool = True,
         on_progress: Optional[Callable[[str, str, int], None]] = None,
         on_log: Optional[Callable[[str], None]] = None,
+        on_phase_start: Optional[Callable[[str, str], None]] = None,
+        on_phase_complete: Optional[Callable[[str, Dict[str, Any]], None]] = None,
         # 检查点相关参数
         enable_checkpoint: bool = True,
         auto_resume: bool = True,
@@ -112,6 +114,8 @@ class NovelAnalyzerOrchestrator:
             enable_storyboard: 是否启用分镜生成（Phase 4，默认 True）
             on_progress: 进度回调函数 (phase: str, message: str, progress: int) -> None
             on_log: 日志回调函数 (message: str) -> None，用于将日志发送到 SSE 流
+            on_phase_start: 阶段开始回调函数 (phase: str, message: str) -> None，用于通知前端阶段开始
+            on_phase_complete: 阶段完成回调函数 (phase: str, result: dict) -> None，用于推送阶段结果
             enable_checkpoint: 是否启用检查点存储（默认 True）
             auto_resume: 是否自动恢复未完成的任务（默认 True）
             checkpoint_dir: 检查点存储目录（可选，默认 {output_dir}/.checkpoints）
@@ -124,6 +128,8 @@ class NovelAnalyzerOrchestrator:
         self.enable_storyboard = enable_storyboard
         self.on_progress = on_progress
         self.on_log = on_log
+        self.on_phase_start = on_phase_start
+        self.on_phase_complete = on_phase_complete
         
         # 检查点配置
         self.enable_checkpoint = enable_checkpoint
@@ -197,6 +203,28 @@ class NovelAnalyzerOrchestrator:
         """
         if self.on_progress:
             self.on_progress(phase, message, progress)
+    
+    def _emit_phase_start(self, phase: str, message: str):
+        """
+        发送阶段开始通知
+        
+        Args:
+            phase: 阶段名称 (phase1, phase2, phase3, phase4)
+            message: 阶段描述信息
+        """
+        if self.on_phase_start:
+            self.on_phase_start(phase, message)
+    
+    def _emit_phase_result(self, phase: str, result: Dict[str, Any]):
+        """
+        发送阶段完成结果
+        
+        Args:
+            phase: 阶段名称 (style, synopsis, entities, storyboard)
+            result: 阶段结果数据
+        """
+        if self.on_phase_complete:
+            self.on_phase_complete(phase, result)
     
     # ========================================================================
     # 子Agent 懒加载
@@ -384,6 +412,7 @@ class NovelAnalyzerOrchestrator:
             self._log("\n" + "-" * 40)
             self._log("🚀 Phase 1: 并行分析 (梗概 + 风格)")
             self._log("-" * 40)
+            self._emit_phase_start("phase1", "开始分析风格和梗概")
             self._emit_progress("phase1", "开始并行分析 (梗概 + 风格)", 5)
             
             # 使用线程池并行执行
@@ -410,6 +439,32 @@ class NovelAnalyzerOrchestrator:
             self._log("✅ Phase 1 完成")
             self._emit_progress("phase1", "并行分析完成", 30)
             
+            # 推送 Phase 1 结果到前端
+            self._log("📤 准备推送 Phase 1 结果...")
+            if self.state.synopsis:
+                self._log(f"   📤 推送 synopsis: {self.state.synopsis.title}")
+                self._emit_phase_result("synopsis", {
+                    "title": self.state.synopsis.title,
+                    "genre": self.state.synopsis.genre,
+                    "summary": self.state.synopsis.summary,
+                    "core_conflict": self.state.synopsis.core_conflict,
+                    "themes": self.state.synopsis.themes,
+                })
+            else:
+                self._log("   ⚠️ synopsis 为空，跳过推送")
+                
+            if self.state.art_style:
+                self._log(f"   📤 推送 style: {self.state.art_style.base_style}")
+                self._emit_phase_result("style", {
+                    "base_style": self.state.art_style.base_style,
+                    "style_keywords": self.state.art_style.style_keywords,
+                    "detailed_prompt": self.state.art_style.detailed_prompt,
+                    "mood": self.state.art_style.mood,
+                    "genre": self.state.art_style.genre,
+                })
+            else:
+                self._log("   ⚠️ art_style 为空，跳过推送")
+            
             # 保存 Phase 1 检查点（包含故事标题和概要）
             self._save_checkpoint_for_phase("phase1", {
                 "phase1_highlight": highlight_result,
@@ -426,6 +481,7 @@ class NovelAnalyzerOrchestrator:
             self._log("\n" + "-" * 40)
             self._log("🔍 Phase 2: 实体提取")
             self._log("-" * 40)
+            self._emit_phase_start("phase2", "开始提取角色和场景")
             self._emit_progress("phase2", "开始实体提取", 35)
             
             # 使用 Phase 1 分析出的画风
@@ -439,6 +495,41 @@ class NovelAnalyzerOrchestrator:
             self.state.phase_status["phase2"] = "completed"
             self._log("✅ Phase 2 完成")
             self._emit_progress("phase2", "实体提取完成", 60)
+            
+            # 推送 Phase 2 结果到前端
+            self._log("📤 准备推送 Phase 2 结果...")
+            if self.state.entities:
+                self._log(f"   📤 推送 entities: {self.state.entities.character_count} 角色, {self.state.entities.scene_count} 场景")
+                characters_data = []
+                for char in self.state.entities.characters:
+                    if hasattr(char, 'to_dict'):
+                        characters_data.append(char.to_dict())
+                    elif isinstance(char, dict) and 'elementCtx' in char:
+                        characters_data.append(char)
+                    elif isinstance(char, dict):
+                        characters_data.append(char)
+                    else:
+                        characters_data.append({"data": str(char)})
+                
+                scenes_data = []
+                for scene in self.state.entities.scenes:
+                    if hasattr(scene, 'to_dict'):
+                        scenes_data.append(scene.to_dict())
+                    elif isinstance(scene, dict) and 'elementCtx' in scene:
+                        scenes_data.append(scene)
+                    elif isinstance(scene, dict):
+                        scenes_data.append(scene)
+                    else:
+                        scenes_data.append({"data": str(scene)})
+                
+                self._emit_phase_result("entities", {
+                    "characters": characters_data,
+                    "scenes": scenes_data,
+                    "character_count": self.state.entities.character_count,
+                    "scene_count": self.state.entities.scene_count,
+                })
+            else:
+                self._log("   ⚠️ entities 为空，跳过推送")
             
             # 保存 Phase 2 检查点
             self._save_checkpoint_for_phase("phase2", {
@@ -471,6 +562,7 @@ class NovelAnalyzerOrchestrator:
             self._log("\n" + "-" * 40)
             self._log("🎬 Phase 4: 分镜生成")
             self._log("-" * 40)
+            self._emit_phase_start("phase4", "开始生成分镜")
             self._emit_progress("phase4", "开始生成分镜", 75)
             
             storyboard_result = self._run_storyboard_agent()
@@ -480,6 +572,13 @@ class NovelAnalyzerOrchestrator:
                 final_result["storyboard"] = storyboard_result.get("storyboard")
                 self._log("✅ Phase 4 完成")
                 self._emit_progress("phase4", "分镜生成完成", 95)
+                
+                # 推送 Phase 4 结果到前端
+                storyboard_data = storyboard_result.get("storyboard")
+                if storyboard_data:
+                    self._emit_phase_result("storyboard", {
+                        "storyboard": storyboard_data,
+                    })
             else:
                 self._log(f"⚠️ Phase 4 失败: {storyboard_result.get('error', '未知错误')}")
                 self._emit_progress("phase4", f"分镜生成失败: {storyboard_result.get('error', '未知错误')}", 95)
@@ -531,22 +630,43 @@ class NovelAnalyzerOrchestrator:
     
     def _run_highlight_agent(self) -> Dict[str, Any]:
         """执行 HighlightAgent"""
-        self._log("   🌟 HighlightAgent 开始分析...")
+        self._log("   🌟 正在分析故事梗概...")
+        self._log("   📖 提取故事标题、类型和核心冲突...")
         try:
             result = self.highlight_agent.analyze_content(self.state.content)
-            self._log(f"   🌟 HighlightAgent 完成: success={result.get('success')}")
+            if result.get('success'):
+                analysis = result.get('analysis', {})
+                synopsis = analysis.get('synopsis', {})
+                if synopsis.get('title'):
+                    self._log(f"   ✓ 识别到故事标题: {synopsis.get('title')}")
+                if synopsis.get('genre'):
+                    self._log(f"   ✓ 识别到故事类型: {synopsis.get('genre')}")
+                highlights = analysis.get('highlights', [])
+                self._log(f"   ✓ 提取到 {len(highlights)} 个故事亮点")
+            else:
+                self._log(f"   ⚠️ 梗概分析未成功: {result.get('error', '未知原因')}")
             return result
         except Exception as e:
-            self._log(f"   ❌ HighlightAgent 失败: {str(e)}")
+            self._log(f"   ❌ 梗概分析失败: {str(e)}")
             self.state.errors.append(f"HighlightAgent 失败: {str(e)}")
             return {"success": False, "error": str(e)}
     
     def _run_style_agent(self) -> Dict[str, Any]:
         """执行 StylePromptAgent"""
-        self._log("   🎨 StylePromptAgent 开始分析...")
+        self._log("   🎨 正在分析美术风格...")
+        self._log("   🔍 识别故事氛围和视觉风格...")
         try:
             result = self.style_agent.process(self.state.content)
-            self._log(f"   🎨 StylePromptAgent 完成: success={result.get('success')}")
+            if result.get('success'):
+                style_prompt = result.get('style_prompt', {}) or result.get('result', {})
+                base_style = style_prompt.get('base_style') or style_prompt.get('matched_style_name', '')
+                if base_style:
+                    self._log(f"   ✓ 匹配到画风: {base_style}")
+                matched_image = style_prompt.get('matched_style_image')
+                if matched_image:
+                    self._log(f"   ✓ 找到风格参考图")
+            else:
+                self._log(f"   ⚠️ 风格分析未成功: {result.get('error', '未知原因')}")
             return result
         except Exception as e:
             self._log(f"   ❌ StylePromptAgent 失败: {str(e)}")
@@ -555,28 +675,36 @@ class NovelAnalyzerOrchestrator:
     
     def _run_entity_agent(self, style: str = "写实") -> Dict[str, Any]:
         """执行 EntityAgent"""
-        self._log(f"   👥 EntityAgent 开始提取 (画风: {style})...")
+        self._log(f"   👥 正在提取故事主体 (画风: {style})...")
+        self._log("   🔍 识别故事中的角色和场景...")
         try:
             result = self.entity_agent.extract_from_content(
                 self.state.content,
                 style=style
             )
-            self._log(f"   👥 EntityAgent 完成: success={result.get('success')}")
             
             # 获取 JSON 格式的结果
             if result.get("success"):
                 result["characters_json"] = self.entity_agent.get_characters_json()
                 result["scenes_json"] = self.entity_agent.get_scenes_json()
+                
+                char_count = len(result.get("characters_json", {}).get("data", []))
+                scene_count = len(result.get("scenes_json", {}).get("data", []))
+                self._log(f"   ✓ 提取到 {char_count} 个角色")
+                self._log(f"   ✓ 提取到 {scene_count} 个场景")
+            else:
+                self._log(f"   ⚠️ 实体提取未成功: {result.get('error', '未知原因')}")
             
             return result
         except Exception as e:
-            self._log(f"   ❌ EntityAgent 失败: {str(e)}")
+            self._log(f"   ❌ 实体提取失败: {str(e)}")
             self.state.errors.append(f"EntityAgent 失败: {str(e)}")
             return {"success": False, "error": str(e)}
     
     def _run_storyboard_agent(self) -> Dict[str, Any]:
         """执行 StoryboardGeneratorAgent"""
-        self._log("   🎬 StoryboardGeneratorAgent 开始生成分镜...")
+        self._log("   🎬 正在生成分镜剧本...")
+        self._log("   📝 根据故事亮点规划镜头...")
         try:
             result = self.storyboard_agent.generate_from_analysis(
                 content=self.state.content,
@@ -585,10 +713,17 @@ class NovelAnalyzerOrchestrator:
                 entities=self.state.entities.to_dict() if self.state.entities else None,
                 highlights=[h.to_dict() for h in self.state.highlights],
             )
-            self._log(f"   🎬 StoryboardGeneratorAgent 完成: success={result.get('success')}")
+            if result.get('success'):
+                storyboard = result.get('storyboard', {})
+                scenes = storyboard.get('storyboard', {}).get('scenes', [])
+                self._log(f"   ✓ 生成了 {len(scenes)} 个场景的分镜")
+                total_shots = sum(len(s.get('shots', [])) for s in scenes)
+                self._log(f"   ✓ 共计 {total_shots} 个镜头")
+            else:
+                self._log(f"   ⚠️ 分镜生成未成功: {result.get('error', '未知原因')}")
             return result
         except Exception as e:
-            self._log(f"   ❌ StoryboardGeneratorAgent 失败: {str(e)}")
+            self._log(f"   ❌ 分镜生成失败: {str(e)}")
             self.state.errors.append(f"StoryboardGeneratorAgent 失败: {str(e)}")
             return {"success": False, "error": str(e)}
     
@@ -834,6 +969,41 @@ class NovelAnalyzerOrchestrator:
             self._log("✅ Phase 2 完成")
             self._emit_progress("phase2", "实体提取完成", 60)
             
+            # 推送 Phase 2 结果到前端
+            self._log("📤 准备推送 Phase 2 结果 (恢复流程)...")
+            if self.state.entities:
+                self._log(f"   📤 推送 entities: {self.state.entities.character_count} 角色, {self.state.entities.scene_count} 场景")
+                characters_data = []
+                for char in self.state.entities.characters:
+                    if hasattr(char, 'to_dict'):
+                        characters_data.append(char.to_dict())
+                    elif isinstance(char, dict) and 'elementCtx' in char:
+                        characters_data.append(char)
+                    elif isinstance(char, dict):
+                        characters_data.append(char)
+                    else:
+                        characters_data.append({"data": str(char)})
+                
+                scenes_data = []
+                for scene in self.state.entities.scenes:
+                    if hasattr(scene, 'to_dict'):
+                        scenes_data.append(scene.to_dict())
+                    elif isinstance(scene, dict) and 'elementCtx' in scene:
+                        scenes_data.append(scene)
+                    elif isinstance(scene, dict):
+                        scenes_data.append(scene)
+                    else:
+                        scenes_data.append({"data": str(scene)})
+                
+                self._emit_phase_result("entities", {
+                    "characters": characters_data,
+                    "scenes": scenes_data,
+                    "character_count": self.state.entities.character_count,
+                    "scene_count": self.state.entities.scene_count,
+                })
+            else:
+                self._log("   ⚠️ entities 为空，跳过推送")
+            
             self._save_checkpoint_for_phase("phase2", {
                 "phase2_entity": entity_result,
             }, next_phase=AnalysisPhase.PHASE3_AGGREGATE.value)
@@ -891,6 +1061,7 @@ class NovelAnalyzerOrchestrator:
             self._log("\n" + "-" * 40)
             self._log("🎬 Phase 4: 分镜生成 (恢复)")
             self._log("-" * 40)
+            self._emit_phase_start("phase4", "开始生成分镜")
             self._emit_progress("phase4", "开始生成分镜", 75)
             
             storyboard_result = self._run_storyboard_agent()
@@ -900,6 +1071,13 @@ class NovelAnalyzerOrchestrator:
                 final_result["storyboard"] = storyboard_result.get("storyboard")
                 self._log("✅ Phase 4 完成")
                 self._emit_progress("phase4", "分镜生成完成", 95)
+                
+                # 推送 Phase 4 结果到前端
+                storyboard_data = storyboard_result.get("storyboard")
+                if storyboard_data:
+                    self._emit_phase_result("storyboard", {
+                        "storyboard": storyboard_data,
+                    })
             else:
                 self._log(f"⚠️ Phase 4 失败: {storyboard_result.get('error', '未知错误')}")
                 self._emit_progress("phase4", f"分镜生成失败", 95)

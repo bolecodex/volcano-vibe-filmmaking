@@ -182,6 +182,8 @@ class ApiService {
     callbacks: {
       onProgress: (event: { progress: number; current_step: string; phase?: string }) => void;
       onLog: (message: string, level?: string) => void;
+      onPhaseStart?: (phase: string, message: string) => void;
+      onPhaseResult?: (phase: string, result: Record<string, any>) => void;
       onComplete: (result: NovelAnalysisResult) => void;
       onError: (error: string) => void;
     }
@@ -215,6 +217,24 @@ class ApiService {
       try {
         const data = JSON.parse(e.data);
         callbacks.onLog(data.message, data.level);
+      } catch {}
+    });
+
+    eventSource.addEventListener('phase_start', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (callbacks.onPhaseStart) {
+          callbacks.onPhaseStart(data.phase, data.message);
+        }
+      } catch {}
+    });
+
+    eventSource.addEventListener('phase_result', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (callbacks.onPhaseResult) {
+          callbacks.onPhaseResult(data.phase, data.result);
+        }
       } catch {}
     });
 
