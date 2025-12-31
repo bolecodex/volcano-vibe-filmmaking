@@ -18,6 +18,7 @@ import {
   Check,
   ArrowUp,
   ArrowDown,
+  BookOpen
 } from 'lucide-react';
 import TopBar from '@/components/TopBar';
 import StatusBar from '@/components/StatusBar';
@@ -35,11 +36,11 @@ interface DraftItem {
   duration: string;
   createdAt: Date;
   path: string;
-  novelType?: 'short' | 'long';  // 新增：小说类型
 }
 
-// 功能按钮配置（移除小说分析，已合并到创作弹窗）
+// 功能按钮配置
 const featureButtons = [
+  { icon: BookOpen, label: '小说分析', path: '/novel-analyzer', highlight: true },
   { icon: Droplet, label: '图片去水印' },
   { icon: Film, label: '视频去水印' },
   { icon: Download, label: '视频提取' },
@@ -187,14 +188,23 @@ export default function HomePage() {
                 key={index}
                 whileHover={{ scale: 1.05, y: -2 }}
                 whileTap={{ scale: 0.95 }}
+                onClick={() => btn.path && navigate(btn.path)}
                 className="flex flex-col items-center gap-2 group"
               >
-                <div className="w-12 h-12 rounded-full flex items-center justify-center
-                                border transition-all duration-200
-                                bg-[#2a2a2e] border-white/[0.06] group-hover:border-white/[0.15] group-hover:bg-[#333338]">
-                  <btn.icon size={20} className="text-gray-400 group-hover:text-white transition-colors" />
+                <div className={`w-12 h-12 rounded-full flex items-center justify-center
+                               border transition-all duration-200 ${btn.highlight
+                    ? 'bg-gradient-to-br from-cyan-500/20 to-purple-500/20 border-cyan-500/40 group-hover:border-cyan-400/60 group-hover:from-cyan-500/30 group-hover:to-purple-500/30'
+                    : 'bg-[#2a2a2e] border-white/[0.06] group-hover:border-white/[0.15] group-hover:bg-[#333338]'
+                  }`}>
+                  <btn.icon size={20} className={`transition-colors ${btn.highlight
+                      ? 'text-cyan-400 group-hover:text-cyan-300'
+                      : 'text-gray-400 group-hover:text-white'
+                    }`} />
                 </div>
-                <span className="text-xs whitespace-nowrap transition-colors text-gray-500 group-hover:text-gray-300">
+                <span className={`text-xs whitespace-nowrap transition-colors ${btn.highlight
+                    ? 'text-cyan-400/80 group-hover:text-cyan-300'
+                    : 'text-gray-500 group-hover:text-gray-300'
+                  }`}>
                   {btn.label}
                 </span>
               </motion.button>
@@ -454,15 +464,6 @@ function DraftGridItem({ draft, onClick }: { draft: DraftItem; onClick: () => vo
     >
       <div className="aspect-[4/3] rounded-lg bg-black mb-2 overflow-hidden relative
                     group-hover:ring-1 group-hover:ring-white/20 transition-all">
-        {/* 角标 */}
-        {draft.novelType && (
-          <div className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[10px] font-medium rounded z-10 ${draft.novelType === 'short'
-              ? 'bg-emerald-500/80 text-white'
-              : 'bg-gray-500/80 text-white'
-            }`}>
-            {draft.novelType === 'short' ? '短篇' : '长篇'}
-          </div>
-        )}
         {draft.thumbnail && (
           <img src={draft.thumbnail} alt={draft.name} className="w-full h-full object-cover" />
         )}
@@ -502,16 +503,7 @@ function DraftListItem({ draft, onClick }: { draft: DraftItem; onClick: () => vo
       onClick={onClick}
       className="flex items-center gap-4 p-3 rounded-lg cursor-pointer group transition-all"
     >
-      <div className="w-20 h-12 rounded-md bg-black overflow-hidden flex-shrink-0 relative">
-        {/* 角标 */}
-        {draft.novelType && (
-          <div className={`absolute top-0.5 right-0.5 px-1 py-0.5 text-[8px] font-medium rounded z-10 ${draft.novelType === 'short'
-              ? 'bg-emerald-500/80 text-white'
-              : 'bg-gray-500/80 text-white'
-            }`}>
-            {draft.novelType === 'short' ? '短' : '长'}
-          </div>
-        )}
+      <div className="w-20 h-12 rounded-md bg-black overflow-hidden flex-shrink-0">
         {draft.thumbnail && (
           <img src={draft.thumbnail} alt={draft.name} className="w-full h-full object-cover" />
         )}
