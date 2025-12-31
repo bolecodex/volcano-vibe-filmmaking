@@ -24,7 +24,12 @@ router = APIRouter()
 # ============ 请求/响应模型 ============
 
 class ImportRequest(BaseModel):
-    """导入请求"""
+    """简化的导入请求 - 只需要 analysis_id"""
+    analysis_id: str = Field(..., description="分析任务唯一ID (UUID)，会自动从检查点目录查找对应文件")
+
+
+class ImportManualRequest(BaseModel):
+    """手动导入请求 - 需要提供完整 JSON 数据"""
     analysis_id: str = Field(..., description="分析任务唯一ID (UUID)")
     result_json: Dict[str, Any] = Field(..., description="full_result.json 的内容")
     novel_content: Optional[str] = Field(None, description="小说原文内容")
@@ -108,9 +113,48 @@ class PendingItemsResponse(BaseModel):
 @router.post("/import", response_model=ImportResponse, summary="导入分析结果")
 async def import_analysis(request: ImportRequest):
     """
-    导入推理分析结果到数据库
+    导入推理分析结果到数据库（简化版）
     
-    - **analysis_id**: 分析任务唯一ID，通常是推理过程中生成的 UUID
+    只需要提供 analysis_id，系统会自动查找对应的分析结果文件并导入。
+    
+    - **analysis_id**: 分析任务唯一ID (UUID)
+    
+    查找顺序:
+    1. ./output/novel_analysis/{analysis_id}/full_result.json (UUID 目录)
+    2. ./output/novel_analysis/.checkpoints/{analysis_id}.checkpoint.json (检查点目录)
+    3. 检查点中 task_output_dir 指向的 full_result.json
+    
+    注意：同一个 analysis_id 只能导入一次，重复导入会返回错误
+    """
+    service = get_import_service()
+    
+    try:
+        result = service.import_by_analysis_id(
+            analysis_id=request.analysis_id
+        )
+        
+        return ImportResponse(
+            success=True,
+            message="导入成功",
+            data=result
+        )
+    
+    except DuplicateImportError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except AnalysisImportError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"导入失败: {str(e)}")
+
+
+@router.post("/import-manual", response_model=ImportResponse, summary="手动导入分析结果")
+async def import_analysis_manual(request: ImportManualRequest):
+    """
+    手动导入分析结果到数据库
+    
+    当自动导入无法找到检查点文件时，可以使用此接口手动提供完整的 JSON 数据。
+    
+    - **analysis_id**: 分析任务唯一ID (UUID)
     - **result_json**: novel_analyzer 输出的 full_result.json 内容
     - **novel_content**: 小说原文（可选，用于内容去重）
     - **source_file**: 源文件路径（可选）

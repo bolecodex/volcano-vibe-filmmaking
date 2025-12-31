@@ -40,6 +40,7 @@ class ExecutionCheckpoint:
     - 各阶段的执行结果
     - 当前进度和完成状态
     - 故事信息（标题、概要）用于项目列表展示
+    - 任务输出目录（UUID 目录路径）
     """
     
     def __init__(
@@ -58,6 +59,8 @@ class ExecutionCheckpoint:
         # 故事信息（用于项目列表展示）
         story_title: Optional[str] = None,
         story_summary: Optional[str] = None,
+        # 任务输出目录
+        task_output_dir: Optional[str] = None,
     ):
         self.execution_id = execution_id
         self.source_file = source_file
@@ -73,6 +76,8 @@ class ExecutionCheckpoint:
         # 故事信息
         self.story_title = story_title
         self.story_summary = story_summary
+        # 任务输出目录
+        self.task_output_dir = task_output_dir
     
     def to_dict(self) -> Dict[str, Any]:
         """转换为字典"""
@@ -91,6 +96,8 @@ class ExecutionCheckpoint:
             # 故事信息
             "story_title": self.story_title,
             "story_summary": self.story_summary,
+            # 任务输出目录
+            "task_output_dir": self.task_output_dir,
         }
     
     @classmethod
@@ -111,6 +118,8 @@ class ExecutionCheckpoint:
             # 故事信息
             story_title=data.get("story_title"),
             story_summary=data.get("story_summary"),
+            # 任务输出目录
+            task_output_dir=data.get("task_output_dir"),
         )
     
     def get_summary(self) -> Dict[str, Any]:
@@ -126,6 +135,8 @@ class ExecutionCheckpoint:
             # 故事信息（用于项目列表展示）
             "story_title": self.story_title,
             "story_summary": self.story_summary,
+            # 任务输出目录
+            "task_output_dir": self.task_output_dir,
         }
 
 
@@ -159,6 +170,7 @@ class CheckpointManager:
         execution_id: str,
         source_file: Optional[str],
         content: str,
+        task_output_dir: Optional[str] = None,
     ) -> ExecutionCheckpoint:
         """
         创建新的执行检查点
@@ -167,6 +179,7 @@ class CheckpointManager:
             execution_id: 执行 ID（UUID）
             source_file: 源文件路径
             content: 小说内容
+            task_output_dir: 任务输出目录（UUID 目录路径）
             
         Returns:
             创建的检查点对象
@@ -182,6 +195,7 @@ class CheckpointManager:
             completed_phases=[],
             phase_results={},
             is_completed=False,
+            task_output_dir=task_output_dir,
         )
         
         self._save_checkpoint(checkpoint)

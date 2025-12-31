@@ -55,6 +55,16 @@ class NovelAnalyzerOrchestrator:
     2. Phase 2 (串行): EntityAgent (使用 Phase 1 的画风)
     3. Phase 3 (聚合): 汇总结果并格式化输出
     
+    输出目录结构:
+        {output_dir}/
+        └── {uuid}/                      # 每个分析任务的 UUID 目录
+            ├── characters.json          # 角色数据
+            ├── scenes.json              # 场景数据
+            ├── analysis.json            # 解析后的结构化分析结果
+            ├── full_result.json         # 完整聚合结果（含原始数据）
+            ├── report.md                # Markdown 格式报告
+            └── .checkpoint.json         # 检查点文件（用于中断恢复）
+    
     使用示例:
         # 从文件分析
         orchestrator = NovelAnalyzerOrchestrator()
@@ -65,6 +75,10 @@ class NovelAnalyzerOrchestrator:
         
         # 获取格式化输出
         print(result["formatted_output"])
+        
+        # 获取任务 UUID 和输出目录
+        print(result["task_id"])          # UUID
+        print(result["task_output_dir"])  # 完整路径
     """
     
     def __init__(
@@ -117,7 +131,10 @@ class NovelAnalyzerOrchestrator:
         self._checkpoint_manager: Optional[CheckpointManager] = None
         self._current_execution_id: Optional[str] = None
         
-        # 初始化检查点管理器
+        # 当前任务的输出目录（UUID 目录）
+        self._task_output_dir: Optional[str] = None
+        
+        # 初始化检查点管理器（使用基础 output_dir 作为索引目录）
         if enable_checkpoint:
             checkpoint_path = checkpoint_dir or f"{self.output_dir}/.checkpoints"
             self._checkpoint_manager = CheckpointManager(checkpoint_path)
@@ -300,15 +317,22 @@ class NovelAnalyzerOrchestrator:
         self.state.content_length = len(content)
         self._log(f"\n📖 加载内容: {len(content)} 字符")
         
-        # 创建新的检查点
+        # 创建任务 UUID 和输出目录
+        self._current_execution_id = str(uuid.uuid4())
+        self._task_output_dir = str(Path(self.output_dir) / self._current_execution_id)
+        Path(self._task_output_dir).mkdir(parents=True, exist_ok=True)
+        self._log(f"📁 任务ID: {self._current_execution_id}")
+        self._log(f"📂 输出目录: {self._task_output_dir}")
+        
+        # 创建新的检查点（保存在任务目录内）
         if self.enable_checkpoint and self._checkpoint_manager:
-            self._current_execution_id = str(uuid.uuid4())
             self._checkpoint_manager.create_checkpoint(
                 self._current_execution_id,
                 self.state.source_file,
-                content
+                content,
+                task_output_dir=self._task_output_dir,
             )
-            self._log(f"💾 创建检查点: {self._current_execution_id[:8]}...")
+            self._log(f"💾 创建检查点")
         
         # 执行分析流程
         return self._process_direct()
@@ -682,8 +706,15 @@ class NovelAnalyzerOrchestrator:
         self._log("🔄 从检查点恢复执行")
         self._log("-" * 40)
         
-        # 设置当前执行ID
+        # 设置当前执行ID和任务输出目录
         self._current_execution_id = checkpoint.execution_id
+        self._task_output_dir = checkpoint.task_output_dir or str(
+            Path(self.output_dir) / checkpoint.execution_id
+        )
+        # 确保输出目录存在
+        Path(self._task_output_dir).mkdir(parents=True, exist_ok=True)
+        self._log(f"📁 任务ID: {self._current_execution_id}")
+        self._log(f"📂 输出目录: {self._task_output_dir}")
         
         # 重置状态
         self.state.reset()
@@ -1145,7 +1176,12 @@ class NovelAnalyzerOrchestrator:
             errors=self.state.errors,
         )
         
-        return result.to_dict()
+        # 添加任务标识信息
+        result_dict = result.to_dict()
+        result_dict["task_id"] = self._current_execution_id
+        result_dict["task_output_dir"] = self._task_output_dir
+        
+        return result_dict
     
     def _generate_formatted_output(self) -> str:
         """生成格式化输出"""
@@ -1301,12 +1337,15 @@ class NovelAnalyzerOrchestrator:
         """
         保存 JSON 结果到文件
         
+        文件保存到当前任务的 UUID 目录下。
+        
         Returns:
             保存结果，包含保存的文件路径
         """
         import json
         
-        output_path = Path(self.output_dir)
+        # 使用任务 UUID 目录，如果没有则使用默认 output_dir
+        output_path = Path(self._task_output_dir or self.output_dir)
         output_path.mkdir(parents=True, exist_ok=True)
         
         saved_files = {}

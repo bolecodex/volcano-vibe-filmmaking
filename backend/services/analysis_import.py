@@ -481,6 +481,121 @@ class AnalysisImportService:
             source_json_path=str(file_path)
         )
     
+    def import_by_analysis_id(
+        self,
+        analysis_id: str,
+        checkpoint_dirs: Optional[List[str]] = None,
+        output_base_dir: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        根据 analysis_id 自动查找分析结果文件并导入
+        
+        查找顺序:
+        1. 尝试从 UUID 目录读取 full_result.json: {output_base_dir}/{analysis_id}/full_result.json
+        2. 尝试从检查点目录读取: {checkpoint_dir}/{analysis_id}.checkpoint.json
+        3. 如果检查点包含 task_output_dir，也尝试从该目录读取 full_result.json
+        
+        Args:
+            analysis_id: 分析任务唯一ID (UUID)
+            checkpoint_dirs: 可选的检查点目录列表
+            output_base_dir: 可选的输出基础目录，默认 ./output/novel_analysis
+            
+        Returns:
+            导入结果信息
+            
+        Raises:
+            AnalysisImportError: 如果找不到分析结果文件
+            DuplicateImportError: 如果该分析ID已导入
+        """
+        # 默认的输出基础目录
+        base_dir = output_base_dir or "./output/novel_analysis"
+        
+        # 默认的检查点目录列表
+        default_checkpoint_dirs = [
+            f"{base_dir}/.checkpoints",
+            "./.novel_analyzer_checkpoints",
+        ]
+        
+        search_checkpoint_dirs = checkpoint_dirs or default_checkpoint_dirs
+        
+        # ========== 策略1: 直接从 UUID 目录读取 full_result.json ==========
+        uuid_dir = Path(base_dir) / analysis_id
+        full_result_file = uuid_dir / "full_result.json"
+        
+        if full_result_file.exists():
+            with open(full_result_file, 'r', encoding='utf-8') as f:
+                result_json = json.load(f)
+            
+            # full_result.json 格式: { "data": { "phases": {...}, "parsed_results": {...} } }
+            data = result_json.get('data', result_json)
+            
+            return self.import_from_json(
+                analysis_id=analysis_id,
+                result_json=result_json,
+                source_file=data.get("source_file"),
+                source_json_path=str(full_result_file)
+            )
+        
+        # ========== 策略2: 从检查点文件读取 ==========
+        checkpoint_file = None
+        checkpoint_data = None
+        
+        for dir_path in search_checkpoint_dirs:
+            candidate = Path(dir_path) / f"{analysis_id}.checkpoint.json"
+            if candidate.exists():
+                checkpoint_file = candidate
+                break
+        
+        if checkpoint_file:
+            with open(checkpoint_file, 'r', encoding='utf-8') as f:
+                checkpoint_data = json.load(f)
+            
+            # 检查检查点中是否有 task_output_dir，尝试从该目录读取 full_result.json
+            task_output_dir = checkpoint_data.get("task_output_dir")
+            if task_output_dir:
+                task_full_result = Path(task_output_dir) / "full_result.json"
+                if task_full_result.exists():
+                    with open(task_full_result, 'r', encoding='utf-8') as f:
+                        result_json = json.load(f)
+                    
+                    data = result_json.get('data', result_json)
+                    
+                    return self.import_from_json(
+                        analysis_id=analysis_id,
+                        result_json=result_json,
+                        source_file=data.get("source_file"),
+                        source_json_path=str(task_full_result)
+                    )
+            
+            # 如果没有 task_output_dir 或 full_result.json 不存在，使用检查点数据
+            # 从检查点构造 result_json 格式
+            # 检查点格式: { "phase_results": { "phase1": {...}, "phase2": {...} } }
+            # 需要转换为: { "data": { "phases": {...} } }
+            result_json = {
+                "data": {
+                    "source_file": checkpoint_data.get("source_file"),
+                    "content_length": checkpoint_data.get("content_length", 0),
+                    "phases": checkpoint_data.get("phase_results", {}),
+                }
+            }
+            
+            return self.import_from_json(
+                analysis_id=analysis_id,
+                result_json=result_json,
+                source_file=checkpoint_data.get("source_file"),
+                source_json_path=str(checkpoint_file)
+            )
+        
+        # ========== 找不到任何文件 ==========
+        searched_paths = [
+            str(full_result_file),
+            *[str(Path(d) / f"{analysis_id}.checkpoint.json") for d in search_checkpoint_dirs]
+        ]
+        raise AnalysisImportError(
+            f"找不到 analysis_id='{analysis_id}' 对应的分析结果文件。\n"
+            f"已搜索路径:\n" + "\n".join(f"  - {p}" for p in searched_paths)
+        )
+    
     def get_analysis_list(
         self,
         limit: int = 50,
