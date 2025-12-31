@@ -23,7 +23,7 @@ from backend.services.analysis_import import (
 # 导入图像生成工具
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-from agents.image_tools import seedream_text_to_image
+from agents.image_tools import seedream_text_to_image, seedream_image_to_image
 
 
 router = APIRouter()
@@ -147,6 +147,128 @@ class SceneImageGenerateResponse(BaseModel):
     image_url: Optional[str] = None
     image_path: Optional[str] = None
     error: Optional[str] = None
+
+
+class ShotImageGenerateRequest(BaseModel):
+    """分镜头图片生成请求"""
+    size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
+    aspect_ratio: str = Field(default="16:9", description="宽高比: 16:9(横屏), 9:16(竖屏), 1:1(正方形), 4:3, 3:4")
+    use_character_reference: bool = Field(default=True, description="是否使用角色图片作为参考进行图生图")
+
+
+class ShotImageGenerateResponse(BaseModel):
+    """分镜头图片生成响应"""
+    success: bool
+    message: str
+    shot_id: Optional[int] = None
+    scene_id: Optional[int] = None
+    shot_number: Optional[int] = None
+    image_url: Optional[str] = None
+    image_path: Optional[str] = None
+    reference_characters: Optional[List[str]] = None
+    generation_type: Optional[str] = None  # "txt2img" 或 "img2img"
+    version: Optional[int] = None  # 历史版本号
+    error: Optional[str] = None
+
+
+class BatchShotImageGenerateRequest(BaseModel):
+    """批量分镜头图片生成请求"""
+    shot_ids: Optional[List[int]] = Field(default=None, description="指定要生成的镜头ID列表，不传则根据其他条件筛选")
+    scene_ids: Optional[List[int]] = Field(default=None, description="指定场景ID，生成该场景所有镜头")
+    pending_only: bool = Field(default=True, description="是否只处理 pending 状态的镜头")
+    size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
+    aspect_ratio: str = Field(default="16:9", description="宽高比: 16:9(横屏), 9:16(竖屏), 1:1(正方形), 4:3, 3:4")
+    use_character_reference: bool = Field(default=True, description="是否使用角色图片作为参考进行图生图")
+    concurrency: int = Field(default=3, ge=1, le=10, description="并发数 (1-10)")
+
+
+class BatchShotImageResult(BaseModel):
+    """单个镜头的批量生成结果"""
+    shot_id: int
+    scene_id: Optional[int] = None
+    shot_number: Optional[int] = None
+    success: bool
+    image_url: Optional[str] = None
+    image_path: Optional[str] = None
+    generation_type: Optional[str] = None
+    reference_characters: Optional[List[str]] = None
+    error: Optional[str] = None
+
+
+class BatchShotImageGenerateResponse(BaseModel):
+    """批量分镜头图片生成响应"""
+    success: bool
+    message: str
+    total: int = Field(0, description="总处理数量")
+    success_count: int = Field(0, description="成功数量")
+    failed_count: int = Field(0, description="失败数量")
+    skipped_count: int = Field(0, description="跳过数量")
+    results: List[BatchShotImageResult] = Field(default_factory=list, description="详细结果")
+
+
+# ============ 分镜头图片历史记录模型 ============
+
+class ShotImageHistoryItem(BaseModel):
+    """分镜头图片历史记录项"""
+    id: int
+    shot_id: int
+    version: int
+    is_current: bool
+    
+    image_url: Optional[str] = None
+    image_path: Optional[str] = None
+    image_thumbnail: Optional[str] = None
+    
+    generation_type: Optional[str] = None  # txt2img / img2img
+    generation_params: Optional[Dict[str, Any]] = None
+    reference_characters: Optional[List[str]] = None
+    prompt_used: Optional[str] = None
+    
+    status: str  # completed / failed / deleted
+    error_message: Optional[str] = None
+    file_size: Optional[int] = None
+    image_width: Optional[int] = None
+    image_height: Optional[int] = None
+    
+    created_by: str = "api"
+    created_at: Optional[str] = None
+    note: Optional[str] = None
+
+
+class ShotImageHistoryResponse(BaseModel):
+    """分镜头图片历史记录响应"""
+    success: bool
+    message: Optional[str] = None
+    shot_id: int
+    total_versions: int = 0
+    current_version: Optional[int] = None
+    history: List[ShotImageHistoryItem] = Field(default_factory=list)
+
+
+class ShotImageVersionDetailResponse(BaseModel):
+    """分镜头图片版本详情响应"""
+    success: bool
+    message: Optional[str] = None
+    data: Optional[ShotImageHistoryItem] = None
+
+
+class SetCurrentVersionRequest(BaseModel):
+    """设置当前版本请求"""
+    # 空模型，版本号在路径中
+    pass
+
+
+class UpdateVersionNoteRequest(BaseModel):
+    """更新版本备注请求"""
+    note: str = Field(..., description="备注内容")
+
+
+class VersionOperationResponse(BaseModel):
+    """版本操作响应"""
+    success: bool
+    message: str
+    shot_id: Optional[int] = None
+    version: Optional[int] = None
 
 
 # ============ API 路由 ============
@@ -702,6 +824,503 @@ async def generate_scene_image(
         raise HTTPException(status_code=500, detail=f"生成图片失败: {str(e)}")
 
 
+# ============ 分镜头图片生成核心函数 ============
+
+async def _generate_single_shot_image_core(
+    analysis_db_id: int,
+    shot_id: int,
+    size: str = "2K",
+    aspect_ratio: str = "16:9",
+    use_character_reference: bool = True
+) -> Dict[str, Any]:
+    """
+    单个分镜头图片生成的核心逻辑
+    
+    返回 dict 而非抛出 HTTPException，便于批量调用
+    
+    Returns:
+        {
+            "success": bool,
+            "shot_id": int,
+            "scene_id": int,
+            "shot_number": int,
+            "image_url": str,
+            "image_path": str,
+            "generation_type": str,
+            "reference_characters": List[str],
+            "error": str (仅失败时)
+        }
+    """
+    import base64
+    from backend.models.analysis_db import (
+        StoryboardShot, StoryboardScene, ShotCharacter, Character, get_database
+    )
+    
+    service = get_import_service()
+    
+    try:
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            # 查询镜头信息
+            shot = session.query(StoryboardShot).filter(
+                StoryboardShot.id == shot_id
+            ).first()
+            
+            if not shot:
+                return {"success": False, "shot_id": shot_id, "error": f"镜头不存在: shot_id={shot_id}"}
+            
+            # 获取场景信息确认 analysis_id 匹配
+            storyboard_scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == shot.storyboard_scene_id
+            ).first()
+            
+            if not storyboard_scene or storyboard_scene.analysis_id != analysis_db_id:
+                return {"success": False, "shot_id": shot_id, "error": "镜头不属于该分析记录"}
+            
+            # 检查是否有 image_prompt
+            if not shot.image_prompt:
+                return {"success": False, "shot_id": shot_id, "error": f"镜头 {shot_id} 没有绘画提示词(image_prompt)"}
+            
+            shot_image_prompt = shot.image_prompt
+            shot_number = shot.shot_number
+            scene_id = storyboard_scene.scene_id
+            scene_name = storyboard_scene.scene_name or f"场景{scene_id}"
+            
+            # 查找镜头中的角色及其图片
+            shot_chars = session.query(ShotCharacter).filter(
+                ShotCharacter.shot_id == shot_id
+            ).all()
+            
+            character_names = [sc.character_name for sc in shot_chars]
+            reference_images = []
+            matched_characters = []
+            
+            if use_character_reference and character_names:
+                # 查找角色的已生成图片
+                for char_name in character_names:
+                    character = session.query(Character).filter(
+                        Character.analysis_id == analysis_db_id,
+                        Character.name == char_name,
+                        Character.image_status == 'completed'
+                    ).first()
+                    
+                    if character and character.front_image_path:
+                        # 检查文件是否存在
+                        char_image_path = Path(character.front_image_path)
+                        if char_image_path.exists():
+                            # 读取图片并转换为 base64 Data URL
+                            try:
+                                with open(char_image_path, 'rb') as img_file:
+                                    img_data = img_file.read()
+                                    suffix = char_image_path.suffix.lower()
+                                    mime_type = "image/png" if suffix == ".png" else "image/jpeg"
+                                    base64_data = base64.b64encode(img_data).decode('utf-8')
+                                    data_url = f"data:{mime_type};base64,{base64_data}"
+                                    reference_images.append(data_url)
+                                    matched_characters.append(char_name)
+                            except Exception as e:
+                                print(f"读取角色图片失败 {char_name}: {e}")
+                    
+        finally:
+            session.close()
+        
+        # 更新状态为 generating
+        service.update_shot_image(shot_id=shot_id, image_status='generating')
+        
+        # 确定保存路径
+        output_base = Path(__file__).parent.parent.parent / "output" / "shot_images" / str(analysis_db_id)
+        output_base.mkdir(parents=True, exist_ok=True)
+        
+        # 文件名前缀
+        safe_scene_name = "".join(c if c.isalnum() or c in ('_', '-') else '_' for c in scene_name)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename_prefix = f"shot_{scene_id}_{shot_number}_{safe_scene_name}_{timestamp}"
+        
+        # 调用图像生成工具
+        generation_type = "txt2img"
+        
+        if reference_images:
+            # 有参考图，使用图生图
+            generation_type = "img2img"
+            ref_images_str = "|".join(reference_images[:3])
+            
+            result_json = await asyncio.to_thread(
+                seedream_image_to_image.invoke,
+                {
+                    "prompt": shot_image_prompt,
+                    "reference_images": ref_images_str,
+                    "size": size,
+                    "aspect_ratio": aspect_ratio,
+                    "save_path": str(output_base),
+                    "filename_prefix": filename_prefix,
+                }
+            )
+        else:
+            # 没有参考图，使用文生图
+            result_json = await asyncio.to_thread(
+                seedream_text_to_image.invoke,
+                {
+                    "prompt": shot_image_prompt,
+                    "size": size,
+                    "aspect_ratio": aspect_ratio,
+                    "save_path": str(output_base),
+                    "filename_prefix": filename_prefix,
+                }
+            )
+        
+        # 解析结果
+        result = json.loads(result_json)
+        
+        # 构建生成参数（用于历史记录）
+        gen_params = {
+            "size": size,
+            "aspect_ratio": aspect_ratio,
+            "generation_type": generation_type,
+            "reference_characters": matched_characters,
+        }
+        
+        if not result.get("success"):
+            error_msg = result.get("error")
+            
+            # 记录失败的历史
+            service.add_shot_image_history(
+                shot_id=shot_id,
+                generation_type=generation_type,
+                generation_params=gen_params,
+                reference_characters=matched_characters if matched_characters else None,
+                prompt_used=shot_image_prompt,
+                status='failed',
+                error_message=error_msg,
+                created_by='api',
+                set_as_current=False  # 失败的不设置为当前版本
+            )
+            
+            # 更新主表状态
+            service.update_shot_image(
+                shot_id=shot_id,
+                image_status='failed',
+                generation_params={"error": error_msg}
+            )
+            
+            return {
+                "success": False,
+                "shot_id": shot_id,
+                "scene_id": scene_id,
+                "shot_number": shot_number,
+                "generation_type": generation_type,
+                "reference_characters": matched_characters if matched_characters else None,
+                "error": error_msg
+            }
+        
+        # 获取生成结果
+        urls = result.get("urls", [])
+        files = result.get("files", [])
+        image_url = urls[0] if urls else None
+        image_path = files[0] if files else None
+        
+        # 获取文件大小和图片尺寸
+        file_size = None
+        image_width = None
+        image_height = None
+        
+        if image_path:
+            try:
+                image_file = Path(image_path)
+                if image_file.exists():
+                    file_size = image_file.stat().st_size
+                    # 尝试获取图片尺寸
+                    try:
+                        from PIL import Image
+                        with Image.open(image_file) as img:
+                            image_width, image_height = img.size
+                    except ImportError:
+                        # PIL 未安装，跳过尺寸获取
+                        pass
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+        
+        # 添加完整的生成参数
+        gen_params["prompt"] = shot_image_prompt
+        
+        # 添加成功的历史记录（这会同时更新主表）
+        history_result = service.add_shot_image_history(
+            shot_id=shot_id,
+            image_url=image_url,
+            image_path=image_path,
+            generation_type=generation_type,
+            generation_params=gen_params,
+            reference_characters=matched_characters if matched_characters else None,
+            prompt_used=shot_image_prompt,
+            status='completed',
+            file_size=file_size,
+            image_width=image_width,
+            image_height=image_height,
+            created_by='api',
+            set_as_current=True
+        )
+        
+        return {
+            "success": True,
+            "shot_id": shot_id,
+            "scene_id": scene_id,
+            "shot_number": shot_number,
+            "image_url": image_url,
+            "image_path": image_path,
+            "generation_type": generation_type,
+            "reference_characters": matched_characters if matched_characters else None,
+            "version": history_result.get("version") if history_result else None
+        }
+        
+    except Exception as e:
+        # 发生错误时更新状态和记录历史
+        try:
+            service.add_shot_image_history(
+                shot_id=shot_id,
+                status='failed',
+                error_message=str(e),
+                created_by='api',
+                set_as_current=False
+            )
+            service.update_shot_image(
+                shot_id=shot_id,
+                image_status='failed',
+                generation_params={"error": str(e)}
+            )
+        except:
+            pass
+        return {"success": False, "shot_id": shot_id, "error": str(e)}
+
+
+@router.post("/{analysis_db_id}/shots/{shot_id}/generate-image", response_model=ShotImageGenerateResponse, summary="生成分镜头图片")
+async def generate_shot_image(
+    analysis_db_id: int,
+    shot_id: int,
+    request: ShotImageGenerateRequest = None
+):
+    """
+    为分镜头生成图片
+    
+    此接口会根据镜头中的角色信息，自动查找对应角色的已生成图片作为参考，
+    使用 image_prompt 提示词调用 seedream 即梦4.5 进行图生图。
+    如果没有找到角色参考图，则使用文生图。
+    
+    - **analysis_db_id**: 分析记录ID
+    - **shot_id**: 镜头ID
+    - **size**: 图像分辨率 (2K 或 4K，默认 2K)
+    - **aspect_ratio**: 宽高比 (默认 16:9 横屏)
+    - **use_character_reference**: 是否使用角色图片作为参考 (默认 True)
+    """
+    # 解析请求参数
+    size = "2K"
+    aspect_ratio = "16:9"
+    use_character_reference = True
+    
+    if request:
+        if request.size:
+            size = request.size
+        if request.aspect_ratio:
+            aspect_ratio = request.aspect_ratio
+        use_character_reference = request.use_character_reference
+    
+    # 调用核心生成函数
+    result = await _generate_single_shot_image_core(
+        analysis_db_id=analysis_db_id,
+        shot_id=shot_id,
+        size=size,
+        aspect_ratio=aspect_ratio,
+        use_character_reference=use_character_reference
+    )
+    
+    # 转换为响应
+    if not result.get("success"):
+        # 失败时也返回 200，但 success=False
+        return ShotImageGenerateResponse(
+            success=False,
+            message="图片生成失败",
+            shot_id=result.get("shot_id"),
+            scene_id=result.get("scene_id"),
+            shot_number=result.get("shot_number"),
+            generation_type=result.get("generation_type"),
+            reference_characters=result.get("reference_characters"),
+            error=result.get("error")
+        )
+    
+    version_info = f", 版本{result.get('version')}" if result.get('version') else ""
+    return ShotImageGenerateResponse(
+        success=True,
+        message=f"分镜头图片生成成功 (场景{result.get('scene_id')}-镜头{result.get('shot_number')}{version_info})",
+        shot_id=result.get("shot_id"),
+        scene_id=result.get("scene_id"),
+        shot_number=result.get("shot_number"),
+        image_url=result.get("image_url"),
+        image_path=result.get("image_path"),
+        generation_type=result.get("generation_type"),
+        reference_characters=result.get("reference_characters"),
+        version=result.get("version")
+    )
+
+
+@router.post("/{analysis_db_id}/shots/batch-generate", response_model=BatchShotImageGenerateResponse, summary="批量生成分镜头图片")
+async def batch_generate_shot_images(
+    analysis_db_id: int,
+    request: BatchShotImageGenerateRequest
+):
+    """
+    批量生成分镜头图片
+    
+    支持并发控制，可以指定镜头ID列表或场景ID列表进行批量生成。
+    
+    - **analysis_db_id**: 分析记录ID
+    - **shot_ids**: 指定要生成的镜头ID列表（可选）
+    - **scene_ids**: 指定场景ID，生成该场景所有镜头（可选）
+    - **pending_only**: 是否只处理 pending 状态的镜头（默认 True）
+    - **size**: 图像分辨率（默认 2K）
+    - **aspect_ratio**: 宽高比（默认 16:9）
+    - **use_character_reference**: 是否使用角色图片参考（默认 True）
+    - **concurrency**: 并发数 1-10（默认 3）
+    
+    注意：如果 shot_ids 和 scene_ids 都不提供，将根据 pending_only 筛选所有符合条件的镜头。
+    """
+    from backend.models.analysis_db import (
+        StoryboardShot, StoryboardScene, get_database
+    )
+    
+    try:
+        # 1. 获取要处理的镜头列表
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            shot_ids_to_process = []
+            
+            if request.shot_ids:
+                # 直接使用指定的镜头ID
+                shot_ids_to_process = list(request.shot_ids)
+            elif request.scene_ids:
+                # 根据场景ID查找镜头
+                for scene_id in request.scene_ids:
+                    sb_scene = session.query(StoryboardScene).filter(
+                        StoryboardScene.analysis_id == analysis_db_id,
+                        StoryboardScene.scene_id == scene_id
+                    ).first()
+                    
+                    if sb_scene:
+                        query = session.query(StoryboardShot).filter(
+                            StoryboardShot.storyboard_scene_id == sb_scene.id
+                        )
+                        if request.pending_only:
+                            query = query.filter(StoryboardShot.image_status == 'pending')
+                        
+                        shots = query.order_by(StoryboardShot.shot_number).all()
+                        shot_ids_to_process.extend([s.id for s in shots])
+            else:
+                # 查找所有符合条件的镜头
+                query = session.query(StoryboardShot).join(StoryboardScene).filter(
+                    StoryboardScene.analysis_id == analysis_db_id
+                )
+                if request.pending_only:
+                    query = query.filter(StoryboardShot.image_status == 'pending')
+                
+                shots = query.order_by(StoryboardScene.scene_id, StoryboardShot.shot_number).all()
+                shot_ids_to_process = [s.id for s in shots]
+                
+        finally:
+            session.close()
+        
+        if not shot_ids_to_process:
+            return BatchShotImageGenerateResponse(
+                success=True,
+                message="没有需要处理的镜头",
+                total=0,
+                success_count=0,
+                failed_count=0,
+                skipped_count=0,
+                results=[]
+            )
+        
+        # 2. 使用信号量控制并发
+        semaphore = asyncio.Semaphore(request.concurrency)
+        
+        async def generate_with_semaphore(shot_id: int) -> Dict[str, Any]:
+            async with semaphore:
+                return await _generate_single_shot_image_core(
+                    analysis_db_id=analysis_db_id,
+                    shot_id=shot_id,
+                    size=request.size,
+                    aspect_ratio=request.aspect_ratio,
+                    use_character_reference=request.use_character_reference
+                )
+        
+        # 3. 并发执行所有任务
+        tasks = [generate_with_semaphore(sid) for sid in shot_ids_to_process]
+        raw_results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # 4. 处理结果
+        results = []
+        success_count = 0
+        failed_count = 0
+        
+        for i, raw_result in enumerate(raw_results):
+            shot_id = shot_ids_to_process[i]
+            
+            if isinstance(raw_result, Exception):
+                # 任务抛出异常
+                results.append(BatchShotImageResult(
+                    shot_id=shot_id,
+                    success=False,
+                    error=str(raw_result)
+                ))
+                failed_count += 1
+            elif isinstance(raw_result, dict):
+                if raw_result.get("success"):
+                    results.append(BatchShotImageResult(
+                        shot_id=shot_id,
+                        scene_id=raw_result.get("scene_id"),
+                        shot_number=raw_result.get("shot_number"),
+                        success=True,
+                        image_url=raw_result.get("image_url"),
+                        image_path=raw_result.get("image_path"),
+                        generation_type=raw_result.get("generation_type"),
+                        reference_characters=raw_result.get("reference_characters")
+                    ))
+                    success_count += 1
+                else:
+                    results.append(BatchShotImageResult(
+                        shot_id=shot_id,
+                        scene_id=raw_result.get("scene_id"),
+                        shot_number=raw_result.get("shot_number"),
+                        success=False,
+                        error=raw_result.get("error")
+                    ))
+                    failed_count += 1
+            else:
+                # 未知结果类型
+                results.append(BatchShotImageResult(
+                    shot_id=shot_id,
+                    success=False,
+                    error="未知错误"
+                ))
+                failed_count += 1
+        
+        total = len(shot_ids_to_process)
+        return BatchShotImageGenerateResponse(
+            success=failed_count == 0,
+            message=f"批量生成完成: {success_count}/{total} 成功" + (f", {failed_count} 失败" if failed_count > 0 else ""),
+            total=total,
+            success_count=success_count,
+            failed_count=failed_count,
+            skipped_count=0,
+            results=results
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"批量生成失败: {str(e)}")
+
+
 @router.get("/{analysis_db_id}/pending/characters", response_model=PendingItemsResponse, summary="获取待绘画角色")
 async def get_pending_characters(analysis_db_id: int):
     """
@@ -787,4 +1406,300 @@ async def export_analysis(analysis_db_id: int):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"导出失败: {str(e)}")
+
+
+# ============ 分镜头图片历史记录 API ============
+
+@router.get("/{analysis_db_id}/shots/{shot_id}/history", response_model=ShotImageHistoryResponse, summary="获取镜头图片历史")
+async def get_shot_image_history(
+    analysis_db_id: int,
+    shot_id: int,
+    include_deleted: bool = Query(False, description="是否包含已删除的版本")
+):
+    """
+    获取镜头的所有图片历史版本
+    
+    返回按版本号降序排列的历史记录列表，包含每个版本的详细信息。
+    
+    - **analysis_db_id**: 分析记录ID
+    - **shot_id**: 镜头ID
+    - **include_deleted**: 是否包含已删除的版本（默认 False）
+    """
+    service = get_import_service()
+    
+    try:
+        # 验证镜头是否存在且属于该分析记录
+        from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if not shot:
+                raise HTTPException(status_code=404, detail=f"镜头不存在: shot_id={shot_id}")
+            
+            scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == shot.storyboard_scene_id
+            ).first()
+            
+            if not scene or scene.analysis_id != analysis_db_id:
+                raise HTTPException(status_code=404, detail="镜头不属于该分析记录")
+        finally:
+            session.close()
+        
+        # 获取历史记录
+        history = service.get_shot_image_history(shot_id, include_deleted=include_deleted)
+        current_version = service.get_shot_current_version(shot_id)
+        
+        return ShotImageHistoryResponse(
+            success=True,
+            shot_id=shot_id,
+            total_versions=len(history),
+            current_version=current_version,
+            history=[ShotImageHistoryItem(**h) for h in history]
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取历史记录失败: {str(e)}")
+
+
+@router.get("/{analysis_db_id}/shots/{shot_id}/history/{version}", response_model=ShotImageVersionDetailResponse, summary="获取指定版本详情")
+async def get_shot_image_version(
+    analysis_db_id: int,
+    shot_id: int,
+    version: int
+):
+    """
+    获取镜头指定版本的详细信息
+    
+    - **analysis_db_id**: 分析记录ID
+    - **shot_id**: 镜头ID
+    - **version**: 版本号
+    """
+    service = get_import_service()
+    
+    try:
+        # 验证镜头归属
+        from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if not shot:
+                raise HTTPException(status_code=404, detail=f"镜头不存在: shot_id={shot_id}")
+            
+            scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == shot.storyboard_scene_id
+            ).first()
+            
+            if not scene or scene.analysis_id != analysis_db_id:
+                raise HTTPException(status_code=404, detail="镜头不属于该分析记录")
+        finally:
+            session.close()
+        
+        # 获取版本详情
+        version_data = service.get_shot_image_history_version(shot_id, version)
+        
+        if not version_data:
+            raise HTTPException(status_code=404, detail=f"版本不存在: version={version}")
+        
+        return ShotImageVersionDetailResponse(
+            success=True,
+            data=ShotImageHistoryItem(**version_data)
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取版本详情失败: {str(e)}")
+
+
+@router.post("/{analysis_db_id}/shots/{shot_id}/history/{version}/set-current", response_model=VersionOperationResponse, summary="设置当前版本")
+async def set_shot_image_current_version(
+    analysis_db_id: int,
+    shot_id: int,
+    version: int
+):
+    """
+    将指定版本设置为当前使用的版本
+    
+    此操作会同时更新 storyboard_shots 表中的图片信息，
+    使得前端显示和使用指定版本的图片。
+    
+    - **analysis_db_id**: 分析记录ID
+    - **shot_id**: 镜头ID
+    - **version**: 要设置的版本号
+    """
+    service = get_import_service()
+    
+    try:
+        # 验证镜头归属
+        from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if not shot:
+                raise HTTPException(status_code=404, detail=f"镜头不存在: shot_id={shot_id}")
+            
+            scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == shot.storyboard_scene_id
+            ).first()
+            
+            if not scene or scene.analysis_id != analysis_db_id:
+                raise HTTPException(status_code=404, detail="镜头不属于该分析记录")
+        finally:
+            session.close()
+        
+        # 设置当前版本
+        success = service.set_shot_image_current_version(shot_id, version)
+        
+        if not success:
+            raise HTTPException(status_code=404, detail=f"版本不存在或已被删除: version={version}")
+        
+        return VersionOperationResponse(
+            success=True,
+            message=f"已将版本 {version} 设置为当前版本",
+            shot_id=shot_id,
+            version=version
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"设置当前版本失败: {str(e)}")
+
+
+@router.delete("/{analysis_db_id}/shots/{shot_id}/history/{version}", response_model=VersionOperationResponse, summary="删除指定版本")
+async def delete_shot_image_version(
+    analysis_db_id: int,
+    shot_id: int,
+    version: int,
+    hard_delete: bool = Query(False, description="是否硬删除（从数据库完全移除）")
+):
+    """
+    删除指定版本的历史记录
+    
+    默认为软删除（设置状态为 deleted），记录仍保留在数据库中。
+    如果指定 hard_delete=True，则从数据库完全删除。
+    
+    **注意**: 不能删除当前正在使用的版本，请先切换到其他版本。
+    
+    - **analysis_db_id**: 分析记录ID
+    - **shot_id**: 镜头ID
+    - **version**: 要删除的版本号
+    - **hard_delete**: 是否硬删除（默认 False）
+    """
+    service = get_import_service()
+    
+    try:
+        # 验证镜头归属
+        from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if not shot:
+                raise HTTPException(status_code=404, detail=f"镜头不存在: shot_id={shot_id}")
+            
+            scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == shot.storyboard_scene_id
+            ).first()
+            
+            if not scene or scene.analysis_id != analysis_db_id:
+                raise HTTPException(status_code=404, detail="镜头不属于该分析记录")
+        finally:
+            session.close()
+        
+        # 删除版本
+        from backend.services.analysis_import import AnalysisImportError
+        
+        try:
+            success = service.delete_shot_image_version(shot_id, version, hard_delete=hard_delete)
+        except AnalysisImportError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        
+        if not success:
+            raise HTTPException(status_code=404, detail=f"版本不存在: version={version}")
+        
+        delete_type = "硬删除" if hard_delete else "软删除"
+        return VersionOperationResponse(
+            success=True,
+            message=f"已{delete_type}版本 {version}",
+            shot_id=shot_id,
+            version=version
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除版本失败: {str(e)}")
+
+
+@router.put("/{analysis_db_id}/shots/{shot_id}/history/{version}/note", response_model=VersionOperationResponse, summary="更新版本备注")
+async def update_shot_image_version_note(
+    analysis_db_id: int,
+    shot_id: int,
+    version: int,
+    request: UpdateVersionNoteRequest
+):
+    """
+    更新指定版本的备注
+    
+    可用于标记重要版本或添加说明。
+    
+    - **analysis_db_id**: 分析记录ID
+    - **shot_id**: 镜头ID
+    - **version**: 版本号
+    - **note**: 备注内容
+    """
+    service = get_import_service()
+    
+    try:
+        # 验证镜头归属
+        from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if not shot:
+                raise HTTPException(status_code=404, detail=f"镜头不存在: shot_id={shot_id}")
+            
+            scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == shot.storyboard_scene_id
+            ).first()
+            
+            if not scene or scene.analysis_id != analysis_db_id:
+                raise HTTPException(status_code=404, detail="镜头不属于该分析记录")
+        finally:
+            session.close()
+        
+        # 更新备注
+        success = service.update_shot_image_version_note(shot_id, version, request.note)
+        
+        if not success:
+            raise HTTPException(status_code=404, detail=f"版本不存在: version={version}")
+        
+        return VersionOperationResponse(
+            success=True,
+            message=f"已更新版本 {version} 的备注",
+            shot_id=shot_id,
+            version=version
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新备注失败: {str(e)}")
 

@@ -271,6 +271,7 @@ class StoryboardShot(Base):
     storyboard_scene = relationship("StoryboardScene", back_populates="shots")
     characters = relationship("ShotCharacter", back_populates="shot", cascade="all, delete-orphan")
     dialogues = relationship("ShotDialogue", back_populates="shot", cascade="all, delete-orphan")
+    image_history = relationship("ShotImageHistory", back_populates="shot", cascade="all, delete-orphan", order_by="desc(ShotImageHistory.version)")
     
     # 索引
     __table_args__ = (
@@ -304,6 +305,56 @@ class ShotDialogue(Base):
     
     # 关系
     shot = relationship("StoryboardShot", back_populates="dialogues")
+
+
+# ============ 分镜头图片历史记录表 ============
+
+class ShotImageHistory(Base):
+    """
+    分镜头图片历史记录表
+    
+    保存每次分镜头图片生成的完整历史记录，支持版本管理和回退
+    """
+    __tablename__ = 'shot_image_history'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    shot_id = Column(Integer, ForeignKey('storyboard_shots.id', ondelete='CASCADE'), nullable=False)
+    version = Column(Integer, nullable=False, comment='版本号，从1开始递增')
+    is_current = Column(Boolean, default=False, comment='是否为当前使用的版本')
+    
+    # 图片信息
+    image_url = Column(String(1024), nullable=True, comment='生成的图片URL')
+    image_path = Column(String(512), nullable=True, comment='本地图片路径')
+    image_thumbnail = Column(String(512), nullable=True, comment='缩略图路径')
+    
+    # 生成信息
+    generation_type = Column(String(32), nullable=True, comment='生成类型: txt2img / img2img')
+    generation_params = Column(Text, nullable=True, comment='生成参数(JSON): size, aspect_ratio等')
+    reference_characters = Column(Text, nullable=True, comment='参考角色列表(JSON): img2img时使用的角色')
+    prompt_used = Column(Text, nullable=True, comment='实际使用的提示词')
+    
+    # 状态信息
+    status = Column(String(32), default='completed', comment='状态: completed/failed/deleted')
+    error_message = Column(Text, nullable=True, comment='失败时的错误信息')
+    file_size = Column(Integer, nullable=True, comment='文件大小(bytes)')
+    image_width = Column(Integer, nullable=True, comment='图片宽度(pixels)')
+    image_height = Column(Integer, nullable=True, comment='图片高度(pixels)')
+    
+    # 元数据
+    created_by = Column(String(32), default='api', comment='创建来源: api/batch/manual')
+    created_at = Column(DateTime, default=datetime.utcnow, comment='创建时间')
+    note = Column(Text, nullable=True, comment='用户备注')
+    
+    # 关系
+    shot = relationship("StoryboardShot", back_populates="image_history")
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_shot_history_shot_id', 'shot_id'),
+        Index('idx_shot_history_current', 'shot_id', 'is_current'),
+        Index('idx_shot_history_created', 'created_at'),
+        UniqueConstraint('shot_id', 'version', name='uq_shot_version'),
+    )
 
 
 # ============ 辅助追踪表 ============
