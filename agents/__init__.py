@@ -176,6 +176,15 @@ from .anime_enhancer import (
     AnimeEffectEnhancer,
 )
 
+# Prop Agent (道具提取)
+from .prop_agent import (
+    PropAgent,
+    PropExtractor,
+    Prop,
+    PropExtractionResult,
+    PropState,
+)
+
 # Character Extraction Agent (角色信息提取与绘画提示词生成)
 from .character_extraction_agent import (
     CharacterExtractionAgent,
@@ -292,6 +301,12 @@ __all__ = [
     # Anime Enhancer Agent (动漫特效增强)
     'AnimeEnhancerAgent',
     'AnimeEffectEnhancer',
+    # Prop Agent (道具提取)
+    'PropAgent',
+    'PropExtractor',
+    'Prop',
+    'PropExtractionResult',
+    'PropState',
     # Character Extraction Agent (角色信息提取与绘画提示词生成)
     'CharacterExtractionAgent',
 ]

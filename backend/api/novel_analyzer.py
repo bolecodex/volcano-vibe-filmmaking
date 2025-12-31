@@ -66,6 +66,32 @@ class NovelAnalysisResultResponse(BaseModel):
     data: Optional[Dict[str, Any]] = None
 
 
+class CheckpointListResponse(BaseModel):
+    """检查点列表响应"""
+    success: bool
+    message: str
+    data: list = []
+    total: int = 0
+
+
+class CheckpointDetailResponse(BaseModel):
+    """检查点详情响应"""
+    success: bool
+    message: str
+    data: Optional[Dict[str, Any]] = None
+
+
+class CheckpointResumeRequest(BaseModel):
+    """恢复检查点请求"""
+    execution_id: str = Field(..., description="执行ID")
+    content: Optional[str] = Field(None, description="小说内容（如果源文件不可用）")
+
+
+class CheckpointCleanupRequest(BaseModel):
+    """清理检查点请求"""
+    older_than_days: int = Field(7, description="清理多少天前的记录", ge=1)
+
+
 # ============================================================================
 # 后台任务执行函数
 # ============================================================================
@@ -307,4 +333,309 @@ async def get_analysis_status(
         "started_at": task.started_at,
         "completed_at": task.completed_at,
     }
+
+
+# ============================================================================
+# 检查点管理 API（执行记录与中断恢复）
+# ============================================================================
+
+def _get_checkpoint_orchestrator(checkpoint_dir: Optional[str] = None):
+    """获取用于检查点管理的 Orchestrator 实例"""
+    from agents.novel_analyzer import NovelAnalyzerOrchestrator
+    
+    return NovelAnalyzerOrchestrator(
+        verbose=False,
+        enable_checkpoint=True,
+        auto_resume=False,  # 管理接口不自动恢复
+        checkpoint_dir=checkpoint_dir,
+    )
+
+
+@router.get("/checkpoints/list", response_model=CheckpointListResponse, summary="列出所有执行记录")
+async def list_checkpoints(
+    include_completed: bool = Query(False, description="是否包含已完成的记录"),
+    checkpoint_dir: Optional[str] = Query(None, description="检查点目录（可选）"),
+):
+    """
+    列出所有执行记录（检查点）
+    
+    返回执行记录列表，包含：
+    - execution_id: 执行ID
+    - source_file: 源文件路径
+    - current_phase: 当前阶段
+    - completed_phases: 已完成的阶段
+    - is_completed: 是否已完成
+    - created_at: 创建时间
+    - updated_at: 更新时间
+    
+    **参数：**
+    - include_completed: 是否包含已完成的记录（默认 False，只返回未完成的）
+    """
+    try:
+        orchestrator = _get_checkpoint_orchestrator(checkpoint_dir)
+        
+        if include_completed:
+            tasks = orchestrator.list_all_tasks()
+        else:
+            tasks = orchestrator.list_incomplete_tasks()
+        
+        return CheckpointListResponse(
+            success=True,
+            message="获取执行记录成功",
+            data=tasks,
+            total=len(tasks)
+        )
+    except Exception as e:
+        logger.error(f"获取执行记录失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/checkpoints/{execution_id}", response_model=CheckpointDetailResponse, summary="获取执行记录详情")
+async def get_checkpoint_detail(
+    execution_id: str = PathParam(..., description="执行ID"),
+    checkpoint_dir: Optional[str] = Query(None, description="检查点目录（可选）"),
+):
+    """
+    获取指定执行记录的详情
+    
+    返回完整的检查点信息，包括各阶段的执行结果
+    """
+    try:
+        from agents.novel_analyzer import CheckpointManager
+        
+        checkpoint_path = checkpoint_dir or "./output/novel_analysis/.checkpoints"
+        manager = CheckpointManager(checkpoint_path)
+        
+        checkpoint = manager.load_checkpoint(execution_id)
+        if not checkpoint:
+            raise HTTPException(
+                status_code=404,
+                detail=f"执行记录不存在: {execution_id}"
+            )
+        
+        return CheckpointDetailResponse(
+            success=True,
+            message="获取执行记录详情成功",
+            data=checkpoint.to_dict()
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"获取执行记录详情失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/checkpoints/resume", response_model=NovelAnalyzeResponse, summary="恢复中断的执行")
+async def resume_checkpoint(
+    request: CheckpointResumeRequest,
+    background_tasks: BackgroundTasks,
+    checkpoint_dir: Optional[str] = Query(None, description="检查点目录（可选）"),
+):
+    """
+    恢复中断的执行任务
+    
+    从指定的检查点恢复执行，跳过已完成的阶段
+    
+    **请求参数：**
+    - execution_id: 要恢复的执行ID
+    - content: 小说内容（如果源文件不可用时需要提供）
+    
+    **返回：**
+    - task_id: 新创建的任务ID，可用于订阅进度
+    """
+    try:
+        from agents.novel_analyzer import CheckpointManager
+        
+        checkpoint_path = checkpoint_dir or "./output/novel_analysis/.checkpoints"
+        manager = CheckpointManager(checkpoint_path)
+        
+        # 检查检查点是否存在
+        checkpoint = manager.load_checkpoint(request.execution_id)
+        if not checkpoint:
+            raise HTTPException(
+                status_code=404,
+                detail=f"执行记录不存在: {request.execution_id}"
+            )
+        
+        if checkpoint.is_completed:
+            raise HTTPException(
+                status_code=400,
+                detail="该任务已完成，无需恢复"
+            )
+        
+        # 获取内容
+        content = request.content
+        if not content and checkpoint.source_file:
+            try:
+                content = Path(checkpoint.source_file).read_text(encoding="utf-8")
+            except Exception as e:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"无法读取源文件，请提供 content 参数: {str(e)}"
+                )
+        
+        if not content:
+            raise HTTPException(
+                status_code=400,
+                detail="需要提供 content 参数（源文件不可用）"
+            )
+        
+        # 验证内容一致性
+        content_hash = manager._compute_content_hash(content)
+        if content_hash != checkpoint.content_hash:
+            raise HTTPException(
+                status_code=400,
+                detail="内容已变更，无法恢复（内容 hash 不匹配）"
+            )
+        
+        # 创建恢复任务
+        task_manager = get_task_manager()
+        task_id = task_manager.create_task(
+            task_type=TaskType.NOVEL_ANALYSIS,
+            project_path=checkpoint.source_file or "standalone",
+        )
+        
+        # 后台执行恢复任务
+        background_tasks.add_task(
+            _run_resume_task,
+            task_id=task_id,
+            execution_id=request.execution_id,
+            content=content,
+            checkpoint_dir=checkpoint_path,
+        )
+        
+        return NovelAnalyzeResponse(
+            success=True,
+            message=f"恢复任务已创建，从阶段 {checkpoint.current_phase} 继续执行",
+            task_id=task_id
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"恢复执行失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/checkpoints/{execution_id}", summary="删除执行记录")
+async def delete_checkpoint(
+    execution_id: str = PathParam(..., description="执行ID"),
+    checkpoint_dir: Optional[str] = Query(None, description="检查点目录（可选）"),
+):
+    """
+    删除指定的执行记录
+    """
+    try:
+        orchestrator = _get_checkpoint_orchestrator(checkpoint_dir)
+        
+        success = orchestrator.delete_task(execution_id)
+        if not success:
+            raise HTTPException(
+                status_code=404,
+                detail=f"执行记录不存在或删除失败: {execution_id}"
+            )
+        
+        return {
+            "success": True,
+            "message": f"执行记录已删除: {execution_id}"
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"删除执行记录失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/checkpoints/cleanup", summary="清理旧的执行记录")
+async def cleanup_checkpoints(
+    request: CheckpointCleanupRequest,
+    checkpoint_dir: Optional[str] = Query(None, description="检查点目录（可选）"),
+):
+    """
+    清理指定天数前已完成的执行记录
+    
+    **请求参数：**
+    - older_than_days: 清理多少天前的记录（默认 7 天）
+    """
+    try:
+        orchestrator = _get_checkpoint_orchestrator(checkpoint_dir)
+        
+        cleaned_count = orchestrator.cleanup_completed_tasks(request.older_than_days)
+        
+        return {
+            "success": True,
+            "message": f"已清理 {cleaned_count} 条执行记录",
+            "cleaned_count": cleaned_count
+        }
+    except Exception as e:
+        logger.error(f"清理执行记录失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================================
+# 恢复任务后台执行函数
+# ============================================================================
+
+async def _run_resume_task(
+    task_id: str,
+    execution_id: str,
+    content: str,
+    checkpoint_dir: str,
+):
+    """
+    后台执行恢复任务
+    """
+    manager = get_task_manager()
+    
+    try:
+        manager.start_task(task_id)
+        manager.update_progress(task_id, 0, "正在恢复执行...")
+        
+        # 创建回调函数
+        callbacks = create_orchestrator_callbacks(task_id)
+        
+        # 导入分析器
+        from agents.novel_analyzer import NovelAnalyzerOrchestrator
+        
+        # 创建编排器
+        orchestrator = NovelAnalyzerOrchestrator(
+            verbose=True,
+            enable_storyboard=True,
+            auto_save=True,
+            streaming=True,
+            on_progress=callbacks["on_progress"],
+            on_log=callbacks["on_log"],
+            on_token=callbacks["on_token"],
+            enable_checkpoint=True,
+            auto_resume=False,
+            checkpoint_dir=checkpoint_dir,
+        )
+        
+        # 执行恢复
+        def run_resume():
+            return orchestrator.resume_task(execution_id, content)
+        
+        result = await asyncio.to_thread(run_resume)
+        
+        # 检查是否被取消
+        if manager.is_cancelled(task_id):
+            logger.info(f"[Task {task_id}] 恢复任务被取消")
+            return
+        
+        # 完成任务
+        if result.get("success"):
+            manager.complete_task(task_id, result=result)
+            logger.info(f"[Task {task_id}] 恢复执行完成")
+        else:
+            error_msg = result.get("error", "恢复执行失败")
+            manager.fail_task(task_id, error=error_msg)
+            logger.error(f"[Task {task_id}] 恢复执行失败: {error_msg}")
+            
+    except asyncio.CancelledError:
+        logger.info(f"[Task {task_id}] 恢复任务被取消（CancelledError）")
+        manager.cancel_task(task_id)
+    except Exception as e:
+        error_msg = str(e)
+        logger.error(f"[Task {task_id}] 恢复任务异常: {error_msg}\n{traceback.format_exc()}")
+        manager.fail_task(task_id, error=error_msg)
 

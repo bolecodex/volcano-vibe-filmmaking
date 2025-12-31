@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import re
+import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -40,6 +41,7 @@ from .prompts import (
     OUTPUT_FORMAT_TEMPLATE,
 )
 from .tools import create_orchestrator_tools
+from .checkpoint import CheckpointManager, ExecutionCheckpoint
 
 
 class NovelAnalyzerOrchestrator:
@@ -77,6 +79,10 @@ class NovelAnalyzerOrchestrator:
         enable_storyboard: bool = True,
         on_progress: Optional[Callable[[str, str, int], None]] = None,
         on_log: Optional[Callable[[str], None]] = None,
+        # 检查点相关参数
+        enable_checkpoint: bool = True,
+        auto_resume: bool = True,
+        checkpoint_dir: Optional[str] = None,
     ):
         """
         初始化编排器
@@ -92,6 +98,9 @@ class NovelAnalyzerOrchestrator:
             enable_storyboard: 是否启用分镜生成（Phase 4，默认 True）
             on_progress: 进度回调函数 (phase: str, message: str, progress: int) -> None
             on_log: 日志回调函数 (message: str) -> None，用于将日志发送到 SSE 流
+            enable_checkpoint: 是否启用检查点存储（默认 True）
+            auto_resume: 是否自动恢复未完成的任务（默认 True）
+            checkpoint_dir: 检查点存储目录（可选，默认 {output_dir}/.checkpoints）
         """
         self.verbose = verbose
         self.output_dir = output_dir or "./output/novel_analysis"
@@ -101,6 +110,17 @@ class NovelAnalyzerOrchestrator:
         self.enable_storyboard = enable_storyboard
         self.on_progress = on_progress
         self.on_log = on_log
+        
+        # 检查点配置
+        self.enable_checkpoint = enable_checkpoint
+        self.auto_resume = auto_resume
+        self._checkpoint_manager: Optional[CheckpointManager] = None
+        self._current_execution_id: Optional[str] = None
+        
+        # 初始化检查点管理器
+        if enable_checkpoint:
+            checkpoint_path = checkpoint_dir or f"{self.output_dir}/.checkpoints"
+            self._checkpoint_manager = CheckpointManager(checkpoint_path)
         
         # 创建 LLM（启用流式输出时设置 streaming=True）
         if llm_config:
@@ -244,7 +264,7 @@ class NovelAnalyzerOrchestrator:
     @traceable(name="NovelAnalyzerOrchestrator.analyze_content", run_type="chain")
     def analyze_content(self, content: str) -> Dict[str, Any]:
         """
-        分析小说内容
+        分析小说内容（支持中断恢复）
         
         Args:
             content: 小说文本内容
@@ -256,6 +276,21 @@ class NovelAnalyzerOrchestrator:
         self._log("📚 小说分析编排 Agent 启动")
         self._log("=" * 60)
         
+        # ========== 检查点恢复逻辑 ==========
+        if self.enable_checkpoint and self.auto_resume and self._checkpoint_manager:
+            content_hash = self._checkpoint_manager._compute_content_hash(content)
+            existing_checkpoint = self._checkpoint_manager.find_incomplete_by_source(
+                self.state.source_file, content_hash
+            )
+            
+            if existing_checkpoint:
+                self._log(f"\n🔄 发现未完成的执行记录")
+                self._log(f"   执行ID: {existing_checkpoint.execution_id[:8]}...")
+                self._log(f"   中断阶段: {existing_checkpoint.current_phase}")
+                self._log(f"   已完成: {existing_checkpoint.completed_phases}")
+                return self._resume_from_checkpoint(existing_checkpoint, content)
+        
+        # ========== 正常执行逻辑 ==========
         # 重置状态
         self.state.reset()
         self.messages = []
@@ -264,6 +299,16 @@ class NovelAnalyzerOrchestrator:
         self.state.content = content
         self.state.content_length = len(content)
         self._log(f"\n📖 加载内容: {len(content)} 字符")
+        
+        # 创建新的检查点
+        if self.enable_checkpoint and self._checkpoint_manager:
+            self._current_execution_id = str(uuid.uuid4())
+            self._checkpoint_manager.create_checkpoint(
+                self._current_execution_id,
+                self.state.source_file,
+                content
+            )
+            self._log(f"💾 创建检查点: {self._current_execution_id[:8]}...")
         
         # 执行分析流程
         return self._process_direct()
@@ -341,6 +386,12 @@ class NovelAnalyzerOrchestrator:
             self._log("✅ Phase 1 完成")
             self._emit_progress("phase1", "并行分析完成", 30)
             
+            # 保存 Phase 1 检查点
+            self._save_checkpoint_for_phase("phase1", {
+                "phase1_highlight": highlight_result,
+                "phase1_style": style_result,
+            }, next_phase=AnalysisPhase.PHASE2_ENTITY.value)
+            
             # ============================================================
             # Phase 2: 串行执行 EntityAgent
             # ============================================================
@@ -362,6 +413,11 @@ class NovelAnalyzerOrchestrator:
             self._log("✅ Phase 2 完成")
             self._emit_progress("phase2", "实体提取完成", 60)
             
+            # 保存 Phase 2 检查点
+            self._save_checkpoint_for_phase("phase2", {
+                "phase2_entity": entity_result,
+            }, next_phase=AnalysisPhase.PHASE3_AGGREGATE.value)
+            
             # ============================================================
             # Phase 3: 聚合结果
             # ============================================================
@@ -376,6 +432,10 @@ class NovelAnalyzerOrchestrator:
             self.state.phase_status["phase3"] = "completed"
             self._log("✅ Phase 3 完成")
             self._emit_progress("phase3", "结果聚合完成", 70)
+            
+            # 保存 Phase 3 检查点
+            self._save_checkpoint_for_phase("phase3", {}, 
+                next_phase=AnalysisPhase.PHASE4_STORYBOARD.value)
             
             # ============================================================
             # Phase 4: 分镜生成
@@ -399,6 +459,11 @@ class NovelAnalyzerOrchestrator:
             
             self.state.phase_status["phase4"] = "completed"
             
+            # 保存 Phase 4 检查点
+            self._save_checkpoint_for_phase("phase4", {
+                "phase4_storyboard": storyboard_result,
+            }, next_phase=AnalysisPhase.COMPLETED.value)
+            
             self.state.current_phase = AnalysisPhase.COMPLETED
             
             # ============================================================
@@ -414,12 +479,19 @@ class NovelAnalyzerOrchestrator:
             self._log("=" * 60)
             self._emit_progress("completed", "分析完成", 100)
             
+            # 标记检查点完成
+            self._mark_checkpoint_completed()
+            
             return final_result
             
         except Exception as e:
             self.state.current_phase = AnalysisPhase.FAILED
             self.state.errors.append(str(e))
             self._log(f"\n❌ 分析失败: {str(e)}")
+            
+            # 标记检查点失败
+            self._mark_checkpoint_failed(str(e))
+            
             return {
                 "success": False,
                 "error": str(e),
@@ -492,6 +564,417 @@ class NovelAnalyzerOrchestrator:
             self._log(f"   ❌ StoryboardGeneratorAgent 失败: {str(e)}")
             self.state.errors.append(f"StoryboardGeneratorAgent 失败: {str(e)}")
             return {"success": False, "error": str(e)}
+    
+    # ========================================================================
+    # 检查点管理
+    # ========================================================================
+    
+    def _save_checkpoint_for_phase(
+        self,
+        phase: str,
+        result: Dict[str, Any],
+        next_phase: Optional[str] = None,
+    ):
+        """
+        保存某个阶段的检查点
+        
+        Args:
+            phase: 阶段名称
+            result: 阶段结果
+            next_phase: 下一阶段
+        """
+        if not self.enable_checkpoint or not self._checkpoint_manager:
+            return
+        
+        if not self._current_execution_id:
+            return
+        
+        try:
+            self._checkpoint_manager.save_phase_result(
+                self._current_execution_id,
+                phase,
+                result,
+                next_phase=next_phase,
+            )
+            self._log(f"   💾 检查点已保存: {phase}")
+        except Exception as e:
+            self._log(f"   ⚠️ 检查点保存失败: {str(e)}")
+    
+    def _mark_checkpoint_completed(self):
+        """标记检查点完成"""
+        if not self.enable_checkpoint or not self._checkpoint_manager:
+            return
+        
+        if not self._current_execution_id:
+            return
+        
+        try:
+            self._checkpoint_manager.mark_completed(self._current_execution_id)
+            self._log(f"💾 执行记录已标记完成: {self._current_execution_id[:8]}...")
+        except Exception as e:
+            self._log(f"⚠️ 标记完成失败: {str(e)}")
+    
+    def _mark_checkpoint_failed(self, error_message: str):
+        """标记检查点失败"""
+        if not self.enable_checkpoint or not self._checkpoint_manager:
+            return
+        
+        if not self._current_execution_id:
+            return
+        
+        try:
+            self._checkpoint_manager.mark_failed(self._current_execution_id, error_message)
+            self._log(f"💾 执行记录已标记失败: {self._current_execution_id[:8]}...")
+        except Exception as e:
+            self._log(f"⚠️ 标记失败失败: {str(e)}")
+    
+    def _resume_from_checkpoint(
+        self,
+        checkpoint: ExecutionCheckpoint,
+        content: str,
+    ) -> Dict[str, Any]:
+        """
+        从检查点恢复执行
+        
+        Args:
+            checkpoint: 检查点对象
+            content: 小说内容
+            
+        Returns:
+            分析结果
+        """
+        self._log("\n" + "-" * 40)
+        self._log("🔄 从检查点恢复执行")
+        self._log("-" * 40)
+        
+        # 设置当前执行ID
+        self._current_execution_id = checkpoint.execution_id
+        
+        # 重置状态
+        self.state.reset()
+        self.messages = []
+        
+        # 恢复基本信息
+        self.state.content = content
+        self.state.content_length = len(content)
+        self.state.source_file = checkpoint.source_file
+        
+        # 恢复各阶段结果
+        phase_results = checkpoint.phase_results
+        completed_phases = checkpoint.completed_phases
+        
+        if "phase1" in completed_phases:
+            self._log("   📂 恢复 Phase 1 结果...")
+            self.state.highlight_result = phase_results.get("phase1_highlight")
+            self.state.style_result = phase_results.get("phase1_style")
+            if self.state.highlight_result:
+                self._parse_highlight_result(self.state.highlight_result)
+            if self.state.style_result:
+                self._parse_style_result(self.state.style_result)
+            self.state.phase_status["phase1"] = "completed"
+        
+        if "phase2" in completed_phases:
+            self._log("   📂 恢复 Phase 2 结果...")
+            self.state.entity_result = phase_results.get("phase2_entity")
+            if self.state.entity_result:
+                self._parse_entity_result(self.state.entity_result)
+            self.state.phase_status["phase2"] = "completed"
+        
+        if "phase3" in completed_phases:
+            self._log("   📂 恢复 Phase 3 结果...")
+            self.state.phase_status["phase3"] = "completed"
+        
+        if "phase4" in completed_phases:
+            self._log("   📂 恢复 Phase 4 结果...")
+            self.state.storyboard_result = phase_results.get("phase4_storyboard")
+            self.state.phase_status["phase4"] = "completed"
+        
+        self._log(f"   ✅ 已恢复阶段: {completed_phases}")
+        
+        # 确定从哪个阶段继续
+        current_phase = checkpoint.current_phase
+        self._log(f"   ▶️ 从阶段继续: {current_phase}")
+        
+        return self._continue_from_phase(current_phase)
+    
+    def _continue_from_phase(self, phase: str) -> Dict[str, Any]:
+        """
+        从指定阶段继续执行
+        
+        Args:
+            phase: 阶段名称
+            
+        Returns:
+            分析结果
+        """
+        try:
+            # 根据阶段决定从哪里开始
+            if phase in [AnalysisPhase.IDLE.value, AnalysisPhase.LOADING.value, 
+                        AnalysisPhase.PHASE1_PARALLEL.value]:
+                # 从头开始
+                return self._process_direct()
+            
+            elif phase == AnalysisPhase.PHASE2_ENTITY.value:
+                # Phase 1 已完成，从 Phase 2 开始
+                return self._process_from_phase2()
+            
+            elif phase == AnalysisPhase.PHASE3_AGGREGATE.value:
+                # Phase 2 已完成，从 Phase 3 开始
+                return self._process_from_phase3()
+            
+            elif phase == AnalysisPhase.PHASE4_STORYBOARD.value:
+                # Phase 3 已完成，从 Phase 4 开始
+                return self._process_from_phase4()
+            
+            elif phase == AnalysisPhase.COMPLETED.value:
+                # 已完成，直接返回结果
+                self._log("   ✅ 任务已完成，直接返回结果")
+                return self._aggregate_all_results()
+            
+            else:
+                # 未知阶段，从头开始
+                self._log(f"   ⚠️ 未知阶段 {phase}，从头开始")
+                return self._process_direct()
+                
+        except Exception as e:
+            self.state.current_phase = AnalysisPhase.FAILED
+            self.state.errors.append(str(e))
+            self._log(f"\n❌ 恢复执行失败: {str(e)}")
+            self._mark_checkpoint_failed(str(e))
+            return {
+                "success": False,
+                "error": str(e),
+                "state": self.state.to_dict()
+            }
+    
+    def _process_from_phase2(self) -> Dict[str, Any]:
+        """从 Phase 2 开始执行"""
+        try:
+            # Phase 2: EntityAgent
+            self.state.current_phase = AnalysisPhase.PHASE2_ENTITY
+            self._log("\n" + "-" * 40)
+            self._log("🔍 Phase 2: 实体提取 (恢复)")
+            self._log("-" * 40)
+            self._emit_progress("phase2", "开始实体提取", 35)
+            
+            style = self.state.derived_style or "写实"
+            self._log(f"   使用画风: {style}")
+            
+            entity_result = self._run_entity_agent(style=style)
+            self.state.entity_result = entity_result
+            self._parse_entity_result(entity_result)
+            
+            self.state.phase_status["phase2"] = "completed"
+            self._log("✅ Phase 2 完成")
+            self._emit_progress("phase2", "实体提取完成", 60)
+            
+            self._save_checkpoint_for_phase("phase2", {
+                "phase2_entity": entity_result,
+            }, next_phase=AnalysisPhase.PHASE3_AGGREGATE.value)
+            
+            # 继续执行 Phase 3
+            return self._process_from_phase3()
+            
+        except Exception as e:
+            self.state.current_phase = AnalysisPhase.FAILED
+            self.state.errors.append(str(e))
+            self._log(f"\n❌ Phase 2 失败: {str(e)}")
+            self._mark_checkpoint_failed(str(e))
+            return {"success": False, "error": str(e), "state": self.state.to_dict()}
+    
+    def _process_from_phase3(self) -> Dict[str, Any]:
+        """从 Phase 3 开始执行"""
+        try:
+            # Phase 3: 聚合
+            self.state.current_phase = AnalysisPhase.PHASE3_AGGREGATE
+            self._log("\n" + "-" * 40)
+            self._log("📦 Phase 3: 结果聚合 (恢复)")
+            self._log("-" * 40)
+            self._emit_progress("phase3", "聚合分析结果", 65)
+            
+            final_result = self._aggregate_all_results()
+            
+            self.state.phase_status["phase3"] = "completed"
+            self._log("✅ Phase 3 完成")
+            self._emit_progress("phase3", "结果聚合完成", 70)
+            
+            self._save_checkpoint_for_phase("phase3", {},
+                next_phase=AnalysisPhase.PHASE4_STORYBOARD.value)
+            
+            # 继续执行 Phase 4
+            return self._process_from_phase4_with_result(final_result)
+            
+        except Exception as e:
+            self.state.current_phase = AnalysisPhase.FAILED
+            self.state.errors.append(str(e))
+            self._log(f"\n❌ Phase 3 失败: {str(e)}")
+            self._mark_checkpoint_failed(str(e))
+            return {"success": False, "error": str(e), "state": self.state.to_dict()}
+    
+    def _process_from_phase4(self) -> Dict[str, Any]:
+        """从 Phase 4 开始执行"""
+        # 先聚合之前的结果
+        final_result = self._aggregate_all_results()
+        return self._process_from_phase4_with_result(final_result)
+    
+    def _process_from_phase4_with_result(self, final_result: Dict[str, Any]) -> Dict[str, Any]:
+        """从 Phase 4 开始执行（带已有结果）"""
+        try:
+            # Phase 4: 分镜生成
+            self.state.current_phase = AnalysisPhase.PHASE4_STORYBOARD
+            self._log("\n" + "-" * 40)
+            self._log("🎬 Phase 4: 分镜生成 (恢复)")
+            self._log("-" * 40)
+            self._emit_progress("phase4", "开始生成分镜", 75)
+            
+            storyboard_result = self._run_storyboard_agent()
+            self.state.storyboard_result = storyboard_result
+            
+            if storyboard_result.get("success"):
+                final_result["storyboard"] = storyboard_result.get("storyboard")
+                self._log("✅ Phase 4 完成")
+                self._emit_progress("phase4", "分镜生成完成", 95)
+            else:
+                self._log(f"⚠️ Phase 4 失败: {storyboard_result.get('error', '未知错误')}")
+                self._emit_progress("phase4", f"分镜生成失败", 95)
+            
+            self.state.phase_status["phase4"] = "completed"
+            
+            self._save_checkpoint_for_phase("phase4", {
+                "phase4_storyboard": storyboard_result,
+            }, next_phase=AnalysisPhase.COMPLETED.value)
+            
+            self.state.current_phase = AnalysisPhase.COMPLETED
+            
+            # 保存结果
+            if self.auto_save:
+                self._emit_progress("save", "保存结果", 98)
+                save_result = self._save_json_results()
+                final_result["saved_files"] = save_result.get("files", {})
+            
+            self._log("\n" + "=" * 60)
+            self._log("✅ 分析完成!")
+            self._log("=" * 60)
+            self._emit_progress("completed", "分析完成", 100)
+            
+            self._mark_checkpoint_completed()
+            
+            return final_result
+            
+        except Exception as e:
+            self.state.current_phase = AnalysisPhase.FAILED
+            self.state.errors.append(str(e))
+            self._log(f"\n❌ Phase 4 失败: {str(e)}")
+            self._mark_checkpoint_failed(str(e))
+            return {"success": False, "error": str(e), "state": self.state.to_dict()}
+    
+    # ========================================================================
+    # 检查点管理接口
+    # ========================================================================
+    
+    def list_incomplete_tasks(self) -> List[Dict[str, Any]]:
+        """
+        列出所有未完成的分析任务
+        
+        Returns:
+            未完成任务列表
+        """
+        if not self._checkpoint_manager:
+            return []
+        
+        checkpoints = self._checkpoint_manager.list_incomplete_checkpoints()
+        return [cp.get_summary() for cp in checkpoints]
+    
+    def list_all_tasks(self) -> List[Dict[str, Any]]:
+        """
+        列出所有分析任务（包括已完成的）
+        
+        Returns:
+            任务列表
+        """
+        if not self._checkpoint_manager:
+            return []
+        
+        checkpoints = self._checkpoint_manager.list_all_checkpoints()
+        return [cp.get_summary() for cp in checkpoints]
+    
+    def resume_task(self, execution_id: str, content: Optional[str] = None) -> Dict[str, Any]:
+        """
+        恢复指定的未完成任务
+        
+        Args:
+            execution_id: 执行 ID
+            content: 小说内容（如果不提供，需要从 source_file 读取）
+            
+        Returns:
+            分析结果
+        """
+        if not self._checkpoint_manager:
+            return {"success": False, "error": "检查点功能未启用"}
+        
+        checkpoint = self._checkpoint_manager.load_checkpoint(execution_id)
+        if not checkpoint:
+            return {"success": False, "error": f"检查点不存在: {execution_id}"}
+        
+        if checkpoint.is_completed:
+            return {"success": False, "error": "该任务已完成"}
+        
+        # 获取内容
+        if content is None:
+            if checkpoint.source_file:
+                try:
+                    content = Path(checkpoint.source_file).read_text(encoding="utf-8")
+                except Exception as e:
+                    return {"success": False, "error": f"无法读取源文件: {str(e)}"}
+            else:
+                return {"success": False, "error": "需要提供 content 参数"}
+        
+        # 验证内容一致性
+        content_hash = self._checkpoint_manager._compute_content_hash(content)
+        if content_hash != checkpoint.content_hash:
+            return {
+                "success": False,
+                "error": "内容已变更，无法恢复（内容 hash 不匹配）"
+            }
+        
+        self.state.source_file = checkpoint.source_file
+        return self._resume_from_checkpoint(checkpoint, content)
+    
+    def delete_task(self, execution_id: str) -> bool:
+        """
+        删除指定的任务记录
+        
+        Args:
+            execution_id: 执行 ID
+            
+        Returns:
+            是否成功删除
+        """
+        if not self._checkpoint_manager:
+            return False
+        
+        return self._checkpoint_manager.delete_checkpoint(execution_id)
+    
+    def cleanup_completed_tasks(self, older_than_days: int = 7) -> int:
+        """
+        清理指定天数前已完成的任务记录
+        
+        Args:
+            older_than_days: 清理多少天前的记录
+            
+        Returns:
+            清理的记录数量
+        """
+        if not self._checkpoint_manager:
+            return 0
+        
+        return self._checkpoint_manager.cleanup_completed(older_than_days)
+    
+    def get_checkpoint_dir(self) -> Optional[str]:
+        """获取检查点存储目录"""
+        if self._checkpoint_manager:
+            return self._checkpoint_manager.get_checkpoint_dir()
+        return None
     
     # ========================================================================
     # 结果解析
@@ -1036,6 +1519,10 @@ def analyze_novel(
     enable_storyboard: bool = True,
     on_progress: Callable[[str, str, int], None] = None,
     on_log: Callable[[str], None] = None,
+    # 检查点相关参数
+    enable_checkpoint: bool = True,
+    auto_resume: bool = True,
+    checkpoint_dir: str = None,
 ) -> Dict[str, Any]:
     """
     分析小说内容（便捷函数）
@@ -1052,12 +1539,15 @@ def analyze_novel(
         enable_storyboard: 是否启用分镜生成（Phase 4，默认 True）
         on_progress: 进度回调函数 (phase: str, message: str, progress: int) -> None
         on_log: 日志回调函数 (message: str) -> None，用于将日志发送到 SSE 流
+        enable_checkpoint: 是否启用检查点存储（默认 True）
+        auto_resume: 是否自动恢复未完成的任务（默认 True）
+        checkpoint_dir: 检查点存储目录（可选）
         
     Returns:
         分析结果
         
     使用示例:
-        # 从文件分析（自动保存到默认目录，包含分镜）
+        # 从文件分析（自动保存到默认目录，包含分镜，启用检查点）
         result = analyze_novel(file_path="novel.md")
         
         # 指定输出目录
@@ -1068,6 +1558,12 @@ def analyze_novel(
         
         # 禁用分镜生成
         result = analyze_novel(file_path="novel.md", enable_storyboard=False)
+        
+        # 禁用检查点功能
+        result = analyze_novel(file_path="novel.md", enable_checkpoint=False)
+        
+        # 禁用自动恢复（每次都从头开始）
+        result = analyze_novel(file_path="novel.md", auto_resume=False)
         
         # 启用流式输出
         result = analyze_novel(
@@ -1101,6 +1597,9 @@ def analyze_novel(
         enable_storyboard=enable_storyboard,
         on_progress=on_progress,
         on_log=on_log,
+        enable_checkpoint=enable_checkpoint,
+        auto_resume=auto_resume,
+        checkpoint_dir=checkpoint_dir,
     )
     
     if file_path:

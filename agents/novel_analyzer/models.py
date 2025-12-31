@@ -195,6 +195,35 @@ class OrchestratorState:
             "scene_count": self.entities.scene_count if self.entities else 0,
             "error_count": len(self.errors),
         }
+    
+    def get_completed_phases(self) -> List[str]:
+        """获取已完成的阶段列表"""
+        completed = []
+        if self.highlight_result is not None and self.style_result is not None:
+            completed.append("phase1")
+        if self.entity_result is not None:
+            completed.append("phase2")
+        if self.synopsis is not None or self.art_style is not None or self.entities is not None:
+            completed.append("phase3")
+        if self.storyboard_result is not None:
+            completed.append("phase4")
+        return completed
+    
+    def get_phase_results_snapshot(self) -> Dict[str, Any]:
+        """获取各阶段结果的快照（用于检查点保存）"""
+        return {
+            "phase1_highlight": self.highlight_result,
+            "phase1_style": self.style_result,
+            "phase2_entity": self.entity_result,
+            "phase4_storyboard": self.storyboard_result,
+        }
+    
+    def restore_from_phase_results(self, phase_results: Dict[str, Any]):
+        """从阶段结果快照恢复状态（用于检查点恢复）"""
+        self.highlight_result = phase_results.get("phase1_highlight")
+        self.style_result = phase_results.get("phase1_style")
+        self.entity_result = phase_results.get("phase2_entity")
+        self.storyboard_result = phase_results.get("phase4_storyboard")
 
 
 @dataclass
