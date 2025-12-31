@@ -17,7 +17,8 @@ import {
   Mic,
   Check,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  BookOpen
 } from 'lucide-react';
 import TopBar from '@/components/TopBar';
 import StatusBar from '@/components/StatusBar';
@@ -39,6 +40,7 @@ interface DraftItem {
 
 // 功能按钮配置
 const featureButtons = [
+  { icon: BookOpen, label: '小说分析', path: '/novel-analyzer', highlight: true },
   { icon: Droplet, label: '图片去水印' },
   { icon: Film, label: '视频去水印' },
   { icon: Download, label: '视频提取' },
@@ -186,14 +188,26 @@ export default function HomePage() {
                 key={index}
                 whileHover={{ scale: 1.05, y: -2 }}
                 whileTap={{ scale: 0.95 }}
+                onClick={() => btn.path && navigate(btn.path)}
                 className="flex flex-col items-center gap-2 group"
               >
-                <div className="w-12 h-12 rounded-full bg-[#2a2a2e] flex items-center justify-center
-                               border border-white/[0.06] group-hover:border-white/[0.15]
-                               group-hover:bg-[#333338] transition-all duration-200">
-                  <btn.icon size={20} className="text-gray-400 group-hover:text-white transition-colors" />
+                <div className={`w-12 h-12 rounded-full flex items-center justify-center
+                               border transition-all duration-200 ${
+                                 btn.highlight 
+                                   ? 'bg-gradient-to-br from-cyan-500/20 to-purple-500/20 border-cyan-500/40 group-hover:border-cyan-400/60 group-hover:from-cyan-500/30 group-hover:to-purple-500/30' 
+                                   : 'bg-[#2a2a2e] border-white/[0.06] group-hover:border-white/[0.15] group-hover:bg-[#333338]'
+                               }`}>
+                  <btn.icon size={20} className={`transition-colors ${
+                    btn.highlight 
+                      ? 'text-cyan-400 group-hover:text-cyan-300' 
+                      : 'text-gray-400 group-hover:text-white'
+                  }`} />
                 </div>
-                <span className="text-xs text-gray-500 group-hover:text-gray-300 whitespace-nowrap transition-colors">
+                <span className={`text-xs whitespace-nowrap transition-colors ${
+                  btn.highlight 
+                    ? 'text-cyan-400/80 group-hover:text-cyan-300' 
+                    : 'text-gray-500 group-hover:text-gray-300'
+                }`}>
                   {btn.label}
                 </span>
               </motion.button>

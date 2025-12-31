@@ -498,17 +498,19 @@ const ResultViewerPanel: React.FC<ResultViewerPanelProps> = ({ result, onReset }
 
 // ========== 子组件：概览 ==========
 const OverviewTab: React.FC<{ result: NovelAnalysisResult }> = ({ result }) => {
-  // 计算分镜数量（兼容新旧格式）
+  // 计算分镜数量（兼容新旧格式和嵌套格式）
   const getStoryboardCount = () => {
     if (!result.storyboard) return 0;
+    // 处理可能的嵌套结构 storyboard.storyboard
+    const actualStoryboard = result.storyboard.storyboard || result.storyboard;
     // 新格式：scenes[].shots[]
-    if (result.storyboard.scenes?.length) {
-      return result.storyboard.scenes.reduce((acc: number, scene: any) => 
+    if (actualStoryboard.scenes?.length) {
+      return actualStoryboard.scenes.reduce((acc: number, scene: any) => 
         acc + (scene.shots?.length || 0), 0
       );
     }
     // 旧格式：shots[]
-    return result.storyboard.shots?.length || 0;
+    return actualStoryboard.shots?.length || 0;
   };
 
   return (
@@ -753,18 +755,23 @@ const EntitiesTab: React.FC<{ entities?: any }> = ({ entities }) => {
 
 // ========== 子组件：分镜 ==========
 const StoryboardTab: React.FC<{ storyboard?: any }> = ({ storyboard }) => {
-  // 支持两种数据格式：
-  // 1. 新格式：storyboard.scenes[].shots[]
-  // 2. 旧格式：storyboard.shots[]
-  const scenes = storyboard?.scenes || [];
-  const flatShots = storyboard?.shots || [];
+  // 处理多种数据格式：
+  // 1. 嵌套格式：storyboard.storyboard.scenes[] (后端返回的格式)
+  // 2. 新格式：storyboard.scenes[].shots[]
+  // 3. 旧格式：storyboard.shots[]
+  
+  // 解包可能的嵌套结构
+  const actualStoryboard = storyboard?.storyboard || storyboard;
+  
+  const scenes = actualStoryboard?.scenes || [];
+  const flatShots = actualStoryboard?.shots || [];
   
   // 计算总镜头数
   const totalShots = scenes.length > 0 
     ? scenes.reduce((acc: number, scene: any) => acc + (scene.shots?.length || 0), 0)
     : flatShots.length;
   
-  if (!storyboard || (scenes.length === 0 && flatShots.length === 0)) {
+  if (!actualStoryboard || (scenes.length === 0 && flatShots.length === 0)) {
     return <div className="text-white/50 text-center py-8">暂无分镜数据</div>;
   }
 
