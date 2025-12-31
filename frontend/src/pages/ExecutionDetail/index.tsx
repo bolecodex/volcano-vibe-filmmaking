@@ -10,7 +10,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Play, Loader2 } from 'lucide-react';
+import { ArrowLeft, Play, Loader2, Clapperboard, MapPin, Clock, Cloud, Camera, MessageSquare, User, Eye, MonitorPlay, Terminal, ChevronDown, ChevronUp, Trash2, List, AlignLeft } from 'lucide-react';
 import { api } from '@/services/api';
 import type { 
   ExecutionRecordDetail, 
@@ -20,10 +20,29 @@ import type {
 // ========== 流式内容项类型 ==========
 interface StreamItem {
   id: string;
-  type: 'section-title' | 'text' | 'list-item' | 'image' | 'progress';
+  type: 'section-title' | 'text' | 'list-item' | 'image' | 'progress' | 'storyboard-scene' | 'style-overview' | 'entity-grid';
   content: string;
   subContent?: string;
   imageUrl?: string;
+  sceneData?: any;
+  data?: any;
+}
+
+// ========== 日志项类型 ==========
+interface LogItem {
+  id: string;
+  message: string;
+  level: string;
+  timestamp: Date;
+}
+
+// ========== 日志块类型（用于拼接展示）==========
+interface LogBlock {
+  id: string;
+  messages: string[];
+  level: string;
+  startTime: Date;
+  endTime: Date;
 }
 
 // ========== 工具函数 ==========
@@ -69,6 +88,16 @@ export default function ExecutionDetailPage() {
   const [isCompleted, setIsCompleted] = useState(false);
   const [storyTitle, setStoryTitle] = useState<string>('');
   
+  // 日志面板状态
+  const [logs, setLogs] = useState<LogItem[]>([]);
+  const [isLogPanelExpanded, setIsLogPanelExpanded] = useState(true);
+  const [logDisplayMode, setLogDisplayMode] = useState<'concat' | 'list'>('concat');
+  const logIdCounter = useRef(0);
+  const logScrollRef = useRef<HTMLDivElement>(null);
+  
+  // 拼接后的日志文本
+  const concatenatedLogText = logs.map(log => log.message).join('');
+  
   const scrollRef = useRef<HTMLDivElement>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
   
@@ -107,6 +136,47 @@ export default function ExecutionDetailPage() {
     addedItems.current.delete(id);
   }, []);
 
+  // 添加日志
+  const addLog = useCallback((message: string, level: string = 'info') => {
+    const newLog: LogItem = {
+      id: `log-${logIdCounter.current++}`,
+      message,
+      level,
+      timestamp: new Date()
+    };
+    setLogs(prev => [...prev, newLog]);
+    
+    // 自动滚动到底部
+    setTimeout(() => {
+      logScrollRef.current?.scrollTo({ top: logScrollRef.current.scrollHeight, behavior: 'smooth' });
+    }, 50);
+  }, []);
+
+  // 清空日志
+  const clearLogs = useCallback(() => {
+    setLogs([]);
+    logIdCounter.current = 0;
+  }, []);
+
+  // 更新流式内容项数据
+  const updateStreamItem = useCallback((id: string, updates: Partial<StreamItem>) => {
+    setStreamItems(prev => {
+      const existingIndex = prev.findIndex(p => p.id === id);
+      if (existingIndex >= 0) {
+        const updated = [...prev];
+        updated[existingIndex] = { ...updated[existingIndex], ...updates };
+        
+        // Deep merge data if both exist
+        if (prev[existingIndex].data && updates.data) {
+           updated[existingIndex].data = { ...prev[existingIndex].data, ...updates.data };
+        }
+        
+        return updated;
+      }
+      return prev;
+    });
+  }, []);
+
   // 从检查点构建流式内容
   const buildStreamItemsFromCheckpoint = useCallback((checkpointData: ExecutionRecordDetail) => {
     const items: StreamItem[] = [];
@@ -114,82 +184,49 @@ export default function ExecutionDetailPage() {
     
     console.log('[DEBUG] Building from checkpoint:', phaseResults);
     
-    // Phase 1: 风格和梗概
+    // Phase 1: 风格和梗概 (Merged into style-overview)
     const phase1 = phaseResults.phase1 || {};
     const highlightData = phase1.phase1_highlight || {};
     const styleData = phase1.phase1_style || {};
     
     // 梗概数据
     const synopsis = highlightData.analysis?.synopsis || highlightData.synopsis;
-    if (synopsis) {
-      items.push({ id: 'style-title', type: 'section-title', content: '美术风格' });
-      
-      if (synopsis.title) {
-        items.push({ id: 'synopsis-title', type: 'list-item', content: `故事标题：${synopsis.title}` });
-      }
-      if (synopsis.genre) {
-        items.push({ id: 'synopsis-genre', type: 'list-item', content: `类型：${synopsis.genre}` });
-      }
-      if (synopsis.summary) {
-        items.push({ id: 'synopsis-summary', type: 'text', content: synopsis.summary });
-      }
-    }
-    
-    // 风格数据 - 从 result 或 style_prompt 获取
+    // 风格数据
     const styleResult = styleData.result || styleData.style_prompt || {};
-    if (styleResult.base_style || styleResult.matched_style_name) {
-      if (!synopsis) {
-        items.push({ id: 'style-title', type: 'section-title', content: '美术风格' });
-      }
-      
-      const baseStyle = styleResult.base_style || styleResult.matched_style_name;
-      items.push({ id: 'style-base', type: 'list-item', content: `基础画风：${baseStyle}` });
-      
-      const description = styleResult.detailed_description || styleResult.matched_style_description;
-      if (description) {
-        items.push({ id: 'style-desc', type: 'text', content: description });
-      }
-      
-      // 风格图片
-      if (styleResult.matched_style_image) {
-        items.push({ id: 'style-image', type: 'image', content: '风格参考图', imageUrl: styleResult.matched_style_image });
-      }
-      
-      const analysis = styleData.analysis || styleResult.analysis_data || {};
-      if (analysis.mood && analysis.mood !== '未知') {
-        items.push({ id: 'style-mood', type: 'list-item', content: `氛围：${analysis.mood}` });
-      }
+    
+    if (synopsis || styleResult.base_style) {
+       items.push({ id: 'style-title', type: 'section-title', content: '美术风格' });
+       
+       items.push({
+         id: 'style-overview-card',
+         type: 'style-overview',
+         content: '风格概览',
+         data: {
+           synopsis: synopsis,
+           style: styleResult,
+           analysis: styleData.analysis || styleResult.analysis_data || {}
+         }
+       });
     }
     
-    // Phase 2: 实体
+    // Phase 2: 实体 (Merged into entity-grid)
     const phase2 = phaseResults.phase2 || {};
     const entityData = phase2.phase2_entity || {};
     
-    // 直接从 phase2_entity 获取 characters 和 scenes
     const characters = entityData.characters || entityData.characters_json?.data || [];
     const scenes = entityData.scenes || entityData.scenes_json?.data || [];
     
     if (characters.length > 0 || scenes.length > 0) {
       items.push({ id: 'entity-title', type: 'section-title', content: '主体列表' });
       
-      characters.forEach((char: any, i: number) => {
-        const name = char.elementCtx?.name || char.name || '未知角色';
-        const desc = char.elementCtx?.prompt || char.description || char.elementCtx?.tone || '';
-        items.push({ 
-          id: `char-${i}`, 
-          type: 'list-item', 
-          content: `角色 · ${name}${desc ? `：${desc.slice(0, 100)}${desc.length > 100 ? '...' : ''}` : ''}` 
-        });
-      });
-      
-      scenes.forEach((scene: any, i: number) => {
-        const name = scene.elementCtx?.name || scene.name || '未知场景';
-        const desc = scene.elementCtx?.prompt || scene.description || '';
-        items.push({ 
-          id: `scene-${i}`, 
-          type: 'list-item', 
-          content: `场景 · ${name}${desc ? `：${desc.slice(0, 100)}${desc.length > 100 ? '...' : ''}` : ''}` 
-        });
+      items.push({
+        id: 'entity-grid-card',
+        type: 'entity-grid',
+        content: '主体列表',
+        data: {
+          characters,
+          scenes
+        }
       });
     }
     
@@ -198,8 +235,22 @@ export default function ExecutionDetailPage() {
     const storyboardData = phase4.phase4_storyboard || {};
     if (storyboardData.success && storyboardData.storyboard) {
       items.push({ id: 'storyboard-title', type: 'section-title', content: '分镜剧本' });
-      const sceneCount = storyboardData.storyboard.storyboard?.scenes?.length || 0;
+      
+      // 获取场景列表
+      const storyboardScenes = storyboardData.storyboard.storyboard?.scenes || storyboardData.storyboard.scenes || [];
+      const sceneCount = storyboardScenes.length;
       items.push({ id: 'storyboard-info', type: 'list-item', content: `已生成 ${sceneCount} 个场景的分镜` });
+      
+      // 使用新的场景卡片类型
+      storyboardScenes.forEach((scene: any, sceneIdx: number) => {
+        const sceneName = scene.sceneName || scene.name || `场景${scene.sceneId || sceneIdx + 1}`;
+        items.push({
+          id: `storyboard-scene-card-${sceneIdx}`,
+          type: 'storyboard-scene',
+          content: sceneName,
+          sceneData: { ...scene, index: sceneIdx + 1 }
+        });
+      });
     }
     
     return items;
@@ -248,6 +299,9 @@ export default function ExecutionDetailPage() {
       onLog: (message, level) => {
         console.log(`[LOG:${level}]`, message);
         
+        // 添加到日志列表
+        addLog(message, level || 'info');
+        
         // 解析日志中的有用信息
         if (message.includes('📤 推送 synopsis:')) {
           const match = message.match(/推送 synopsis: (.+)/);
@@ -283,17 +337,30 @@ export default function ExecutionDetailPage() {
         
         // 处理梗概结果
         if (phase === 'synopsis') {
+          // 确保标题存在
+          if (!addedItems.current.has('style-title')) {
+             addStreamItem({ id: 'style-title', type: 'section-title', content: '美术风格' });
+          }
+
           removeProgressItem('style-progress');
           
           if (result.title) {
             setStoryTitle(result.title);
-            addStreamItem({ id: 'synopsis-title', type: 'list-item', content: `故事标题：${result.title}` });
           }
-          if (result.genre) {
-            addStreamItem({ id: 'synopsis-genre', type: 'list-item', content: `类型：${result.genre}` });
-          }
-          if (result.summary) {
-            addStreamItem({ id: 'synopsis-summary', type: 'text', content: result.summary });
+          
+          // 更新或创建风格概览卡片
+          const cardId = 'style-overview-card';
+          if (!addedItems.current.has(cardId)) {
+             addStreamItem({ 
+                id: cardId, 
+                type: 'style-overview', 
+                content: '风格概览',
+                data: { synopsis: result }
+             });
+          } else {
+             updateStreamItem(cardId, { 
+                data: { synopsis: result } 
+             });
           }
         }
         
@@ -301,17 +368,23 @@ export default function ExecutionDetailPage() {
         if (phase === 'style') {
           removeProgressItem('style-progress');
           
-          if (result.base_style) {
-            addStreamItem({ id: 'style-base', type: 'list-item', content: `基础画风：${result.base_style}` });
-          }
-          if (result.style_keywords && Array.isArray(result.style_keywords) && result.style_keywords.length > 0) {
-            addStreamItem({ id: 'style-keywords', type: 'list-item', content: `风格关键词：${result.style_keywords.join('、')}` });
-          }
-          if (result.detailed_prompt) {
-            addStreamItem({ id: 'style-prompt', type: 'text', content: result.detailed_prompt });
-          }
-          if (result.mood) {
-            addStreamItem({ id: 'style-mood', type: 'list-item', content: `氛围：${result.mood}` });
+          // 更新或创建风格概览卡片
+          const cardId = 'style-overview-card';
+          if (!addedItems.current.has(cardId)) {
+             // 如果没有梗概，先创建标题
+             if (!addedItems.current.has('style-title')) {
+                 addStreamItem({ id: 'style-title', type: 'section-title', content: '美术风格' });
+             }
+             addStreamItem({ 
+                id: cardId, 
+                type: 'style-overview', 
+                content: '风格概览',
+                data: { style: result }
+             });
+          } else {
+             updateStreamItem(cardId, { 
+                data: { style: result } 
+             });
           }
         }
         
@@ -319,30 +392,29 @@ export default function ExecutionDetailPage() {
         if (phase === 'entities') {
           removeProgressItem('entity-progress');
           
-          if (result.characters && Array.isArray(result.characters)) {
-            result.characters.forEach((char: any, i: number) => {
-              const charId = `char-${i}`;
-              const name = char.elementCtx?.name || char.name || '未知角色';
-              const desc = char.elementCtx?.prompt || char.description || char.elementCtx?.tone || '';
-              addStreamItem({ 
-                id: charId, 
-                type: 'list-item', 
-                content: `角色 · ${name}${desc ? `：${desc.slice(0, 100)}` : ''}` 
-              });
-            });
+          // 确保标题存在
+          if (!addedItems.current.has('entity-title')) {
+              addStreamItem({ id: 'entity-title', type: 'section-title', content: '主体列表' });
           }
-          
-          if (result.scenes && Array.isArray(result.scenes)) {
-            result.scenes.forEach((scene: any, i: number) => {
-              const sceneId = `scene-${i}`;
-              const name = scene.elementCtx?.name || scene.name || '未知场景';
-              const desc = scene.elementCtx?.prompt || scene.description || '';
-              addStreamItem({ 
-                id: sceneId, 
-                type: 'list-item', 
-                content: `场景 · ${name}${desc ? `：${desc.slice(0, 100)}` : ''}` 
-              });
+
+          const cardId = 'entity-grid-card';
+          if (!addedItems.current.has(cardId)) {
+            addStreamItem({
+              id: cardId,
+              type: 'entity-grid',
+              content: '主体列表',
+              data: {
+                characters: result.characters || [],
+                scenes: result.scenes || []
+              }
             });
+          } else {
+             updateStreamItem(cardId, {
+               data: {
+                 characters: result.characters || [],
+                 scenes: result.scenes || []
+               }
+             });
           }
         }
         
@@ -378,7 +450,7 @@ export default function ExecutionDetailPage() {
     });
     
     eventSourceRef.current = eventSource;
-  }, [addStreamItem, removeProgressItem]);
+  }, [addStreamItem, removeProgressItem, addLog]);
 
   // 初始化：检查任务状态并决定模式
   useEffect(() => {
@@ -387,6 +459,8 @@ export default function ExecutionDetailPage() {
       setError('');
       addedItems.current.clear();
       setStreamItems([]);
+      setLogs([]);
+      logIdCounter.current = 0;
       
       try {
         // 如果有 taskId 参数，直接进入 live mode
@@ -510,13 +584,13 @@ export default function ExecutionDetailPage() {
 
   return (
     <div className="h-screen flex flex-col bg-[#0a0a0b] overflow-hidden">
-      {/* 顶部导航 */}
-      <header className="flex-shrink-0 border-b border-white/[0.04]">
+      {/* 顶部导航 - 可拖动区域 */}
+      <header className="flex-shrink-0 border-b border-white/[0.04] window-drag-region">
         <div className="max-w-4xl mx-auto px-8 py-5">
           <div className="flex items-center gap-4">
             <button
               onClick={() => navigate('/')}
-              className="p-1.5 -ml-1.5 text-white/30 hover:text-white/60 transition-colors"
+              className="p-1.5 -ml-1.5 text-white/30 hover:text-white/60 transition-colors window-no-drag"
             >
               <ArrowLeft size={18} />
             </button>
@@ -586,6 +660,283 @@ export default function ExecutionDetailPage() {
                     <span>{item.content}</span>
                   </div>
                 )}
+
+                {/* 美术风格概览卡片 */}
+                {item.type === 'style-overview' && item.data && (
+                  <div className="mt-2 mb-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {/* 左侧：文字信息 */}
+                    <div className="lg:col-span-2 space-y-6">
+                       {/* 故事梗概部分 */}
+                       {item.data.synopsis && (
+                         <div className="bg-white/[0.03] border border-white/[0.08] rounded-xl p-5">
+                           <div className="flex items-start justify-between mb-3">
+                             <div>
+                               <h3 className="text-xl font-bold text-white mb-1">
+                                 {item.data.synopsis.title || '无标题'}
+                               </h3>
+                               <div className="flex flex-wrap gap-2 mt-2">
+                                 {item.data.synopsis.genre && (
+                                   <span className="px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
+                                     {item.data.synopsis.genre}
+                                   </span>
+                                 )}
+                                 {item.data.style?.mood && (
+                                   <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20">
+                                     氛围：{item.data.style.mood}
+                                   </span>
+                                 )}
+                               </div>
+                             </div>
+                           </div>
+                           
+                           {item.data.synopsis.summary && (
+                             <p className="text-white/60 text-sm leading-relaxed mb-4">
+                               {item.data.synopsis.summary}
+                             </p>
+                           )}
+                         </div>
+                       )}
+
+                       {/* 风格描述部分 */}
+                       {item.data.style && (
+                         <div className="bg-white/[0.03] border border-white/[0.08] rounded-xl p-5">
+                           <div className="mb-3">
+                             <div className="text-sm text-white/40 mb-1">基础画风</div>
+                             <div className="text-lg font-medium text-white">
+                               {item.data.style.base_style || item.data.style.matched_style_name || '未指定'}
+                             </div>
+                           </div>
+                           
+                           {item.data.style.style_keywords && item.data.style.style_keywords.length > 0 && (
+                             <div className="flex flex-wrap gap-2 mb-4">
+                               {item.data.style.style_keywords.map((kw: string, idx: number) => (
+                                 <span key={idx} className="px-2 py-1 rounded text-xs bg-white/5 text-white/60 border border-white/10">
+                                   {kw}
+                                 </span>
+                               ))}
+                             </div>
+                           )}
+                           
+                           {(item.data.style.detailed_prompt || item.data.style.detailed_description || item.data.style.matched_style_description) && (
+                             <div className="text-white/50 text-xs leading-relaxed p-3 bg-black/20 rounded-lg border border-white/5 font-mono">
+                               {item.data.style.detailed_prompt || item.data.style.detailed_description || item.data.style.matched_style_description}
+                             </div>
+                           )}
+                         </div>
+                       )}
+                    </div>
+
+                    {/* 右侧：参考图 */}
+                    <div className="lg:col-span-1">
+                      {item.data.style?.matched_style_image ? (
+                        <div className="sticky top-24">
+                          <div className="rounded-xl overflow-hidden border border-white/10 bg-black/20 relative group">
+                            <img 
+                              src={item.data.style.matched_style_image} 
+                              alt="风格参考"
+                              className="w-full h-auto object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
+                              <span className="text-white/90 text-sm font-medium">风格参考图</span>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="h-full min-h-[200px] rounded-xl border border-white/10 bg-white/[0.02] flex items-center justify-center text-white/20 text-sm">
+                          暂无参考图
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* 实体列表网格 */}
+                {item.type === 'entity-grid' && item.data && (
+                  <div className="space-y-8 mt-2 mb-8">
+                    {/* 角色列表 */}
+                    {item.data.characters && item.data.characters.length > 0 && (
+                      <div>
+                        <h3 className="text-sm font-medium text-white/40 mb-4 flex items-center gap-2">
+                          <User size={14} />
+                          角色列表 ({item.data.characters.length})
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {item.data.characters.map((char: any, idx: number) => {
+                            const name = char.elementCtx?.name || char.name || '未知角色';
+                            const desc = char.elementCtx?.prompt || char.description || char.elementCtx?.tone || '';
+                            const gender = char.elementCtx?.gender;
+                            const age = char.elementCtx?.ageGroup;
+                            
+                            return (
+                              <div key={idx} className="bg-white/[0.03] border border-white/[0.08] hover:border-white/20 transition-colors rounded-lg p-4 flex flex-col h-full group">
+                                <div className="flex items-start justify-between mb-2">
+                                  <h4 className="text-base font-medium text-white group-hover:text-cyan-300 transition-colors">
+                                    {name}
+                                  </h4>
+                                  <div className="flex gap-1">
+                                    {gender && <span className="text-[10px] px-1.5 py-0.5 bg-white/5 rounded text-white/40">{gender}</span>}
+                                    {age && <span className="text-[10px] px-1.5 py-0.5 bg-white/5 rounded text-white/40">{age}</span>}
+                                  </div>
+                                </div>
+                                <p className="text-white/50 text-xs leading-relaxed line-clamp-4 mb-2 flex-grow">
+                                  {desc}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 场景列表 */}
+                    {item.data.scenes && item.data.scenes.length > 0 && (
+                      <div>
+                         <h3 className="text-sm font-medium text-white/40 mb-4 flex items-center gap-2">
+                          <MapPin size={14} />
+                          场景列表 ({item.data.scenes.length})
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {item.data.scenes.map((scene: any, idx: number) => {
+                            const name = scene.elementCtx?.name || scene.name || '未知场景';
+                            const desc = scene.elementCtx?.prompt || scene.description || '';
+                            const style = scene.elementCtx?.style;
+                            
+                            return (
+                              <div key={idx} className="bg-white/[0.03] border border-white/[0.08] hover:border-white/20 transition-colors rounded-lg p-4 flex flex-col h-full group">
+                                <div className="flex items-start justify-between mb-2">
+                                  <h4 className="text-base font-medium text-white group-hover:text-purple-300 transition-colors">
+                                    {name}
+                                  </h4>
+                                </div>
+                                <p className="text-white/50 text-xs leading-relaxed line-clamp-4 mb-2 flex-grow">
+                                  {desc}
+                                </p>
+                                {style && (
+                                  <div className="mt-2 pt-2 border-t border-white/5">
+                                    <span className="text-[10px] text-white/30">风格：{style}</span>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {item.type === 'storyboard-scene' && item.sceneData && (
+                  <div className="mt-6 mb-8 rounded-xl bg-white/[0.03] border border-white/[0.08] overflow-hidden">
+                    {/* 场景头部 */}
+                    <div className="p-4 border-b border-white/[0.06] bg-white/[0.02]">
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <div className="flex items-center gap-3 mb-1.5">
+                            <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                              SCENE {item.sceneData.sceneId || item.sceneData.index}
+                            </span>
+                            <h3 className="text-base font-medium text-white/90">
+                              {item.content}
+                            </h3>
+                          </div>
+                          
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white/50 mt-2">
+                            {item.sceneData.timeOfDay && (
+                              <div className="flex items-center gap-1.5">
+                                <Clock size={12} />
+                                <span>{item.sceneData.timeOfDay}</span>
+                              </div>
+                            )}
+                            {item.sceneData.location && (
+                              <div className="flex items-center gap-1.5">
+                                <MapPin size={12} />
+                                <span>{item.sceneData.location}</span>
+                              </div>
+                            )}
+                            {item.sceneData.atmosphere && (
+                              <div className="flex items-center gap-1.5">
+                                <Cloud size={12} />
+                                <span>{item.sceneData.atmosphere}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {item.sceneData.description && (
+                        <p className="mt-3 text-sm text-white/60 leading-relaxed">
+                          {item.sceneData.description}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* 镜头列表 */}
+                    <div className="p-4 space-y-4 bg-[#0a0a0b]/30">
+                      {item.sceneData.shots?.map((shot: any, shotIdx: number) => (
+                        <div key={shotIdx} className="relative pl-4 border-l border-white/[0.1]">
+                          <div className="absolute left-0 top-0 -translate-x-[1px] w-[3px] h-4 bg-white/20 rounded-r-full" />
+                          
+                          {/* 镜头标题行 */}
+                          <div className="flex items-center gap-3 mb-2">
+                            <span className="text-xs font-medium text-white/40 font-mono">
+                              SHOT {shot.shotNumber || shotIdx + 1}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              {shot.shotType && (
+                                <span className="text-xs text-cyan-400/80 bg-cyan-500/10 px-1.5 py-0.5 rounded">
+                                  {shot.shotType}
+                                </span>
+                              )}
+                              {shot.camera?.movement && shot.camera.movement !== '静止' && (
+                                <span className="flex items-center gap-1 text-[10px] text-white/40 border border-white/10 px-1.5 py-0.5 rounded">
+                                  <MonitorPlay size={10} />
+                                  {shot.camera.movement}
+                                </span>
+                              )}
+                              {shot.camera?.angle && (
+                                <span className="flex items-center gap-1 text-[10px] text-white/40 border border-white/10 px-1.5 py-0.5 rounded">
+                                  <Eye size={10} />
+                                  {shot.camera.angle}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 画面描述 */}
+                          <div className="flex gap-3 mb-2">
+                            <div className="flex-shrink-0 mt-0.5 text-white/20">
+                              <Camera size={14} />
+                            </div>
+                            <p className="text-sm text-white/70 leading-relaxed">
+                              {shot.composition}
+                            </p>
+                          </div>
+
+                          {/* 对白/旁白 */}
+                          {shot.dialogues?.map((dialogue: any, dIdx: number) => (
+                            <div key={dIdx} className="flex gap-3 mt-2 pl-0.5">
+                              <div className="flex-shrink-0 mt-0.5 text-white/20">
+                                {dialogue.type === 'narration' ? (
+                                  <Clapperboard size={14} />
+                                ) : dialogue.type === 'inner' ? (
+                                  <User size={14} />
+                                ) : (
+                                  <MessageSquare size={14} />
+                                )}
+                              </div>
+                              <div className="text-sm">
+                                <span className="text-white/40 mr-2 text-xs uppercase tracking-wider">
+                                  {dialogue.speaker || (dialogue.type === 'narration' ? '旁白' : '未知')}
+                                </span>
+                                <span className="text-white/80 italic">"{dialogue.text}"</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </motion.div>
             ))}
           </AnimatePresence>
@@ -610,6 +961,122 @@ export default function ExecutionDetailPage() {
           )}
         </div>
       </main>
+
+      {/* 日志面板 */}
+      <AnimatePresence>
+        {isLiveMode && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: isLogPanelExpanded ? 'auto' : 44, opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="flex-shrink-0 border-t border-white/[0.08] bg-[#0d0d0e] overflow-hidden"
+          >
+            {/* 日志面板头部 */}
+            <div 
+              className="flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-white/[0.02] transition-colors"
+              onClick={() => setIsLogPanelExpanded(!isLogPanelExpanded)}
+            >
+              <div className="flex items-center gap-2">
+                <Terminal size={14} className="text-emerald-400" />
+                <span className="text-xs font-medium text-white/70">实时日志</span>
+                <span className="text-[10px] text-white/30 px-1.5 py-0.5 bg-white/5 rounded">
+                  {logs.length} 条
+                </span>
+                {!isLogPanelExpanded && logs.length > 0 && (
+                  <span className="text-[11px] text-white/40 ml-2 truncate max-w-[400px]">
+                    {concatenatedLogText.slice(-100)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                {isLogPanelExpanded && (
+                  <>
+                    {/* 显示模式切换 */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setLogDisplayMode(logDisplayMode === 'concat' ? 'list' : 'concat');
+                      }}
+                      className={`p-1 transition-colors ${logDisplayMode === 'concat' ? 'text-emerald-400' : 'text-white/30 hover:text-white/60'}`}
+                      title={logDisplayMode === 'concat' ? '切换到列表模式' : '切换到拼接模式'}
+                    >
+                      {logDisplayMode === 'concat' ? <AlignLeft size={12} /> : <List size={12} />}
+                    </button>
+                    {/* 清空按钮 */}
+                    {logs.length > 0 && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          clearLogs();
+                        }}
+                        className="p-1 text-white/30 hover:text-white/60 transition-colors"
+                        title="清空日志"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </>
+                )}
+                {isLogPanelExpanded ? (
+                  <ChevronDown size={14} className="text-white/40" />
+                ) : (
+                  <ChevronUp size={14} className="text-white/40" />
+                )}
+              </div>
+            </div>
+
+            {/* 日志内容区 */}
+            {isLogPanelExpanded && (
+              <div 
+                ref={logScrollRef}
+                className="h-40 overflow-y-auto px-4 pb-3 font-mono text-xs custom-scrollbar"
+              >
+                {logs.length === 0 ? (
+                  <div className="flex items-center justify-center h-full text-white/20">
+                    <span>等待日志...</span>
+                  </div>
+                ) : logDisplayMode === 'concat' ? (
+                  /* 拼接模式 - 所有日志合并展示 */
+                  <div className="text-white/70 leading-relaxed whitespace-pre-wrap break-all">
+                    {concatenatedLogText}
+                    <span className="inline-block w-1.5 h-4 bg-emerald-400/60 ml-0.5 animate-pulse align-middle" />
+                  </div>
+                ) : (
+                  /* 列表模式 - 每条日志单独展示 */
+                  <div className="space-y-0.5">
+                    {logs.map((log) => (
+                      <div 
+                        key={log.id} 
+                        className="flex items-start gap-2 py-0.5 hover:bg-white/[0.02] px-1 -mx-1 rounded"
+                      >
+                        <span className="text-white/20 flex-shrink-0 w-16">
+                          {log.timestamp.toLocaleTimeString('zh-CN', { 
+                            hour: '2-digit', 
+                            minute: '2-digit', 
+                            second: '2-digit' 
+                          })}
+                        </span>
+                        <span className={`flex-shrink-0 w-10 ${
+                          log.level === 'error' ? 'text-red-400' :
+                          log.level === 'warning' || log.level === 'warn' ? 'text-amber-400' :
+                          log.level === 'success' ? 'text-emerald-400' :
+                          'text-cyan-400/60'
+                        }`}>
+                          [{log.level.toUpperCase().slice(0, 4)}]
+                        </span>
+                        <span className="text-white/70 break-all">
+                          {log.message}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 底部操作栏 */}
       <div className="flex-shrink-0 border-t border-white/[0.04] bg-[#0a0a0b]">

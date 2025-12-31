@@ -107,29 +107,106 @@ class HighlightExtractor:
         if not content:
             return {}
         
+        original_content = content  # 保留原始内容用于调试
+        
         try:
             # 提取 JSON 块
             if "```json" in content:
                 content = content.split("```json")[1].split("```")[0].strip()
             elif "```" in content:
-                content = content.split("```")[1].split("```")[0].strip()
+                parts = content.split("```")
+                # 找到包含 { 的部分
+                for part in parts:
+                    if '{' in part:
+                        content = part.strip()
+                        break
             
             # 找到 JSON 对象
             start_brace = content.find('{')
             if start_brace >= 0:
-                end = content.rfind('}') + 1
-                if end > start_brace:
-                    content = content[start_brace:end]
+                # 使用平衡括号方法找到匹配的结束括号
+                brace_count = 0
+                end_pos = -1
+                in_string = False
+                escape_next = False
+                
+                for i, char in enumerate(content[start_brace:]):
+                    if escape_next:
+                        escape_next = False
+                        continue
+                    if char == '\\':
+                        escape_next = True
+                        continue
+                    if char == '"' and not escape_next:
+                        in_string = not in_string
+                        continue
+                    if not in_string:
+                        if char == '{':
+                            brace_count += 1
+                        elif char == '}':
+                            brace_count -= 1
+                            if brace_count == 0:
+                                end_pos = start_brace + i + 1
+                                break
+                
+                if end_pos > start_brace:
+                    content = content[start_brace:end_pos]
+                else:
+                    # 回退到简单方法
+                    end = content.rfind('}') + 1
+                    if end > start_brace:
+                        content = content[start_brace:end]
             
             return json.loads(content)
             
         except (json.JSONDecodeError, IndexError, ValueError) as e:
-            # 尝试修复常见错误
+            # 尝试多种修复策略
+            fixed_content = content
+            
+            # 策略1: 移除尾部逗号
             try:
-                fixed = re.sub(r',(\s*[}\]])', r'\1', content)
+                fixed = re.sub(r',(\s*[}\]])', r'\1', fixed_content)
                 return json.loads(fixed)
             except Exception:
-                raise ValueError(f"JSON 解析失败: {str(e)}")
+                pass
+            
+            # 策略2: 修复缺少引号的键
+            try:
+                # 修复类似 key: "value" 变成 "key": "value"
+                fixed = re.sub(r'(\{|\,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:', r'\1"\2":', fixed_content)
+                fixed = re.sub(r',(\s*[}\]])', r'\1', fixed)  # 同时移除尾部逗号
+                return json.loads(fixed)
+            except Exception:
+                pass
+            
+            # 策略3: 尝试修复中文引号
+            try:
+                fixed = fixed_content.replace('"', '"').replace('"', '"')
+                fixed = fixed.replace(''', "'").replace(''', "'")
+                fixed = re.sub(r',(\s*[}\]])', r'\1', fixed)
+                return json.loads(fixed)
+            except Exception:
+                pass
+            
+            # 策略4: 移除控制字符
+            try:
+                fixed = re.sub(r'[\x00-\x1f\x7f-\x9f]', '', fixed_content)
+                fixed = re.sub(r',(\s*[}\]])', r'\1', fixed)
+                return json.loads(fixed)
+            except Exception:
+                pass
+            
+            # 策略5: 尝试修复 "key" value 缺少冒号的情况
+            try:
+                # 修复 "key" "value" 变成 "key": "value"
+                fixed = re.sub(r'("[\w\u4e00-\u9fff]+")(\s+)(")', r'\1:\3', fixed_content)
+                fixed = re.sub(r',(\s*[}\]])', r'\1', fixed)
+                return json.loads(fixed)
+            except Exception:
+                pass
+            
+            # 所有策略都失败，报告错误
+            raise ValueError(f"JSON 解析失败: {str(e)}")
     
     def _truncate_content(self, content: str, max_chars: int = None) -> str:
         """截断内容到指定长度"""
