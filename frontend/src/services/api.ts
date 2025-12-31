@@ -145,6 +145,15 @@ import type {
   CharacterVisualExportRequest,
   ImageType,
 } from '@/types/characterVisual';
+import type {
+  NovelAnalyzeRequest,
+  NovelAnalyzeResponse,
+  NovelAnalysisResultResponse,
+  NovelAnalysisStatusResponse,
+  NovelAnalysisResult,
+  AnalysisProgressEvent,
+  AnalysisLogEvent,
+} from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
 
@@ -1603,6 +1612,113 @@ class ApiService {
       }
     );
     return data;
+  }
+
+  // ========== 小说分析 ==========
+
+  /**
+   * 提交小说分析任务
+   */
+  async runNovelAnalysis(request: NovelAnalyzeRequest): Promise<NovelAnalyzeResponse> {
+    const { data } = await this.client.post<NovelAnalyzeResponse>('/novel-analyzer/run', request);
+    return data;
+  }
+
+  /**
+   * 获取分析结果
+   */
+  async getNovelAnalysisResult(taskId: string): Promise<NovelAnalysisResultResponse> {
+    const { data } = await this.client.get<NovelAnalysisResultResponse>(`/novel-analyzer/${taskId}/result`);
+    return data;
+  }
+
+  /**
+   * 获取分析任务状态
+   */
+  async getNovelAnalysisStatus(taskId: string): Promise<NovelAnalysisStatusResponse> {
+    const { data } = await this.client.get<NovelAnalysisStatusResponse>(`/novel-analyzer/${taskId}/status`);
+    return data;
+  }
+
+  /**
+   * 订阅小说分析进度（SSE）
+   * 
+   * 使用通用的任务进度订阅接口，并处理额外的日志事件
+   */
+  subscribeNovelAnalysisProgress(
+    taskId: string,
+    callbacks: {
+      onProgress: (event: { progress: number; current_step: string; phase?: string }) => void;
+      onLog: (message: string, level?: string) => void;
+      onComplete: (result: NovelAnalysisResult) => void;
+      onError: (error: string) => void;
+    }
+  ): EventSource {
+    const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
+    
+    let isTaskFinished = false;
+
+    eventSource.addEventListener('status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch {}
+    });
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+          phase: data.phase,
+        });
+      } catch {}
+    });
+
+    eventSource.addEventListener('log', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onLog(data.message, data.level);
+      } catch {}
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      isTaskFinished = true;
+      eventSource.close();
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onComplete(data.result || {});
+      } catch {
+        callbacks.onComplete({} as NovelAnalysisResult);
+      }
+    });
+
+    eventSource.addEventListener('cancelled', () => {
+      isTaskFinished = true;
+      eventSource.close();
+      callbacks.onError('任务已取消');
+    });
+
+    eventSource.addEventListener('error', (e: any) => {
+      if (isTaskFinished) return;
+      
+      if (e.data) {
+        isTaskFinished = true;
+        eventSource.close();
+        try {
+          const data = JSON.parse(e.data);
+          callbacks.onError(data.error || '分析失败');
+        } catch {
+          callbacks.onError('分析失败');
+        }
+      }
+    });
+
+    return eventSource;
   }
 }
 

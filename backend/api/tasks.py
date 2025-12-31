@@ -163,6 +163,9 @@ async def stream_task_progress(
     event: progress
     data: {"task_id": "xxx", "progress": 50, "current_step": "正在分析..."}
     
+    event: log
+    data: {"task_id": "xxx", "message": "日志内容", "level": "info", "timestamp": "..."}
+    
     event: completed
     data: {"task_id": "xxx", "result": {...}}
     
@@ -172,6 +175,14 @@ async def stream_task_progress(
     event: cancelled
     data: {"task_id": "xxx"}
     ```
+    
+    事件类型说明:
+    - progress: 任务进度更新，包含进度百分比和当前步骤
+    - log: 日志输出，用于显示 Agent 的流式输出内容。level 可以是 info/debug/warning/error/stream
+    - completed: 任务完成，包含最终结果
+    - error: 任务失败，包含错误信息
+    - cancelled: 任务被取消
+    - heartbeat: 心跳保活，每30秒发送一次
     """
     manager = get_task_manager()
     

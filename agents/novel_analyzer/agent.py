@@ -75,6 +75,8 @@ class NovelAnalyzerOrchestrator:
         streaming: bool = False,
         on_token: Optional[Callable[[str], None]] = None,
         enable_storyboard: bool = True,
+        on_progress: Optional[Callable[[str, str, int], None]] = None,
+        on_log: Optional[Callable[[str], None]] = None,
     ):
         """
         初始化编排器
@@ -88,6 +90,8 @@ class NovelAnalyzerOrchestrator:
             streaming: 是否启用流式输出
             on_token: 流式输出时的 token 回调函数
             enable_storyboard: 是否启用分镜生成（Phase 4，默认 True）
+            on_progress: 进度回调函数 (phase: str, message: str, progress: int) -> None
+            on_log: 日志回调函数 (message: str) -> None，用于将日志发送到 SSE 流
         """
         self.verbose = verbose
         self.output_dir = output_dir or "./output/novel_analysis"
@@ -95,6 +99,8 @@ class NovelAnalyzerOrchestrator:
         self.streaming = streaming
         self.on_token = on_token
         self.enable_storyboard = enable_storyboard
+        self.on_progress = on_progress
+        self.on_log = on_log
         
         # 创建 LLM（启用流式输出时设置 streaming=True）
         if llm_config:
@@ -139,6 +145,21 @@ class NovelAnalyzerOrchestrator:
             print(message)
         self.messages.append(message)
         self.state.messages.append(message)
+        # 同时发送到 SSE 日志流
+        if self.on_log:
+            self.on_log(message)
+    
+    def _emit_progress(self, phase: str, message: str, progress: int):
+        """
+        发送进度事件
+        
+        Args:
+            phase: 当前阶段 (phase1, phase2, phase3, phase4, save, completed)
+            message: 进度消息
+            progress: 进度百分比 (0-100)
+        """
+        if self.on_progress:
+            self.on_progress(phase, message, progress)
     
     # ========================================================================
     # 子Agent 懒加载
@@ -294,12 +315,15 @@ class NovelAnalyzerOrchestrator:
             self._log("\n" + "-" * 40)
             self._log("🚀 Phase 1: 并行分析 (梗概 + 风格)")
             self._log("-" * 40)
+            self._emit_progress("phase1", "开始并行分析 (梗概 + 风格)", 5)
             
             # 使用线程池并行执行
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
                 # 提交任务
                 highlight_future = executor.submit(self._run_highlight_agent)
                 style_future = executor.submit(self._run_style_agent)
+                
+                self._emit_progress("phase1", "正在分析梗概和风格...", 15)
                 
                 # 等待完成
                 highlight_result = highlight_future.result()
@@ -315,6 +339,7 @@ class NovelAnalyzerOrchestrator:
             
             self.state.phase_status["phase1"] = "completed"
             self._log("✅ Phase 1 完成")
+            self._emit_progress("phase1", "并行分析完成", 30)
             
             # ============================================================
             # Phase 2: 串行执行 EntityAgent
@@ -323,6 +348,7 @@ class NovelAnalyzerOrchestrator:
             self._log("\n" + "-" * 40)
             self._log("🔍 Phase 2: 实体提取")
             self._log("-" * 40)
+            self._emit_progress("phase2", "开始实体提取", 35)
             
             # 使用 Phase 1 分析出的画风
             style = self.state.derived_style or "写实"
@@ -334,6 +360,7 @@ class NovelAnalyzerOrchestrator:
             
             self.state.phase_status["phase2"] = "completed"
             self._log("✅ Phase 2 完成")
+            self._emit_progress("phase2", "实体提取完成", 60)
             
             # ============================================================
             # Phase 3: 聚合结果
@@ -342,11 +369,13 @@ class NovelAnalyzerOrchestrator:
             self._log("\n" + "-" * 40)
             self._log("📦 Phase 3: 结果聚合")
             self._log("-" * 40)
+            self._emit_progress("phase3", "聚合分析结果", 65)
             
             final_result = self._aggregate_all_results()
             
             self.state.phase_status["phase3"] = "completed"
             self._log("✅ Phase 3 完成")
+            self._emit_progress("phase3", "结果聚合完成", 70)
             
             # ============================================================
             # Phase 4: 分镜生成
@@ -355,6 +384,7 @@ class NovelAnalyzerOrchestrator:
             self._log("\n" + "-" * 40)
             self._log("🎬 Phase 4: 分镜生成")
             self._log("-" * 40)
+            self._emit_progress("phase4", "开始生成分镜", 75)
             
             storyboard_result = self._run_storyboard_agent()
             self.state.storyboard_result = storyboard_result
@@ -362,8 +392,10 @@ class NovelAnalyzerOrchestrator:
             if storyboard_result.get("success"):
                 final_result["storyboard"] = storyboard_result.get("storyboard")
                 self._log("✅ Phase 4 完成")
+                self._emit_progress("phase4", "分镜生成完成", 95)
             else:
                 self._log(f"⚠️ Phase 4 失败: {storyboard_result.get('error', '未知错误')}")
+                self._emit_progress("phase4", f"分镜生成失败: {storyboard_result.get('error', '未知错误')}", 95)
             
             self.state.phase_status["phase4"] = "completed"
             
@@ -373,12 +405,14 @@ class NovelAnalyzerOrchestrator:
             # 自动保存 JSON 结果
             # ============================================================
             if self.auto_save:
+                self._emit_progress("save", "保存结果", 98)
                 save_result = self._save_json_results()
                 final_result["saved_files"] = save_result.get("files", {})
             
             self._log("\n" + "=" * 60)
             self._log("✅ 分析完成!")
             self._log("=" * 60)
+            self._emit_progress("completed", "分析完成", 100)
             
             return final_result
             
@@ -1000,6 +1034,8 @@ def analyze_novel(
     streaming: bool = False,
     on_token: Callable[[str], None] = None,
     enable_storyboard: bool = True,
+    on_progress: Callable[[str, str, int], None] = None,
+    on_log: Callable[[str], None] = None,
 ) -> Dict[str, Any]:
     """
     分析小说内容（便捷函数）
@@ -1014,6 +1050,8 @@ def analyze_novel(
         streaming: 是否启用流式输出
         on_token: 流式输出时的 token 回调函数
         enable_storyboard: 是否启用分镜生成（Phase 4，默认 True）
+        on_progress: 进度回调函数 (phase: str, message: str, progress: int) -> None
+        on_log: 日志回调函数 (message: str) -> None，用于将日志发送到 SSE 流
         
     Returns:
         分析结果
@@ -1038,6 +1076,13 @@ def analyze_novel(
             on_token=lambda t: print(t, end="", flush=True)
         )
         
+        # 使用进度回调（用于后端 SSE 推送）
+        result = analyze_novel(
+            file_path="novel.md",
+            on_progress=lambda phase, msg, prog: print(f"[{phase}] {prog}% - {msg}"),
+            on_log=lambda msg: print(f"LOG: {msg}")
+        )
+        
         # 获取结果
         print(result["synopsis"])       # 故事梗概
         print(result["art_style"])      # 美术风格
@@ -1054,6 +1099,8 @@ def analyze_novel(
         streaming=streaming,
         on_token=on_token,
         enable_storyboard=enable_storyboard,
+        on_progress=on_progress,
+        on_log=on_log,
     )
     
     if file_path:
