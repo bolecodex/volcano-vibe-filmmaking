@@ -126,6 +126,15 @@ from .anime_enhancer import (
     AnimeEffectEnhancer,
 )
 
+# Prop Agent (道具提取)
+from .prop_agent import (
+    PropAgent,
+    PropExtractor,
+    Prop,
+    PropExtractionResult,
+    PropState,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -207,4 +216,10 @@ __all__ = [
     # Anime Enhancer Agent (动漫特效增强)
     'AnimeEnhancerAgent',
     'AnimeEffectEnhancer',
+    # Prop Agent (道具提取)
+    'PropAgent',
+    'PropExtractor',
+    'Prop',
+    'PropExtractionResult',
+    'PropState',
 ]
