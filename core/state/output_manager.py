@@ -55,6 +55,7 @@ class ArtifactType(Enum):
     PLOT_STRUCTURE = "plot_structure"
     WORLDBUILDING = "worldbuilding"
     STORYLINES = "storylines"
+    SCENES = "scenes"  # 场景提取
     ANALYSIS_REPORT = "analysis_report"
     VIRAL_MOMENTS = "viral_moments"  # 爆点识别结果
     
@@ -157,6 +158,7 @@ class OutputManager:
         ArtifactType.PLOT_STRUCTURE: OutputPhase.ANALYSIS,
         ArtifactType.WORLDBUILDING: OutputPhase.ANALYSIS,
         ArtifactType.STORYLINES: OutputPhase.ANALYSIS,
+        ArtifactType.SCENES: OutputPhase.ANALYSIS,
         ArtifactType.ANALYSIS_REPORT: OutputPhase.ANALYSIS,
         ArtifactType.VIRAL_MOMENTS: OutputPhase.ANALYSIS,
         # Phase 2

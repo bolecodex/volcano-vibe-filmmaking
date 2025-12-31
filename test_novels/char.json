@@ -1,0 +1,286 @@
+{
+    "code": 200,
+    "msg": "操作成功",
+    "data": [
+        {
+            "elementId": "2005976695164837889",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976697158062081",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/a32c66ac-2c65-4a99-a96b-8ecb00737c89/0217670970886628d5b781e89b1033d1b98e0082083129b1fd646_0.jpeg?Expires=1767269900&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=6j9CmEbzpROSC7l4ncCRq5oDsjg%3D&response-content-disposition=attachment%3Bfilename%3D0217670970886628d5b781e89b1033d1b98e0082083129b1fd646_0.jpeg",
+            "elementCtx": {
+                "name": "主角",
+                "tone": "真诚青年",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/a32c66ac-2c65-4a99-a96b-8ecb00737c89/0217670970886628d5b781e89b1033d1b98e0082083129b1fd646_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，男性，青年，亚洲人，短发，黑色发色。服饰穿搭：深色连帽卫衣，内搭灰色T恤，深色牛仔裤，运动鞋。其他：眼神坚定，面部轮廓分明。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976695202586625,
+                "dramaCharacterImageId": 2005976695244529665,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/minimax/Chinese%20%28Mandarin%29_Sincere_Adult.wav?Expires=1767146931&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=pagcVRHORvnwvDBksK%2Bwr1Mx7GM%3D&response-content-disposition=attachment%3Bfilename%3DChinese%2B%2528Mandarin%2529_Sincere_Adult.wav",
+                "toneId": 48,
+                "planCharacterId": "2005976695202586625",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976695357775874",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976697388748802",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/c4bf58cf-7298-413d-8324-80dec439cb6d/0217670970886692b14d04c6c0ca0065f72e34360c43770e4e6ad_0.jpeg?Expires=1767269900&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=gDdB6h6G9htCiuwW0LBemLBh%2BSQ%3D&response-content-disposition=attachment%3Bfilename%3D0217670970886692b14d04c6c0ca0065f72e34360c43770e4e6ad_0.jpeg",
+            "elementCtx": {
+                "name": "周晓晓",
+                "tone": "温暖少女",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/c4bf58cf-7298-413d-8324-80dec439cb6d/0217670970886692b14d04c6c0ca0065f72e34360c43770e4e6ad_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，齐肩短发，棕色发色。服饰穿搭：白色T恤，浅色休闲裤，帆布鞋。其他：面色苍白，眼神无助。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976695391330305,
+                "dramaCharacterImageId": 2005976695433273347,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/minimax/Chinese%20%28Mandarin%29_Warm_Girl.wav?Expires=1767131549&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=fYODfN7kUiphH%2Fsp13SBCQg%2BMFc%3D&response-content-disposition=attachment%3Bfilename%3DChinese%2B%2528Mandarin%2529_Warm_Girl.wav",
+                "toneId": 42,
+                "planCharacterId": "2005976695391330305",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976695571685379",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976697640603649",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/051f66e7-fd36-4c90-8192-0c86a9a36006/02176709708867944d62fd40b4606d08afe49bd4ea80f056d7fa4_0.jpeg?Expires=1767269900&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=w2E1Draedw6T6SGSv1AqoJClYhU%3D&response-content-disposition=attachment%3Bfilename%3D02176709708867944d62fd40b4606d08afe49bd4ea80f056d7fa4_0.jpeg",
+            "elementCtx": {
+                "name": "胡芳",
+                "tone": "温柔学姐",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/051f66e7-fd36-4c90-8192-0c86a9a36006/02176709708867944d62fd40b4606d08afe49bd4ea80f056d7fa4_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，黑色长发扎成马尾。服饰穿搭：深色运动外套，黑色紧身裤，运动鞋。其他：眼神锐利，表情冷静。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976695609434115,
+                "dramaCharacterImageId": 2005976695647182849,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/minimax/Chinese%20%28Mandarin%29_Gentle_Senior.wav?Expires=1767135978&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=YFcU%2F%2Fgw2CeuC%2BaNM884g0cpmRo%3D&response-content-disposition=attachment%3Bfilename%3DChinese%2B%2528Mandarin%2529_Gentle_Senior.wav",
+                "toneId": 49,
+                "planCharacterId": "2005976695609434115",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976695760429059",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976697820958721",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/548ffcd5-bc6e-4627-80fe-857fd8e83752/0217670970896857f5a9cf8ed5b018c76e4ad3dc2810db57c8ce0_0.jpeg?Expires=1767269907&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=Yx%2Bzd5JAS79VVHwnBwh8jG8DryI%3D&response-content-disposition=attachment%3Bfilename%3D0217670970896857f5a9cf8ed5b018c76e4ad3dc2810db57c8ce0_0.jpeg",
+            "elementCtx": {
+                "name": "张伟",
+                "tone": "不羁青年",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/548ffcd5-bc6e-4627-80fe-857fd8e83752/0217670970896857f5a9cf8ed5b018c76e4ad3dc2810db57c8ce0_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，男性，青年，亚洲人，短发，黑色发色。服饰穿搭：浅色衬衫，领带松开，西裤，皮鞋。其他：面带一丝油滑的笑容，眼神机敏。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976695802372099,
+                "dramaCharacterImageId": 2005976695835926531,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/minimax/Chinese%20%28Mandarin%29_Unrestrained_Young_Man.wav?Expires=1767134890&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=acGbOYFDp67sWGD9IZexbTaYH9o%3D&response-content-disposition=attachment%3Bfilename%3DChinese%2B%2528Mandarin%2529_Unrestrained_Young_Man.wav",
+                "toneId": 30,
+                "planCharacterId": "2005976695802372099",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976695953367043",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976698533990401",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/168aebc6-6788-4796-b48e-34c4db828e81/02176709708969334e1fb186d00f6ff5c484dce264092c4d66358_0.jpeg?Expires=1767269901&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=w81jVbXtS6MMlGSB%2F89vXkb2xVY%3D&response-content-disposition=attachment%3Bfilename%3D02176709708969334e1fb186d00f6ff5c484dce264092c4d66358_0.jpeg",
+            "elementCtx": {
+                "name": "保安老李",
+                "tone": "擎苍大叔",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/168aebc6-6788-4796-b48e-34c4db828e81/02176709708969334e1fb186d00f6ff5c484dce264092c4d66358_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，男性，中年，亚洲人，寸头，黑色发色。服饰穿搭：深蓝色保安制服，胸肌发达。其他：表情严肃，体格魁梧。姿态：站立。",
+                "ageGroup": "middle_aged",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976695999504387,
+                "dramaCharacterImageId": 2005976696037253123,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/huoshan_qingcang2.0.wav?Expires=1767264260&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=0B%2FS0ldLOmeA5%2BmzcD9l34bcdZg%3D&response-content-disposition=attachment%3Bfilename%3Dhuoshan_qingcang2.0.wav",
+                "toneId": 9,
+                "planCharacterId": "2005976695999504387",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976696150499329",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976698709954561",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/126c508d-ef27-4b20-a0a6-2245b2e06837/021767097089710509cf82a6c13de7b352a4599b7d6d1db16372d_0.jpeg?Expires=1767269901&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=DaH3Vb%2BIX1XgOLHobzYv5lAggDg%3D&response-content-disposition=attachment%3Bfilename%3D021767097089710509cf82a6c13de7b352a4599b7d6d1db16372d_0.jpeg",
+            "elementCtx": {
+                "name": "钱大爷",
+                "tone": "搞笑大爷",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/126c508d-ef27-4b20-a0a6-2245b2e06837/021767097089710509cf82a6c13de7b352a4599b7d6d1db16372d_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，男性，老年，亚洲人，稀疏白发。服饰穿搭：灰色夹克，深色长裤，布鞋。其他：面部皱纹明显，眼神略显疲惫但坚定。姿态：站立。",
+                "ageGroup": "elderly",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976696188248066,
+                "dramaCharacterImageId": 2005976696225996802,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/minimax/Chinese%20%28Mandarin%29_Humorous_Elder.wav?Expires=1767234502&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=m7Sw4wjjnXiPgkIwmS6HjXYx3gI%3D&response-content-disposition=attachment%3Bfilename%3DChinese%2B%2528Mandarin%2529_Humorous_Elder.wav",
+                "toneId": 35,
+                "planCharacterId": "2005976696188248066",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976696339243010",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976698865340417",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/2b49eb56-733a-4f7a-92b5-de141ccb924a/0217670970897174d6fef69588cf5fe521a1e6494fd057391b8f5_0.jpeg?Expires=1767269901&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=jHSZNYuPobnLK%2F2cLpKBty9INOQ%3D&response-content-disposition=attachment%3Bfilename%3D0217670970897174d6fef69588cf5fe521a1e6494fd057391b8f5_0.jpeg",
+            "elementCtx": {
+                "name": "钱大爷的老伴",
+                "tone": "和蔼奶奶",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/2b49eb56-733a-4f7a-92b5-de141ccb924a/0217670970897174d6fef69588cf5fe521a1e6494fd057391b8f5_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，女性，老年，亚洲人，盘发，银灰色发色。服饰穿搭：花色衬衫，黑色长裙，平底鞋。其他：面容慈祥，眼神温和。姿态：站立。",
+                "ageGroup": "elderly",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976696376991747,
+                "dramaCharacterImageId": 2005976696414740483,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/huoshan_heainainai.wav?Expires=1767218051&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=ml2AFCkc1M3oyhSQw942FXc2IVw%3D&response-content-disposition=attachment%3Bfilename%3Dhuoshan_heainainai.wav",
+                "toneId": 24,
+                "planCharacterId": "2005976696376991747",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976696527986689",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976699041304577",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/5a8d81b9-f700-46c8-aa13-20aedba5104e/021767097089723ea2f555e4fbffd64aed47d8c02ef9eb3518f95_0.jpeg?Expires=1767269901&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=zZYOgK3HkB%2BRWscSs4%2FLQwHby%2FQ%3D&response-content-disposition=attachment%3Bfilename%3D021767097089723ea2f555e4fbffd64aed47d8c02ef9eb3518f95_0.jpeg",
+            "elementCtx": {
+                "name": "王德发",
+                "tone": "傲娇霸总",
+                "style": "写实",
+                "gender": "male",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/5a8d81b9-f700-46c8-aa13-20aedba5104e/021767097089723ea2f555e4fbffd64aed47d8c02ef9eb3518f95_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，男性，中年，亚洲人，短发，黑色发色。服饰穿搭：肥大的商务衬衫，西裤，皮鞋。其他：体型肥胖，表情凶狠，眼神充满贪婪。姿态：站立。",
+                "ageGroup": "middle_aged",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976696561541122,
+                "dramaCharacterImageId": 2005976696599289857,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/huoshan_aojiaobazong.wav?Expires=1767194148&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=IlLbP3J1%2Fj3vEEaWJ%2BnfTwu7JyY%3D&response-content-disposition=attachment%3Bfilename%3Dhuoshan_aojiaobazong.wav",
+                "toneId": 18,
+                "planCharacterId": "2005976696561541122",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976696712536067",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976699188301825",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/8ff37bcf-a6be-4505-8ecb-a48b996a02a1/021767097089736c7ba22cbcbef0b3ad5a364f1d5ffd4d58fcf23_0.jpeg?Expires=1767269901&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=9EyWCP4bw99sIkcMRVwGg2sSNAs%3D&response-content-disposition=attachment%3Bfilename%3D021767097089736c7ba22cbcbef0b3ad5a364f1d5ffd4d58fcf23_0.jpeg",
+            "elementCtx": {
+                "name": "苏瑶",
+                "tone": "傲娇御姐",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/8ff37bcf-a6be-4505-8ecb-a48b996a02a1/021767097089736c7ba22cbcbef0b3ad5a364f1d5ffd4d58fcf23_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，黑色长直发。服饰穿搭：剪裁合体的黑色职业套装，高跟鞋。其他：眼神锐利，表情冷静而坚韧。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976696746090499,
+                "dramaCharacterImageId": 2005976696783839235,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/minimax/Chinese%20%28Mandarin%29_Mature_Woman.wav?Expires=1767182573&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=cYrmybKhr4me0Lo%2BAPAVXOzcHqE%3D&response-content-disposition=attachment%3Bfilename%3DChinese%2B%2528Mandarin%2529_Mature_Woman.wav",
+                "toneId": 29,
+                "planCharacterId": "2005976696746090499",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976696897085443",
+            "elementType": "CHARACTER",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976699903152129",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/9fae80c9-84fd-4569-ae88-8f6518b51d98/021767097089739ad763c189b5457592bb6380e30137774770f7a_0.jpeg?Expires=1767269901&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=xdb%2B701W3XdRrB4yGhk%2FFjFrOOg%3D&response-content-disposition=attachment%3Bfilename%3D021767097089739ad763c189b5457592bb6380e30137774770f7a_0.jpeg",
+            "elementCtx": {
+                "name": "刘欣",
+                "tone": "嚣张小姐",
+                "style": "写实",
+                "gender": "female",
+                "images": {
+                    "frontPath": "STS/seko/prod/guodong-transformer/output/9fae80c9-84fd-4569-ae88-8f6518b51d98/021767097089739ad763c189b5457592bb6380e30137774770f7a_0.jpeg"
+                },
+                "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，黑色卷发。服饰穿搭：时尚的职业连衣裙，高跟鞋。其他：面容刻薄，眼神中带着精明和一丝狠毒。姿态：站立。",
+                "ageGroup": "young_adult",
+                "sourceId": 0,
+                "sourceType": 0,
+                "characterType": "human",
+                "imageSourceType": 0,
+                "dramaCharacterId": 2005976696934834179,
+                "dramaCharacterImageId": 2005976696976777218,
+                "toneAudioUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/animo/dev/resource/tone/minimax/Arrogant_Miss.wav?Expires=1767115487&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=2eu7Mn78atX0%2BTLrnFG0sRRtjJ0%3D&response-content-disposition=attachment%3Bfilename%3DArrogant_Miss.wav",
+                "toneId": 31,
+                "planCharacterId": "2005976696934834179",
+                "consistencyFlag": false
+            }
+        }
+    ]
+}

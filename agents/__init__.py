@@ -84,6 +84,12 @@ from .summary_agent import (
     SummaryAgent,
 )
 
+# Scene Agent (场景提取)
+from .scene_agent import (
+    SceneAgent,
+    SceneExtractor,
+)
+
 # 图像生成工具 (即梦4.5 Seedream) - LangChain Tool 版本
 from .image_tools import (
     # LangChain Tools
@@ -106,6 +112,50 @@ from .character_visual_agent import (
     ImageResult,
     SeedreamConfig,
     ConcurrencyConfig,
+)
+
+# Highlight Agent (亮点分析)
+from .highlight_agent import (
+    HighlightAgent,
+    HighlightExtractor,
+    analyze_novel_highlights,
+)
+
+# 亮点分析领域模型
+from core.domain.highlight import (
+    HighlightType,
+    Highlight,
+    Synopsis,
+    HighlightAnalysis,
+    HighlightState,
+)
+
+# Style Prompt Agent (风格提示词生成)
+from .style_prompt_agent import (
+    StylePromptAgent,
+    StylePromptExtractor,
+)
+
+# Entity Agent (实体提取：角色+场景)
+from .entity_agent import (
+    EntityAgent,
+    EntityExtractor,
+    extract_entities,
+)
+
+# 实体提取领域模型
+from core.domain.entity import (
+    EntityType,
+    GenderType,
+    AgeGroup,
+    CharacterEntityType,
+    CharacterImages,
+    CharacterContext,
+    CharacterEntity,
+    SceneContext,
+    SceneEntity,
+    EntityExtractionResult,
+    EntityState,
 )
 
 # Viral Detector Agent (爆点识别)
@@ -188,6 +238,9 @@ __all__ = [
     'ChapterSummary',
     'OverallSummary',
     'SummaryState',
+    # Scene Agent
+    'SceneAgent',
+    'SceneExtractor',
     # 图像生成工具 (即梦4.5 Seedream) - LangChain Tools
     'seedream_text_to_image',
     'seedream_image_to_image',
@@ -203,6 +256,33 @@ __all__ = [
     'ImageResult',
     'SeedreamConfig',
     'ConcurrencyConfig',
+    # Highlight Agent (亮点分析)
+    'HighlightAgent',
+    'HighlightExtractor',
+    'analyze_novel_highlights',
+    'HighlightType',
+    'Highlight',
+    'Synopsis',
+    'HighlightAnalysis',
+    'HighlightState',
+    # Style Prompt Agent (风格提示词生成)
+    'StylePromptAgent',
+    'StylePromptExtractor',
+    # Entity Agent (实体提取)
+    'EntityAgent',
+    'EntityExtractor',
+    'extract_entities',
+    'EntityType',
+    'GenderType',
+    'AgeGroup',
+    'CharacterEntityType',
+    'CharacterImages',
+    'CharacterContext',
+    'CharacterEntity',
+    'SceneContext',
+    'SceneEntity',
+    'EntityExtractionResult',
+    'EntityState',
     # Viral Detector Agent (爆点识别)
     'ViralDetectorAgent',
     'ViralMomentDetector',

@@ -1,0 +1,86 @@
+{
+    "code": 200,
+    "msg": "操作成功",
+    "data": [
+        {
+            "elementId": "2005976810856325122",
+            "elementType": "SCENE",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976811490594817",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/078a6a61-4312-461a-913c-f62178553b31/0217670971166724adfefe83224855f177700ea150b36628d2e99_0.jpeg?Expires=1767269927&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=AZySCg7Wbbco2VYIpO2MAVS2ywM%3D&response-content-disposition=attachment%3Bfilename%3D0217670971166724adfefe83224855f177700ea150b36628d2e99_0.jpeg",
+            "elementCtx": {
+                "name": "列车站台 (第一站)",
+                "image": "STS/seko/prod/guodong-transformer/output/078a6a61-4312-461a-913c-f62178553b31/0217670971166724adfefe83224855f177700ea150b36628d2e99_0.jpeg",
+                "style": "暗黑、压抑的写实风格",
+                "prompt": "写实。空旷、废弃的列车站台，弥漫着压抑和不祥的气息。高对比度的光影效果，沉重的灰黑色调。站台边缘有铁轨延伸向无尽的黑暗。地面冰冷，偶有斑驳的锈迹。远处可见一节猩红色车厢的模糊轮廓。",
+                "sourceId": 0,
+                "sourceType": 0,
+                "dramaSceneId": 2005976810898268162,
+                "imageSourceType": 0,
+                "dramaSceneImageId": 2005976810931822595,
+                "planSceneId": "2005976810898268162",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976811011514370",
+            "elementType": "SCENE",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976811979149313",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/d58bfe77-a3e7-462c-9fbf-0b0fee4bb270/021767097116679d522dfe667f11f532747f925ca69749c3d3733_0.jpeg?Expires=1767269927&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=JCCW2KbUyyaY2rE79pVRX8AKtho%3D&response-content-disposition=attachment%3Bfilename%3D021767097116679d522dfe667f11f532747f925ca69749c3d3733_0.jpeg",
+            "elementCtx": {
+                "name": "猩红车厢入口",
+                "image": "STS/seko/prod/guodong-transformer/output/d58bfe77-a3e7-462c-9fbf-0b0fee4bb270/021767097116679d522dfe667f11f532747f925ca69749c3d3733_0.jpeg",
+                "style": "暗黑、压抑的写实风格",
+                "prompt": "写实。狭窄、幽闭的列车车厢入口，厚重的金属门半开，门内透出诡异的猩红色光芒。门框边缘有磨损和锈迹。高对比度的光影，营造出紧张、压迫的氛围。",
+                "sourceId": 0,
+                "sourceType": 0,
+                "dramaSceneId": 2005976811049263105,
+                "imageSourceType": 0,
+                "dramaSceneImageId": 2005976811082817539,
+                "planSceneId": "2005976811049263105",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976811162509313",
+            "elementType": "SCENE",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976812161880065",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/6203b5ee-d90c-445c-9ea1-68d94fbc01b7/02176709711668788e7e5205093b5f331534cf4180cb7334a8d19_0.jpeg?Expires=1767269927&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=hDG9zmX8V6bZxEf5O5hPsZofHYs%3D&response-content-disposition=attachment%3Bfilename%3D02176709711668788e7e5205093b5f331534cf4180cb7334a8d19_0.jpeg",
+            "elementCtx": {
+                "name": "猩红车厢内部 (餐车区)",
+                "image": "STS/seko/prod/guodong-transformer/output/6203b5ee-d90c-445c-9ea1-68d94fbc01b7/02176709711668788e7e5205093b5f331534cf4180cb7334a8d19_0.jpeg",
+                "style": "暗黑、压抑的写实风格",
+                "prompt": "写实。幽闭、压抑的列车餐车内部。车厢呈深沉的血红、铁锈色和灰黑色调。十张独立的餐桌整齐排列，每张桌上空无一物，桌面反射着车厢内诡异的猩红色灯光。高对比度的光影，营造出紧张、不安的氛围。",
+                "sourceId": 0,
+                "sourceType": 0,
+                "dramaSceneId": 2005976811200258049,
+                "imageSourceType": 0,
+                "dramaSceneImageId": 2005976811233812483,
+                "planSceneId": "2005976811200258049",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2005976811309309955",
+            "elementType": "SCENE",
+            "transStatus": "GENERATING_COMPLETED",
+            "transId": "2005976812339859458",
+            "elementUrl": "https://inception-prod.oss-cn-shenzhen.aliyuncs.com/STS/seko/prod/guodong-transformer/output/fab02fdd-bf04-4671-a7bf-8013e08196ea/02176709711668893eff14db3a86c2990bdf9fa32bef70e9eae08_0.jpeg?Expires=1767269927&OSSAccessKeyId=LTAI5tCEzWbw6sKYeVstnmgz&Signature=l%2Bf7xx3%2FW0yTqGk%2BIeZG4WmzJOw%3D&response-content-disposition=attachment%3Bfilename%3D02176709711668893eff14db3a86c2990bdf9fa32bef70e9eae08_0.jpeg",
+            "elementCtx": {
+                "name": "列车站台 (下一站)",
+                "image": "STS/seko/prod/guodong-transformer/output/fab02fdd-bf04-4671-a7bf-8013e08196ea/02176709711668893eff14db3a86c2990bdf9fa32bef70e9eae08_0.jpeg",
+                "style": "暗黑、压抑的写实风格",
+                "prompt": "写实。透过列车车窗看到的模糊、远处的列车站台轮廓。站台空旷，笼罩在朦胧的黑暗中，只有微弱的光线勾勒出其大致形状。整体色调沉重，充满未知和不祥的预感。",
+                "sourceId": 0,
+                "sourceType": 0,
+                "dramaSceneId": 2005976811347058689,
+                "imageSourceType": 0,
+                "dramaSceneImageId": 2005976811380613122,
+                "planSceneId": "2005976811347058689",
+                "consistencyFlag": false
+            }
+        }
+    ]
+}

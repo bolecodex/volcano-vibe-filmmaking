@@ -1,0 +1,126 @@
+{
+  "code": 200,
+  "msg": "操作成功",
+  "data": [
+    {
+      "elementId": "6575151423436713948",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "8260381647065185913",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "猩红灯光车厢站台",
+        "image": "",
+        "style": "暗黑写实",
+        "prompt": "暗黑写实。布满不祥气息的站台，冰冷金属车厢散发猩红色灯光，像巨兽张开的食道。光影效果：猩红诡异的灯光从车厢透出，照亮站台冰冷地面。色调描述：以暗红和冷黑为主色调。环境细节：站台上挤满狂奔的人群，地面散落着丢弃的物品。氛围描述：绝望压抑的生死竞速氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "4474704617328460132",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "5530768346865441905",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "饕餮之宴车厢",
+        "image": "",
+        "style": "暗黑写实",
+        "prompt": "暗黑写实。封闭的金属车厢内，十张餐桌堆满令人作呕的食物。光影效果：前期猩红诡异灯光，后期恢复冷白色正常灯光。色调描述：前期暗红压抑，后期冷白冷静。环境细节：餐桌上的食物从令人厌恶的食材变成交换后的美食，人们从绝望到热闹互动。氛围描述：从死寂绝望转为热闹庆幸的氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "2655121060627943138",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "9674423563616989017",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "梦想成真超市一楼奢侈品区",
+        "image": "",
+        "style": "暗黑写实",
+        "prompt": "暗黑写实。金碧辉煌的奢侈品殿堂，展台上摆满最新款电子产品、名牌包包和璀璨珠宝。光影效果：华丽的射灯照亮货架，反射出冰冷的金属和珠宝光泽。色调描述：以金色和冷白为主色调，透着诡异奢华感。环境细节：人群疯狂哄抢货架上的奢侈品，地面散落着丢弃的包装袋。氛围描述：贪婪疯狂的哄抢氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "6016543302991362679",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "5674812548002673217",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "梦想成真超市二楼文物区",
+        "image": "",
+        "style": "暗黑写实",
+        "prompt": "暗黑写实。充满古朴陈旧气息的文物区，摆放着古字画、青铜器和唐三彩。光影效果：昏暗的暖黄色灯光照射文物，透着历史厚重感。色调描述：以棕黄和深黑为主色调。环境细节：货架上的文物布满灰尘，人们围在文物前疯狂挑选。氛围描述：肃穆诡异的贪婪掠夺氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "5779162835754066946",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "2521399615410562786",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "梦想成真超市三楼文件实验区",
+        "image": "",
+        "style": "暗黑写实",
+        "prompt": "暗黑写实。冰冷的金属文件柜和实验台布满整个空间，摆放着泛黄文件和药剂瓶。光影效果：惨白的荧光灯照射空间，透着冰冷实验氛围。色调描述：以冷白和深灰为主色调。环境细节：文件柜上布满灰尘，实验台散落着试管和药剂。氛围描述：冷清压抑的神秘实验氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "7845044911669960399",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "2676369855951255513",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "贪婪迷宫站台",
+        "image": "",
+        "style": "暗黑写实",
+        "prompt": "暗黑写实。被浓厚迷雾笼罩的站台，远处矗立着霓虹闪烁的“梦想成真超市”招牌。光影效果：超市霓虹招牌发出诡异彩色灯光，照亮站台迷雾。色调描述：以冷黑和霓虹彩色为主色调。环境细节：站台上的人们惊魂未定，检视手中的物品。氛围描述：阴森诡异的贪婪收尾氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    }
+  ]
+}

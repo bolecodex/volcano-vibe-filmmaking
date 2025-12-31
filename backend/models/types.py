@@ -65,4 +65,5 @@ class TaskTypeEnum(str, Enum):
     STYLE_ANCHOR = "style_anchor"  # 风格锚点提取
     CHARACTER_VISUAL = "character_visual"  # 角色视觉生成
     ANALYSIS_PHASE = "analysis_phase"
+    NOVEL_ANALYSIS = "novel_analysis"  # 小说综合分析
 
