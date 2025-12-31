@@ -3,640 +3,11 @@
   "msg": "操作成功",
   "data": {
     "source_file": null,
-    "content_length": 260,
+    "content_length": 111,
     "phases": {
-      "phase1_highlight": {
-        "success": false,
-        "error": "分析失败: JSON 解析失败: Expecting ',' delimiter: line 36 column 156 (char 2074)"
-      },
-      "phase1_style": {
-        "success": true,
-        "formatted_output": "美术风格\n基础画风风格词：国风半写实插画\n整体采用国风半写实插画风格，融合江南温婉与侠义热血的双重氛围基调。主色调以黛瓦灰、米白、赭石暖棕构建江南水乡底色，日常场景使用低饱和暖调水墨色彩烘托雅致温婉感，热血公堂场景点缀朱砂红、石青等高饱和正色强化正邪对立，拜堂场景以暖棕、朱砂红营造圆满温馨氛围。日常水乡场景采用柔和漫射自然光，公堂用侧光打造中等对比度突出戏剧张力，拜堂用暖调柔光搭配红烛暖光。人物精准还原特质：张三青布劲装英气硬朗，小红前期愁容后期明媚，恶霸肥硕凶相，县令威严。构图上救人场景用街巷跟拍视角，公堂对称构图，拜堂全景展现仪式感。",
-        "result": {
-          "base_style": "国风半写实插画",
-          "detailed_description": "整体采用国风半写实插画风格，融合江南温婉与侠义热血的双重氛围基调。主色调以黛瓦灰、米白、赭石暖棕构建江南水乡底色，日常场景使用低饱和暖调水墨色彩烘托雅致温婉感，热血公堂场景点缀朱砂红、石青等高饱和正色强化正邪对立，拜堂场景以暖棕、朱砂红营造圆满温馨氛围。日常水乡场景采用柔和漫射自然光，公堂用侧光打造中等对比度突出戏剧张力，拜堂用暖调柔光搭配红烛暖光。人物精准还原特质：张三青布劲装英气硬朗，小红前期愁容后期明媚，恶霸肥硕凶相，县令威严。构图上救人场景用街巷跟拍视角，公堂对称构图，拜堂全景展现仪式感。",
-          "color_scheme": {
-            "primary_colors": [
-              "黛瓦灰",
-              "米白",
-              "赭石暖棕"
-            ],
-            "accent_colors": [
-              "朱砂红",
-              "石青",
-              "藤黄"
-            ],
-            "mood_colors": "日常场景低饱和雅致传递江南温婉感，热血场景用高饱和正色强化正邪对立，温馨拜堂场景以暖棕、朱砂红烘托圆满氛围"
-          },
-          "lighting_guide": "日常江南水乡场景采用柔和漫射自然光，还原水乡温润质感；县衙公堂高潮场景用侧光打造中等对比度光影，突出正邪双方面部神态；拜堂场景用暖调柔光包裹，搭配红烛暖光增强温馨氛围",
-          "composition_tips": [
-            "江南救人场景采用街巷跟拍视角，突出少年矫健身形与水乡纵深感",
-            "公堂场景采用对称构图，凸显官堂威严与正邪对立张力",
-            "拜堂场景采用全景构图，展现中式庭院雅致与温馨氛围"
-          ],
-          "character_rendering": "张三还原青布劲装配长剑的英气游侠形象，突出矫健硬朗身形；小红前期襦裙带愁容，后期妆容舒展明媚；恶霸着重刻画肥硕张扬的身形与面露凶相的神态；县令还原明代补子官袍细节，凸显威严神态",
-          "scene_guides": {
-            "江南水乡救人场景": "以白墙黛瓦小桥流水为背景，柔和自然光勾勒人物轮廓，用江南油纸伞点缀温婉氛围感",
-            "县衙公堂场景": "以明代公堂官衙为背景，侧光强化人物面部情绪，突出官袍补子纹饰细节，凸显正邪对峙张力",
-            "中式拜堂场景": "以明清园林庭院为背景，暖调柔光烘托温馨氛围，搭配中式花轿、红烛等元素，还原传统拜堂仪式感"
-          },
-          "genre": "历史武侠",
-          "mood": "前期略带紧张，整体热血正义，后期温馨圆满",
-          "analysis_data": {
-            "genre": "历史武侠",
-            "mood": "前期略带紧张，整体热血正义，后期温馨圆满",
-            "visual_style": {
-              "realism_level": "半写实国风插画",
-              "lighting": "日常场景柔和明亮，高潮场景带有中等对比度侧光增强戏剧感",
-              "color_palette": "以暖调水墨国风色彩为主，日常场景低饱和雅致，行侠与婚礼场景点缀适度高饱和正色",
-              "contrast": "日常场景低对比度，公堂揭露恶霸场景中等对比度"
-            },
-            "environment_features": [
-              "江南水乡白墙黛瓦古民居",
-              "小桥流水河道街巷",
-              "明清富商雅致园林宅院",
-              "明代县衙公堂"
-            ],
-            "character_features": [
-              "张三：青布劲装腰配长剑，英气硬朗身形矫健的少年游侠",
-              "小红：身着襦裙妆容温婉，前期带愁容后期明媚舒展的富家千金",
-              "恶霸：身形肥硕服饰张扬面露凶相的地方豪强",
-              "县令：身着补子官袍面容威严的明代官员"
-            ],
-            "special_elements": [
-              "明代制式长剑",
-              "江南油纸伞",
-              "明清中式花轿",
-              "官袍补子纹饰"
-            ],
-            "key_scenes": [
-              "江南水乡街巷少年路见不平救下少女",
-              "县衙公堂之上揭露恶霸勾结官府的罪行",
-              "中式庭院拜堂成亲的温馨场景"
-            ],
-            "atmosphere_keywords": [
-              "古风侠义",
-              "江南温婉",
-              "热血正义",
-              "圆满温馨"
-            ]
-          }
-        },
-        "analysis": {
-          "genre": "历史武侠",
-          "mood": "前期略带紧张，整体热血正义，后期温馨圆满",
-          "visual_style": {
-            "realism_level": "半写实国风插画",
-            "lighting": "日常场景柔和明亮，高潮场景带有中等对比度侧光增强戏剧感",
-            "color_palette": "以暖调水墨国风色彩为主，日常场景低饱和雅致，行侠与婚礼场景点缀适度高饱和正色",
-            "contrast": "日常场景低对比度，公堂揭露恶霸场景中等对比度"
-          },
-          "environment_features": [
-            "江南水乡白墙黛瓦古民居",
-            "小桥流水河道街巷",
-            "明清富商雅致园林宅院",
-            "明代县衙公堂"
-          ],
-          "character_features": [
-            "张三：青布劲装腰配长剑，英气硬朗身形矫健的少年游侠",
-            "小红：身着襦裙妆容温婉，前期带愁容后期明媚舒展的富家千金",
-            "恶霸：身形肥硕服饰张扬面露凶相的地方豪强",
-            "县令：身着补子官袍面容威严的明代官员"
-          ],
-          "special_elements": [
-            "明代制式长剑",
-            "江南油纸伞",
-            "明清中式花轿",
-            "官袍补子纹饰"
-          ],
-          "key_scenes": [
-            "江南水乡街巷少年路见不平救下少女",
-            "县衙公堂之上揭露恶霸勾结官府的罪行",
-            "中式庭院拜堂成亲的温馨场景"
-          ],
-          "atmosphere_keywords": [
-            "古风侠义",
-            "江南温婉",
-            "热血正义",
-            "圆满温馨"
-          ]
-        },
-        "style_prompt": {
-          "base_style": "国风半写实",
-          "detailed_description": "整体采用国风半写实插画风格，融合江南温婉与侠义热血的双重氛围基调，日常场景以低饱和暖调水墨色彩营造雅致感，高潮场景运用中等对比度侧光增强戏剧张力。主色调以黛瓦灰、米白、赭石暖棕构建江南水乡底色，行侠与公堂场景点缀朱砂红、石青等高饱和正色突出正邪冲突。人物面部着重刻画情绪变化：张三英气硬朗的少年侠气，小红前期愁容满面后期明媚舒展，恶霸面露凶相的蛮横，县令威严公正的神态，精准传递角色特质。",
-          "color_scheme": {
-            "primary_colors": [
-              "黛瓦灰",
-              "米白",
-              "赭石暖棕"
-            ],
-            "accent_colors": [
-              "朱砂红",
-              "石青",
-              "藤黄"
-            ],
-            "mood_colors": "日常场景低饱和雅致传递江南温婉感，热血场景用高饱和正色强化正邪对立，温馨拜堂场景以暖棕、朱砂红烘托圆满氛围"
-          },
-          "lighting_guide": "日常江南水乡场景采用柔和漫射自然光，还原水乡温润质感；县衙公堂高潮场景用侧光打造中等对比度光影，突出正邪双方面部神态；拜堂场景用暖调柔光包裹，搭配红烛暖光增强温馨氛围",
-          "composition_tips": [
-            "江南救人场景采用街巷跟拍视角，突出少年矫健身形与水乡纵深感",
-            "公堂场景采用对称构图，凸显官堂威严与正邪对立张力",
-            "拜堂场景采用全景构图，展现中式庭院雅致与温馨氛围"
-          ],
-          "character_rendering": "张三还原青布劲装配长剑的英气游侠形象，突出矫健硬朗身形；小红前期襦裙带愁容，后期妆容舒展明媚；恶霸着重刻画肥硕张扬的身形与面露凶相的神态；县令还原明代补子官袍细节，凸显威严神态",
-          "scene_specific_guides": {
-            "江南水乡救人场景": "以白墙黛瓦小桥流水为背景，柔和自然光勾勒人物轮廓，用江南油纸伞点缀温婉氛围感",
-            "县衙公堂场景": "以明代公堂官衙为背景，侧光强化人物面部情绪，突出官袍补子纹饰细节，凸显正邪对峙张力",
-            "中式拜堂场景": "以明清园林庭院为背景，暖调柔光烘托温馨氛围，搭配中式花轿、红烛等元素，还原传统拜堂仪式感"
-          }
-        },
-        "state": {
-          "novel_content_length": 260,
-          "novel_summary": "第1回 少年游侠\n\n话说明朝嘉靖年间，江南水乡有个少年名叫张三。他自幼习武，剑术高超。一日，他路见不平，救下被恶霸欺凌的少女小红。\n\n小红感激不已，带张三回家。原来她是当地富商之女，父亲遭恶霸陷害。张三决定帮助小红，为富商讨回公道。\n\n第2回 智斗恶霸\n\n张三调查恶霸的罪行，发现他勾结官府，欺压百姓。张三巧设计谋，收集证据。最后，在县令面前揭露恶霸的真面目。\n\n恶霸被绳之以法，富商得救。张三和小红",
-          "has_style_analysis": true,
-          "has_style_prompt": true,
-          "result": {
-            "base_style": "国风半写实插画",
-            "detailed_description": "整体采用国风半写实插画风格，融合江南温婉与侠义热血的双重氛围基调。主色调以黛瓦灰、米白、赭石暖棕构建江南水乡底色，日常场景使用低饱和暖调水墨色彩烘托雅致温婉感，热血公堂场景点缀朱砂红、石青等高饱和正色强化正邪对立，拜堂场景以暖棕、朱砂红营造圆满温馨氛围。日常水乡场景采用柔和漫射自然光，公堂用侧光打造中等对比度突出戏剧张力，拜堂用暖调柔光搭配红烛暖光。人物精准还原特质：张三青布劲装英气硬朗，小红前期愁容后期明媚，恶霸肥硕凶相，县令威严。构图上救人场景用街巷跟拍视角，公堂对称构图，拜堂全景展现仪式感。",
-            "color_scheme": {
-              "primary_colors": [
-                "黛瓦灰",
-                "米白",
-                "赭石暖棕"
-              ],
-              "accent_colors": [
-                "朱砂红",
-                "石青",
-                "藤黄"
-              ],
-              "mood_colors": "日常场景低饱和雅致传递江南温婉感，热血场景用高饱和正色强化正邪对立，温馨拜堂场景以暖棕、朱砂红烘托圆满氛围"
-            },
-            "lighting_guide": "日常江南水乡场景采用柔和漫射自然光，还原水乡温润质感；县衙公堂高潮场景用侧光打造中等对比度光影，突出正邪双方面部神态；拜堂场景用暖调柔光包裹，搭配红烛暖光增强温馨氛围",
-            "composition_tips": [
-              "江南救人场景采用街巷跟拍视角，突出少年矫健身形与水乡纵深感",
-              "公堂场景采用对称构图，凸显官堂威严与正邪对立张力",
-              "拜堂场景采用全景构图，展现中式庭院雅致与温馨氛围"
-            ],
-            "character_rendering": "张三还原青布劲装配长剑的英气游侠形象，突出矫健硬朗身形；小红前期襦裙带愁容，后期妆容舒展明媚；恶霸着重刻画肥硕张扬的身形与面露凶相的神态；县令还原明代补子官袍细节，凸显威严神态",
-            "scene_guides": {
-              "江南水乡救人场景": "以白墙黛瓦小桥流水为背景，柔和自然光勾勒人物轮廓，用江南油纸伞点缀温婉氛围感",
-              "县衙公堂场景": "以明代公堂官衙为背景，侧光强化人物面部情绪，突出官袍补子纹饰细节，凸显正邪对峙张力",
-              "中式拜堂场景": "以明清园林庭院为背景，暖调柔光烘托温馨氛围，搭配中式花轿、红烛等元素，还原传统拜堂仪式感"
-            },
-            "genre": "历史武侠",
-            "mood": "前期略带紧张，整体热血正义，后期温馨圆满",
-            "analysis_data": {
-              "genre": "历史武侠",
-              "mood": "前期略带紧张，整体热血正义，后期温馨圆满",
-              "visual_style": {
-                "realism_level": "半写实国风插画",
-                "lighting": "日常场景柔和明亮，高潮场景带有中等对比度侧光增强戏剧感",
-                "color_palette": "以暖调水墨国风色彩为主，日常场景低饱和雅致，行侠与婚礼场景点缀适度高饱和正色",
-                "contrast": "日常场景低对比度，公堂揭露恶霸场景中等对比度"
-              },
-              "environment_features": [
-                "江南水乡白墙黛瓦古民居",
-                "小桥流水河道街巷",
-                "明清富商雅致园林宅院",
-                "明代县衙公堂"
-              ],
-              "character_features": [
-                "张三：青布劲装腰配长剑，英气硬朗身形矫健的少年游侠",
-                "小红：身着襦裙妆容温婉，前期带愁容后期明媚舒展的富家千金",
-                "恶霸：身形肥硕服饰张扬面露凶相的地方豪强",
-                "县令：身着补子官袍面容威严的明代官员"
-              ],
-              "special_elements": [
-                "明代制式长剑",
-                "江南油纸伞",
-                "明清中式花轿",
-                "官袍补子纹饰"
-              ],
-              "key_scenes": [
-                "江南水乡街巷少年路见不平救下少女",
-                "县衙公堂之上揭露恶霸勾结官府的罪行",
-                "中式庭院拜堂成亲的温馨场景"
-              ],
-              "atmosphere_keywords": [
-                "古风侠义",
-                "江南温婉",
-                "热血正义",
-                "圆满温馨"
-              ]
-            }
-          },
-          "messages": [
-            "风格分析完成: 题材=历史武侠, 基调=前期略带紧张，整体热血正义，后期温馨圆满",
-            "风格提示词生成完成: 基础风格=国风半写实"
-          ],
-          "errors": []
-        }
-      },
-      "phase2_entity": {
-        "success": true,
-        "character_count": 4,
-        "scene_count": 4,
-        "characters": [
-          {
-            "elementId": "7979447331266221152",
-            "elementType": "CHARACTER",
-            "transStatus": "PENDING",
-            "transId": "1822242220437034364",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "张三",
-              "tone": "坚毅仗义的游侠少年",
-              "style": "国风半写实",
-              "gender": "男性",
-              "images": {
-                "frontPath": ""
-              },
-              "prompt": "国风半写实。全景，正面拍摄，男性，青年，亚洲人，高束马尾，黑色发色。服饰穿搭：青色传统游侠劲装，腰间系黑色布带，斜挎木质剑鞘配长剑，脚蹬黑色粗布布鞋。其他：眼神锐利坚毅，面容俊朗英气。姿态：站立。简单背景。",
-              "ageGroup": "青年",
-              "sourceId": 0,
-              "sourceType": 0,
-              "characterType": "human",
-              "imageSourceType": 0,
-              "dramaCharacterId": 0,
-              "dramaCharacterImageId": 0,
-              "toneAudioUrl": "",
-              "toneId": 0,
-              "planCharacterId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "487331259961757869",
-            "elementType": "CHARACTER",
-            "transStatus": "PENDING",
-            "transId": "6571715911897379930",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "小红",
-              "tone": "温柔娇俏的富商之女",
-              "style": "国风半写实",
-              "gender": "女性",
-              "images": {
-                "frontPath": ""
-              },
-              "prompt": "国风半写实。全景，正面拍摄，女性，青少年，亚洲人，双丫髻，黑色发色。服饰穿搭：粉色交领襦裙，裙摆绣着浅白色小花，外披浅粉色薄款披帛，脚蹬绣花木屐。其他：眼神柔和带感激，面容娇俏清秀。姿态：站立。简单背景。",
-              "ageGroup": "青少年",
-              "sourceId": 0,
-              "sourceType": 0,
-              "characterType": "human",
-              "imageSourceType": 0,
-              "dramaCharacterId": 0,
-              "dramaCharacterImageId": 0,
-              "toneAudioUrl": "",
-              "toneId": 0,
-              "planCharacterId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "558606922170298334",
-            "elementType": "CHARACTER",
-            "transStatus": "PENDING",
-            "transId": "9932696248426354849",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "恶霸",
-              "tone": "凶横阴鸷的地方恶徒",
-              "style": "国风半写实",
-              "gender": "男性",
-              "images": {
-                "frontPath": ""
-              },
-              "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，油头后梳，黑色发色。服饰穿搭：藏青色织金锦缎长袍，腰间挂着羊脂白玉佩，脚蹬厚底云头鞋。其他：面露凶横，眼神阴鸷，体态肥胖臃肿。姿态：站立。简单背景。",
-              "ageGroup": "中年",
-              "sourceId": 0,
-              "sourceType": 0,
-              "characterType": "human",
-              "imageSourceType": 0,
-              "dramaCharacterId": 0,
-              "dramaCharacterImageId": 0,
-              "toneAudioUrl": "",
-              "toneId": 0,
-              "planCharacterId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "3139114131789165333",
-            "elementType": "CHARACTER",
-            "transStatus": "PENDING",
-            "transId": "1923454266552010296",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "富商",
-              "tone": "温和憔悴的受害富商",
-              "style": "国风半写实",
-              "gender": "男性",
-              "images": {
-                "frontPath": ""
-              },
-              "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，束发戴玉冠，黑色发色。服饰穿搭：宝蓝色绸缎长衫，腰间系素色丝绦，脚蹬黑色布鞋。其他：面容温和略带憔悴，身形略显消瘦。姿态：站立。简单背景。",
-              "ageGroup": "中年",
-              "sourceId": 0,
-              "sourceType": 0,
-              "characterType": "human",
-              "imageSourceType": 0,
-              "dramaCharacterId": 0,
-              "dramaCharacterImageId": 0,
-              "toneAudioUrl": "",
-              "toneId": 0,
-              "planCharacterId": "",
-              "consistencyFlag": false
-            }
-          }
-        ],
-        "scenes": [
-          {
-            "elementId": "8829526921597313925",
-            "elementType": "SCENE",
-            "transStatus": "PENDING",
-            "transId": "7178974890241792667",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "江南水乡街头",
-              "image": "",
-              "style": "国风半写实",
-              "prompt": "国风半写实。明朝嘉靖年间的江南水乡街头，青石板路蜿蜒延伸，两侧是白墙黑瓦的临街商铺与临水民居，河道旁停泊着乌篷小船。光影效果：午后柔和的自然光，色调描述：清新淡雅的水墨色调。环境细节：石桥横跨河道，岸边摆着竹制小摊，挂着写着字号的布幌子，水面泛着细碎波光。氛围描述：市井烟火气浓厚，带着江南水乡温婉宁静的日常氛围。",
-              "sourceId": 0,
-              "sourceType": 0,
-              "dramaSceneId": 0,
-              "imageSourceType": 0,
-              "dramaSceneImageId": 0,
-              "planSceneId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "9420651042402236100",
-            "elementType": "SCENE",
-            "transStatus": "PENDING",
-            "transId": "1672027680623241386",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "富商宅院客厅",
-              "image": "",
-              "style": "国风半写实",
-              "prompt": "国风半写实。明朝富商宅院的中式客厅，红木雕花桌椅整齐摆放，案几上摆着青瓷花瓶与卷轴书画，墙面挂着山水字画。光影效果：柔和自然光透过雕花窗棂洒入地面，形成错落的光影纹路，色调描述：沉稳雅致的深木色搭配浅米色墙面。环境细节：地面铺着木质地板，角落摆放着盆栽翠竹，案几旁立着落地宫灯。氛围描述：典雅庄重，带着世家宅院的静谧氛围。",
-              "sourceId": 0,
-              "sourceType": 0,
-              "dramaSceneId": 0,
-              "imageSourceType": 0,
-              "dramaSceneImageId": 0,
-              "planSceneId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "6273521164234112848",
-            "elementType": "SCENE",
-            "transStatus": "PENDING",
-            "transId": "7222156849042596468",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "县衙公堂",
-              "image": "",
-              "style": "国风半写实",
-              "prompt": "国风半写实。明朝县衙公堂，正中央摆着县令的雕花公案，上方挂着鎏金的\"明镜高悬\"牌匾，两侧站着持水火棍的衙役。光影效果：庄严肃穆的顶光，色调描述：偏冷的深木色为主，点缀红色官印与衙役服饰的红色。环境细节：公案上摆着惊堂木、笔墨纸砚与堆叠的卷宗，地面铺着青石板。氛围描述：威严肃穆，带着官场的正式严肃氛围。",
-              "sourceId": 0,
-              "sourceType": 0,
-              "dramaSceneId": 0,
-              "imageSourceType": 0,
-              "dramaSceneImageId": 0,
-              "planSceneId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "713621473286134317",
-            "elementType": "SCENE",
-            "transStatus": "PENDING",
-            "transId": "5958735657358403639",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "江南水乡婚后临水宅院",
-              "image": "",
-              "style": "国风半写实",
-              "prompt": "国风半写实。明朝江南水乡的临水宅院，白墙黑瓦的民居依河而建，院中小花园种着盛放的荷花，屋前木质回廊延伸至河道旁。光影效果：清晨柔和的暖光，色调描述：清新明亮的浅色调搭配荷花的粉色与荷叶的绿色。环境细节：回廊上摆着竹制桌椅，河道上飘着薄薄的水雾，水面倒映着白墙黑瓦。氛围描述：温馨祥和，带着江南水乡的闲适幸福氛围。",
-              "sourceId": 0,
-              "sourceType": 0,
-              "dramaSceneId": 0,
-              "imageSourceType": 0,
-              "dramaSceneImageId": 0,
-              "planSceneId": "",
-              "consistencyFlag": false
-            }
-          }
-        ],
-        "characters_json": {
-          "code": 200,
-          "msg": "操作成功",
-          "data": [
-            {
-              "elementId": "7979447331266221152",
-              "elementType": "CHARACTER",
-              "transStatus": "PENDING",
-              "transId": "1822242220437034364",
-              "elementUrl": "",
-              "elementCtx": {
-                "name": "张三",
-                "tone": "坚毅仗义的游侠少年",
-                "style": "国风半写实",
-                "gender": "男性",
-                "images": {
-                  "frontPath": ""
-                },
-                "prompt": "国风半写实。全景，正面拍摄，男性，青年，亚洲人，高束马尾，黑色发色。服饰穿搭：青色传统游侠劲装，腰间系黑色布带，斜挎木质剑鞘配长剑，脚蹬黑色粗布布鞋。其他：眼神锐利坚毅，面容俊朗英气。姿态：站立。简单背景。",
-                "ageGroup": "青年",
-                "sourceId": 0,
-                "sourceType": 0,
-                "characterType": "human",
-                "imageSourceType": 0,
-                "dramaCharacterId": 0,
-                "dramaCharacterImageId": 0,
-                "toneAudioUrl": "",
-                "toneId": 0,
-                "planCharacterId": "",
-                "consistencyFlag": false
-              }
-            },
-            {
-              "elementId": "487331259961757869",
-              "elementType": "CHARACTER",
-              "transStatus": "PENDING",
-              "transId": "6571715911897379930",
-              "elementUrl": "",
-              "elementCtx": {
-                "name": "小红",
-                "tone": "温柔娇俏的富商之女",
-                "style": "国风半写实",
-                "gender": "女性",
-                "images": {
-                  "frontPath": ""
-                },
-                "prompt": "国风半写实。全景，正面拍摄，女性，青少年，亚洲人，双丫髻，黑色发色。服饰穿搭：粉色交领襦裙，裙摆绣着浅白色小花，外披浅粉色薄款披帛，脚蹬绣花木屐。其他：眼神柔和带感激，面容娇俏清秀。姿态：站立。简单背景。",
-                "ageGroup": "青少年",
-                "sourceId": 0,
-                "sourceType": 0,
-                "characterType": "human",
-                "imageSourceType": 0,
-                "dramaCharacterId": 0,
-                "dramaCharacterImageId": 0,
-                "toneAudioUrl": "",
-                "toneId": 0,
-                "planCharacterId": "",
-                "consistencyFlag": false
-              }
-            },
-            {
-              "elementId": "558606922170298334",
-              "elementType": "CHARACTER",
-              "transStatus": "PENDING",
-              "transId": "9932696248426354849",
-              "elementUrl": "",
-              "elementCtx": {
-                "name": "恶霸",
-                "tone": "凶横阴鸷的地方恶徒",
-                "style": "国风半写实",
-                "gender": "男性",
-                "images": {
-                  "frontPath": ""
-                },
-                "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，油头后梳，黑色发色。服饰穿搭：藏青色织金锦缎长袍，腰间挂着羊脂白玉佩，脚蹬厚底云头鞋。其他：面露凶横，眼神阴鸷，体态肥胖臃肿。姿态：站立。简单背景。",
-                "ageGroup": "中年",
-                "sourceId": 0,
-                "sourceType": 0,
-                "characterType": "human",
-                "imageSourceType": 0,
-                "dramaCharacterId": 0,
-                "dramaCharacterImageId": 0,
-                "toneAudioUrl": "",
-                "toneId": 0,
-                "planCharacterId": "",
-                "consistencyFlag": false
-              }
-            },
-            {
-              "elementId": "3139114131789165333",
-              "elementType": "CHARACTER",
-              "transStatus": "PENDING",
-              "transId": "1923454266552010296",
-              "elementUrl": "",
-              "elementCtx": {
-                "name": "富商",
-                "tone": "温和憔悴的受害富商",
-                "style": "国风半写实",
-                "gender": "男性",
-                "images": {
-                  "frontPath": ""
-                },
-                "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，束发戴玉冠，黑色发色。服饰穿搭：宝蓝色绸缎长衫，腰间系素色丝绦，脚蹬黑色布鞋。其他：面容温和略带憔悴，身形略显消瘦。姿态：站立。简单背景。",
-                "ageGroup": "中年",
-                "sourceId": 0,
-                "sourceType": 0,
-                "characterType": "human",
-                "imageSourceType": 0,
-                "dramaCharacterId": 0,
-                "dramaCharacterImageId": 0,
-                "toneAudioUrl": "",
-                "toneId": 0,
-                "planCharacterId": "",
-                "consistencyFlag": false
-              }
-            }
-          ]
-        },
-        "scenes_json": {
-          "code": 200,
-          "msg": "操作成功",
-          "data": [
-            {
-              "elementId": "8829526921597313925",
-              "elementType": "SCENE",
-              "transStatus": "PENDING",
-              "transId": "7178974890241792667",
-              "elementUrl": "",
-              "elementCtx": {
-                "name": "江南水乡街头",
-                "image": "",
-                "style": "国风半写实",
-                "prompt": "国风半写实。明朝嘉靖年间的江南水乡街头，青石板路蜿蜒延伸，两侧是白墙黑瓦的临街商铺与临水民居，河道旁停泊着乌篷小船。光影效果：午后柔和的自然光，色调描述：清新淡雅的水墨色调。环境细节：石桥横跨河道，岸边摆着竹制小摊，挂着写着字号的布幌子，水面泛着细碎波光。氛围描述：市井烟火气浓厚，带着江南水乡温婉宁静的日常氛围。",
-                "sourceId": 0,
-                "sourceType": 0,
-                "dramaSceneId": 0,
-                "imageSourceType": 0,
-                "dramaSceneImageId": 0,
-                "planSceneId": "",
-                "consistencyFlag": false
-              }
-            },
-            {
-              "elementId": "9420651042402236100",
-              "elementType": "SCENE",
-              "transStatus": "PENDING",
-              "transId": "1672027680623241386",
-              "elementUrl": "",
-              "elementCtx": {
-                "name": "富商宅院客厅",
-                "image": "",
-                "style": "国风半写实",
-                "prompt": "国风半写实。明朝富商宅院的中式客厅，红木雕花桌椅整齐摆放，案几上摆着青瓷花瓶与卷轴书画，墙面挂着山水字画。光影效果：柔和自然光透过雕花窗棂洒入地面，形成错落的光影纹路，色调描述：沉稳雅致的深木色搭配浅米色墙面。环境细节：地面铺着木质地板，角落摆放着盆栽翠竹，案几旁立着落地宫灯。氛围描述：典雅庄重，带着世家宅院的静谧氛围。",
-                "sourceId": 0,
-                "sourceType": 0,
-                "dramaSceneId": 0,
-                "imageSourceType": 0,
-                "dramaSceneImageId": 0,
-                "planSceneId": "",
-                "consistencyFlag": false
-              }
-            },
-            {
-              "elementId": "6273521164234112848",
-              "elementType": "SCENE",
-              "transStatus": "PENDING",
-              "transId": "7222156849042596468",
-              "elementUrl": "",
-              "elementCtx": {
-                "name": "县衙公堂",
-                "image": "",
-                "style": "国风半写实",
-                "prompt": "国风半写实。明朝县衙公堂，正中央摆着县令的雕花公案，上方挂着鎏金的\"明镜高悬\"牌匾，两侧站着持水火棍的衙役。光影效果：庄严肃穆的顶光，色调描述：偏冷的深木色为主，点缀红色官印与衙役服饰的红色。环境细节：公案上摆着惊堂木、笔墨纸砚与堆叠的卷宗，地面铺着青石板。氛围描述：威严肃穆，带着官场的正式严肃氛围。",
-                "sourceId": 0,
-                "sourceType": 0,
-                "dramaSceneId": 0,
-                "imageSourceType": 0,
-                "dramaSceneImageId": 0,
-                "planSceneId": "",
-                "consistencyFlag": false
-              }
-            },
-            {
-              "elementId": "713621473286134317",
-              "elementType": "SCENE",
-              "transStatus": "PENDING",
-              "transId": "5958735657358403639",
-              "elementUrl": "",
-              "elementCtx": {
-                "name": "江南水乡婚后临水宅院",
-                "image": "",
-                "style": "国风半写实",
-                "prompt": "国风半写实。明朝江南水乡的临水宅院，白墙黑瓦的民居依河而建，院中小花园种着盛放的荷花，屋前木质回廊延伸至河道旁。光影效果：清晨柔和的暖光，色调描述：清新明亮的浅色调搭配荷花的粉色与荷叶的绿色。环境细节：回廊上摆着竹制桌椅，河道上飘着薄薄的水雾，水面倒映着白墙黑瓦。氛围描述：温馨祥和，带着江南水乡的闲适幸福氛围。",
-                "sourceId": 0,
-                "sourceType": 0,
-                "dramaSceneId": 0,
-                "imageSourceType": 0,
-                "dramaSceneImageId": 0,
-                "planSceneId": "",
-                "consistencyFlag": false
-              }
-            }
-          ]
-        }
-      },
+      "phase1_highlight": null,
+      "phase1_style": null,
+      "phase2_entity": null,
       "phase4_storyboard": {
         "success": true,
         "storyboard": {
@@ -644,495 +15,131 @@
             "scenes": [
               {
                 "sceneId": 1,
-                "sceneName": "水乡路见不平",
-                "location": "江南水乡临河青石板路",
-                "timeOfDay": "上午",
-                "description": "黛瓦白墙的江南水乡临河街道，河面上飘着乌篷船，石板路上行人寥寥，阳光透过柳树洒下斑驳光影",
-                "atmosphere": "紧张侠义、路见不平",
+                "sceneName": "石村晨练",
+                "location": "石村村口老槐树下",
+                "timeOfDay": "清晨",
+                "description": "清晨晨雾尚未完全散去，暖金色阳光铺满石村青石板路，百年老槐树遮天蔽日，少年石昊正在树下练剑",
+                "atmosphere": "宁静祥和、朝气蓬勃",
                 "shots": [
                   {
                     "shotNumber": 1,
-                    "shotType": "大远景镜头",
+                    "shotType": "远景建立镜头",
                     "camera": {
-                      "angle": "鸟瞰",
-                      "movement": "静止镜头"
+                      "angle": "平视",
+                      "movement": "静止"
                     },
-                    "characters": [],
-                    "composition": "江南水乡全景构图，青石板路沿河蜿蜒，乌篷船在河面缓缓划过，柳树垂落河面",
+                    "characters": [
+                      "石昊"
+                    ],
+                    "composition": "石村全景，晨雾袅袅环绕错落村舍，村口老槐树醒目矗立，树下石昊持木剑的身影在晨光中格外亮眼",
                     "dialogues": [
                       {
                         "type": "narration",
                         "speaker": "旁白",
-                        "text": "嘉靖年间江南水乡，少年游侠张三仗剑而行"
+                        "text": "清晨的阳光洒在石村的青石板路上，一个少年正在村口的老槐树下练剑。"
                       }
                     ],
                     "prompts": {
-                      "image": "大远景，鸟瞰视角，柔和自然光，江南水乡临河青石板路全景，黛瓦白墙搭配浅绿垂柳，河面飘着乌篷船，低饱和暖调水墨国风半写实风格，氛围悠然暗藏紧张",
-                      "video": "镜头静止，乌篷船缓慢划过河面，柳树枝条随风轻摆"
+                      "image": "远景，平视，清晨柔和金阳光影，石村全景晨雾袅袅，百年老槐树矗立村口，@石昊#持木剑练剑，古风武侠乡村氛围，水墨写实风格",
+                      "video": "静止镜头，石昊(少年剑客)持木剑缓慢挥出第一剑，晨雾随微风徐徐飘散，远处村舍炊烟缓缓升起"
                     }
                   },
                   {
                     "shotNumber": 2,
-                    "shotType": "中景镜头",
+                    "shotType": "中景",
                     "camera": {
-                      "angle": "平视",
-                      "movement": "跟拍镜头"
+                      "angle": "越肩视角（老槐树后方）",
+                      "movement": "静止"
                     },
                     "characters": [
-                      "恶霸",
-                      "小红"
+                      "石昊"
                     ],
-                    "composition": "恶霸带着家仆推搡小红，小红踉跄后退险些跌入河中，恶霸面露凶横",
-                    "dialogues": [
-                      {
-                        "type": "dialogue",
-                        "speaker": "恶霸",
-                        "text": "小娘子，跟爷回去享福吧！"
-                      }
-                    ],
+                    "composition": "石昊全身练剑动作，扎马步持木剑横劈，老槐树斑驳树影落在他的粗布短褐上",
+                    "dialogues": [],
                     "prompts": {
-                      "image": "中景，平视视角，侧光突出正邪对比，@恶霸#推搡@小红#，小红面露惊恐后退，背景是水乡石板路，国风半写实风格，氛围紧张",
-                      "video": "镜头跟拍恶霸动作，恶霸伸手抓向小红，小红躲闪后退"
+                      "image": "中景越肩视角，清晨侧逆光，@石昊#扎马步持木剑横劈，老槐树斑驳树影覆在身上，温暖治愈氛围，国风动漫风格",
+                      "video": "静止镜头，石昊(少年剑客)连贯完成劈剑收剑动作，衣角被微风轻轻拂动，木剑带起微小气流扰动地面落叶"
                     }
                   },
                   {
                     "shotNumber": 3,
-                    "shotType": "特写镜头",
+                    "shotType": "近景",
                     "camera": {
-                      "angle": "仰拍",
-                      "movement": "静止镜头"
+                      "angle": "平视",
+                      "movement": "推镜"
                     },
                     "characters": [
-                      "张三"
+                      "石昊"
                     ],
-                    "composition": "张三拔剑出鞘的特写，剑刃反光，眼神锐利坚毅",
+                    "composition": "石昊专注的侧脸，眉头微蹙眼神坚毅，握着木剑的指节微微泛白",
                     "dialogues": [
                       {
-                        "type": "dialogue",
-                        "speaker": "张三",
-                        "text": "光天化日，竟敢强抢民女！"
+                        "type": "narration",
+                        "speaker": "旁白",
+                        "text": "少年名叫石昊，今年刚满十岁。他手中的木剑划过空气，发出破空之声。"
                       }
                     ],
                     "prompts": {
-                      "image": "特写，仰拍视角，侧光打亮剑刃与张三面部，@张三#拔剑出鞘，眼神锐利，国风半写实风格，氛围激昂侠义",
-                      "video": "镜头静止，剑刃出鞘瞬间反光闪过，张三眼神坚定"
+                      "image": "近景平视推镜，清晨暖光打在脸上，@石昊#眉头微蹙眼神坚毅，握着木剑的指节微微泛白，专注认真氛围，写实武侠风格",
+                      "video": "镜头缓慢推近，石昊(少年剑客)眼神紧盯木剑尖，呼吸平稳沉稳，脸颊上细密汗珠反射晨光"
                     }
                   },
                   {
                     "shotNumber": 4,
-                    "shotType": "中景镜头",
+                    "shotType": "特写",
                     "camera": {
-                      "angle": "越肩视角（张三）",
-                      "movement": "静止镜头"
+                      "angle": "平视",
+                      "movement": "静止"
                     },
                     "characters": [
-                      "张三",
-                      "小红"
+                      "石昊"
                     ],
-                    "composition": "张三挡在小红身前，小红躲在身后面露感激，恶霸愣在原地",
+                    "composition": "木剑破空的瞬间，剑刃划过空气带起气流扰动了老槐树上滴落的晨露",
                     "dialogues": [],
                     "prompts": {
-                      "image": "中景，越肩视角，侧光突出张三背影，@张三#挡在@小红#身前，小红眼神柔和带感激，国风半写实风格，氛围安稳",
-                      "video": "镜头静止，张三稳稳站立挡在小红身前，小红微微低头面露感激"
-                    }
-                  }
-                ]
-              },
-              {
-                "sceneId": 2,
-                "sceneName": "深宅诉冤",
-                "location": "富商雅致宅院客厅",
-                "timeOfDay": "下午",
-                "description": "江南富商宅院的木质客厅，摆放着红木桌椅，窗边摆着青瓷花瓶插着白梅，光线柔和",
-                "atmosphere": "悲伤恳切、坚定决绝",
-                "shots": [
-                  {
-                    "shotNumber": 1,
-                    "shotType": "远景镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "推镜头"
-                    },
-                    "characters": [
-                      "张三",
-                      "小红"
-                    ],
-                    "composition": "小红带着张三走进宅院客厅，富商端坐主位面露憔悴",
-                    "dialogues": [],
-                    "prompts": {
-                      "image": "远景，平视推镜，暖调柔光，@小红#带@张三#走进富商宅院客厅，@富商#端坐主位，国风半写实风格，氛围悲伤",
-                      "video": "镜头缓慢推近，画面聚焦到富商憔悴的面容"
-                    }
-                  },
-                  {
-                    "shotNumber": 2,
-                    "shotType": "中景镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "富商",
-                      "张三"
-                    ],
-                    "composition": "富商握住张三的手诉说冤屈，眼神带着恳求",
-                    "dialogues": [
-                      {
-                        "type": "dialogue",
-                        "speaker": "富商",
-                        "text": "侠士，求您为我讨回公道！"
-                      }
-                    ],
-                    "prompts": {
-                      "image": "中景，平视视角，暖调柔光，@富商#握住@张三#的手诉说冤屈，面容憔悴，国风半写实风格，氛围恳切",
-                      "video": "镜头静止，富商微微哽咽诉说，张三认真倾听"
-                    }
-                  },
-                  {
-                    "shotNumber": 3,
-                    "shotType": "特写镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "张三"
-                    ],
-                    "composition": "张三握拳的特写，指节发白，眼神坚定",
-                    "dialogues": [
-                      {
-                        "type": "dialogue",
-                        "speaker": "张三",
-                        "text": "老伯放心，我定将恶霸绳之以法！"
-                      }
-                    ],
-                    "prompts": {
-                      "image": "特写，平视视角，侧光打亮拳头，@张三#握拳的手，指节发白，国风半写实风格，氛围坚定",
-                      "video": "镜头静止，张三握拳微微用力，眼神坚毅"
-                    }
-                  }
-                ]
-              },
-              {
-                "sceneId": 3,
-                "sceneName": "夜探取证",
-                "location": "恶霸府邸后巷",
-                "timeOfDay": "傍晚",
-                "description": "恶霸府邸阴暗后巷，墙面爬着青苔，巷口挂着昏黄灯笼，阴影密布",
-                "atmosphere": "隐秘紧张",
-                "shots": [
-                  {
-                    "shotNumber": 1,
-                    "shotType": "远景镜头",
-                    "camera": {
-                      "angle": "俯拍",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "张三"
-                    ],
-                    "composition": "张三躲在巷口阴影里，观察恶霸府邸后门动静",
-                    "dialogues": [],
-                    "prompts": {
-                      "image": "远景，俯拍视角，昏暗灯笼光，@张三#躲在巷口阴影里，背景是恶霸府邸后门，国风半写实风格，氛围隐秘",
-                      "video": "镜头静止，张三在阴影里微微探头观察"
-                    }
-                  },
-                  {
-                    "shotNumber": 2,
-                    "shotType": "中近景镜头",
-                    "camera": {
-                      "angle": "主观视角（张三）",
-                      "movement": "跟拍镜头"
-                    },
-                    "characters": [
-                      "恶霸"
-                    ],
-                    "composition": "恶霸和师爷在后门勾结交谈，偷偷传递银票",
-                    "dialogues": [],
-                    "prompts": {
-                      "image": "中近景，主观视角，昏暗侧光，@恶霸#和师爷传递银票交谈，国风半写实风格，氛围紧张",
-                      "video": "镜头跟拍恶霸动作，师爷将银票塞进恶霸手中"
-                    }
-                  },
-                  {
-                    "shotNumber": 3,
-                    "shotType": "特写镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "张三"
-                    ],
-                    "composition": "张三将偷拿到的罪证塞进怀中，动作利落",
-                    "dialogues": [],
-                    "prompts": {
-                      "image": "特写，平视视角，暗光打亮手部，@张三#将罪证塞进怀中，国风半写实风格，氛围紧张",
-                      "video": "镜头静止，张三快速将罪证藏好"
-                    }
-                  }
-                ]
-              },
-              {
-                "sceneId": 4,
-                "sceneName": "公堂对峙",
-                "location": "县衙公堂",
-                "timeOfDay": "正午",
-                "description": "县衙公堂庄严肃穆，县令端坐公案后，两侧站着衙役，堂前摆放惊堂木",
-                "atmosphere": "严肃激昂",
-                "shots": [
-                  {
-                    "shotNumber": 1,
-                    "shotType": "大远景镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "县令",
-                      "恶霸"
-                    ],
-                    "composition": "公堂全貌，县令端坐，恶霸嚣张站在堂前",
-                    "dialogues": [
-                      {
-                        "type": "dialogue",
-                        "speaker": "恶霸",
-                        "text": "污蔑！张三你这刁民竟敢污蔑本官！"
-                      }
-                    ],
-                    "prompts": {
-                      "image": "大远景，平视视角，明亮正午光，公堂全貌，县令端坐，@恶霸#嚣张站立，国风半写实风格，氛围严肃",
-                      "video": "镜头静止，恶霸拍着胸口叫嚣"
-                    }
-                  },
-                  {
-                    "shotNumber": 2,
-                    "shotType": "中景镜头",
-                    "camera": {
-                      "angle": "越肩视角（县令）",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "张三"
-                    ],
-                    "composition": "张三将罪证呈给县令，眼神坚定",
-                    "dialogues": [
-                      {
-                        "type": "dialogue",
-                        "speaker": "张三",
-                        "text": "大人，这就是恶霸勾结官府欺压百姓的证据！"
-                      }
-                    ],
-                    "prompts": {
-                      "image": "中景，越肩视角，侧光突出证据，@张三#呈上证物，眼神坚定，国风半写实风格，氛围激昂",
-                      "video": "镜头静止，张三双手将证据递到公案前"
-                    }
-                  },
-                  {
-                    "shotNumber": 3,
-                    "shotType": "特写镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "恶霸"
-                    ],
-                    "composition": "恶霸惊慌失措的表情，额头冒汗",
-                    "dialogues": [],
-                    "prompts": {
-                      "image": "特写，平视视角，侧光打亮面部，@恶霸#惊慌失措的表情，额头冒汗，国风半写实风格，氛围慌乱",
-                      "video": "镜头静止，恶霸眼神躲闪，额头冒出冷汗"
-                    }
-                  },
-                  {
-                    "shotNumber": 4,
-                    "shotType": "中景镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "县令",
-                      "恶霸"
-                    ],
-                    "composition": "县令惊堂木一拍，下令衙役拿下恶霸",
-                    "dialogues": [
-                      {
-                        "type": "dialogue",
-                        "speaker": "县令",
-                        "text": "大胆恶贼，还不束手就擒！"
-                      }
-                    ],
-                    "prompts": {
-                      "image": "中景，平视视角，明亮光效，县令拍惊堂木，衙役拿下@恶霸#，国风半写实风格，氛围威严",
-                      "video": "镜头静止，县令拍下惊堂木，衙役上前按住恶霸"
+                      "image": "特写平视，清晨丁达尔光线下，木剑剑身划过空气带起细碎晨露，剑身纹理清晰可见，灵动武侠氛围，国风插画风格",
+                      "video": "静止镜头，木剑(武器)快速划过空气，晨露被气流吹散成小水珠四散飞溅，发出细微破空之声"
                     }
                   },
                   {
                     "shotNumber": 5,
-                    "shotType": "近景镜头",
+                    "shotType": "中远景",
                     "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
+                      "angle": "越肩视角（石昊肩膀看向村口）",
+                      "movement": "静止"
                     },
                     "characters": [
-                      "小红",
-                      "张三"
+                      "石云峰"
                     ],
-                    "composition": "小红看向张三眼神含情脉脉，富商在旁激动落泪",
+                    "composition": "石云峰老者背着手缓步从村中走来，青石板路被阳光染成暖金色，身后村舍炊烟袅袅",
                     "dialogues": [],
                     "prompts": {
-                      "image": "近景，平视视角，暖调柔光，@小红#看向@张三#眼神含情，富商在旁落泪，国风半写实风格，氛围温馨",
-                      "video": "镜头静止，小红微微低头面带羞涩，张三回以微笑"
-                    }
-                  }
-                ]
-              },
-              {
-                "sceneId": 5,
-                "sceneName": "喜结连理",
-                "location": "江南宅院庭院",
-                "timeOfDay": "上午",
-                "description": "江南宅院庭院挂满红灯笼，宾客满堂，庭院中央摆着拜天地的香案",
-                "atmosphere": "喜庆温馨",
-                "shots": [
-                  {
-                    "shotNumber": 1,
-                    "shotType": "大远景镜头",
-                    "camera": {
-                      "angle": "鸟瞰",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [],
-                    "composition": "庭院挂满红灯笼，宾客穿梭，香案摆放在庭院中央",
-                    "dialogues": [
-                      {
-                        "type": "narration",
-                        "speaker": "旁白",
-                        "text": "数月之后，张三与小红喜结连理"
-                      }
-                    ],
-                    "prompts": {
-                      "image": "大远景，鸟瞰视角，明亮正午光，江南宅院庭院挂满红灯笼，宾客满堂，国风半写实风格，氛围喜庆",
-                      "video": "镜头静止，宾客穿梭交谈，红灯笼随风轻摆"
+                      "image": "中远景越肩视角，清晨阳光铺洒青石板路，@石云峰#背着手缓步走向石昊，村舍炊烟袅袅，祥和氛围，古风村落风格",
+                      "video": "静止镜头，石云峰(老者族长)稳步走向石昊，脚步踏在青石板上发出轻响，袖口随风轻轻摆动"
                     }
                   },
                   {
-                    "shotNumber": 2,
-                    "shotType": "中景镜头",
+                    "shotNumber": 6,
+                    "shotType": "中景",
                     "camera": {
                       "angle": "平视",
-                      "movement": "静止镜头"
+                      "movement": "静止"
                     },
                     "characters": [
-                      "张三",
-                      "小红"
+                      "石昊",
+                      "石云峰"
                     ],
-                    "composition": "张三和小红拜天地，两人面带微笑",
+                    "composition": "石昊收剑拱手行礼，石云峰面带微笑看向他，老槐树作为背景",
                     "dialogues": [
                       {
                         "type": "dialogue",
-                        "speaker": "司仪",
-                        "text": "一拜天地！"
+                        "speaker": "石云峰",
+                        "text": "石昊，你又在练剑了？"
                       }
                     ],
                     "prompts": {
-                      "image": "中景，平视视角，暖调柔光，@张三#与@小红#拜天地，两人面带微笑，国风半写实风格，氛围温馨",
-                      "video": "镜头静止，张三和小红弯腰行礼"
-                    }
-                  },
-                  {
-                    "shotNumber": 3,
-                    "shotType": "特写镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "张三",
-                      "小红"
-                    ],
-                    "composition": "两人交拜时相视而笑的脸，眼神充满爱意",
-                    "dialogues": [],
-                    "prompts": {
-                      "image": "特写，平视视角，暖调柔光，@张三#与@小红#相视而笑，眼神含情，国风半写实风格，氛围甜蜜",
-                      "video": "镜头静止，两人对视微笑，眼神充满爱意"
-                    }
-                  }
-                ]
-              },
-              {
-                "sceneId": 6,
-                "sceneName": "游侠传奇",
-                "location": "江南水乡集市",
-                "timeOfDay": "下午",
-                "description": "水乡集市热闹非凡，小贩叫卖声此起彼伏，河上飘着乌篷船",
-                "atmosphere": "祥和侠义",
-                "shots": [
-                  {
-                    "shotNumber": 1,
-                    "shotType": "大远景镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "摇镜头"
-                    },
-                    "characters": [
-                      "张三",
-                      "小红"
-                    ],
-                    "composition": "张三牵着小红的手走过集市，小贩热情招呼",
-                    "dialogues": [],
-                    "prompts": {
-                      "image": "大远景，平视摇镜，暖调柔光，@张三#牵着@小红#走过水乡集市，热闹非凡，国风半写实风格，氛围祥和",
-                      "video": "镜头缓慢摇拍，张三和小红牵手走过集市，小贩热情招呼"
-                    }
-                  },
-                  {
-                    "shotNumber": 2,
-                    "shotType": "中景镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "静止镜头"
-                    },
-                    "characters": [
-                      "张三"
-                    ],
-                    "composition": "张三出手赶走欺负小贩的地痞，地痞狼狈逃窜",
-                    "dialogues": [
-                      {
-                        "type": "dialogue",
-                        "speaker": "张三",
-                        "text": "光天化日竟敢欺压百姓，滚！"
-                      }
-                    ],
-                    "prompts": {
-                      "image": "中景，平视视角，侧光突出侠义感，@张三#出手赶走地痞，地痞狼狈逃窜，国风半写实风格，氛围激昂",
-                      "video": "镜头静止，张三伸手抓住地痞手腕，地痞疼得大叫逃窜"
-                    }
-                  },
-                  {
-                    "shotNumber": 3,
-                    "shotType": "远景镜头",
-                    "camera": {
-                      "angle": "平视",
-                      "movement": "拉镜头"
-                    },
-                    "characters": [
-                      "张三"
-                    ],
-                    "composition": "张三背着剑消失在巷口，留下传奇背影",
-                    "dialogues": [
-                      {
-                        "type": "narration",
-                        "speaker": "旁白",
-                        "text": "张三继续行侠仗义，成为江南水乡一代传奇游侠"
-                      }
-                    ],
-                    "prompts": {
-                      "image": "远景，平视拉镜，暖调柔光，@张三#背着剑消失在巷口，背影坚毅，国风半写实风格，氛围悠然传奇",
-                      "video": "镜头缓慢拉远，张三背影逐渐消失在巷口，集市依旧热闹"
+                      "image": "中景平视，清晨自然光，@石昊#收剑拱手行礼，@石云峰#面带微笑捋胡须看向他，老槐树背景，融洽长辈晚辈氛围，国风武侠风格",
+                      "video": "静止镜头，石昊(少年剑客)收剑站直身体拱手行礼，石云峰(老者族长)开口说话，胡须随话语轻轻抖动，眼神带着宠溺笑意"
                     }
                   }
                 ]
@@ -1141,10 +148,10 @@
           }
         },
         "summary": {
-          "content_length": 260,
-          "total_scenes": 6,
+          "content_length": 111,
+          "total_scenes": 1,
           "processed_scenes": 0,
-          "total_shots": 21,
+          "total_shots": 6,
           "error_count": 0
         },
         "saved_files": {},
@@ -1153,710 +160,139 @@
     },
     "parsed_results": {
       "synopsis": null,
-      "art_style": {
-        "base_style": "国风半写实",
-        "style_keywords": [
-          "国风半写实"
-        ],
-        "detailed_prompt": "整体采用国风半写实插画风格，融合江南温婉与侠义热血的双重氛围基调，日常场景以低饱和暖调水墨色彩营造雅致感，高潮场景运用中等对比度侧光增强戏剧张力。主色调以黛瓦灰、米白、赭石暖棕构建江南水乡底色，行侠与公堂场景点缀朱砂红、石青等高饱和正色突出正邪冲突。人物面部着重刻画情绪变化：张三英气硬朗的少年侠气，小红前期愁容满面后期明媚舒展，恶霸面露凶相的蛮横，县令威严公正的神态，精准传递角色特质。",
-        "mood": "前期略带紧张，整体热血正义，后期温馨圆满",
-        "genre": "历史武侠"
-      },
+      "art_style": null,
       "highlights": [],
-      "entities": {
-        "characters": [
-          {
-            "elementId": "7979447331266221152",
-            "elementType": "CHARACTER",
-            "transStatus": "PENDING",
-            "transId": "1822242220437034364",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "张三",
-              "tone": "坚毅仗义的游侠少年",
-              "style": "国风半写实",
-              "gender": "男性",
-              "images": {
-                "frontPath": ""
-              },
-              "prompt": "国风半写实。全景，正面拍摄，男性，青年，亚洲人，高束马尾，黑色发色。服饰穿搭：青色传统游侠劲装，腰间系黑色布带，斜挎木质剑鞘配长剑，脚蹬黑色粗布布鞋。其他：眼神锐利坚毅，面容俊朗英气。姿态：站立。简单背景。",
-              "ageGroup": "青年",
-              "sourceId": 0,
-              "sourceType": 0,
-              "characterType": "human",
-              "imageSourceType": 0,
-              "dramaCharacterId": 0,
-              "dramaCharacterImageId": 0,
-              "toneAudioUrl": "",
-              "toneId": 0,
-              "planCharacterId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "487331259961757869",
-            "elementType": "CHARACTER",
-            "transStatus": "PENDING",
-            "transId": "6571715911897379930",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "小红",
-              "tone": "温柔娇俏的富商之女",
-              "style": "国风半写实",
-              "gender": "女性",
-              "images": {
-                "frontPath": ""
-              },
-              "prompt": "国风半写实。全景，正面拍摄，女性，青少年，亚洲人，双丫髻，黑色发色。服饰穿搭：粉色交领襦裙，裙摆绣着浅白色小花，外披浅粉色薄款披帛，脚蹬绣花木屐。其他：眼神柔和带感激，面容娇俏清秀。姿态：站立。简单背景。",
-              "ageGroup": "青少年",
-              "sourceId": 0,
-              "sourceType": 0,
-              "characterType": "human",
-              "imageSourceType": 0,
-              "dramaCharacterId": 0,
-              "dramaCharacterImageId": 0,
-              "toneAudioUrl": "",
-              "toneId": 0,
-              "planCharacterId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "558606922170298334",
-            "elementType": "CHARACTER",
-            "transStatus": "PENDING",
-            "transId": "9932696248426354849",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "恶霸",
-              "tone": "凶横阴鸷的地方恶徒",
-              "style": "国风半写实",
-              "gender": "男性",
-              "images": {
-                "frontPath": ""
-              },
-              "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，油头后梳，黑色发色。服饰穿搭：藏青色织金锦缎长袍，腰间挂着羊脂白玉佩，脚蹬厚底云头鞋。其他：面露凶横，眼神阴鸷，体态肥胖臃肿。姿态：站立。简单背景。",
-              "ageGroup": "中年",
-              "sourceId": 0,
-              "sourceType": 0,
-              "characterType": "human",
-              "imageSourceType": 0,
-              "dramaCharacterId": 0,
-              "dramaCharacterImageId": 0,
-              "toneAudioUrl": "",
-              "toneId": 0,
-              "planCharacterId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "3139114131789165333",
-            "elementType": "CHARACTER",
-            "transStatus": "PENDING",
-            "transId": "1923454266552010296",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "富商",
-              "tone": "温和憔悴的受害富商",
-              "style": "国风半写实",
-              "gender": "男性",
-              "images": {
-                "frontPath": ""
-              },
-              "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，束发戴玉冠，黑色发色。服饰穿搭：宝蓝色绸缎长衫，腰间系素色丝绦，脚蹬黑色布鞋。其他：面容温和略带憔悴，身形略显消瘦。姿态：站立。简单背景。",
-              "ageGroup": "中年",
-              "sourceId": 0,
-              "sourceType": 0,
-              "characterType": "human",
-              "imageSourceType": 0,
-              "dramaCharacterId": 0,
-              "dramaCharacterImageId": 0,
-              "toneAudioUrl": "",
-              "toneId": 0,
-              "planCharacterId": "",
-              "consistencyFlag": false
-            }
-          }
-        ],
-        "scenes": [
-          {
-            "elementId": "8829526921597313925",
-            "elementType": "SCENE",
-            "transStatus": "PENDING",
-            "transId": "7178974890241792667",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "江南水乡街头",
-              "image": "",
-              "style": "国风半写实",
-              "prompt": "国风半写实。明朝嘉靖年间的江南水乡街头，青石板路蜿蜒延伸，两侧是白墙黑瓦的临街商铺与临水民居，河道旁停泊着乌篷小船。光影效果：午后柔和的自然光，色调描述：清新淡雅的水墨色调。环境细节：石桥横跨河道，岸边摆着竹制小摊，挂着写着字号的布幌子，水面泛着细碎波光。氛围描述：市井烟火气浓厚，带着江南水乡温婉宁静的日常氛围。",
-              "sourceId": 0,
-              "sourceType": 0,
-              "dramaSceneId": 0,
-              "imageSourceType": 0,
-              "dramaSceneImageId": 0,
-              "planSceneId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "9420651042402236100",
-            "elementType": "SCENE",
-            "transStatus": "PENDING",
-            "transId": "1672027680623241386",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "富商宅院客厅",
-              "image": "",
-              "style": "国风半写实",
-              "prompt": "国风半写实。明朝富商宅院的中式客厅，红木雕花桌椅整齐摆放，案几上摆着青瓷花瓶与卷轴书画，墙面挂着山水字画。光影效果：柔和自然光透过雕花窗棂洒入地面，形成错落的光影纹路，色调描述：沉稳雅致的深木色搭配浅米色墙面。环境细节：地面铺着木质地板，角落摆放着盆栽翠竹，案几旁立着落地宫灯。氛围描述：典雅庄重，带着世家宅院的静谧氛围。",
-              "sourceId": 0,
-              "sourceType": 0,
-              "dramaSceneId": 0,
-              "imageSourceType": 0,
-              "dramaSceneImageId": 0,
-              "planSceneId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "6273521164234112848",
-            "elementType": "SCENE",
-            "transStatus": "PENDING",
-            "transId": "7222156849042596468",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "县衙公堂",
-              "image": "",
-              "style": "国风半写实",
-              "prompt": "国风半写实。明朝县衙公堂，正中央摆着县令的雕花公案，上方挂着鎏金的\"明镜高悬\"牌匾，两侧站着持水火棍的衙役。光影效果：庄严肃穆的顶光，色调描述：偏冷的深木色为主，点缀红色官印与衙役服饰的红色。环境细节：公案上摆着惊堂木、笔墨纸砚与堆叠的卷宗，地面铺着青石板。氛围描述：威严肃穆，带着官场的正式严肃氛围。",
-              "sourceId": 0,
-              "sourceType": 0,
-              "dramaSceneId": 0,
-              "imageSourceType": 0,
-              "dramaSceneImageId": 0,
-              "planSceneId": "",
-              "consistencyFlag": false
-            }
-          },
-          {
-            "elementId": "713621473286134317",
-            "elementType": "SCENE",
-            "transStatus": "PENDING",
-            "transId": "5958735657358403639",
-            "elementUrl": "",
-            "elementCtx": {
-              "name": "江南水乡婚后临水宅院",
-              "image": "",
-              "style": "国风半写实",
-              "prompt": "国风半写实。明朝江南水乡的临水宅院，白墙黑瓦的民居依河而建，院中小花园种着盛放的荷花，屋前木质回廊延伸至河道旁。光影效果：清晨柔和的暖光，色调描述：清新明亮的浅色调搭配荷花的粉色与荷叶的绿色。环境细节：回廊上摆着竹制桌椅，河道上飘着薄薄的水雾，水面倒映着白墙黑瓦。氛围描述：温馨祥和，带着江南水乡的闲适幸福氛围。",
-              "sourceId": 0,
-              "sourceType": 0,
-              "dramaSceneId": 0,
-              "imageSourceType": 0,
-              "dramaSceneImageId": 0,
-              "planSceneId": "",
-              "consistencyFlag": false
-            }
-          }
-        ],
-        "character_count": 4,
-        "scene_count": 4
-      },
+      "entities": null,
       "storyboard": {
         "storyboard": {
           "scenes": [
             {
               "sceneId": 1,
-              "sceneName": "水乡路见不平",
-              "location": "江南水乡临河青石板路",
-              "timeOfDay": "上午",
-              "description": "黛瓦白墙的江南水乡临河街道，河面上飘着乌篷船，石板路上行人寥寥，阳光透过柳树洒下斑驳光影",
-              "atmosphere": "紧张侠义、路见不平",
+              "sceneName": "石村晨练",
+              "location": "石村村口老槐树下",
+              "timeOfDay": "清晨",
+              "description": "清晨晨雾尚未完全散去，暖金色阳光铺满石村青石板路，百年老槐树遮天蔽日，少年石昊正在树下练剑",
+              "atmosphere": "宁静祥和、朝气蓬勃",
               "shots": [
                 {
                   "shotNumber": 1,
-                  "shotType": "大远景镜头",
+                  "shotType": "远景建立镜头",
                   "camera": {
-                    "angle": "鸟瞰",
-                    "movement": "静止镜头"
+                    "angle": "平视",
+                    "movement": "静止"
                   },
-                  "characters": [],
-                  "composition": "江南水乡全景构图，青石板路沿河蜿蜒，乌篷船在河面缓缓划过，柳树垂落河面",
+                  "characters": [
+                    "石昊"
+                  ],
+                  "composition": "石村全景，晨雾袅袅环绕错落村舍，村口老槐树醒目矗立，树下石昊持木剑的身影在晨光中格外亮眼",
                   "dialogues": [
                     {
                       "type": "narration",
                       "speaker": "旁白",
-                      "text": "嘉靖年间江南水乡，少年游侠张三仗剑而行"
+                      "text": "清晨的阳光洒在石村的青石板路上，一个少年正在村口的老槐树下练剑。"
                     }
                   ],
                   "prompts": {
-                    "image": "大远景，鸟瞰视角，柔和自然光，江南水乡临河青石板路全景，黛瓦白墙搭配浅绿垂柳，河面飘着乌篷船，低饱和暖调水墨国风半写实风格，氛围悠然暗藏紧张",
-                    "video": "镜头静止，乌篷船缓慢划过河面，柳树枝条随风轻摆"
+                    "image": "远景，平视，清晨柔和金阳光影，石村全景晨雾袅袅，百年老槐树矗立村口，@石昊#持木剑练剑，古风武侠乡村氛围，水墨写实风格",
+                    "video": "静止镜头，石昊(少年剑客)持木剑缓慢挥出第一剑，晨雾随微风徐徐飘散，远处村舍炊烟缓缓升起"
                   }
                 },
                 {
                   "shotNumber": 2,
-                  "shotType": "中景镜头",
+                  "shotType": "中景",
                   "camera": {
-                    "angle": "平视",
-                    "movement": "跟拍镜头"
+                    "angle": "越肩视角（老槐树后方）",
+                    "movement": "静止"
                   },
                   "characters": [
-                    "恶霸",
-                    "小红"
+                    "石昊"
                   ],
-                  "composition": "恶霸带着家仆推搡小红，小红踉跄后退险些跌入河中，恶霸面露凶横",
-                  "dialogues": [
-                    {
-                      "type": "dialogue",
-                      "speaker": "恶霸",
-                      "text": "小娘子，跟爷回去享福吧！"
-                    }
-                  ],
+                  "composition": "石昊全身练剑动作，扎马步持木剑横劈，老槐树斑驳树影落在他的粗布短褐上",
+                  "dialogues": [],
                   "prompts": {
-                    "image": "中景，平视视角，侧光突出正邪对比，@恶霸#推搡@小红#，小红面露惊恐后退，背景是水乡石板路，国风半写实风格，氛围紧张",
-                    "video": "镜头跟拍恶霸动作，恶霸伸手抓向小红，小红躲闪后退"
+                    "image": "中景越肩视角，清晨侧逆光，@石昊#扎马步持木剑横劈，老槐树斑驳树影覆在身上，温暖治愈氛围，国风动漫风格",
+                    "video": "静止镜头，石昊(少年剑客)连贯完成劈剑收剑动作，衣角被微风轻轻拂动，木剑带起微小气流扰动地面落叶"
                   }
                 },
                 {
                   "shotNumber": 3,
-                  "shotType": "特写镜头",
+                  "shotType": "近景",
                   "camera": {
-                    "angle": "仰拍",
-                    "movement": "静止镜头"
+                    "angle": "平视",
+                    "movement": "推镜"
                   },
                   "characters": [
-                    "张三"
+                    "石昊"
                   ],
-                  "composition": "张三拔剑出鞘的特写，剑刃反光，眼神锐利坚毅",
+                  "composition": "石昊专注的侧脸，眉头微蹙眼神坚毅，握着木剑的指节微微泛白",
                   "dialogues": [
                     {
-                      "type": "dialogue",
-                      "speaker": "张三",
-                      "text": "光天化日，竟敢强抢民女！"
+                      "type": "narration",
+                      "speaker": "旁白",
+                      "text": "少年名叫石昊，今年刚满十岁。他手中的木剑划过空气，发出破空之声。"
                     }
                   ],
                   "prompts": {
-                    "image": "特写，仰拍视角，侧光打亮剑刃与张三面部，@张三#拔剑出鞘，眼神锐利，国风半写实风格，氛围激昂侠义",
-                    "video": "镜头静止，剑刃出鞘瞬间反光闪过，张三眼神坚定"
+                    "image": "近景平视推镜，清晨暖光打在脸上，@石昊#眉头微蹙眼神坚毅，握着木剑的指节微微泛白，专注认真氛围，写实武侠风格",
+                    "video": "镜头缓慢推近，石昊(少年剑客)眼神紧盯木剑尖，呼吸平稳沉稳，脸颊上细密汗珠反射晨光"
                   }
                 },
                 {
                   "shotNumber": 4,
-                  "shotType": "中景镜头",
+                  "shotType": "特写",
                   "camera": {
-                    "angle": "越肩视角（张三）",
-                    "movement": "静止镜头"
+                    "angle": "平视",
+                    "movement": "静止"
                   },
                   "characters": [
-                    "张三",
-                    "小红"
+                    "石昊"
                   ],
-                  "composition": "张三挡在小红身前，小红躲在身后面露感激，恶霸愣在原地",
+                  "composition": "木剑破空的瞬间，剑刃划过空气带起气流扰动了老槐树上滴落的晨露",
                   "dialogues": [],
                   "prompts": {
-                    "image": "中景，越肩视角，侧光突出张三背影，@张三#挡在@小红#身前，小红眼神柔和带感激，国风半写实风格，氛围安稳",
-                    "video": "镜头静止，张三稳稳站立挡在小红身前，小红微微低头面露感激"
-                  }
-                }
-              ]
-            },
-            {
-              "sceneId": 2,
-              "sceneName": "深宅诉冤",
-              "location": "富商雅致宅院客厅",
-              "timeOfDay": "下午",
-              "description": "江南富商宅院的木质客厅，摆放着红木桌椅，窗边摆着青瓷花瓶插着白梅，光线柔和",
-              "atmosphere": "悲伤恳切、坚定决绝",
-              "shots": [
-                {
-                  "shotNumber": 1,
-                  "shotType": "远景镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "推镜头"
-                  },
-                  "characters": [
-                    "张三",
-                    "小红"
-                  ],
-                  "composition": "小红带着张三走进宅院客厅，富商端坐主位面露憔悴",
-                  "dialogues": [],
-                  "prompts": {
-                    "image": "远景，平视推镜，暖调柔光，@小红#带@张三#走进富商宅院客厅，@富商#端坐主位，国风半写实风格，氛围悲伤",
-                    "video": "镜头缓慢推近，画面聚焦到富商憔悴的面容"
-                  }
-                },
-                {
-                  "shotNumber": 2,
-                  "shotType": "中景镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "富商",
-                    "张三"
-                  ],
-                  "composition": "富商握住张三的手诉说冤屈，眼神带着恳求",
-                  "dialogues": [
-                    {
-                      "type": "dialogue",
-                      "speaker": "富商",
-                      "text": "侠士，求您为我讨回公道！"
-                    }
-                  ],
-                  "prompts": {
-                    "image": "中景，平视视角，暖调柔光，@富商#握住@张三#的手诉说冤屈，面容憔悴，国风半写实风格，氛围恳切",
-                    "video": "镜头静止，富商微微哽咽诉说，张三认真倾听"
-                  }
-                },
-                {
-                  "shotNumber": 3,
-                  "shotType": "特写镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "张三"
-                  ],
-                  "composition": "张三握拳的特写，指节发白，眼神坚定",
-                  "dialogues": [
-                    {
-                      "type": "dialogue",
-                      "speaker": "张三",
-                      "text": "老伯放心，我定将恶霸绳之以法！"
-                    }
-                  ],
-                  "prompts": {
-                    "image": "特写，平视视角，侧光打亮拳头，@张三#握拳的手，指节发白，国风半写实风格，氛围坚定",
-                    "video": "镜头静止，张三握拳微微用力，眼神坚毅"
-                  }
-                }
-              ]
-            },
-            {
-              "sceneId": 3,
-              "sceneName": "夜探取证",
-              "location": "恶霸府邸后巷",
-              "timeOfDay": "傍晚",
-              "description": "恶霸府邸阴暗后巷，墙面爬着青苔，巷口挂着昏黄灯笼，阴影密布",
-              "atmosphere": "隐秘紧张",
-              "shots": [
-                {
-                  "shotNumber": 1,
-                  "shotType": "远景镜头",
-                  "camera": {
-                    "angle": "俯拍",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "张三"
-                  ],
-                  "composition": "张三躲在巷口阴影里，观察恶霸府邸后门动静",
-                  "dialogues": [],
-                  "prompts": {
-                    "image": "远景，俯拍视角，昏暗灯笼光，@张三#躲在巷口阴影里，背景是恶霸府邸后门，国风半写实风格，氛围隐秘",
-                    "video": "镜头静止，张三在阴影里微微探头观察"
-                  }
-                },
-                {
-                  "shotNumber": 2,
-                  "shotType": "中近景镜头",
-                  "camera": {
-                    "angle": "主观视角（张三）",
-                    "movement": "跟拍镜头"
-                  },
-                  "characters": [
-                    "恶霸"
-                  ],
-                  "composition": "恶霸和师爷在后门勾结交谈，偷偷传递银票",
-                  "dialogues": [],
-                  "prompts": {
-                    "image": "中近景，主观视角，昏暗侧光，@恶霸#和师爷传递银票交谈，国风半写实风格，氛围紧张",
-                    "video": "镜头跟拍恶霸动作，师爷将银票塞进恶霸手中"
-                  }
-                },
-                {
-                  "shotNumber": 3,
-                  "shotType": "特写镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "张三"
-                  ],
-                  "composition": "张三将偷拿到的罪证塞进怀中，动作利落",
-                  "dialogues": [],
-                  "prompts": {
-                    "image": "特写，平视视角，暗光打亮手部，@张三#将罪证塞进怀中，国风半写实风格，氛围紧张",
-                    "video": "镜头静止，张三快速将罪证藏好"
-                  }
-                }
-              ]
-            },
-            {
-              "sceneId": 4,
-              "sceneName": "公堂对峙",
-              "location": "县衙公堂",
-              "timeOfDay": "正午",
-              "description": "县衙公堂庄严肃穆，县令端坐公案后，两侧站着衙役，堂前摆放惊堂木",
-              "atmosphere": "严肃激昂",
-              "shots": [
-                {
-                  "shotNumber": 1,
-                  "shotType": "大远景镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "县令",
-                    "恶霸"
-                  ],
-                  "composition": "公堂全貌，县令端坐，恶霸嚣张站在堂前",
-                  "dialogues": [
-                    {
-                      "type": "dialogue",
-                      "speaker": "恶霸",
-                      "text": "污蔑！张三你这刁民竟敢污蔑本官！"
-                    }
-                  ],
-                  "prompts": {
-                    "image": "大远景，平视视角，明亮正午光，公堂全貌，县令端坐，@恶霸#嚣张站立，国风半写实风格，氛围严肃",
-                    "video": "镜头静止，恶霸拍着胸口叫嚣"
-                  }
-                },
-                {
-                  "shotNumber": 2,
-                  "shotType": "中景镜头",
-                  "camera": {
-                    "angle": "越肩视角（县令）",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "张三"
-                  ],
-                  "composition": "张三将罪证呈给县令，眼神坚定",
-                  "dialogues": [
-                    {
-                      "type": "dialogue",
-                      "speaker": "张三",
-                      "text": "大人，这就是恶霸勾结官府欺压百姓的证据！"
-                    }
-                  ],
-                  "prompts": {
-                    "image": "中景，越肩视角，侧光突出证据，@张三#呈上证物，眼神坚定，国风半写实风格，氛围激昂",
-                    "video": "镜头静止，张三双手将证据递到公案前"
-                  }
-                },
-                {
-                  "shotNumber": 3,
-                  "shotType": "特写镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "恶霸"
-                  ],
-                  "composition": "恶霸惊慌失措的表情，额头冒汗",
-                  "dialogues": [],
-                  "prompts": {
-                    "image": "特写，平视视角，侧光打亮面部，@恶霸#惊慌失措的表情，额头冒汗，国风半写实风格，氛围慌乱",
-                    "video": "镜头静止，恶霸眼神躲闪，额头冒出冷汗"
-                  }
-                },
-                {
-                  "shotNumber": 4,
-                  "shotType": "中景镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "县令",
-                    "恶霸"
-                  ],
-                  "composition": "县令惊堂木一拍，下令衙役拿下恶霸",
-                  "dialogues": [
-                    {
-                      "type": "dialogue",
-                      "speaker": "县令",
-                      "text": "大胆恶贼，还不束手就擒！"
-                    }
-                  ],
-                  "prompts": {
-                    "image": "中景，平视视角，明亮光效，县令拍惊堂木，衙役拿下@恶霸#，国风半写实风格，氛围威严",
-                    "video": "镜头静止，县令拍下惊堂木，衙役上前按住恶霸"
+                    "image": "特写平视，清晨丁达尔光线下，木剑剑身划过空气带起细碎晨露，剑身纹理清晰可见，灵动武侠氛围，国风插画风格",
+                    "video": "静止镜头，木剑(武器)快速划过空气，晨露被气流吹散成小水珠四散飞溅，发出细微破空之声"
                   }
                 },
                 {
                   "shotNumber": 5,
-                  "shotType": "近景镜头",
+                  "shotType": "中远景",
                   "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
+                    "angle": "越肩视角（石昊肩膀看向村口）",
+                    "movement": "静止"
                   },
                   "characters": [
-                    "小红",
-                    "张三"
+                    "石云峰"
                   ],
-                  "composition": "小红看向张三眼神含情脉脉，富商在旁激动落泪",
+                  "composition": "石云峰老者背着手缓步从村中走来，青石板路被阳光染成暖金色，身后村舍炊烟袅袅",
                   "dialogues": [],
                   "prompts": {
-                    "image": "近景，平视视角，暖调柔光，@小红#看向@张三#眼神含情，富商在旁落泪，国风半写实风格，氛围温馨",
-                    "video": "镜头静止，小红微微低头面带羞涩，张三回以微笑"
-                  }
-                }
-              ]
-            },
-            {
-              "sceneId": 5,
-              "sceneName": "喜结连理",
-              "location": "江南宅院庭院",
-              "timeOfDay": "上午",
-              "description": "江南宅院庭院挂满红灯笼，宾客满堂，庭院中央摆着拜天地的香案",
-              "atmosphere": "喜庆温馨",
-              "shots": [
-                {
-                  "shotNumber": 1,
-                  "shotType": "大远景镜头",
-                  "camera": {
-                    "angle": "鸟瞰",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [],
-                  "composition": "庭院挂满红灯笼，宾客穿梭，香案摆放在庭院中央",
-                  "dialogues": [
-                    {
-                      "type": "narration",
-                      "speaker": "旁白",
-                      "text": "数月之后，张三与小红喜结连理"
-                    }
-                  ],
-                  "prompts": {
-                    "image": "大远景，鸟瞰视角，明亮正午光，江南宅院庭院挂满红灯笼，宾客满堂，国风半写实风格，氛围喜庆",
-                    "video": "镜头静止，宾客穿梭交谈，红灯笼随风轻摆"
+                    "image": "中远景越肩视角，清晨阳光铺洒青石板路，@石云峰#背着手缓步走向石昊，村舍炊烟袅袅，祥和氛围，古风村落风格",
+                    "video": "静止镜头，石云峰(老者族长)稳步走向石昊，脚步踏在青石板上发出轻响，袖口随风轻轻摆动"
                   }
                 },
                 {
-                  "shotNumber": 2,
-                  "shotType": "中景镜头",
+                  "shotNumber": 6,
+                  "shotType": "中景",
                   "camera": {
                     "angle": "平视",
-                    "movement": "静止镜头"
+                    "movement": "静止"
                   },
                   "characters": [
-                    "张三",
-                    "小红"
+                    "石昊",
+                    "石云峰"
                   ],
-                  "composition": "张三和小红拜天地，两人面带微笑",
+                  "composition": "石昊收剑拱手行礼，石云峰面带微笑看向他，老槐树作为背景",
                   "dialogues": [
                     {
                       "type": "dialogue",
-                      "speaker": "司仪",
-                      "text": "一拜天地！"
+                      "speaker": "石云峰",
+                      "text": "石昊，你又在练剑了？"
                     }
                   ],
                   "prompts": {
-                    "image": "中景，平视视角，暖调柔光，@张三#与@小红#拜天地，两人面带微笑，国风半写实风格，氛围温馨",
-                    "video": "镜头静止，张三和小红弯腰行礼"
-                  }
-                },
-                {
-                  "shotNumber": 3,
-                  "shotType": "特写镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "张三",
-                    "小红"
-                  ],
-                  "composition": "两人交拜时相视而笑的脸，眼神充满爱意",
-                  "dialogues": [],
-                  "prompts": {
-                    "image": "特写，平视视角，暖调柔光，@张三#与@小红#相视而笑，眼神含情，国风半写实风格，氛围甜蜜",
-                    "video": "镜头静止，两人对视微笑，眼神充满爱意"
-                  }
-                }
-              ]
-            },
-            {
-              "sceneId": 6,
-              "sceneName": "游侠传奇",
-              "location": "江南水乡集市",
-              "timeOfDay": "下午",
-              "description": "水乡集市热闹非凡，小贩叫卖声此起彼伏，河上飘着乌篷船",
-              "atmosphere": "祥和侠义",
-              "shots": [
-                {
-                  "shotNumber": 1,
-                  "shotType": "大远景镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "摇镜头"
-                  },
-                  "characters": [
-                    "张三",
-                    "小红"
-                  ],
-                  "composition": "张三牵着小红的手走过集市，小贩热情招呼",
-                  "dialogues": [],
-                  "prompts": {
-                    "image": "大远景，平视摇镜，暖调柔光，@张三#牵着@小红#走过水乡集市，热闹非凡，国风半写实风格，氛围祥和",
-                    "video": "镜头缓慢摇拍，张三和小红牵手走过集市，小贩热情招呼"
-                  }
-                },
-                {
-                  "shotNumber": 2,
-                  "shotType": "中景镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "静止镜头"
-                  },
-                  "characters": [
-                    "张三"
-                  ],
-                  "composition": "张三出手赶走欺负小贩的地痞，地痞狼狈逃窜",
-                  "dialogues": [
-                    {
-                      "type": "dialogue",
-                      "speaker": "张三",
-                      "text": "光天化日竟敢欺压百姓，滚！"
-                    }
-                  ],
-                  "prompts": {
-                    "image": "中景，平视视角，侧光突出侠义感，@张三#出手赶走地痞，地痞狼狈逃窜，国风半写实风格，氛围激昂",
-                    "video": "镜头静止，张三伸手抓住地痞手腕，地痞疼得大叫逃窜"
-                  }
-                },
-                {
-                  "shotNumber": 3,
-                  "shotType": "远景镜头",
-                  "camera": {
-                    "angle": "平视",
-                    "movement": "拉镜头"
-                  },
-                  "characters": [
-                    "张三"
-                  ],
-                  "composition": "张三背着剑消失在巷口，留下传奇背影",
-                  "dialogues": [
-                    {
-                      "type": "narration",
-                      "speaker": "旁白",
-                      "text": "张三继续行侠仗义，成为江南水乡一代传奇游侠"
-                    }
-                  ],
-                  "prompts": {
-                    "image": "远景，平视拉镜，暖调柔光，@张三#背着剑消失在巷口，背影坚毅，国风半写实风格，氛围悠然传奇",
-                    "video": "镜头缓慢拉远，张三背影逐渐消失在巷口，集市依旧热闹"
+                    "image": "中景平视，清晨自然光，@石昊#收剑拱手行礼，@石云峰#面带微笑捋胡须看向他，老槐树背景，融洽长辈晚辈氛围，国风武侠风格",
+                    "video": "静止镜头，石昊(少年剑客)收剑站直身体拱手行礼，石云峰(老者族长)开口说话，胡须随话语轻轻抖动，眼神带着宠溺笑意"
                   }
                 }
               ]

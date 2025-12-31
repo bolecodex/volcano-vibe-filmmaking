@@ -3,21 +3,21 @@
   "msg": "操作成功",
   "data": [
     {
-      "elementId": "7979447331266221152",
+      "elementId": "1959165852831172184",
       "elementType": "CHARACTER",
       "transStatus": "PENDING",
-      "transId": "1822242220437034364",
+      "transId": "903268067447217402",
       "elementUrl": "",
       "elementCtx": {
-        "name": "张三",
-        "tone": "坚毅仗义的游侠少年",
-        "style": "国风半写实",
+        "name": "石昊",
+        "tone": "刻苦坚韧的少年",
+        "style": "半写实国风",
         "gender": "男性",
         "images": {
           "frontPath": ""
         },
-        "prompt": "国风半写实。全景，正面拍摄，男性，青年，亚洲人，高束马尾，黑色发色。服饰穿搭：青色传统游侠劲装，腰间系黑色布带，斜挎木质剑鞘配长剑，脚蹬黑色粗布布鞋。其他：眼神锐利坚毅，面容俊朗英气。姿态：站立。简单背景。",
-        "ageGroup": "青年",
+        "prompt": "半写实国风。全景，正面拍摄，男性，儿童，亚洲人，利落束发，黑色发色。服饰穿搭：粗布短打上衣，搭配同色系粗布长裤，腰间系着麻布宽腰带，脚上穿着纳底粗麻布鞋。其他：眼神专注认真，脸颊带着少年的青涩稚气，身体挺拔有力。姿态：站立。简单背景。",
+        "ageGroup": "儿童",
         "sourceId": 0,
         "sourceType": 0,
         "characterType": "human",
@@ -31,77 +31,21 @@
       }
     },
     {
-      "elementId": "487331259961757869",
+      "elementId": "6345816994519118408",
       "elementType": "CHARACTER",
       "transStatus": "PENDING",
-      "transId": "6571715911897379930",
+      "transId": "6801140756013921048",
       "elementUrl": "",
       "elementCtx": {
-        "name": "小红",
-        "tone": "温柔娇俏的富商之女",
-        "style": "国风半写实",
-        "gender": "女性",
-        "images": {
-          "frontPath": ""
-        },
-        "prompt": "国风半写实。全景，正面拍摄，女性，青少年，亚洲人，双丫髻，黑色发色。服饰穿搭：粉色交领襦裙，裙摆绣着浅白色小花，外披浅粉色薄款披帛，脚蹬绣花木屐。其他：眼神柔和带感激，面容娇俏清秀。姿态：站立。简单背景。",
-        "ageGroup": "青少年",
-        "sourceId": 0,
-        "sourceType": 0,
-        "characterType": "human",
-        "imageSourceType": 0,
-        "dramaCharacterId": 0,
-        "dramaCharacterImageId": 0,
-        "toneAudioUrl": "",
-        "toneId": 0,
-        "planCharacterId": "",
-        "consistencyFlag": false
-      }
-    },
-    {
-      "elementId": "558606922170298334",
-      "elementType": "CHARACTER",
-      "transStatus": "PENDING",
-      "transId": "9932696248426354849",
-      "elementUrl": "",
-      "elementCtx": {
-        "name": "恶霸",
-        "tone": "凶横阴鸷的地方恶徒",
-        "style": "国风半写实",
+        "name": "石云峰",
+        "tone": "和蔼威严的老者",
+        "style": "半写实国风",
         "gender": "男性",
         "images": {
           "frontPath": ""
         },
-        "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，油头后梳，黑色发色。服饰穿搭：藏青色织金锦缎长袍，腰间挂着羊脂白玉佩，脚蹬厚底云头鞋。其他：面露凶横，眼神阴鸷，体态肥胖臃肿。姿态：站立。简单背景。",
-        "ageGroup": "中年",
-        "sourceId": 0,
-        "sourceType": 0,
-        "characterType": "human",
-        "imageSourceType": 0,
-        "dramaCharacterId": 0,
-        "dramaCharacterImageId": 0,
-        "toneAudioUrl": "",
-        "toneId": 0,
-        "planCharacterId": "",
-        "consistencyFlag": false
-      }
-    },
-    {
-      "elementId": "3139114131789165333",
-      "elementType": "CHARACTER",
-      "transStatus": "PENDING",
-      "transId": "1923454266552010296",
-      "elementUrl": "",
-      "elementCtx": {
-        "name": "富商",
-        "tone": "温和憔悴的受害富商",
-        "style": "国风半写实",
-        "gender": "男性",
-        "images": {
-          "frontPath": ""
-        },
-        "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，束发戴玉冠，黑色发色。服饰穿搭：宝蓝色绸缎长衫，腰间系素色丝绦，脚蹬黑色布鞋。其他：面容温和略带憔悴，身形略显消瘦。姿态：站立。简单背景。",
-        "ageGroup": "中年",
+        "prompt": "半写实国风。全景，正面拍摄，男性，老年，亚洲人，花白长发用木质发簪束在脑后，花白发色。服饰穿搭：藏青色粗布长袍，袖口绣有简约云纹暗花，衣襟用布扣系好，脚上穿着黑布面千层底布鞋。其他：面带温和笑意，面容布满岁月皱纹，腰背依旧挺直。姿态：站立。简单背景。",
+        "ageGroup": "老年",
         "sourceId": 0,
         "sourceType": 0,
         "characterType": "human",
