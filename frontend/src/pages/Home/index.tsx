@@ -27,7 +27,6 @@ import {
 } from 'lucide-react';
 import TopBar from '@/components/TopBar';
 import StatusBar from '@/components/StatusBar';
-import CreateProjectModal from '@/components/CreateProjectModal';
 import CreateDraftModal from '@/components/CreateDraftModal';
 import SettingsModal from '@/components/SettingsModal';
 import { api } from '@/services/api';
@@ -51,7 +50,6 @@ export default function HomePage() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [executions, setExecutions] = useState<ExecutionRecordSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCreateDraftModal, setShowCreateDraftModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showCleanupModal, setShowCleanupModal] = useState(false);
@@ -185,11 +183,6 @@ export default function HomePage() {
       setIsCleaningUp(false);
       setShowCleanupModal(false);
     }
-  };
-
-  const handleProjectCreated = (projectPath: string) => {
-    setShowCreateModal(false);
-    navigate(`/workspace?path=${encodeURIComponent(projectPath)}`);
   };
 
   return (
@@ -480,16 +473,6 @@ export default function HomePage() {
       <StatusBar />
 
       {/* 弹窗 */}
-      <AnimatePresence>
-        {showCreateModal && (
-          <CreateProjectModal
-            onClose={() => setShowCreateModal(false)}
-            onSuccess={handleProjectCreated}
-            draftsPath=""
-          />
-        )}
-      </AnimatePresence>
-
       <AnimatePresence>
         {showSettingsModal && (
           <SettingsModal

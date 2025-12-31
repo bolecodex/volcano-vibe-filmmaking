@@ -64,8 +64,8 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
 
             if (response.success && response.task_id) {
                 onClose();
-                // 跳转到分析页面，携带 task_id
-                navigate(`/novel-analyzer?taskId=${response.task_id}`);
+                // 跳转到项目详情页，携带 taskId 进入实时模式
+                navigate(`/execution/live?taskId=${response.task_id}`);
             } else {
                 throw new Error(response.message || '启动分析失败');
             }
