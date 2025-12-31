@@ -10,7 +10,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Play, Loader2, Clapperboard, MapPin, Clock, Cloud, Camera, MessageSquare, User, Eye, MonitorPlay, Terminal, ChevronDown, ChevronUp, Trash2, List, AlignLeft } from 'lucide-react';
+import { ArrowLeft, Play, Loader2, Clapperboard, MapPin, Clock, Cloud, Camera, MessageSquare, User, Eye, MonitorPlay, Terminal, ChevronDown, ChevronUp, Trash2, List, AlignLeft, Sparkles, Palette, Users, Film, Tag } from 'lucide-react';
 import { api } from '@/services/api';
 import type { 
   ExecutionRecordDetail, 
@@ -193,10 +193,20 @@ export default function ExecutionDetailPage() {
       }
     } catch (err: any) {
       console.error('Import failed:', err);
-      const errorMsg = err.response?.data?.message || err.message || '导入失败';
       
-      // 检查是否是"已导入"的错误
-      if (errorMsg.includes('已导入') || errorMsg.includes('already imported') || errorMsg.includes('duplicate')) {
+      // 检查是否是 409 冲突（已导入）
+      if (err.response?.status === 409) {
+        // 已经导入过，直接跳转到下一页
+        console.log('Analysis already imported, navigating to entities page...');
+        navigate(`/entities?id=${analysisId}`);
+        return;
+      }
+      
+      // 获取错误信息（后端返回的是 detail 字段）
+      const errorMsg = err.response?.data?.detail || err.response?.data?.message || err.message || '导入失败';
+      
+      // 检查是否是"已导入"的错误（备用检查）
+      if (errorMsg.includes('已存在') || errorMsg.includes('已导入') || errorMsg.includes('already imported') || errorMsg.includes('duplicate')) {
         // 已经导入过，直接跳转
         navigate(`/entities?id=${analysisId}`);
       } else {
@@ -601,13 +611,32 @@ export default function ExecutionDetailPage() {
     return getFileName(detail?.source_file);
   };
 
+  // 获取 section 图标
+  const getSectionIcon = (content: string) => {
+    switch (content) {
+      case '美术风格':
+        return <Palette size={16} />;
+      case '主体列表':
+        return <Users size={16} />;
+      case '分镜剧本':
+        return <Film size={16} />;
+      default:
+        return <Tag size={16} />;
+    }
+  };
+
   // Loading 状态
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#0a0a0b] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-6 h-6 text-white/20 animate-spin" />
-          <span className="text-white/30 text-sm">加载中...</span>
+      <div className="min-h-screen bg-gradient-to-br from-[#0a0a0f] via-[#0d0d14] to-[#0a0a0f] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-6">
+          <div className="relative">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500/20 to-fuchsia-500/20 flex items-center justify-center">
+              <Loader2 className="w-6 h-6 text-violet-400 animate-spin" />
+            </div>
+            <div className="absolute -inset-2 rounded-3xl bg-gradient-to-r from-violet-500/10 to-fuchsia-500/10 blur-xl animate-pulse" />
+          </div>
+          <span className="text-white/40 text-sm font-medium tracking-wide">正在加载分析结果...</span>
         </div>
       </div>
     );
@@ -616,13 +645,16 @@ export default function ExecutionDetailPage() {
   // Error 状态
   if (error && !isLiveMode && streamItems.length === 0) {
     return (
-      <div className="min-h-screen bg-[#0a0a0b] flex items-center justify-center">
+      <div className="min-h-screen bg-gradient-to-br from-[#0a0a0f] via-[#0d0d14] to-[#0a0a0f] flex items-center justify-center">
         <div className="text-center max-w-md px-6">
-          <h2 className="text-lg font-medium text-white mb-2">加载失败</h2>
-          <p className="text-white/40 text-sm mb-6">{error}</p>
+          <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-red-500/10 to-orange-500/10 flex items-center justify-center border border-red-500/20">
+            <span className="text-2xl">!</span>
+          </div>
+          <h2 className="text-xl font-semibold text-white mb-3">加载失败</h2>
+          <p className="text-white/50 text-sm mb-8 leading-relaxed">{error}</p>
           <button
             onClick={() => navigate('/')}
-            className="px-5 py-2 bg-white/10 hover:bg-white/15 text-white text-sm rounded-lg transition-colors"
+            className="px-6 py-2.5 bg-white/5 hover:bg-white/10 text-white/80 text-sm font-medium rounded-xl transition-all duration-200 border border-white/10 hover:border-white/20"
           >
             返回首页
           </button>
@@ -632,205 +664,295 @@ export default function ExecutionDetailPage() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-[#0a0a0b] overflow-hidden">
-      {/* 顶部导航 - 可拖动区域 */}
-      <header className="flex-shrink-0 border-b border-white/[0.04] window-drag-region">
-        <div className="max-w-4xl mx-auto px-8 py-5">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => navigate('/')}
-              className="p-1.5 -ml-1.5 text-white/30 hover:text-white/60 transition-colors window-no-drag"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div>
-              <h1 className="text-[15px] font-medium text-white">
-                {isLiveMode ? '正在分析...' : getDisplayTitle()}
-              </h1>
-              <p className="text-white/30 text-xs mt-0.5">
-                {isLiveMode 
-                  ? `${currentStep || '初始化'} · ${progress}%`
-                  : `内容由 AI 生成 · ${formatTime(detail?.updated_at || new Date().toISOString())}`
-                }
-              </p>
+    <div className="h-screen flex flex-col bg-gradient-to-br from-[#0a0a0f] via-[#0d0d14] to-[#0a0a0f] overflow-hidden">
+      {/* 背景装饰 */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-violet-500/[0.03] rounded-full blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-fuchsia-500/[0.03] rounded-full blur-3xl" />
+      </div>
+
+      {/* 顶部导航 - 毛玻璃效果 */}
+      <header className="flex-shrink-0 relative z-10 window-drag-region">
+        <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-transparent backdrop-blur-xl" />
+        <div className="relative border-b border-white/[0.06]">
+          <div className="max-w-5xl mx-auto px-8 py-5">
+            <div className="flex items-center gap-5">
+              <motion.button
+                onClick={() => navigate('/')}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                className="p-2.5 -ml-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-white/40 hover:text-white/80 transition-all duration-200 window-no-drag border border-transparent hover:border-white/10"
+              >
+                <ArrowLeft size={18} />
+              </motion.button>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-3">
+                  <h1 className="text-lg font-semibold text-white truncate">
+                    {isLiveMode ? '正在分析...' : getDisplayTitle()}
+                  </h1>
+                  {isLiveMode && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-500/20 to-fuchsia-500/20 border border-violet-500/30"
+                    >
+                      <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
+                      <span className="text-[11px] font-medium text-violet-300">{progress}%</span>
+                    </motion.div>
+                  )}
+                </div>
+                <p className="text-white/40 text-xs mt-1 flex items-center gap-2">
+                  {isLiveMode 
+                    ? (
+                      <>
+                        <Sparkles size={12} className="text-violet-400" />
+                        <span>{currentStep || '初始化中...'}</span>
+                      </>
+                    )
+                    : `内容由 AI 生成 · ${formatTime(detail?.updated_at || new Date().toISOString())}`
+                  }
+                </p>
+              </div>
             </div>
           </div>
         </div>
       </header>
 
       {/* 主内容区 - 流式输出 */}
-      <main ref={scrollRef} className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-8 py-10 pb-32">
+      <main ref={scrollRef} className="flex-1 overflow-y-auto relative z-0">
+        <div className="max-w-5xl mx-auto px-8 py-10 pb-36">
           <AnimatePresence mode="popLayout">
             {streamItems.map((item, index) => (
               <motion.div
                 key={item.id}
-                initial={{ opacity: 0, y: 8 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.3, delay: Math.min(index * 0.02, 0.3) }}
+                exit={{ opacity: 0, y: -16 }}
+                transition={{ duration: 0.4, delay: Math.min(index * 0.03, 0.3), ease: [0.25, 0.1, 0.25, 1] }}
               >
+                {/* Section 标题 */}
                 {item.type === 'section-title' && (
-                  <h2 className="flex items-center gap-2 text-cyan-400 text-base font-medium mt-10 mb-5 first:mt-0">
-                    <span className="w-5 h-5 rounded flex items-center justify-center text-cyan-400/60">
-                      {item.content === '美术风格' ? '✎' : item.content === '主体列表' ? '◉' : '▣'}
-                    </span>
-                    {item.content}
-                  </h2>
+                  <div className="flex items-center gap-3 mt-12 mb-6 first:mt-0">
+                    <div className="p-2 rounded-xl bg-gradient-to-br from-violet-500/10 to-fuchsia-500/10 border border-violet-500/20 text-violet-400">
+                      {getSectionIcon(item.content)}
+                    </div>
+                    <h2 className="text-lg font-semibold bg-gradient-to-r from-violet-300 to-fuchsia-300 bg-clip-text text-transparent">
+                      {item.content}
+                    </h2>
+                    <div className="flex-1 h-px bg-gradient-to-r from-violet-500/20 via-fuchsia-500/10 to-transparent" />
+                  </div>
                 )}
                 
                 {item.type === 'list-item' && (
-                  <div className="flex items-start gap-2 mb-3 text-white/80 text-[15px] leading-relaxed">
-                    <span className="text-white/30 mt-1.5">•</span>
+                  <div className="flex items-start gap-3 mb-4 text-white/70 text-[15px] leading-relaxed pl-4">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400/60 mt-2 flex-shrink-0" />
                     <span>{item.content}</span>
                   </div>
                 )}
                 
                 {item.type === 'text' && (
-                  <p className="text-white/60 text-[15px] leading-[1.8] mb-4 pl-4">
+                  <p className="text-white/60 text-[15px] leading-[1.85] mb-5 pl-6">
                     {item.content}
                   </p>
                 )}
                 
                 {item.type === 'image' && item.imageUrl && (
-                  <div className="mb-4 pl-4">
-                    <p className="text-white/40 text-sm mb-2">{item.content}</p>
+                  <div className="mb-5 pl-6">
+                    <p className="text-white/40 text-sm mb-3">{item.content}</p>
                     <img 
                       src={item.imageUrl} 
                       alt={item.content}
-                      className="w-32 h-32 object-cover rounded-lg border border-white/10"
+                      className="w-32 h-32 object-cover rounded-xl border border-white/10"
                     />
                   </div>
                 )}
                 
                 {item.type === 'progress' && (
-                  <div className="flex items-center gap-2 mb-3 text-white/40 text-sm pl-4">
-                    <div className="w-1.5 h-1.5 rounded-full bg-cyan-400/60 animate-pulse" />
-                    <span>{item.content}</span>
+                  <div className="flex items-center gap-3 mb-4 pl-6">
+                    <motion.div
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                      className="w-4 h-4 rounded-full border-2 border-violet-400/30 border-t-violet-400"
+                    />
+                    <span className="text-white/50 text-sm">{item.content}</span>
                   </div>
                 )}
 
                 {/* 美术风格概览卡片 */}
                 {item.type === 'style-overview' && item.data && (
-                  <div className="mt-2 mb-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* 左侧：文字信息 */}
-                    <div className="lg:col-span-2 space-y-6">
-                       {/* 故事梗概部分 */}
-                       {item.data.synopsis && (
-                         <div className="bg-white/[0.03] border border-white/[0.08] rounded-xl p-5">
-                           <div className="flex items-start justify-between mb-3">
-                             <div>
-                               <h3 className="text-xl font-bold text-white mb-1">
-                                 {item.data.synopsis.title || '无标题'}
-                               </h3>
-                               <div className="flex flex-wrap gap-2 mt-2">
-                                 {item.data.synopsis.genre && (
-                                   <span className="px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
-                                     {item.data.synopsis.genre}
-                                   </span>
-                                 )}
-                                 {item.data.style?.mood && (
-                                   <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20">
-                                     氛围：{item.data.style.mood}
-                                   </span>
-                                 )}
-                               </div>
-                             </div>
-                           </div>
-                           
-                           {item.data.synopsis.summary && (
-                             <p className="text-white/60 text-sm leading-relaxed mb-4">
-                               {item.data.synopsis.summary}
-                             </p>
-                           )}
-                         </div>
-                       )}
-
-                       {/* 风格描述部分 */}
-                       {item.data.style && (
-                         <div className="bg-white/[0.03] border border-white/[0.08] rounded-xl p-5">
-                           <div className="mb-3">
-                             <div className="text-sm text-white/40 mb-1">基础画风</div>
-                             <div className="text-lg font-medium text-white">
-                               {item.data.style.base_style || item.data.style.matched_style_name || '未指定'}
-                             </div>
-                           </div>
-                           
-                           {item.data.style.style_keywords && item.data.style.style_keywords.length > 0 && (
-                             <div className="flex flex-wrap gap-2 mb-4">
-                               {item.data.style.style_keywords.map((kw: string, idx: number) => (
-                                 <span key={idx} className="px-2 py-1 rounded text-xs bg-white/5 text-white/60 border border-white/10">
-                                   {kw}
-                                 </span>
-                               ))}
-                             </div>
-                           )}
-                           
-                           {(item.data.style.detailed_prompt || item.data.style.detailed_description || item.data.style.matched_style_description) && (
-                             <div className="text-white/50 text-xs leading-relaxed p-3 bg-black/20 rounded-lg border border-white/5 font-mono">
-                               {item.data.style.detailed_prompt || item.data.style.detailed_description || item.data.style.matched_style_description}
-                             </div>
-                           )}
-                         </div>
-                       )}
-                    </div>
-
-                    {/* 右侧：参考图 */}
-                    <div className="lg:col-span-1">
-                      {item.data.style?.matched_style_image ? (
-                        <div className="sticky top-24">
-                          <div className="rounded-xl overflow-hidden border border-white/10 bg-black/20 relative group">
-                            <img 
-                              src={item.data.style.matched_style_image} 
-                              alt="风格参考"
-                              className="w-full h-auto object-cover"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
-                              <span className="text-white/90 text-sm font-medium">风格参考图</span>
+                  <div className="mt-4 mb-10">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                      {/* 左侧：文字信息 */}
+                      <div className="lg:col-span-2 space-y-5">
+                        {/* 故事梗概部分 */}
+                        {item.data.synopsis && (
+                          <motion.div 
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="relative group"
+                          >
+                            <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-violet-500/20 via-fuchsia-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                            <div className="relative bg-white/[0.02] backdrop-blur-sm border border-white/[0.06] rounded-2xl p-6 hover:border-white/[0.12] transition-all duration-300">
+                              <div className="flex items-start justify-between mb-4">
+                                <div className="flex-1">
+                                  <h3 className="text-xl font-bold text-white mb-2">
+                                    {item.data.synopsis.title || '无标题'}
+                                  </h3>
+                                  <div className="flex flex-wrap gap-2">
+                                    {item.data.synopsis.genre && (
+                                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-gradient-to-r from-cyan-500/10 to-teal-500/10 text-cyan-300 border border-cyan-500/20">
+                                        <Tag size={10} />
+                                        {item.data.synopsis.genre}
+                                      </span>
+                                    )}
+                                    {item.data.style?.mood && (
+                                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-gradient-to-r from-purple-500/10 to-pink-500/10 text-purple-300 border border-purple-500/20">
+                                        <Sparkles size={10} />
+                                        {item.data.style.mood}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              
+                              {item.data.synopsis.summary && (
+                                <p className="text-white/60 text-sm leading-relaxed">
+                                  {item.data.synopsis.summary}
+                                </p>
+                              )}
                             </div>
+                          </motion.div>
+                        )}
+
+                        {/* 风格描述部分 */}
+                        {item.data.style && (
+                          <motion.div 
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.1 }}
+                            className="relative group"
+                          >
+                            <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-amber-500/20 via-orange-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                            <div className="relative bg-white/[0.02] backdrop-blur-sm border border-white/[0.06] rounded-2xl p-6 hover:border-white/[0.12] transition-all duration-300">
+                              <div className="flex items-center gap-3 mb-4">
+                                <div className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                                  <Palette size={14} className="text-amber-400" />
+                                </div>
+                                <div>
+                                  <div className="text-xs text-white/40 mb-0.5">基础画风</div>
+                                  <div className="text-base font-semibold text-white">
+                                    {item.data.style.base_style || item.data.style.matched_style_name || '未指定'}
+                                  </div>
+                                </div>
+                              </div>
+                              
+                              {item.data.style.style_keywords && item.data.style.style_keywords.length > 0 && (
+                                <div className="flex flex-wrap gap-2 mb-4">
+                                  {item.data.style.style_keywords.map((kw: string, idx: number) => (
+                                    <span key={idx} className="px-2.5 py-1 rounded-lg text-xs bg-white/[0.03] text-white/60 border border-white/[0.06] hover:border-white/[0.12] transition-colors cursor-default">
+                                      {kw}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              
+                              {(item.data.style.detailed_prompt || item.data.style.detailed_description || item.data.style.matched_style_description) && (
+                                <div className="text-white/50 text-xs leading-relaxed p-4 bg-black/20 rounded-xl border border-white/[0.04] font-mono">
+                                  {item.data.style.detailed_prompt || item.data.style.detailed_description || item.data.style.matched_style_description}
+                                </div>
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </div>
+
+                      {/* 右侧：参考图 */}
+                      <div className="lg:col-span-1">
+                        {item.data.style?.matched_style_image ? (
+                          <motion.div 
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: 0.2 }}
+                            className="sticky top-8"
+                          >
+                            <div className="relative group rounded-2xl overflow-hidden">
+                              <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-violet-500/30 to-fuchsia-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                              <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-black/20">
+                                <img 
+                                  src={item.data.style.matched_style_image} 
+                                  alt="风格参考"
+                                  className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-105"
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-4">
+                                  <span className="text-white text-sm font-medium">风格参考图</span>
+                                </div>
+                              </div>
+                            </div>
+                          </motion.div>
+                        ) : (
+                          <div className="h-full min-h-[200px] rounded-2xl border border-white/[0.06] bg-white/[0.01] flex items-center justify-center text-white/20 text-sm">
+                            暂无参考图
                           </div>
-                        </div>
-                      ) : (
-                        <div className="h-full min-h-[200px] rounded-xl border border-white/10 bg-white/[0.02] flex items-center justify-center text-white/20 text-sm">
-                          暂无参考图
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
 
                 {/* 实体列表网格 */}
                 {item.type === 'entity-grid' && item.data && (
-                  <div className="space-y-8 mt-2 mb-8">
+                  <div className="space-y-10 mt-4 mb-10">
                     {/* 角色列表 */}
                     {item.data.characters && item.data.characters.length > 0 && (
                       <div>
-                        <h3 className="text-sm font-medium text-white/40 mb-4 flex items-center gap-2">
-                          <User size={14} />
-                          角色列表 ({item.data.characters.length})
-                        </h3>
+                        <div className="flex items-center gap-2 mb-5">
+                          <div className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20">
+                            <User size={12} className="text-cyan-400" />
+                          </div>
+                          <h3 className="text-sm font-medium text-white/60">角色列表</h3>
+                          <span className="text-xs text-white/30 px-2 py-0.5 rounded-md bg-white/[0.03]">
+                            {item.data.characters.length}
+                          </span>
+                        </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                           {item.data.characters.map((char: any, idx: number) => {
                             const name = char.elementCtx?.name || char.name || '未知角色';
-                            const desc = char.elementCtx?.prompt || char.description || char.elementCtx?.tone || '';
-                            const gender = char.elementCtx?.gender;
-                            const age = char.elementCtx?.ageGroup;
+                            const desc = char.elementCtx?.prompt || char.prompt || char.description || char.elementCtx?.tone || char.tone || '';
+                            const gender = char.elementCtx?.gender || char.gender;
+                            const age = char.elementCtx?.ageGroup || char.age_group;
                             
                             return (
-                              <div key={idx} className="bg-white/[0.03] border border-white/[0.08] hover:border-white/20 transition-colors rounded-lg p-4 flex flex-col h-full group">
-                                <div className="flex items-start justify-between mb-2">
-                                  <h4 className="text-base font-medium text-white group-hover:text-cyan-300 transition-colors">
-                                    {name}
-                                  </h4>
-                                  <div className="flex gap-1">
-                                    {gender && <span className="text-[10px] px-1.5 py-0.5 bg-white/5 rounded text-white/40">{gender}</span>}
-                                    {age && <span className="text-[10px] px-1.5 py-0.5 bg-white/5 rounded text-white/40">{age}</span>}
+                              <motion.div 
+                                key={idx}
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: idx * 0.05 }}
+                                className="group relative cursor-pointer"
+                              >
+                                <div className="absolute -inset-px rounded-xl bg-gradient-to-br from-cyan-500/20 to-teal-500/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                                <div className="relative bg-white/[0.02] border border-white/[0.06] group-hover:border-transparent rounded-xl p-4 transition-all duration-300 h-full flex flex-col">
+                                  <div className="flex items-start justify-between mb-2.5">
+                                    <h4 className="text-base font-medium text-white group-hover:text-cyan-300 transition-colors">
+                                      {name}
+                                    </h4>
+                                    <div className="flex gap-1.5 flex-shrink-0">
+                                      {gender && (
+                                        <span className="text-[10px] px-1.5 py-0.5 bg-white/[0.04] rounded text-white/50 border border-white/[0.06]">
+                                          {gender}
+                                        </span>
+                                      )}
+                                      {age && (
+                                        <span className="text-[10px] px-1.5 py-0.5 bg-white/[0.04] rounded text-white/50 border border-white/[0.06]">
+                                          {age}
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
+                                  <p className="text-white/50 text-xs leading-relaxed line-clamp-3 flex-grow">
+                                    {desc}
+                                  </p>
                                 </div>
-                                <p className="text-white/50 text-xs leading-relaxed line-clamp-4 mb-2 flex-grow">
-                                  {desc}
-                                </p>
-                              </div>
+                              </motion.div>
                             );
                           })}
                         </div>
@@ -840,32 +962,44 @@ export default function ExecutionDetailPage() {
                     {/* 场景列表 */}
                     {item.data.scenes && item.data.scenes.length > 0 && (
                       <div>
-                         <h3 className="text-sm font-medium text-white/40 mb-4 flex items-center gap-2">
-                          <MapPin size={14} />
-                          场景列表 ({item.data.scenes.length})
-                        </h3>
+                        <div className="flex items-center gap-2 mb-5">
+                          <div className="p-1.5 rounded-lg bg-purple-500/10 border border-purple-500/20">
+                            <MapPin size={12} className="text-purple-400" />
+                          </div>
+                          <h3 className="text-sm font-medium text-white/60">场景列表</h3>
+                          <span className="text-xs text-white/30 px-2 py-0.5 rounded-md bg-white/[0.03]">
+                            {item.data.scenes.length}
+                          </span>
+                        </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                           {item.data.scenes.map((scene: any, idx: number) => {
                             const name = scene.elementCtx?.name || scene.name || '未知场景';
-                            const desc = scene.elementCtx?.prompt || scene.description || '';
-                            const style = scene.elementCtx?.style;
+                            const desc = scene.elementCtx?.prompt || scene.prompt || scene.description || '';
+                            const style = scene.elementCtx?.style || scene.style;
                             
                             return (
-                              <div key={idx} className="bg-white/[0.03] border border-white/[0.08] hover:border-white/20 transition-colors rounded-lg p-4 flex flex-col h-full group">
-                                <div className="flex items-start justify-between mb-2">
-                                  <h4 className="text-base font-medium text-white group-hover:text-purple-300 transition-colors">
+                              <motion.div 
+                                key={idx}
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: idx * 0.05 }}
+                                className="group relative cursor-pointer"
+                              >
+                                <div className="absolute -inset-px rounded-xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                                <div className="relative bg-white/[0.02] border border-white/[0.06] group-hover:border-transparent rounded-xl p-4 transition-all duration-300 h-full flex flex-col">
+                                  <h4 className="text-base font-medium text-white group-hover:text-purple-300 transition-colors mb-2.5">
                                     {name}
                                   </h4>
+                                  <p className="text-white/50 text-xs leading-relaxed line-clamp-3 flex-grow mb-2">
+                                    {desc}
+                                  </p>
+                                  {style && (
+                                    <div className="mt-auto pt-2.5 border-t border-white/[0.04]">
+                                      <span className="text-[10px] text-white/30">风格：{style}</span>
+                                    </div>
+                                  )}
                                 </div>
-                                <p className="text-white/50 text-xs leading-relaxed line-clamp-4 mb-2 flex-grow">
-                                  {desc}
-                                </p>
-                                {style && (
-                                  <div className="mt-2 pt-2 border-t border-white/5">
-                                    <span className="text-[10px] text-white/30">风格：{style}</span>
-                                  </div>
-                                )}
-                              </div>
+                              </motion.div>
                             );
                           })}
                         </div>
@@ -874,117 +1008,129 @@ export default function ExecutionDetailPage() {
                   </div>
                 )}
 
+                {/* 分镜场景卡片 */}
                 {item.type === 'storyboard-scene' && item.sceneData && (
-                  <div className="mt-6 mb-8 rounded-xl bg-white/[0.03] border border-white/[0.08] overflow-hidden">
-                    {/* 场景头部 */}
-                    <div className="p-4 border-b border-white/[0.06] bg-white/[0.02]">
-                      <div className="flex items-start justify-between gap-4">
-                        <div>
-                          <div className="flex items-center gap-3 mb-1.5">
-                            <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                              SCENE {item.sceneData.sceneId || item.sceneData.index}
-                            </span>
-                            <h3 className="text-base font-medium text-white/90">
-                              {item.content}
-                            </h3>
-                          </div>
-                          
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white/50 mt-2">
-                            {item.sceneData.timeOfDay && (
-                              <div className="flex items-center gap-1.5">
-                                <Clock size={12} />
-                                <span>{item.sceneData.timeOfDay}</span>
-                              </div>
-                            )}
-                            {item.sceneData.location && (
-                              <div className="flex items-center gap-1.5">
-                                <MapPin size={12} />
-                                <span>{item.sceneData.location}</span>
-                              </div>
-                            )}
-                            {item.sceneData.atmosphere && (
-                              <div className="flex items-center gap-1.5">
-                                <Cloud size={12} />
-                                <span>{item.sceneData.atmosphere}</span>
-                              </div>
-                            )}
+                  <motion.div 
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-6 mb-8 group relative"
+                  >
+                    <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-violet-500/10 via-fuchsia-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                    <div className="relative rounded-2xl bg-white/[0.02] border border-white/[0.06] group-hover:border-white/[0.1] overflow-hidden transition-all duration-300">
+                      {/* 场景头部 */}
+                      <div className="p-5 border-b border-white/[0.04] bg-gradient-to-r from-white/[0.02] to-transparent">
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <div className="flex items-center gap-3 mb-2">
+                              <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold tracking-wider bg-gradient-to-r from-violet-500/20 to-fuchsia-500/20 text-violet-300 border border-violet-500/30">
+                                SCENE {item.sceneData.sceneId || item.sceneData.index}
+                              </span>
+                              <h3 className="text-base font-semibold text-white">
+                                {item.content}
+                              </h3>
+                            </div>
+                            
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-white/50 mt-3">
+                              {item.sceneData.timeOfDay && (
+                                <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/[0.03] border border-white/[0.04]">
+                                  <Clock size={11} className="text-amber-400/70" />
+                                  <span>{item.sceneData.timeOfDay}</span>
+                                </div>
+                              )}
+                              {item.sceneData.location && (
+                                <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/[0.03] border border-white/[0.04]">
+                                  <MapPin size={11} className="text-emerald-400/70" />
+                                  <span>{item.sceneData.location}</span>
+                                </div>
+                              )}
+                              {item.sceneData.atmosphere && (
+                                <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/[0.03] border border-white/[0.04]">
+                                  <Cloud size={11} className="text-sky-400/70" />
+                                  <span>{item.sceneData.atmosphere}</span>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
+                        
+                        {item.sceneData.description && (
+                          <p className="mt-4 text-sm text-white/60 leading-relaxed">
+                            {item.sceneData.description}
+                          </p>
+                        )}
                       </div>
-                      
-                      {item.sceneData.description && (
-                        <p className="mt-3 text-sm text-white/60 leading-relaxed">
-                          {item.sceneData.description}
-                        </p>
-                      )}
-                    </div>
 
-                    {/* 镜头列表 */}
-                    <div className="p-4 space-y-4 bg-[#0a0a0b]/30">
-                      {item.sceneData.shots?.map((shot: any, shotIdx: number) => (
-                        <div key={shotIdx} className="relative pl-4 border-l border-white/[0.1]">
-                          <div className="absolute left-0 top-0 -translate-x-[1px] w-[3px] h-4 bg-white/20 rounded-r-full" />
-                          
-                          {/* 镜头标题行 */}
-                          <div className="flex items-center gap-3 mb-2">
-                            <span className="text-xs font-medium text-white/40 font-mono">
-                              SHOT {shot.shotNumber || shotIdx + 1}
-                            </span>
-                            <div className="flex items-center gap-2">
-                              {shot.shotType && (
-                                <span className="text-xs text-cyan-400/80 bg-cyan-500/10 px-1.5 py-0.5 rounded">
-                                  {shot.shotType}
-                                </span>
-                              )}
-                              {shot.camera?.movement && shot.camera.movement !== '静止' && (
-                                <span className="flex items-center gap-1 text-[10px] text-white/40 border border-white/10 px-1.5 py-0.5 rounded">
-                                  <MonitorPlay size={10} />
-                                  {shot.camera.movement}
-                                </span>
-                              )}
-                              {shot.camera?.angle && (
-                                <span className="flex items-center gap-1 text-[10px] text-white/40 border border-white/10 px-1.5 py-0.5 rounded">
-                                  <Eye size={10} />
-                                  {shot.camera.angle}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* 画面描述 */}
-                          <div className="flex gap-3 mb-2">
-                            <div className="flex-shrink-0 mt-0.5 text-white/20">
-                              <Camera size={14} />
-                            </div>
-                            <p className="text-sm text-white/70 leading-relaxed">
-                              {shot.composition}
-                            </p>
-                          </div>
-
-                          {/* 对白/旁白 */}
-                          {shot.dialogues?.map((dialogue: any, dIdx: number) => (
-                            <div key={dIdx} className="flex gap-3 mt-2 pl-0.5">
-                              <div className="flex-shrink-0 mt-0.5 text-white/20">
-                                {dialogue.type === 'narration' ? (
-                                  <Clapperboard size={14} />
-                                ) : dialogue.type === 'inner' ? (
-                                  <User size={14} />
-                                ) : (
-                                  <MessageSquare size={14} />
+                      {/* 镜头列表 */}
+                      <div className="p-5 space-y-5 bg-black/20">
+                        {item.sceneData.shots?.map((shot: any, shotIdx: number) => (
+                          <motion.div 
+                            key={shotIdx}
+                            initial={{ opacity: 0, x: -10 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: shotIdx * 0.05 }}
+                            className="relative pl-5 border-l-2 border-white/[0.06] hover:border-violet-500/30 transition-colors"
+                          >
+                            {/* 镜头标题行 */}
+                            <div className="flex items-center gap-3 mb-2.5">
+                              <span className="text-xs font-bold text-white/30 font-mono tracking-wider">
+                                SHOT {shot.shotNumber || shotIdx + 1}
+                              </span>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {shot.shotType && (
+                                  <span className="text-[11px] font-medium text-violet-300 bg-violet-500/10 px-2 py-0.5 rounded-md border border-violet-500/20">
+                                    {shot.shotType}
+                                  </span>
+                                )}
+                                {shot.camera?.movement && shot.camera.movement !== '静止' && (
+                                  <span className="flex items-center gap-1 text-[10px] text-white/50 bg-white/[0.03] border border-white/[0.06] px-2 py-0.5 rounded-md">
+                                    <MonitorPlay size={10} />
+                                    {shot.camera.movement}
+                                  </span>
+                                )}
+                                {shot.camera?.angle && (
+                                  <span className="flex items-center gap-1 text-[10px] text-white/50 bg-white/[0.03] border border-white/[0.06] px-2 py-0.5 rounded-md">
+                                    <Eye size={10} />
+                                    {shot.camera.angle}
+                                  </span>
                                 )}
                               </div>
-                              <div className="text-sm">
-                                <span className="text-white/40 mr-2 text-xs uppercase tracking-wider">
-                                  {dialogue.speaker || (dialogue.type === 'narration' ? '旁白' : '未知')}
-                                </span>
-                                <span className="text-white/80 italic">"{dialogue.text}"</span>
-                              </div>
                             </div>
-                          ))}
-                        </div>
-                      ))}
+
+                            {/* 画面描述 */}
+                            <div className="flex gap-3 mb-3">
+                              <div className="flex-shrink-0 mt-0.5 text-white/20">
+                                <Camera size={14} />
+                              </div>
+                              <p className="text-sm text-white/70 leading-relaxed">
+                                {shot.composition}
+                              </p>
+                            </div>
+
+                            {/* 对白/旁白 */}
+                            {shot.dialogues?.map((dialogue: any, dIdx: number) => (
+                              <div key={dIdx} className="flex gap-3 mt-2.5 pl-0.5">
+                                <div className="flex-shrink-0 mt-0.5 text-white/20">
+                                  {dialogue.type === 'narration' ? (
+                                    <Clapperboard size={14} />
+                                  ) : dialogue.type === 'inner' ? (
+                                    <User size={14} />
+                                  ) : (
+                                    <MessageSquare size={14} />
+                                  )}
+                                </div>
+                                <div className="text-sm">
+                                  <span className="text-violet-400/80 mr-2 text-xs font-medium uppercase tracking-wider">
+                                    {dialogue.speaker || (dialogue.type === 'narration' ? '旁白' : '未知')}
+                                  </span>
+                                  <span className="text-white/70 italic leading-relaxed">"{dialogue.text}"</span>
+                                </div>
+                              </div>
+                            ))}
+                          </motion.div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  </motion.div>
                 )}
               </motion.div>
             ))}
@@ -995,16 +1141,23 @@ export default function ExecutionDetailPage() {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="flex items-center gap-2 mt-6 text-white/30 text-sm"
+              className="flex items-center gap-3 mt-8"
             >
-              <div className="w-1.5 h-1.5 rounded-full bg-cyan-400/60 animate-pulse" />
-              <span>{currentStep || '正在初始化分析...'}</span>
+              <motion.div
+                animate={{ rotate: 360 }}
+                transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                className="w-5 h-5 rounded-full border-2 border-violet-400/30 border-t-violet-400"
+              />
+              <span className="text-white/40 text-sm">{currentStep || '正在初始化分析...'}</span>
             </motion.div>
           )}
 
           {/* 空状态 */}
           {!isLiveMode && streamItems.length === 0 && (
-            <div className="text-center py-20">
+            <div className="text-center py-24">
+              <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-center">
+                <Film size={24} className="text-white/20" />
+              </div>
               <p className="text-white/30 text-sm">暂无分析数据</p>
             </div>
           )}
@@ -1016,29 +1169,31 @@ export default function ExecutionDetailPage() {
         {isLiveMode && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: isLogPanelExpanded ? 'auto' : 44, opacity: 1 }}
+            animate={{ height: isLogPanelExpanded ? 'auto' : 48, opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="flex-shrink-0 border-t border-white/[0.08] bg-[#0d0d0e] overflow-hidden"
+            transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
+            className="flex-shrink-0 border-t border-white/[0.06] bg-black/40 backdrop-blur-xl overflow-hidden relative z-10"
           >
             {/* 日志面板头部 */}
             <div 
-              className="flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-white/[0.02] transition-colors"
+              className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
               onClick={() => setIsLogPanelExpanded(!isLogPanelExpanded)}
             >
-              <div className="flex items-center gap-2">
-                <Terminal size={14} className="text-emerald-400" />
+              <div className="flex items-center gap-3">
+                <div className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                  <Terminal size={12} className="text-emerald-400" />
+                </div>
                 <span className="text-xs font-medium text-white/70">实时日志</span>
-                <span className="text-[10px] text-white/30 px-1.5 py-0.5 bg-white/5 rounded">
+                <span className="text-[10px] text-white/30 px-2 py-0.5 bg-white/[0.03] rounded-md border border-white/[0.04]">
                   {logs.length} 条
                 </span>
                 {!isLogPanelExpanded && logs.length > 0 && (
-                  <span className="text-[11px] text-white/40 ml-2 truncate max-w-[400px]">
-                    {concatenatedLogText.slice(-100)}
+                  <span className="text-[11px] text-white/30 ml-2 truncate max-w-[400px] font-mono">
+                    {concatenatedLogText.slice(-80)}...
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-2">
                 {isLogPanelExpanded && (
                   <>
                     {/* 显示模式切换 */}
@@ -1047,7 +1202,7 @@ export default function ExecutionDetailPage() {
                         e.stopPropagation();
                         setLogDisplayMode(logDisplayMode === 'concat' ? 'list' : 'concat');
                       }}
-                      className={`p-1 transition-colors ${logDisplayMode === 'concat' ? 'text-emerald-400' : 'text-white/30 hover:text-white/60'}`}
+                      className={`p-1.5 rounded-md transition-colors ${logDisplayMode === 'concat' ? 'text-emerald-400 bg-emerald-500/10' : 'text-white/30 hover:text-white/60 hover:bg-white/[0.03]'}`}
                       title={logDisplayMode === 'concat' ? '切换到列表模式' : '切换到拼接模式'}
                     >
                       {logDisplayMode === 'concat' ? <AlignLeft size={12} /> : <List size={12} />}
@@ -1059,7 +1214,7 @@ export default function ExecutionDetailPage() {
                           e.stopPropagation();
                           clearLogs();
                         }}
-                        className="p-1 text-white/30 hover:text-white/60 transition-colors"
+                        className="p-1.5 rounded-md text-white/30 hover:text-white/60 hover:bg-white/[0.03] transition-colors"
                         title="清空日志"
                       >
                         <Trash2 size={12} />
@@ -1067,11 +1222,13 @@ export default function ExecutionDetailPage() {
                     )}
                   </>
                 )}
-                {isLogPanelExpanded ? (
-                  <ChevronDown size={14} className="text-white/40" />
-                ) : (
-                  <ChevronUp size={14} className="text-white/40" />
-                )}
+                <div className="p-1 text-white/30">
+                  {isLogPanelExpanded ? (
+                    <ChevronDown size={14} />
+                  ) : (
+                    <ChevronUp size={14} />
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1079,42 +1236,46 @@ export default function ExecutionDetailPage() {
             {isLogPanelExpanded && (
               <div 
                 ref={logScrollRef}
-                className="h-40 overflow-y-auto px-4 pb-3 font-mono text-xs custom-scrollbar"
+                className="h-36 overflow-y-auto px-5 pb-4 font-mono text-xs custom-scrollbar"
               >
                 {logs.length === 0 ? (
                   <div className="flex items-center justify-center h-full text-white/20">
-                    <span>等待日志...</span>
+                    <span>等待日志输出...</span>
                   </div>
                 ) : logDisplayMode === 'concat' ? (
                   /* 拼接模式 - 所有日志合并展示 */
-                  <div className="text-white/70 leading-relaxed whitespace-pre-wrap break-all">
+                  <div className="text-white/60 leading-relaxed whitespace-pre-wrap break-all">
                     {concatenatedLogText}
-                    <span className="inline-block w-1.5 h-4 bg-emerald-400/60 ml-0.5 animate-pulse align-middle" />
+                    <motion.span 
+                      animate={{ opacity: [1, 0] }}
+                      transition={{ duration: 0.8, repeat: Infinity }}
+                      className="inline-block w-2 h-4 bg-emerald-400/80 ml-0.5 align-middle rounded-sm" 
+                    />
                   </div>
                 ) : (
                   /* 列表模式 - 每条日志单独展示 */
-                  <div className="space-y-0.5">
+                  <div className="space-y-1">
                     {logs.map((log) => (
                       <div 
                         key={log.id} 
-                        className="flex items-start gap-2 py-0.5 hover:bg-white/[0.02] px-1 -mx-1 rounded"
+                        className="flex items-start gap-3 py-1 hover:bg-white/[0.02] px-2 -mx-2 rounded-md transition-colors"
                       >
-                        <span className="text-white/20 flex-shrink-0 w-16">
+                        <span className="text-white/20 flex-shrink-0 w-14 text-right">
                           {log.timestamp.toLocaleTimeString('zh-CN', { 
                             hour: '2-digit', 
                             minute: '2-digit', 
                             second: '2-digit' 
                           })}
                         </span>
-                        <span className={`flex-shrink-0 w-10 ${
+                        <span className={`flex-shrink-0 w-10 font-medium ${
                           log.level === 'error' ? 'text-red-400' :
                           log.level === 'warning' || log.level === 'warn' ? 'text-amber-400' :
                           log.level === 'success' ? 'text-emerald-400' :
-                          'text-cyan-400/60'
+                          'text-violet-400/70'
                         }`}>
                           [{log.level.toUpperCase().slice(0, 4)}]
                         </span>
-                        <span className="text-white/70 break-all">
+                        <span className="text-white/60 break-all leading-relaxed">
                           {log.message}
                         </span>
                       </div>
@@ -1127,56 +1288,72 @@ export default function ExecutionDetailPage() {
         )}
       </AnimatePresence>
 
-      {/* 底部操作栏 */}
-      <div className="flex-shrink-0 border-t border-white/[0.04] bg-[#0a0a0b]">
-        <div className="max-w-4xl mx-auto px-8 py-4">
-          <div className="flex items-center justify-between">
-            {/* 左侧配置 */}
-            <div className="flex items-center gap-6 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-white/30">模型</span>
-                <select 
-                  disabled={isLiveMode}
-                  className="bg-transparent text-white/60 outline-none cursor-pointer disabled:opacity-40"
-                >
-                  <option>智能选择</option>
-                </select>
+      {/* 底部操作栏 - 毛玻璃效果 */}
+      <div className="flex-shrink-0 relative z-10">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent backdrop-blur-xl" />
+        <div className="relative border-t border-white/[0.06]">
+          <div className="max-w-5xl mx-auto px-8 py-4">
+            <div className="flex items-center justify-between">
+              {/* 左侧配置 */}
+              <div className="flex items-center gap-8 text-xs">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-white/30 font-medium">模型</span>
+                  <select 
+                    disabled={isLiveMode}
+                    className="bg-white/[0.03] text-white/70 outline-none cursor-pointer disabled:opacity-40 px-3 py-1.5 rounded-lg border border-white/[0.06] hover:border-white/[0.12] transition-colors appearance-none pr-8"
+                    style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23ffffff40'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 0.5rem center", backgroundSize: "1rem" }}
+                  >
+                    <option>智能选择</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-white/30 font-medium">画面比例</span>
+                  <select 
+                    disabled={isLiveMode}
+                    className="bg-white/[0.03] text-white/70 outline-none cursor-pointer disabled:opacity-40 px-3 py-1.5 rounded-lg border border-white/[0.06] hover:border-white/[0.12] transition-colors appearance-none pr-8"
+                    style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23ffffff40'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 0.5rem center", backgroundSize: "1rem" }}
+                  >
+                    <option>9:16</option>
+                  </select>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-white/30">画面比例</span>
-                <select 
-                  disabled={isLiveMode}
-                  className="bg-transparent text-white/60 outline-none cursor-pointer disabled:opacity-40"
-                >
-                  <option>9:16</option>
-                </select>
-              </div>
-            </div>
 
-            {/* 右侧按钮 */}
-            <div className="flex items-center gap-3">
-              {importError && (
-                <span className="text-xs text-red-400">{importError}</span>
-              )}
-              <button
-                onClick={handleImportAndNavigate}
-                disabled={!isCompleted || isLiveMode || isImporting}
-                className="px-5 py-2 bg-white text-black text-sm font-medium rounded-lg transition-all 
-                         disabled:bg-white/10 disabled:text-white/30 disabled:cursor-not-allowed
-                         hover:bg-white/90 flex items-center gap-2"
-              >
-                {isImporting ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    导入中...
-                  </>
-                ) : (
-                  <>
-                    <Play size={14} className={isCompleted ? 'fill-current' : ''} />
-                    查看视频
-                  </>
+              {/* 右侧按钮 */}
+              <div className="flex items-center gap-4">
+                {importError && (
+                  <span className="text-xs text-red-400 bg-red-500/10 px-3 py-1.5 rounded-lg border border-red-500/20">
+                    {importError}
+                  </span>
                 )}
-              </button>
+                <motion.button
+                  onClick={handleImportAndNavigate}
+                  disabled={!isCompleted || isLiveMode || isImporting}
+                  whileHover={{ scale: isCompleted && !isLiveMode ? 1.02 : 1 }}
+                  whileTap={{ scale: isCompleted && !isLiveMode ? 0.98 : 1 }}
+                  className={`
+                    relative px-6 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center gap-2.5 overflow-hidden
+                    ${isCompleted && !isLiveMode && !isImporting
+                      ? 'bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 cursor-pointer'
+                      : 'bg-white/[0.04] text-white/30 cursor-not-allowed border border-white/[0.06]'
+                    }
+                  `}
+                >
+                  {isCompleted && !isLiveMode && !isImporting && (
+                    <div className="absolute inset-0 bg-gradient-to-r from-violet-400/0 via-white/20 to-violet-400/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
+                  )}
+                  {isImporting ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" />
+                      <span>导入中...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play size={15} className={isCompleted && !isLiveMode ? 'fill-current' : ''} />
+                      <span>查看视频</span>
+                    </>
+                  )}
+                </motion.button>
+              </div>
             </div>
           </div>
         </div>

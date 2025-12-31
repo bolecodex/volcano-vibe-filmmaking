@@ -1,6 +1,39 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  /* 主题色彩系统 */
+  --color-bg-primary: #0a0a0c;
+  --color-bg-secondary: #111114;
+  --color-bg-elevated: #18181c;
+  --color-bg-card: #1c1c21;
+  
+  /* 主色调 - 渐变紫粉 */
+  --color-primary: #a855f7;
+  --color-primary-soft: rgba(168, 85, 247, 0.15);
+  --color-secondary: #ec4899;
+  --color-secondary-soft: rgba(236, 72, 153, 0.15);
+  
+  /* 强调色 - 青色 */
+  --color-accent: #06d6a0;
+  --color-accent-soft: rgba(6, 214, 160, 0.15);
+  
+  /* 文字颜色 */
+  --color-text-primary: #fafafa;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #52525b;
+  
+  /* 边框 */
+  --color-border: rgba(255, 255, 255, 0.06);
+  --color-border-hover: rgba(255, 255, 255, 0.12);
+  
+  /* 阴影 */
+  --shadow-glow-primary: 0 0 60px rgba(168, 85, 247, 0.2);
+  --shadow-glow-accent: 0 0 40px rgba(6, 214, 160, 0.15);
+}
 
 * {
   margin: 0;
@@ -8,12 +41,17 @@
   box-sizing: border-box;
 }
 
+html {
+  color-scheme: dark;
+}
+
 body {
-  font-family: 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
-  background-color: #1a1a1d;
-  color: #fafafa;
+  font-family: 'DM Sans', 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.01em;
 }
 
 /* Electron 窗口拖拽区域 */
@@ -36,7 +74,7 @@ body {
   overflow: hidden;
 }
 
-/* 自定义滚动条 - 极简风格 */
+/* ===== 滚动条设计 ===== */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -55,7 +93,6 @@ body {
   background: rgba(255, 255, 255, 0.15);
 }
 
-/* 自定义滚动条 - 用于主内容区 */
 .custom-scrollbar::-webkit-scrollbar {
   width: 4px;
 }
@@ -65,15 +102,14 @@ body {
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(139, 92, 246, 0.2);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.3), rgba(236, 72, 153, 0.3));
   border-radius: 2px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.4);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.5), rgba(236, 72, 153, 0.5));
 }
 
-/* 隐藏滚动条但保持可滚动 */
 .hide-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -83,39 +119,131 @@ body {
   display: none;
 }
 
-/* 自定义工具类 */
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
-}
-
-/* 玻璃态效果 */
+/* ===== 玻璃态效果 ===== */
 .glass {
   background: rgba(255, 255, 255, 0.03);
   backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-/* 微妙的发光效果 */
-.glow-violet {
-  box-shadow: 0 0 40px rgba(139, 92, 246, 0.15);
+.glass-elevated {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* 渐变文字 */
+.glass-card {
+  background: linear-gradient(
+    145deg,
+    rgba(28, 28, 33, 0.9) 0%,
+    rgba(24, 24, 28, 0.95) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* ===== 渐变效果 ===== */
 .gradient-text {
-  background: linear-gradient(135deg, #a855f7 0%, #ec4899 100%);
+  background: linear-gradient(135deg, #a855f7 0%, #ec4899 50%, #f472b6 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
-/* 平滑的过渡动画 */
-.smooth-transition {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+.gradient-text-accent {
+  background: linear-gradient(135deg, #06d6a0 0%, #22d3ee 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 
-/* 从右侧滑入动画 */
+.gradient-border {
+  position: relative;
+  background: var(--color-bg-card);
+}
+
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.3), rgba(236, 72, 153, 0.2), transparent);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ===== 发光效果 ===== */
+.glow-violet {
+  box-shadow: var(--shadow-glow-primary);
+}
+
+.glow-accent {
+  box-shadow: var(--shadow-glow-accent);
+}
+
+.glow-text {
+  text-shadow: 0 0 40px rgba(168, 85, 247, 0.4);
+}
+
+/* ===== 动画 ===== */
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  
+  .animate-float {
+    animation: float 6s ease-in-out infinite;
+  }
+  
+  .animate-pulse-glow {
+    animation: pulse-glow 3s ease-in-out infinite;
+  }
+  
+  .animate-shimmer {
+    animation: shimmer 2s linear infinite;
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    opacity: 0.6;
+    filter: blur(20px);
+  }
+  50% {
+    opacity: 1;
+    filter: blur(30px);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
 @keyframes slide-in-right {
   from {
     transform: translateX(100%);
@@ -131,7 +259,6 @@ body {
   animation: slide-in-right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* 从下方滑入动画 */
 @keyframes slide-in-up {
   from {
     transform: translateY(20px);
@@ -144,5 +271,40 @@ body {
 }
 
 .animate-slide-in-up {
-  animation: slide-in-up 0.2s ease-out;
+  animation: slide-in-up 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ===== 过渡 ===== */
+.smooth-transition {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ===== 减少动画（无障碍） ===== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ===== 网格背景 ===== */
+.bg-grid {
+  background-image: 
+    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* ===== 噪点纹理叠加 ===== */
+.noise-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  opacity: 0.03;
+  pointer-events: none;
+  mix-blend-mode: overlay;
 }

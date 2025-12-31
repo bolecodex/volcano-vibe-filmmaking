@@ -29,6 +29,39 @@ from agents.image_tools import seedream_text_to_image, seedream_image_to_image
 router = APIRouter()
 
 
+# ============ 辅助函数 ============
+
+async def get_analysis_db_id(analysis_id: str) -> int:
+    """
+    将 analysis_id (UUID) 转换为 analysis_db_id (数据库主键)
+    
+    Args:
+        analysis_id: 分析记录的 UUID 字符串
+        
+    Returns:
+        数据库中的主键 ID
+        
+    Raises:
+        HTTPException: 如果记录不存在
+    """
+    from backend.models.analysis_db import NovelAnalysis, get_database
+    
+    db = get_database()
+    session = db.get_session()
+    
+    try:
+        analysis = session.query(NovelAnalysis).filter(
+            NovelAnalysis.analysis_id == analysis_id
+        ).first()
+        
+        if not analysis:
+            raise HTTPException(status_code=404, detail=f"分析记录不存在: analysis_id={analysis_id}")
+        
+        return analysis.id
+    finally:
+        session.close()
+
+
 # ============ 请求/响应模型 ============
 
 class ImportRequest(BaseModel):
@@ -372,8 +405,8 @@ async def list_analyses(
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}", response_model=AnalysisDetailResponse, summary="获取分析详情")
-async def get_analysis(analysis_db_id: int):
+@router.get("/{analysis_id}/detail", response_model=AnalysisDetailResponse, summary="获取分析详情")
+async def get_analysis(analysis_id: str):
     """
     获取单个分析的完整详情
     
@@ -382,6 +415,7 @@ async def get_analysis(analysis_db_id: int):
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
         data = service.get_analysis_detail(analysis_db_id)
         if not data:
             raise HTTPException(status_code=404, detail="分析记录不存在")
@@ -393,8 +427,8 @@ async def get_analysis(analysis_db_id: int):
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
 
 
-@router.delete("/{analysis_db_id}", response_model=UpdateResponse, summary="删除分析记录")
-async def delete_analysis(analysis_db_id: int):
+@router.delete("/{analysis_id}", response_model=UpdateResponse, summary="删除分析记录")
+async def delete_analysis(analysis_id: str):
     """
     删除分析记录
     
@@ -403,6 +437,7 @@ async def delete_analysis(analysis_db_id: int):
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
         success = service.delete_analysis(analysis_db_id)
         if not success:
             raise HTTPException(status_code=404, detail="分析记录不存在")
@@ -414,14 +449,43 @@ async def delete_analysis(analysis_db_id: int):
         raise HTTPException(status_code=500, detail=f"删除失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}/characters", response_model=AnalysisDetailResponse, summary="获取角色列表")
-async def get_characters(analysis_db_id: int):
+@router.get("/{analysis_id}/entities", response_model=AnalysisDetailResponse, summary="获取实体列表（角色+场景）")
+async def get_entities(analysis_id: str):
+    """
+    获取分析的所有实体（角色 + 场景）
+    
+    通过 UUID analysis_id 查询，返回角色和场景列表
+    """
+    service = get_import_service()
+    
+    try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        data = service.get_analysis_detail(analysis_db_id)
+        if not data:
+            raise HTTPException(status_code=404, detail="分析记录不存在")
+        
+        return AnalysisDetailResponse(
+            success=True, 
+            data={
+                'characters': data.get('characters', []),
+                'scenes': data.get('scenes', [])
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
+
+
+@router.get("/{analysis_id}/characters", response_model=AnalysisDetailResponse, summary="获取角色列表")
+async def get_characters(analysis_id: str):
     """
     获取分析的所有角色
     """
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
         data = service.get_analysis_detail(analysis_db_id)
         if not data:
             raise HTTPException(status_code=404, detail="分析记录不存在")
@@ -436,14 +500,15 @@ async def get_characters(analysis_db_id: int):
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}/scenes", response_model=AnalysisDetailResponse, summary="获取场景列表")
-async def get_scenes(analysis_db_id: int):
+@router.get("/{analysis_id}/scenes", response_model=AnalysisDetailResponse, summary="获取场景列表")
+async def get_scenes(analysis_id: str):
     """
     获取分析的所有场景
     """
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
         data = service.get_analysis_detail(analysis_db_id)
         if not data:
             raise HTTPException(status_code=404, detail="分析记录不存在")
@@ -458,8 +523,8 @@ async def get_scenes(analysis_db_id: int):
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}/storyboard", response_model=StoryboardResponse, summary="获取分镜数据")
-async def get_storyboard(analysis_db_id: int):
+@router.get("/{analysis_id}/storyboard", response_model=StoryboardResponse, summary="获取分镜数据")
+async def get_storyboard(analysis_id: str):
     """
     获取分析的分镜数据
     
@@ -468,6 +533,7 @@ async def get_storyboard(analysis_db_id: int):
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
         data = service.get_storyboard(analysis_db_id)
         if data is None:
             raise HTTPException(status_code=404, detail="分镜数据不存在")
@@ -479,9 +545,9 @@ async def get_storyboard(analysis_db_id: int):
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
 
 
-@router.put("/{analysis_db_id}/characters/{char_id}/image", response_model=UpdateResponse, summary="更新角色图片")
+@router.put("/{analysis_id}/characters/{char_id}/image", response_model=UpdateResponse, summary="更新角色图片")
 async def update_character_image(
-    analysis_db_id: int,
+    analysis_id: str,
     char_id: int,
     request: CharacterImageUpdateRequest
 ):
@@ -493,6 +559,9 @@ async def update_character_image(
     service = get_import_service()
     
     try:
+        # 验证 analysis_id 存在
+        await get_analysis_db_id(analysis_id)
+        
         success = service.update_character_image(
             character_id=char_id,
             image_status=request.image_status,
@@ -510,9 +579,9 @@ async def update_character_image(
         raise HTTPException(status_code=500, detail=f"更新失败: {str(e)}")
 
 
-@router.put("/{analysis_db_id}/shots/{shot_id}/image", response_model=UpdateResponse, summary="更新镜头图片")
+@router.put("/{analysis_id}/shots/{shot_id}/image", response_model=UpdateResponse, summary="更新镜头图片")
 async def update_shot_image(
-    analysis_db_id: int,
+    analysis_id: str,
     shot_id: int,
     request: ShotImageUpdateRequest
 ):
@@ -524,6 +593,9 @@ async def update_shot_image(
     service = get_import_service()
     
     try:
+        # 验证 analysis_id 存在
+        await get_analysis_db_id(analysis_id)
+        
         success = service.update_shot_image(
             shot_id=shot_id,
             image_status=request.image_status,
@@ -541,9 +613,9 @@ async def update_shot_image(
         raise HTTPException(status_code=500, detail=f"更新失败: {str(e)}")
 
 
-@router.post("/{analysis_db_id}/characters/{char_id}/generate-image", response_model=CharacterImageGenerateResponse, summary="生成角色图片")
+@router.post("/{analysis_id}/characters/{char_id}/generate-image", response_model=CharacterImageGenerateResponse, summary="生成角色图片")
 async def generate_character_image(
-    analysis_db_id: int,
+    analysis_id: str,
     char_id: int,
     request: CharacterImageGenerateRequest = None
 ):
@@ -553,7 +625,7 @@ async def generate_character_image(
     使用角色的 prompt 提示词调用 seedream 即梦4.5 进行图像生成。
     生成完成后自动保存到本地并更新数据库。
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **char_id**: 角色ID
     - **size**: 图像分辨率 (2K 或 4K，默认 2K)
     
@@ -563,12 +635,22 @@ async def generate_character_image(
     
     try:
         # 1. 获取角色信息
-        from backend.models.analysis_db import Character, get_database
+        from backend.models.analysis_db import Character, NovelAnalysis, get_database
         
         db = get_database()
         session = db.get_session()
         
         try:
+            # 先通过 analysis_id (UUID) 查找 analysis_db_id
+            analysis = session.query(NovelAnalysis).filter(
+                NovelAnalysis.analysis_id == analysis_id
+            ).first()
+            
+            if not analysis:
+                raise HTTPException(status_code=404, detail=f"分析记录不存在: analysis_id={analysis_id}")
+            
+            analysis_db_id = analysis.id
+            
             character = session.query(Character).filter(
                 Character.id == char_id,
                 Character.analysis_id == analysis_db_id
@@ -681,9 +763,9 @@ async def generate_character_image(
         raise HTTPException(status_code=500, detail=f"生成图片失败: {str(e)}")
 
 
-@router.post("/{analysis_db_id}/scenes/{scene_id}/generate-image", response_model=SceneImageGenerateResponse, summary="生成场景图片")
+@router.post("/{analysis_id}/scenes/{scene_id}/generate-image", response_model=SceneImageGenerateResponse, summary="生成场景图片")
 async def generate_scene_image(
-    analysis_db_id: int,
+    analysis_id: str,
     scene_id: int,
     request: SceneImageGenerateRequest = None
 ):
@@ -693,7 +775,7 @@ async def generate_scene_image(
     使用场景的 prompt 提示词调用 seedream 即梦4.5 进行图像生成。
     生成完成后自动保存到本地并更新数据库。
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **scene_id**: 场景ID
     - **size**: 图像分辨率 (2K 或 4K，默认 2K)
     - **aspect_ratio**: 宽高比 (默认 16:9 横屏，适合场景)
@@ -702,12 +784,22 @@ async def generate_scene_image(
     
     try:
         # 1. 获取场景信息
-        from backend.models.analysis_db import Scene, get_database
+        from backend.models.analysis_db import Scene, NovelAnalysis, get_database
         
         db = get_database()
         session = db.get_session()
         
         try:
+            # 先通过 analysis_id (UUID) 查找 analysis_db_id
+            analysis = session.query(NovelAnalysis).filter(
+                NovelAnalysis.analysis_id == analysis_id
+            ).first()
+            
+            if not analysis:
+                raise HTTPException(status_code=404, detail=f"分析记录不存在: analysis_id={analysis_id}")
+            
+            analysis_db_id = analysis.id
+            
             scene = session.query(Scene).filter(
                 Scene.id == scene_id,
                 Scene.analysis_id == analysis_db_id
@@ -1095,9 +1187,9 @@ async def _generate_single_shot_image_core(
         return {"success": False, "shot_id": shot_id, "error": str(e)}
 
 
-@router.post("/{analysis_db_id}/shots/{shot_id}/generate-image", response_model=ShotImageGenerateResponse, summary="生成分镜头图片")
+@router.post("/{analysis_id}/shots/{shot_id}/generate-image", response_model=ShotImageGenerateResponse, summary="生成分镜头图片")
 async def generate_shot_image(
-    analysis_db_id: int,
+    analysis_id: str,
     shot_id: int,
     request: ShotImageGenerateRequest = None
 ):
@@ -1108,12 +1200,15 @@ async def generate_shot_image(
     使用 image_prompt 提示词调用 seedream 即梦4.5 进行图生图。
     如果没有找到角色参考图，则使用文生图。
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **shot_id**: 镜头ID
     - **size**: 图像分辨率 (2K 或 4K，默认 2K)
     - **aspect_ratio**: 宽高比 (默认 16:9 横屏)
     - **use_character_reference**: 是否使用角色图片作为参考 (默认 True)
     """
+    # 转换 analysis_id 为 analysis_db_id
+    analysis_db_id = await get_analysis_db_id(analysis_id)
+    
     # 解析请求参数
     size = "2K"
     aspect_ratio = "16:9"
@@ -1164,9 +1259,9 @@ async def generate_shot_image(
     )
 
 
-@router.post("/{analysis_db_id}/shots/batch-generate", response_model=BatchShotImageGenerateResponse, summary="批量生成分镜头图片")
+@router.post("/{analysis_id}/shots/batch-generate", response_model=BatchShotImageGenerateResponse, summary="批量生成分镜头图片")
 async def batch_generate_shot_images(
-    analysis_db_id: int,
+    analysis_id: str,
     request: BatchShotImageGenerateRequest
 ):
     """
@@ -1174,7 +1269,7 @@ async def batch_generate_shot_images(
     
     支持并发控制，可以指定镜头ID列表或场景ID列表进行批量生成。
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **shot_ids**: 指定要生成的镜头ID列表（可选）
     - **scene_ids**: 指定场景ID，生成该场景所有镜头（可选）
     - **pending_only**: 是否只处理 pending 状态的镜头（默认 True）
@@ -1188,6 +1283,9 @@ async def batch_generate_shot_images(
     from backend.models.analysis_db import (
         StoryboardShot, StoryboardScene, get_database
     )
+    
+    # 转换 analysis_id 为 analysis_db_id
+    analysis_db_id = await get_analysis_db_id(analysis_id)
     
     try:
         # 1. 获取要处理的镜头列表
@@ -1321,8 +1419,8 @@ async def batch_generate_shot_images(
         raise HTTPException(status_code=500, detail=f"批量生成失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}/pending/characters", response_model=PendingItemsResponse, summary="获取待绘画角色")
-async def get_pending_characters(analysis_db_id: int):
+@router.get("/{analysis_id}/pending/characters", response_model=PendingItemsResponse, summary="获取待绘画角色")
+async def get_pending_characters(analysis_id: str):
     """
     获取待绘画的角色列表
     
@@ -1331,18 +1429,21 @@ async def get_pending_characters(analysis_db_id: int):
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
         items = service.get_pending_characters(analysis_db_id)
         return PendingItemsResponse(
             success=True,
             items=items,
             count=len(items)
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}/pending/scenes", response_model=PendingItemsResponse, summary="获取待绘画场景")
-async def get_pending_scenes(analysis_db_id: int):
+@router.get("/{analysis_id}/pending/scenes", response_model=PendingItemsResponse, summary="获取待绘画场景")
+async def get_pending_scenes(analysis_id: str):
     """
     获取待绘画的场景列表
     
@@ -1351,18 +1452,21 @@ async def get_pending_scenes(analysis_db_id: int):
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
         items = service.get_pending_scenes(analysis_db_id)
         return PendingItemsResponse(
             success=True,
             items=items,
             count=len(items)
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}/pending/shots", response_model=PendingItemsResponse, summary="获取待绘画镜头")
-async def get_pending_shots(analysis_db_id: int):
+@router.get("/{analysis_id}/pending/shots", response_model=PendingItemsResponse, summary="获取待绘画镜头")
+async def get_pending_shots(analysis_id: str):
     """
     获取待绘画的镜头列表
     
@@ -1371,18 +1475,21 @@ async def get_pending_shots(analysis_db_id: int):
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
         items = service.get_pending_shots(analysis_db_id)
         return PendingItemsResponse(
             success=True,
             items=items,
             count=len(items)
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}/export", response_model=AnalysisDetailResponse, summary="导出完整分析数据")
-async def export_analysis(analysis_db_id: int):
+@router.get("/{analysis_id}/export", response_model=AnalysisDetailResponse, summary="导出完整分析数据")
+async def export_analysis(analysis_id: str):
     """
     导出完整分析数据
     
@@ -1391,6 +1498,8 @@ async def export_analysis(analysis_db_id: int):
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
         # 获取基础信息
         data = service.get_analysis_detail(analysis_db_id)
         if not data:
@@ -1410,9 +1519,9 @@ async def export_analysis(analysis_db_id: int):
 
 # ============ 分镜头图片历史记录 API ============
 
-@router.get("/{analysis_db_id}/shots/{shot_id}/history", response_model=ShotImageHistoryResponse, summary="获取镜头图片历史")
+@router.get("/{analysis_id}/shots/{shot_id}/history", response_model=ShotImageHistoryResponse, summary="获取镜头图片历史")
 async def get_shot_image_history(
-    analysis_db_id: int,
+    analysis_id: str,
     shot_id: int,
     include_deleted: bool = Query(False, description="是否包含已删除的版本")
 ):
@@ -1421,13 +1530,15 @@ async def get_shot_image_history(
     
     返回按版本号降序排列的历史记录列表，包含每个版本的详细信息。
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **shot_id**: 镜头ID
     - **include_deleted**: 是否包含已删除的版本（默认 False）
     """
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
         # 验证镜头是否存在且属于该分析记录
         from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
         
@@ -1466,22 +1577,24 @@ async def get_shot_image_history(
         raise HTTPException(status_code=500, detail=f"获取历史记录失败: {str(e)}")
 
 
-@router.get("/{analysis_db_id}/shots/{shot_id}/history/{version}", response_model=ShotImageVersionDetailResponse, summary="获取指定版本详情")
+@router.get("/{analysis_id}/shots/{shot_id}/history/{version}", response_model=ShotImageVersionDetailResponse, summary="获取指定版本详情")
 async def get_shot_image_version(
-    analysis_db_id: int,
+    analysis_id: str,
     shot_id: int,
     version: int
 ):
     """
     获取镜头指定版本的详细信息
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **shot_id**: 镜头ID
     - **version**: 版本号
     """
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
         # 验证镜头归属
         from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
         
@@ -1519,9 +1632,9 @@ async def get_shot_image_version(
         raise HTTPException(status_code=500, detail=f"获取版本详情失败: {str(e)}")
 
 
-@router.post("/{analysis_db_id}/shots/{shot_id}/history/{version}/set-current", response_model=VersionOperationResponse, summary="设置当前版本")
+@router.post("/{analysis_id}/shots/{shot_id}/history/{version}/set-current", response_model=VersionOperationResponse, summary="设置当前版本")
 async def set_shot_image_current_version(
-    analysis_db_id: int,
+    analysis_id: str,
     shot_id: int,
     version: int
 ):
@@ -1531,13 +1644,15 @@ async def set_shot_image_current_version(
     此操作会同时更新 storyboard_shots 表中的图片信息，
     使得前端显示和使用指定版本的图片。
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **shot_id**: 镜头ID
     - **version**: 要设置的版本号
     """
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
         # 验证镜头归属
         from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
         
@@ -1577,9 +1692,9 @@ async def set_shot_image_current_version(
         raise HTTPException(status_code=500, detail=f"设置当前版本失败: {str(e)}")
 
 
-@router.delete("/{analysis_db_id}/shots/{shot_id}/history/{version}", response_model=VersionOperationResponse, summary="删除指定版本")
+@router.delete("/{analysis_id}/shots/{shot_id}/history/{version}", response_model=VersionOperationResponse, summary="删除指定版本")
 async def delete_shot_image_version(
-    analysis_db_id: int,
+    analysis_id: str,
     shot_id: int,
     version: int,
     hard_delete: bool = Query(False, description="是否硬删除（从数据库完全移除）")
@@ -1592,7 +1707,7 @@ async def delete_shot_image_version(
     
     **注意**: 不能删除当前正在使用的版本，请先切换到其他版本。
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **shot_id**: 镜头ID
     - **version**: 要删除的版本号
     - **hard_delete**: 是否硬删除（默认 False）
@@ -1600,6 +1715,8 @@ async def delete_shot_image_version(
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
         # 验证镜头归属
         from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
         
@@ -1645,9 +1762,9 @@ async def delete_shot_image_version(
         raise HTTPException(status_code=500, detail=f"删除版本失败: {str(e)}")
 
 
-@router.put("/{analysis_db_id}/shots/{shot_id}/history/{version}/note", response_model=VersionOperationResponse, summary="更新版本备注")
+@router.put("/{analysis_id}/shots/{shot_id}/history/{version}/note", response_model=VersionOperationResponse, summary="更新版本备注")
 async def update_shot_image_version_note(
-    analysis_db_id: int,
+    analysis_id: str,
     shot_id: int,
     version: int,
     request: UpdateVersionNoteRequest
@@ -1657,7 +1774,7 @@ async def update_shot_image_version_note(
     
     可用于标记重要版本或添加说明。
     
-    - **analysis_db_id**: 分析记录ID
+    - **analysis_id**: 分析记录UUID
     - **shot_id**: 镜头ID
     - **version**: 版本号
     - **note**: 备注内容
@@ -1665,6 +1782,8 @@ async def update_shot_image_version_note(
     service = get_import_service()
     
     try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
         # 验证镜头归属
         from backend.models.analysis_db import StoryboardShot, StoryboardScene, get_database
         
