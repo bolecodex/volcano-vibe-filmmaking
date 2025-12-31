@@ -34,7 +34,6 @@ import type { ExecutionRecordSummary } from '@/types/novelAnalyzer';
 
 // 功能按钮配置
 const featureButtons = [
-  { icon: BookOpen, label: '小说分析', path: '/novel-analyzer', highlight: true },
   { icon: Droplet, label: '图片去水印' },
   { icon: Film, label: '视频去水印' },
   { icon: Download, label: '视频提取' },
@@ -206,7 +205,7 @@ export default function HomePage() {
             onClick={() => navigate('/novel-analyzer')}
             className="w-full py-10 rounded-xl relative overflow-hidden group"
             style={{
-              background: 'linear-gradient(135deg, #0ea5e9 0%, #06b6d4 25%, #14b8a6 50%, #10b981 75%, #22c55e 100%)',
+              background: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 25%, #d946ef 50%, #ec4899 75%, #f472b6 100%)',
             }}
           >
             <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
@@ -216,9 +215,9 @@ export default function HomePage() {
 
             <div className="relative flex items-center justify-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                <BookOpen size={20} className="text-white" />
+                <Play size={20} className="text-white" />
               </div>
-              <span className="text-xl font-medium text-white">开始小说分析</span>
+              <span className="text-xl font-medium text-white">创建草稿</span>
             </div>
           </motion.button>
         </div>
@@ -240,13 +239,13 @@ export default function HomePage() {
                     : 'bg-[#2a2a2e] border-white/[0.06] group-hover:border-white/[0.15] group-hover:bg-[#333338]'
                   }`}>
                   <btn.icon size={20} className={`transition-colors ${btn.highlight
-                      ? 'text-cyan-400 group-hover:text-cyan-300'
-                      : 'text-gray-400 group-hover:text-white'
+                    ? 'text-cyan-400 group-hover:text-cyan-300'
+                    : 'text-gray-400 group-hover:text-white'
                     }`} />
                 </div>
                 <span className={`text-xs whitespace-nowrap transition-colors ${btn.highlight
-                    ? 'text-cyan-400/80 group-hover:text-cyan-300'
-                    : 'text-gray-500 group-hover:text-gray-300'
+                  ? 'text-cyan-400/80 group-hover:text-cyan-300'
+                  : 'text-gray-500 group-hover:text-gray-300'
                   }`}>
                   {btn.label}
                 </span>
@@ -260,17 +259,8 @@ export default function HomePage() {
           {/* 标题栏 */}
           <div className="flex items-center justify-between pb-4 flex-shrink-0">
             <div className="flex items-center gap-3">
-              <h2 className="text-sm font-medium text-white">分析记录</h2>
+              <h2 className="text-sm font-medium text-white">草稿列表</h2>
               <span className="text-sm text-gray-500">({filteredExecutions.length})</span>
-              <label className="flex items-center gap-2 text-xs text-gray-500 ml-2">
-                <input
-                  type="checkbox"
-                  checked={includeCompleted}
-                  onChange={(e) => setIncludeCompleted(e.target.checked)}
-                  className="w-3 h-3 rounded bg-white/10 border-white/20 text-cyan-400"
-                />
-                包含已完成
-              </label>
             </div>
 
             {/* 工具栏 */}
@@ -445,13 +435,13 @@ export default function HomePage() {
                     <FolderOpen size={32} className="text-gray-600" />
                   </div>
                   <p className="text-gray-500 text-sm">
-                    {searchQuery ? '没有找到匹配的记录' : '暂无分析记录，开始分析吧'}
+                    {searchQuery ? '没有找到匹配的记录' : '暂无草稿，开始创建吧'}
                   </p>
                   <button
                     onClick={() => navigate('/novel-analyzer')}
-                    className="mt-4 px-4 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 text-sm rounded-lg transition-all"
+                    className="mt-4 px-4 py-2 bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 text-sm rounded-lg transition-all"
                   >
-                    开始分析
+                    创建草稿
                   </button>
                 </div>
               ) : viewMode === 'grid' ? (
@@ -667,13 +657,12 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
             {['phase1', 'phase2', 'phase3', 'phase4'].map((phase) => (
               <div
                 key={phase}
-                className={`h-1 flex-1 rounded-full ${
-                  execution.completed_phases.includes(phase)
+                className={`h-1 flex-1 rounded-full ${execution.completed_phases.includes(phase)
                     ? 'bg-emerald-400'
                     : execution.current_phase === phase
-                    ? 'bg-amber-400'
-                    : 'bg-white/10'
-                }`}
+                      ? 'bg-amber-400'
+                      : 'bg-white/10'
+                  }`}
               />
             ))}
           </div>
@@ -760,13 +749,12 @@ function ExecutionListItem({ execution, onClick, onResume, onDelete }: Execution
         {['phase1', 'phase2', 'phase3', 'phase4'].map((phase) => (
           <div
             key={phase}
-            className={`h-1.5 flex-1 rounded-full ${
-              execution.completed_phases.includes(phase)
+            className={`h-1.5 flex-1 rounded-full ${execution.completed_phases.includes(phase)
                 ? 'bg-emerald-400'
                 : execution.current_phase === phase
-                ? 'bg-amber-400'
-                : 'bg-white/10'
-            }`}
+                  ? 'bg-amber-400'
+                  : 'bg-white/10'
+              }`}
           />
         ))}
       </div>

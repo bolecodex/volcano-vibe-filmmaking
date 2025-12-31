@@ -3,24 +3,136 @@
   "msg": "操作成功",
   "data": [
     {
-      "elementId": "3131073066182599442",
+      "elementId": "8992232617402190149",
       "elementType": "CHARACTER",
       "transStatus": "PENDING",
-      "transId": "4176330389299617090",
+      "transId": "8564948898106660819",
       "elementUrl": "",
       "elementCtx": {
-        "name": "小明",
-        "tone": "充满好奇心的热血少年",
-        "style": "日漫异世界",
+        "name": "小不点",
+        "tone": "憨态可掬的懵懂小顽童",
+        "style": "宫崎骏",
         "gender": "男性",
         "images": {
           "frontPath": ""
         },
-        "prompt": "日漫异世界。全景，正面拍摄，男性，青少年，亚洲人，短发，黑色发色。服饰穿搭：浅亚麻色连帽短斗篷，内搭米白色粗麻布衬衫，深棕色工装长裤，磨旧牛皮短靴，腰间系着皮质工具包。其他：眼神明亮充满好奇，脸颊带着少年的青涩，身形挺拔。姿态：站立。简单背景。",
-        "ageGroup": "青少年",
+        "prompt": "宫崎骏。全景，正面拍摄，男性，儿童，亚洲人，短发，黑色发色。服饰穿搭：围着柔软的浅棕色兽皮肚兜。其他：白嫩如白瓷娃娃，大眼睛乌溜溜转动，嘴角残留奶渍，动作歪歪扭扭憨态可掬。姿态：站立。简单背景。",
+        "ageGroup": "儿童",
         "sourceId": 0,
         "sourceType": 0,
         "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "1035072479566818172",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "7424940495837784461",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "晨练指导教头",
+        "tone": "严肃认真的锻体教头",
+        "style": "宫崎骏",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "宫崎骏。全景，正面拍摄，男性，中年，亚洲人，披散长发，黑色发色。服饰穿搭：贴身剪裁的深棕色兽皮衣。其他：古铜色皮肤肌体强健如虎豹，眼眸炯炯有神，神色严肃威严。姿态：站立。简单背景。",
+        "ageGroup": "中年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "7705679342536587563",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "7082093545975474964",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "石云峰",
+        "tone": "和蔼慈祥的老族长",
+        "style": "宫崎骏",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "宫崎骏。全景，正面拍摄，男性，老年，亚洲人，须发皆白，白色发色。服饰穿搭：粗布拼接兽皮的宽松长袍。其他：脸上带着岁月皱纹，精气神充足，笑容和蔼可亲。姿态：站立。简单背景。",
+        "ageGroup": "老年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "4078443295809645006",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "3635995141726086396",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "石林虎",
+        "tone": "坚毅可靠的狩猎头领",
+        "style": "宫崎骏",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "宫崎骏。全景，正面拍摄，男性，青年，亚洲人，短发，黑色发色。服饰穿搭：下半身围着深褐色兽皮战裙，上半身赤裸。其他：两米多高如人熊般壮硕，古铜色肌肉如蛇蟒游动，背着三百余斤阔剑神色坚毅。姿态：站立。简单背景。",
+        "ageGroup": "青年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "8888596619887813680",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "4429444359089877177",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "五色雀",
+        "tone": "灵动小巧的彩雀",
+        "style": "宫崎骏",
+        "gender": "无",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "宫崎骏。全景，正面拍摄，无性别，无年龄，禽鸟，彩羽，五色羽毛。服饰穿搭：无。其他：灵动小巧，蹦跳轻盈惹人追逐。姿态：站立。简单背景。",
+        "ageGroup": "无",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "creature",
         "imageSourceType": 0,
         "dramaCharacterId": 0,
         "dramaCharacterImageId": 0,
