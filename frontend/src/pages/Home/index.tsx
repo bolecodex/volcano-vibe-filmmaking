@@ -28,6 +28,7 @@ import {
 import TopBar from '@/components/TopBar';
 import StatusBar from '@/components/StatusBar';
 import CreateProjectModal from '@/components/CreateProjectModal';
+import CreateDraftModal from '@/components/CreateDraftModal';
 import SettingsModal from '@/components/SettingsModal';
 import { api } from '@/services/api';
 import type { ExecutionRecordSummary } from '@/types/novelAnalyzer';
@@ -47,10 +48,11 @@ type SortOrder = 'asc' | 'desc';
 export default function HomePage() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [executions, setExecutions] = useState<ExecutionRecordSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateDraftModal, setShowCreateDraftModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showCleanupModal, setShowCleanupModal] = useState(false);
   const [includeCompleted, setIncludeCompleted] = useState(true);
@@ -202,7 +204,7 @@ export default function HomePage() {
           <motion.button
             whileHover={{ scale: 1.005 }}
             whileTap={{ scale: 0.995 }}
-            onClick={() => navigate('/novel-analyzer')}
+            onClick={() => setShowCreateDraftModal(true)}
             className="w-full py-10 rounded-xl relative overflow-hidden group"
             style={{
               background: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 25%, #d946ef 50%, #ec4899 75%, #f472b6 100%)',
@@ -498,6 +500,14 @@ export default function HomePage() {
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {showCreateDraftModal && (
+          <CreateDraftModal
+            onClose={() => setShowCreateDraftModal(false)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* 清理弹窗 */}
       <AnimatePresence>
         {showCleanupModal && (
@@ -622,7 +632,6 @@ interface ExecutionItemProps {
 }
 
 function ExecutionGridItem({ execution, onClick, onResume, onDelete }: ExecutionItemProps) {
-  const status = getStatusInfo(execution);
   const fileName = getFileName(execution.source_file);
   // 优先显示故事标题，如果没有则显示文件名
   const displayTitle = execution.story_title || fileName;
@@ -636,12 +645,6 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
     >
       <div className="aspect-[4/3] rounded-lg bg-gradient-to-br from-slate-800 to-slate-900 mb-2 overflow-hidden relative
                     border border-white/[0.06] group-hover:border-cyan-500/30 transition-all">
-        {/* 状态图标 */}
-        <div className={`absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full 
-                        bg-black/40 backdrop-blur-sm ${status.color}`}>
-          {status.icon}
-        </div>
-
         {/* 故事概要（如果有） */}
         {execution.story_summary && (
           <div className="absolute inset-0 p-3 flex items-center justify-center">
@@ -651,27 +654,10 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
           </div>
         )}
 
-        {/* 阶段进度 */}
-        <div className="absolute bottom-2 left-2 right-2">
-          <div className="flex gap-1">
-            {['phase1', 'phase2', 'phase3', 'phase4'].map((phase) => (
-              <div
-                key={phase}
-                className={`h-1 flex-1 rounded-full ${execution.completed_phases.includes(phase)
-                    ? 'bg-emerald-400'
-                    : execution.current_phase === phase
-                      ? 'bg-amber-400'
-                      : 'bg-white/10'
-                  }`}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* 悬浮操作 */}
-        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 
-                       flex items-center justify-center gap-2 transition-all">
-          {!execution.is_completed && !execution.error && (
+        {/* 悬浮时显示恢复按钮（如果需要） */}
+        {!execution.is_completed && !execution.error && (
+          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 
+                         flex items-center justify-center transition-all">
             <button
               onClick={onResume}
               className="p-2 bg-cyan-500 hover:bg-cyan-400 text-white rounded-full transition-all"
@@ -679,24 +665,29 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
             >
               <Play size={16} />
             </button>
-          )}
-          <button
-            onClick={onDelete}
-            className="p-2 bg-red-500/80 hover:bg-red-500 text-white rounded-full transition-all"
-            title="删除"
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
-      <div>
-        <h3 className="text-xs text-gray-300 truncate group-hover:text-white transition-colors">
-          {displayTitle}
-        </h3>
-        <p className="text-[10px] text-gray-600 mt-0.5">
-          {formatTime(execution.updated_at)}
-        </p>
+      {/* 标题区域 */}
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0">
+          <h3 className="text-xs text-gray-300 truncate group-hover:text-white transition-colors">
+            {displayTitle}
+          </h3>
+          <p className="text-[10px] text-gray-600 mt-0.5">
+            {formatTime(execution.updated_at)}
+          </p>
+        </div>
+        {/* 删除按钮 - 悬浮时显示 */}
+        <button
+          onClick={onDelete}
+          className="flex-shrink-0 p-1.5 text-red-400/0 group-hover:text-red-400/70 
+                    hover:!text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
+          title="删除"
+        >
+          <Trash2 size={14} />
+        </button>
       </div>
     </motion.div>
   );
@@ -750,10 +741,10 @@ function ExecutionListItem({ execution, onClick, onResume, onDelete }: Execution
           <div
             key={phase}
             className={`h-1.5 flex-1 rounded-full ${execution.completed_phases.includes(phase)
-                ? 'bg-emerald-400'
-                : execution.current_phase === phase
-                  ? 'bg-amber-400'
-                  : 'bg-white/10'
+              ? 'bg-emerald-400'
+              : execution.current_phase === phase
+                ? 'bg-amber-400'
+                : 'bg-white/10'
               }`}
           />
         ))}

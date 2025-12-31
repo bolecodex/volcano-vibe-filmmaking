@@ -7,7 +7,7 @@
  * - 简洁的日志输出模式
  */
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '@/services/api';
 import type {
     NovelAnalysisResult,
@@ -132,10 +132,21 @@ const ExpandableDetail: React.FC<ExpandableDetailProps> = ({ title, icon, childr
 // ========== 主页面组件 ==========
 const NovelAnalyzerPage: React.FC = () => {
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const urlTaskId = searchParams.get('taskId');
+
     const [pageState, setPageState] = useState<PageState>('input');
     const [taskId, setTaskId] = useState<string>('');
     const [result, setResult] = useState<NovelAnalysisResult | null>(null);
     const [error, setError] = useState<string>('');
+
+    // 如果从URL获取到 taskId，直接进入 progress 状态
+    useEffect(() => {
+        if (urlTaskId) {
+            setTaskId(urlTaskId);
+            setPageState('progress');
+        }
+    }, [urlTaskId]);
 
     const handleAnalysisStart = (id: string) => {
         setTaskId(id);
@@ -469,9 +480,9 @@ const AnalysisProgressPanel: React.FC<AnalysisProgressPanelProps> = ({
                         <div
                             key={i}
                             className={`py-0.5 ${log.type === 'success' ? 'text-emerald-400' :
-                                    log.type === 'error' ? 'text-red-400' :
-                                        log.type === 'loading' ? 'text-white/60' :
-                                            'text-white/50'
+                                log.type === 'error' ? 'text-red-400' :
+                                    log.type === 'loading' ? 'text-white/60' :
+                                        'text-white/50'
                                 }`}
                         >
                             <span className="text-white/30">[{log.time}]</span> {log.message}
