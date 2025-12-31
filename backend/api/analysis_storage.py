@@ -4,8 +4,11 @@
 提供分析结果的导入、查询、更新、删除等接口
 基于 docs/novel_analysis_sqlite_design.md 设计文档实现
 """
+import json
+import asyncio
 from typing import Optional, Dict, Any, List
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Body
 from pydantic import BaseModel, Field
@@ -16,6 +19,11 @@ from backend.services.analysis_import import (
     DuplicateImportError,
     AnalysisImportError
 )
+
+# 导入图像生成工具
+import sys
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+from agents.image_tools import seedream_text_to_image
 
 
 router = APIRouter()
@@ -106,6 +114,39 @@ class PendingItemsResponse(BaseModel):
     success: bool
     items: List[Dict[str, Any]]
     count: int
+
+
+class CharacterImageGenerateRequest(BaseModel):
+    """角色图片生成请求"""
+    size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
+
+
+class CharacterImageGenerateResponse(BaseModel):
+    """角色图片生成响应"""
+    success: bool
+    message: str
+    character_id: Optional[int] = None
+    character_name: Optional[str] = None
+    image_url: Optional[str] = None
+    image_path: Optional[str] = None
+    error: Optional[str] = None
+
+
+class SceneImageGenerateRequest(BaseModel):
+    """场景图片生成请求"""
+    size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
+    aspect_ratio: str = Field(default="16:9", description="宽高比: 16:9(横屏), 9:16(竖屏), 1:1(正方形), 4:3, 3:4")
+
+
+class SceneImageGenerateResponse(BaseModel):
+    """场景图片生成响应"""
+    success: bool
+    message: str
+    scene_id: Optional[int] = None
+    scene_name: Optional[str] = None
+    image_url: Optional[str] = None
+    image_path: Optional[str] = None
+    error: Optional[str] = None
 
 
 # ============ API 路由 ============
@@ -378,6 +419,289 @@ async def update_shot_image(
         raise HTTPException(status_code=500, detail=f"更新失败: {str(e)}")
 
 
+@router.post("/{analysis_db_id}/characters/{char_id}/generate-image", response_model=CharacterImageGenerateResponse, summary="生成角色图片")
+async def generate_character_image(
+    analysis_db_id: int,
+    char_id: int,
+    request: CharacterImageGenerateRequest = None
+):
+    """
+    为角色生成图片
+    
+    使用角色的 prompt 提示词调用 seedream 即梦4.5 进行图像生成。
+    生成完成后自动保存到本地并更新数据库。
+    
+    - **analysis_db_id**: 分析记录ID
+    - **char_id**: 角色ID
+    - **size**: 图像分辨率 (2K 或 4K，默认 2K)
+    
+    固定使用 3:4 宽高比（适合人物肖像）
+    """
+    service = get_import_service()
+    
+    try:
+        # 1. 获取角色信息
+        from backend.models.analysis_db import Character, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            character = session.query(Character).filter(
+                Character.id == char_id,
+                Character.analysis_id == analysis_db_id
+            ).first()
+            
+            if not character:
+                raise HTTPException(status_code=404, detail=f"角色不存在: char_id={char_id}")
+            
+            if not character.prompt:
+                raise HTTPException(status_code=400, detail=f"角色 '{character.name}' 没有绘画提示词(prompt)")
+            
+            char_name = character.name
+            char_prompt = character.prompt
+            
+        finally:
+            session.close()
+        
+        # 2. 更新状态为 generating
+        service.update_character_image(
+            character_id=char_id,
+            image_status='generating'
+        )
+        
+        # 3. 确定保存路径
+        # 保存到 output/character_images/{analysis_db_id}/ 目录
+        output_base = Path(__file__).parent.parent.parent / "output" / "character_images" / str(analysis_db_id)
+        output_base.mkdir(parents=True, exist_ok=True)
+        
+        # 4. 调用图像生成工具
+        size = "2K"
+        if request and request.size:
+            size = request.size
+        
+        # 文件名前缀使用 char_{id}_{name}_{timestamp}，避免覆盖
+        safe_name = "".join(c if c.isalnum() or c in ('_', '-') else '_' for c in char_name)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename_prefix = f"char_{char_id}_{safe_name}_{timestamp}"
+        
+        # 在线程池中执行图像生成（因为它是同步的）
+        result_json = await asyncio.to_thread(
+            seedream_text_to_image.invoke,
+            {
+                "prompt": char_prompt,
+                "size": size,
+                "aspect_ratio": "3:4",
+                "save_path": str(output_base),
+                "filename_prefix": filename_prefix,
+            }
+        )
+        
+        # 5. 解析结果
+        result = json.loads(result_json)
+        
+        if not result.get("success"):
+            # 生成失败
+            service.update_character_image(
+                character_id=char_id,
+                image_status='failed',
+                generation_params={"error": result.get("error")}
+            )
+            return CharacterImageGenerateResponse(
+                success=False,
+                message="图片生成失败",
+                character_id=char_id,
+                character_name=char_name,
+                error=result.get("error")
+            )
+        
+        # 6. 获取生成结果
+        urls = result.get("urls", [])
+        files = result.get("files", [])
+        
+        image_url = urls[0] if urls else None
+        image_path = files[0] if files else None
+        
+        # 7. 更新数据库
+        service.update_character_image(
+            character_id=char_id,
+            image_status='completed',
+            image_url=image_url,
+            image_path=image_path,
+            generation_params={
+                "size": size,
+                "aspect_ratio": "3:4",
+                "prompt": char_prompt
+            }
+        )
+        
+        return CharacterImageGenerateResponse(
+            success=True,
+            message=f"角色 '{char_name}' 图片生成成功",
+            character_id=char_id,
+            character_name=char_name,
+            image_url=image_url,
+            image_path=image_path
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        # 发生错误时更新状态
+        try:
+            service.update_character_image(
+                character_id=char_id,
+                image_status='failed',
+                generation_params={"error": str(e)}
+            )
+        except:
+            pass
+        raise HTTPException(status_code=500, detail=f"生成图片失败: {str(e)}")
+
+
+@router.post("/{analysis_db_id}/scenes/{scene_id}/generate-image", response_model=SceneImageGenerateResponse, summary="生成场景图片")
+async def generate_scene_image(
+    analysis_db_id: int,
+    scene_id: int,
+    request: SceneImageGenerateRequest = None
+):
+    """
+    为场景生成图片
+    
+    使用场景的 prompt 提示词调用 seedream 即梦4.5 进行图像生成。
+    生成完成后自动保存到本地并更新数据库。
+    
+    - **analysis_db_id**: 分析记录ID
+    - **scene_id**: 场景ID
+    - **size**: 图像分辨率 (2K 或 4K，默认 2K)
+    - **aspect_ratio**: 宽高比 (默认 16:9 横屏，适合场景)
+    """
+    service = get_import_service()
+    
+    try:
+        # 1. 获取场景信息
+        from backend.models.analysis_db import Scene, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            scene = session.query(Scene).filter(
+                Scene.id == scene_id,
+                Scene.analysis_id == analysis_db_id
+            ).first()
+            
+            if not scene:
+                raise HTTPException(status_code=404, detail=f"场景不存在: scene_id={scene_id}")
+            
+            if not scene.prompt:
+                raise HTTPException(status_code=400, detail=f"场景 '{scene.name}' 没有绘画提示词(prompt)")
+            
+            scene_name = scene.name
+            scene_prompt = scene.prompt
+            
+        finally:
+            session.close()
+        
+        # 2. 更新状态为 generating
+        service.update_scene_image(
+            scene_id=scene_id,
+            image_status='generating'
+        )
+        
+        # 3. 确定保存路径
+        # 保存到 output/scene_images/{analysis_db_id}/ 目录
+        output_base = Path(__file__).parent.parent.parent / "output" / "scene_images" / str(analysis_db_id)
+        output_base.mkdir(parents=True, exist_ok=True)
+        
+        # 4. 调用图像生成工具
+        size = "2K"
+        aspect_ratio = "16:9"
+        if request:
+            if request.size:
+                size = request.size
+            if request.aspect_ratio:
+                aspect_ratio = request.aspect_ratio
+        
+        # 文件名前缀使用 scene_{id}_{name}_{timestamp}，避免覆盖
+        safe_name = "".join(c if c.isalnum() or c in ('_', '-') else '_' for c in scene_name)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename_prefix = f"scene_{scene_id}_{safe_name}_{timestamp}"
+        
+        # 在线程池中执行图像生成（因为它是同步的）
+        result_json = await asyncio.to_thread(
+            seedream_text_to_image.invoke,
+            {
+                "prompt": scene_prompt,
+                "size": size,
+                "aspect_ratio": aspect_ratio,
+                "save_path": str(output_base),
+                "filename_prefix": filename_prefix,
+            }
+        )
+        
+        # 5. 解析结果
+        result = json.loads(result_json)
+        
+        if not result.get("success"):
+            # 生成失败
+            service.update_scene_image(
+                scene_id=scene_id,
+                image_status='failed',
+                generation_params={"error": result.get("error")}
+            )
+            return SceneImageGenerateResponse(
+                success=False,
+                message="图片生成失败",
+                scene_id=scene_id,
+                scene_name=scene_name,
+                error=result.get("error")
+            )
+        
+        # 6. 获取生成结果
+        urls = result.get("urls", [])
+        files = result.get("files", [])
+        
+        image_url = urls[0] if urls else None
+        image_path = files[0] if files else None
+        
+        # 7. 更新数据库
+        service.update_scene_image(
+            scene_id=scene_id,
+            image_status='completed',
+            image_url=image_url,
+            image_path=image_path,
+            generation_params={
+                "size": size,
+                "aspect_ratio": aspect_ratio,
+                "prompt": scene_prompt
+            }
+        )
+        
+        return SceneImageGenerateResponse(
+            success=True,
+            message=f"场景 '{scene_name}' 图片生成成功",
+            scene_id=scene_id,
+            scene_name=scene_name,
+            image_url=image_url,
+            image_path=image_path
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        # 发生错误时更新状态
+        try:
+            service.update_scene_image(
+                scene_id=scene_id,
+                image_status='failed',
+                generation_params={"error": str(e)}
+            )
+        except:
+            pass
+        raise HTTPException(status_code=500, detail=f"生成图片失败: {str(e)}")
+
+
 @router.get("/{analysis_db_id}/pending/characters", response_model=PendingItemsResponse, summary="获取待绘画角色")
 async def get_pending_characters(analysis_db_id: int):
     """
@@ -389,6 +713,26 @@ async def get_pending_characters(analysis_db_id: int):
     
     try:
         items = service.get_pending_characters(analysis_db_id)
+        return PendingItemsResponse(
+            success=True,
+            items=items,
+            count=len(items)
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
+
+
+@router.get("/{analysis_db_id}/pending/scenes", response_model=PendingItemsResponse, summary="获取待绘画场景")
+async def get_pending_scenes(analysis_db_id: int):
+    """
+    获取待绘画的场景列表
+    
+    返回 image_status 为 pending 的所有场景
+    """
+    service = get_import_service()
+    
+    try:
+        items = service.get_pending_scenes(analysis_db_id)
         return PendingItemsResponse(
             success=True,
             items=items,

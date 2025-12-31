@@ -970,6 +970,51 @@ class AnalysisImportService:
         finally:
             session.close()
     
+    def update_scene_image(
+        self,
+        scene_id: int,
+        image_status: str,
+        image_url: Optional[str] = None,
+        image_path: Optional[str] = None,
+        generation_params: Optional[Dict] = None
+    ) -> bool:
+        """
+        更新场景图片信息
+        
+        Args:
+            scene_id: 场景记录ID
+            image_status: 图片状态
+            image_url: 图片URL
+            image_path: 本地路径
+            generation_params: 生成参数
+            
+        Returns:
+            是否更新成功
+        """
+        session = self.db.get_session()
+        try:
+            scene = session.query(Scene).filter(Scene.id == scene_id).first()
+            if not scene:
+                return False
+            
+            scene.image_status = image_status
+            if image_url:
+                scene.image_url = image_url
+            if image_path:
+                scene.image_path = image_path
+            if generation_params:
+                scene.generation_params = json.dumps(generation_params, ensure_ascii=False)
+            if image_status == 'completed':
+                scene.generated_at = datetime.utcnow()
+            
+            session.commit()
+            return True
+        except Exception as e:
+            session.rollback()
+            raise AnalysisImportError(f"更新失败: {str(e)}")
+        finally:
+            session.close()
+    
     def get_pending_characters(self, analysis_db_id: int) -> List[Dict[str, Any]]:
         """获取待绘画的角色列表"""
         session = self.db.get_session()
@@ -1004,6 +1049,24 @@ class AnalysisImportService:
                 'image_prompt': s.image_prompt,
                 'shot_type': s.shot_type
             } for s in shots]
+        finally:
+            session.close()
+    
+    def get_pending_scenes(self, analysis_db_id: int) -> List[Dict[str, Any]]:
+        """获取待绘画的场景列表"""
+        session = self.db.get_session()
+        try:
+            scenes = session.query(Scene).filter(
+                Scene.analysis_id == analysis_db_id,
+                Scene.image_status == 'pending'
+            ).all()
+            
+            return [{
+                'id': s.id,
+                'name': s.name,
+                'prompt': s.prompt,
+                'style': s.style
+            } for s in scenes]
         finally:
             session.close()
 
