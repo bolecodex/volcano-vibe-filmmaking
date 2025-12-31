@@ -1,0 +1,58 @@
+{
+  "styles": [
+    {
+      "id": 1,
+      "name": "国风仙侠",
+      "description": "二次元国风仙侠风格（国漫赛璐璐+轻厚涂融合，干净利落线稿，边缘锐利清晰，柔和日光高键光，明快高饱和配色，高清细节）",
+      "image":"https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E5%9B%BD%E9%A3%8E%E4%BB%99%E4%BE%A0.jpg"
+    },
+    {
+      "id": 2,
+      "name": "日漫新海诚",
+      "description": "日漫新海诚风格（写实细腻的现代都市/自然背景，高细节背景刻画与干净线稿，通透空气感与远景雾化，天空与云层层次丰富，冷暖对比明显，体积光与逆光光晕、边缘高光，雨后湿地反光与散景光斑，电影级构图与景深，8k超高清，高质量）",
+      "image": "https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E6%97%A5%E6%BC%AB%E6%96%B0%E6%B5%B7%E8%AF%9A.jpg"
+    },
+    {
+      "id": 3,
+      "name": "宫崎骏",
+      "description": "宫崎骏风格（温暖柔和的色彩，细腻的场景描绘，充满想象力的奇幻元素，治愈系氛围）",
+      "image": "https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E5%AE%AB%E5%B4%8E%E9%AA%8F.jpg"
+    },
+    {
+      "id": 4,
+      "name": "赛璐璐",
+      "description": "赛璐璐风格（干净利落的线条，柔和的光影，明快的配色，适合表现清新可爱的画面）",
+      "image": "https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E8%B5%9B%E7%92%90%E7%92%90.jpg"
+    },
+    {
+      "id": 5,
+      "name": "奇幻卡通",
+      "description": "奇幻卡通风格（明亮高饱和配色，夸张想象力的奇幻元素，圆润造型与简洁线条，柔和体积光与梦幻氛围，童话感场景与轻松幽默气质，高清细节）",
+      "image": "https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E5%A5%87%E5%B9%BB%E5%8D%A1%E9%80%9A.jpg"
+    },
+    {
+      "id": 6,
+      "name": "日漫异世界",
+      "description": "日漫异世界风格（典型日系动画线稿与清晰描边，奇幻中世纪/魔法世界观，角色五官精致，发丝块面清晰，背景细腻但不喧宾夺主，冷暖对比光影，电影感构图，高清高质量）",
+      "image": "https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E6%97%A5%E6%BC%AB%E5%BC%82%E4%B8%96%E7%95%8C.jpg"
+    },
+    {
+      "id": 7,
+      "name": "韩漫都市",
+      "description": "韩漫都市风格（韩系网漫质感，线条干净利落，偏写实比例与精致妆发，柔和渐变上色与高光阴影塑形，时尚都市场景与灯光氛围，通透肤感与清晰质感，高清）",
+      "image": "https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E9%9F%A9%E6%BC%AB%E9%83%BD%E5%B8%82.jpg"
+    },
+    {
+      "id": 8,
+      "name": "都市动漫",
+      "description": "都市动漫风格（现代城市日常向二次元，干净线稿与清爽配色，柔和自然光与生活化场景细节，人物表情自然，画面明快、节奏轻松，轻电影感构图，高清细节）",
+      "image": "https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E9%83%BD%E5%B8%82%E5%8A%A8%E6%BC%AB.jpg"
+    },
+    {
+      "id": 9,
+      "name": "校园日漫",
+      "description": "校园日漫风格（日系动画风格，清新可爱的校园场景，梦幻光晕，圆润造型与简洁线条，明亮粉彩配色，人物表情自然，青春活力与轻松幽默氛围，高清）",
+      "image": "https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E6%A0%A1%E5%9B%AD%E6%97%A5%E6%BC%AB.jpg"
+    }
+  ]
+}

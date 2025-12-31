@@ -288,9 +288,12 @@ class StoryboardGenerator:
                 scene_number=scene_number,
                 episode_number=episode_number,
                 shot_type=frame_data.get("shot_type", "MS"),
-                camera_movement=frame_data.get("camera_movement", "静止"),
+                camera_movement=frame_data.get("camera_movement", "固定"),
                 movement_direction=frame_data.get("movement_direction", ""),
+                movement_motivation=frame_data.get("movement_motivation", ""),
                 camera_angle=frame_data.get("camera_angle", "平视"),
+                camera_position=frame_data.get("camera_position", "正面机位"),
+                composition=frame_data.get("composition", ""),
                 composition_notes=frame_data.get("composition_notes", ""),
                 visual_description=frame_data.get("visual_description", ""),
                 characters_in_frame=frame_data.get("characters_in_frame", []),
@@ -299,6 +302,7 @@ class StoryboardGenerator:
                 background_description=frame_data.get("background_description", ""),
                 lighting=frame_data.get("lighting", ""),
                 mood=frame_data.get("mood", ""),
+                voice_type=frame_data.get("voice_type", "角色"),
                 dialogue=frame_data.get("dialogue"),
                 dialogue_character=frame_data.get("dialogue_character"),
                 sound_effects=frame_data.get("sound_effects", []),
@@ -308,6 +312,11 @@ class StoryboardGenerator:
                 frame_type=frame_data.get("frame_type", "对话"),
                 notes=frame_data.get("notes"),
             )
+            # 处理子帧 (如果有)
+            if "sub_frames" in frame_data:
+                 from core.domain.storyboard import SubFrame
+                 frame.sub_frames = [SubFrame(**sf) for sf in frame_data["sub_frames"]]
+            
             frames.append(frame)
         
         # 创建场景分镜
@@ -346,11 +355,11 @@ class StoryboardGenerator:
         self.state.add_warning(f"LLM 响应解析失败，使用默认分镜")
         return {
             "frames": [{
-                "frame_number": 1,
-                "shot_type": "MS",
-                "camera_movement": "静止",
-                "camera_angle": "平视",
+                "frame_id": "S01-F01",
+                "frame_type": "建立镜头",
                 "visual_description": "场景默认画面",
+                "composition": "中景，平视，正面",
+                "camera_movement": "固定",
                 "duration": 2.0,
             }],
             "key_emotions": [],
@@ -607,27 +616,39 @@ class StoryboardGenerator:
                 # 生成帧表格
                 frames_rows = []
                 for frame in scene.frames:
-                    audio_info = ""
+                    # 1. 构图与运镜信息
+                    camera_mov = frame.camera_movement
+                    if hasattr(camera_mov, 'value'): # Handle enum if applicable
+                        camera_mov = camera_mov.value
+                        
+                    comp_cam_info = f"**构图**: {frame.composition}<br>**运镜**: {camera_mov}"
+                    if frame.movement_motivation:
+                        comp_cam_info += f"<br>*{frame.movement_motivation}*"
+                    
+                    # 2. 声音信息
+                    audio_info = "-"
                     if frame.dialogue:
-                        audio_info = f"{frame.dialogue_character}: {frame.dialogue[:20]}..."
+                        v_type = frame.voice_type if isinstance(frame.voice_type, str) else frame.voice_type.value
+                        audio_info = f"**{v_type}**: {frame.dialogue}"
+                    elif frame.voice_type == "旁白" or (hasattr(frame.voice_type, 'value') and frame.voice_type.value == "旁白"):
+                         audio_info = "**[旁白]** (无对白)"
                     elif frame.sound_effects:
                         audio_info = f"SE: {', '.join(frame.sound_effects[:2])}"
                     elif frame.music_note:
                         audio_info = f"BGM: {frame.music_note}"
-                    else:
-                        audio_info = "-"
-                    
-                    # 截断视觉描述
-                    visual_desc = frame.visual_description[:40] + "..." if len(frame.visual_description) > 40 else frame.visual_description
+                        
+                    # 3. 画面描述 (含子帧)
+                    visual_desc = frame.visual_description
+                    if frame.sub_frames:
+                        sub_info = "<br>".join([f"[{sf.time_range}] {sf.action}" for sf in frame.sub_frames])
+                        visual_desc += f"<br><br>**分段动作**:<br>{sub_info}"
                     
                     row = FRAME_TABLE_ROW.format(
-                        frame_number=frame.frame_number,
-                        shot_type=frame.shot_type,
-                        camera_movement=frame.camera_movement,
-                        camera_angle=frame.camera_angle,
-                        duration=frame.duration,
+                        frame_id=frame.frame_id,
                         visual_description=visual_desc,
+                        comp_cam_info=comp_cam_info,
                         audio_info=audio_info,
+                        duration=frame.duration
                     )
                     frames_rows.append(row)
                 

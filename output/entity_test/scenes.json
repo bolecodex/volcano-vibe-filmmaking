@@ -1,0 +1,86 @@
+{
+    "code": 200,
+    "msg": "操作成功",
+    "data": [
+        {
+            "elementId": "5666651026536643880",
+            "elementType": "SCENE",
+            "transStatus": "PENDING",
+            "transId": "5785476995632110480",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "饕餮之宴车厢",
+                "image": "",
+                "style": "暗黑、压抑的写实风格",
+                "prompt": "暗黑、压抑的写实风格。冰冷的金属车厢像巨兽的食道，内部亮着猩红诡异的灯光，光影昏暗扭曲，色调血红暗沉。环境细节是十个硬塑料座位，每个座位前堆积着令人作呕的厌恶食物，地面残留着呕吐物。氛围压抑绝望，充满死亡的窒息感。",
+                "sourceId": 0,
+                "sourceType": 0,
+                "dramaSceneId": 0,
+                "imageSourceType": 0,
+                "dramaSceneImageId": 0,
+                "planSceneId": "",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "4744114027827142201",
+            "elementType": "SCENE",
+            "transStatus": "PENDING",
+            "transId": "5978265268044557299",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "梦想成真超市一楼奢侈品区",
+                "image": "",
+                "style": "暗黑、压抑的写实风格",
+                "prompt": "暗黑、压抑的写实风格。金碧辉煌的奢侈品殿堂，货架上摆满名牌包包、珠宝首饰和电子产品，灯光耀眼却带着冰冷感，光影明暗强烈，色调金白刺眼。环境细节是混乱的人群疯抢货物，地面散落着被丢弃的商品。氛围疯狂贪婪，隐藏着致命的危机。",
+                "sourceId": 0,
+                "sourceType": 0,
+                "dramaSceneId": 0,
+                "imageSourceType": 0,
+                "dramaSceneImageId": 0,
+                "planSceneId": "",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2886371938961436811",
+            "elementType": "SCENE",
+            "transStatus": "PENDING",
+            "transId": "3424775515636881860",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "梦想成真超市二楼文物区",
+                "image": "",
+                "style": "暗黑、压抑的写实风格",
+                "prompt": "暗黑、压抑的写实风格。古朴陈旧的文物区，陈列着古字画、青铜器和唐三彩，灯光昏暗柔和，光影朦胧，色调暗沉泛黄。环境细节是布满灰尘的展柜，地面散落着被丢弃的文物碎片。氛围厚重诡异，带着历史的沉重感。",
+                "sourceId": 0,
+                "sourceType": 0,
+                "dramaSceneId": 0,
+                "imageSourceType": 0,
+                "dramaSceneImageId": 0,
+                "planSceneId": "",
+                "consistencyFlag": false
+            }
+        },
+        {
+            "elementId": "2888066863456620705",
+            "elementType": "SCENE",
+            "transStatus": "PENDING",
+            "transId": "1491675369597523882",
+            "elementUrl": "",
+            "elementCtx": {
+                "name": "贪婪迷宫站台",
+                "image": "",
+                "style": "暗黑、压抑的写实风格",
+                "prompt": "暗黑、压抑的写实风格。迷雾笼罩的狭小站台，旁边是闪烁着诡异霓虹的超市招牌，光影昏暗朦胧，色调灰蓝暗沉。环境细节是残留的被抹杀者的人形轮廓，地面散落着被丢弃的珍宝。氛围冰冷诡异，充满对未知的恐惧。",
+                "sourceId": 0,
+                "sourceType": 0,
+                "dramaSceneId": 0,
+                "imageSourceType": 0,
+                "dramaSceneImageId": 0,
+                "planSceneId": "",
+                "consistencyFlag": false
+            }
+        }
+    ]
+}

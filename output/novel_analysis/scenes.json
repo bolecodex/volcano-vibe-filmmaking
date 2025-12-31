@@ -1,0 +1,86 @@
+{
+  "code": 200,
+  "msg": "操作成功",
+  "data": [
+    {
+      "elementId": "8829526921597313925",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "7178974890241792667",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "江南水乡街头",
+        "image": "",
+        "style": "国风半写实",
+        "prompt": "国风半写实。明朝嘉靖年间的江南水乡街头，青石板路蜿蜒延伸，两侧是白墙黑瓦的临街商铺与临水民居，河道旁停泊着乌篷小船。光影效果：午后柔和的自然光，色调描述：清新淡雅的水墨色调。环境细节：石桥横跨河道，岸边摆着竹制小摊，挂着写着字号的布幌子，水面泛着细碎波光。氛围描述：市井烟火气浓厚，带着江南水乡温婉宁静的日常氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "9420651042402236100",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "1672027680623241386",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "富商宅院客厅",
+        "image": "",
+        "style": "国风半写实",
+        "prompt": "国风半写实。明朝富商宅院的中式客厅，红木雕花桌椅整齐摆放，案几上摆着青瓷花瓶与卷轴书画，墙面挂着山水字画。光影效果：柔和自然光透过雕花窗棂洒入地面，形成错落的光影纹路，色调描述：沉稳雅致的深木色搭配浅米色墙面。环境细节：地面铺着木质地板，角落摆放着盆栽翠竹，案几旁立着落地宫灯。氛围描述：典雅庄重，带着世家宅院的静谧氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "6273521164234112848",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "7222156849042596468",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "县衙公堂",
+        "image": "",
+        "style": "国风半写实",
+        "prompt": "国风半写实。明朝县衙公堂，正中央摆着县令的雕花公案，上方挂着鎏金的\"明镜高悬\"牌匾，两侧站着持水火棍的衙役。光影效果：庄严肃穆的顶光，色调描述：偏冷的深木色为主，点缀红色官印与衙役服饰的红色。环境细节：公案上摆着惊堂木、笔墨纸砚与堆叠的卷宗，地面铺着青石板。氛围描述：威严肃穆，带着官场的正式严肃氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "713621473286134317",
+      "elementType": "SCENE",
+      "transStatus": "PENDING",
+      "transId": "5958735657358403639",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "江南水乡婚后临水宅院",
+        "image": "",
+        "style": "国风半写实",
+        "prompt": "国风半写实。明朝江南水乡的临水宅院，白墙黑瓦的民居依河而建，院中小花园种着盛放的荷花，屋前木质回廊延伸至河道旁。光影效果：清晨柔和的暖光，色调描述：清新明亮的浅色调搭配荷花的粉色与荷叶的绿色。环境细节：回廊上摆着竹制桌椅，河道上飘着薄薄的水雾，水面倒映着白墙黑瓦。氛围描述：温馨祥和，带着江南水乡的闲适幸福氛围。",
+        "sourceId": 0,
+        "sourceType": 0,
+        "dramaSceneId": 0,
+        "imageSourceType": 0,
+        "dramaSceneImageId": 0,
+        "planSceneId": "",
+        "consistencyFlag": false
+      }
+    }
+  ]
+}

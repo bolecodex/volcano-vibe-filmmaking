@@ -44,6 +44,7 @@ class TaskType(str, Enum):
     STYLE_ANCHOR = "style_anchor"  # 风格锚点提取
     CHARACTER_VISUAL = "character_visual"  # 角色视觉生成
     ANALYSIS_PHASE = "analysis_phase"  # 完整分析阶段
+    NOVEL_ANALYSIS = "novel_analysis"  # 小说综合分析（NovelAnalyzerOrchestrator）
 
 
 @dataclass
@@ -382,6 +383,32 @@ class TaskManager:
             }
         })
     
+    def send_log(
+        self,
+        task_id: str,
+        message: str,
+        level: str = "info"
+    ):
+        """
+        发送日志事件到 SSE 订阅者
+        
+        用于将流式输出内容（如 LLM 生成的 token）推送到前端日志区域
+        
+        Args:
+            task_id: 任务ID
+            message: 日志消息内容
+            level: 日志级别 (info, debug, warning, error)
+        """
+        self._notify_subscribers(task_id, {
+            "event": "log",
+            "data": {
+                "task_id": task_id,
+                "message": message,
+                "level": level,
+                "timestamp": datetime.now().isoformat()
+            }
+        })
+    
     def start_task(self, task_id: str):
         """标记任务开始（同时设置初始心跳时间）"""
         started_at = datetime.now().isoformat()
@@ -570,4 +597,61 @@ def create_progress_callback(task_id: str) -> Callable[[Dict], None]:
             raise asyncio.CancelledError("任务已被取消")
     
     return callback
+
+
+def create_log_callback(task_id: str) -> Callable[[str], None]:
+    """
+    创建日志回调函数
+    
+    用于将 Agent 的流式输出（token）发送到 SSE 日志流
+    
+    Args:
+        task_id: 任务ID
+        
+    Returns:
+        回调函数，接收日志消息字符串
+    """
+    manager = get_task_manager()
+    
+    def callback(message: str):
+        manager.send_log(task_id, message)
+    
+    return callback
+
+
+def create_orchestrator_callbacks(task_id: str) -> Dict[str, Callable]:
+    """
+    创建 NovelAnalyzerOrchestrator 所需的回调函数集合
+    
+    返回:
+        {
+            "on_progress": Callable[[str, str, int], None],  # (phase, message, progress)
+            "on_log": Callable[[str], None],                 # (message)
+            "on_token": Callable[[str], None],               # (token) - 用于流式输出
+        }
+    """
+    manager = get_task_manager()
+    
+    def on_progress(phase: str, message: str, progress: int):
+        """进度回调"""
+        current_step = f"[{phase}] {message}"
+        manager.update_progress(task_id, progress, current_step)
+        
+        # 检查是否被取消
+        if manager.is_cancelled(task_id):
+            raise asyncio.CancelledError("任务已被取消")
+    
+    def on_log(message: str):
+        """日志回调"""
+        manager.send_log(task_id, message)
+    
+    def on_token(token: str):
+        """流式 token 回调 - 将 token 作为日志发送"""
+        manager.send_log(task_id, token, level="stream")
+    
+    return {
+        "on_progress": on_progress,
+        "on_log": on_log,
+        "on_token": on_token,
+    }
 

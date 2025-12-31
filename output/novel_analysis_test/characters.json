@@ -1,0 +1,286 @@
+{
+  "code": 200,
+  "msg": "操作成功",
+  "data": [
+    {
+      "elementId": "5664396550036205450",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "7808273904365722863",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "刘天铎",
+        "tone": "理智真诚的地产策划师",
+        "style": "写实",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，男性，青年，亚洲人，短发，黑色发色。服饰穿搭：休闲翻领衬衫搭配深色工装长裤，脚穿防滑户外运动鞋，身背带有多个储物袋的多功能战术背心。其他：眼神沉稳睿智，面部线条硬朗，带着坚定的神情。姿态：站立。简单背景。",
+        "ageGroup": "青年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "9136316296403253154",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "6638671343924231354",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "胡芳",
+        "tone": "热心果断的全科医生",
+        "style": "写实",
+        "gender": "女性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，齐肩直发，深棕发色。服饰穿搭：简约白大褂内搭浅灰色针织打底衫，下身是修身藏青色西裤，口袋边缘露出银色手术刀套。其他：眼神干练温柔，面容清秀沉静。姿态：站立。简单背景。",
+        "ageGroup": "青年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "2416473213872624325",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "1147660138055308903",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "周晓晓",
+        "tone": "怯懦善良的女大学生",
+        "style": "写实",
+        "gender": "女性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，女性，青少年，亚洲人，高马尾，黑色发色。服饰穿搭：宽松的浅灰色学院风卫衣搭配藏青色百褶裙，脚穿白色帆布鞋。其他：眼神略带胆怯，身形瘦小，脸上带着惊慌的神情。姿态：站立。简单背景。",
+        "ageGroup": "青少年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "2173734433750393972",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "6313760649330695345",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "张伟",
+        "tone": "油滑机灵的房产中介",
+        "style": "写实",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，男性，青年，亚洲人，利落短发，黑色发色。服饰穿搭：修身深灰色西装套装，打着带有房产logo的深色领带，随身挎着黑色皮质公文包。其他：表情带着精明感，身材匀称矫健。姿态：站立。简单背景。",
+        "ageGroup": "青年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "2966882427349661880",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "4508428692603851617",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "李大明",
+        "tone": "憨厚仗义的保安",
+        "style": "写实",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，男性，中年，亚洲人，寸头，花白发色。服饰穿搭：藏青色保安制服，腰间别着橡胶警棍，脚穿黑色保安皮鞋。其他：身形魁梧，面容憨厚朴实，眼神带着坚毅。姿态：站立。简单背景。",
+        "ageGroup": "中年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "7942262790279434823",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "2899160160265018491",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "钱铁成",
+        "tone": "沉稳重情的退伍老人",
+        "style": "写实",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，男性，老年，亚洲人，花白短发，梳理整齐。服饰穿搭：洗得发白的老式军绿色外套，内搭粗布衬衫，下身是宽松军绿色棉裤，脚穿黑色布鞋。其他：面容布满皱纹，眼神带着沧桑坚毅。姿态：站立。简单背景。",
+        "ageGroup": "老年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "926188387448149035",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "1019198106677988474",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "张月明",
+        "tone": "温和坚韧的老人",
+        "style": "写实",
+        "gender": "女性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，女性，老年，亚洲人，花白盘发。服饰穿搭：藏青色老式对襟衫，宽松藏青色棉裤，脚穿黑色手工布鞋。其他：面容和蔼慈祥，脚步稳健。姿态：站立。简单背景。",
+        "ageGroup": "老年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "1401100042853633781",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "8778371186300958002",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "王德发",
+        "tone": "自私暴躁的电商老板",
+        "style": "写实",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，男性，中年，亚洲人，地中海发型，黑色剩余发色。服饰穿搭：名牌藏青色休闲西装，肚子高高鼓起，脖子上挂着粗大的金项链。其他：眼神贪婪凶狠，身材肥胖臃肿，喘着粗气。姿态：站立。简单背景。",
+        "ageGroup": "中年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "5209301422760292580",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "2723381720163879545",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "苏瑶",
+        "tone": "高傲冷漠的投行高管",
+        "style": "写实",
+        "gender": "女性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，女性，青年，亚洲人，长发大波浪，深棕发色。服饰穿搭：剪裁精致的浅灰色职业套裙，赤脚，佩戴精致钻石耳钉。其他：眼神高傲不屑，面容精致冷艳。姿态：站立。简单背景。",
+        "ageGroup": "青年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "9987600511445134987",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "3313050682013223609",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "刘欣",
+        "tone": "刻薄自私的女律师",
+        "style": "写实",
+        "gender": "女性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "写实。全景，正面拍摄，女性，中年，亚洲人，齐耳短发，黑色发色。服饰穿搭：干练的黑色女士西装套裙，戴着细框金属眼镜。其他：面容刻薄，眼神带着戒备与威胁。姿态：站立。简单背景。",
+        "ageGroup": "中年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    }
+  ]
+}

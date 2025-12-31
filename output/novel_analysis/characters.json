@@ -1,0 +1,118 @@
+{
+  "code": 200,
+  "msg": "操作成功",
+  "data": [
+    {
+      "elementId": "7979447331266221152",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "1822242220437034364",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "张三",
+        "tone": "坚毅仗义的游侠少年",
+        "style": "国风半写实",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "国风半写实。全景，正面拍摄，男性，青年，亚洲人，高束马尾，黑色发色。服饰穿搭：青色传统游侠劲装，腰间系黑色布带，斜挎木质剑鞘配长剑，脚蹬黑色粗布布鞋。其他：眼神锐利坚毅，面容俊朗英气。姿态：站立。简单背景。",
+        "ageGroup": "青年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "487331259961757869",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "6571715911897379930",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "小红",
+        "tone": "温柔娇俏的富商之女",
+        "style": "国风半写实",
+        "gender": "女性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "国风半写实。全景，正面拍摄，女性，青少年，亚洲人，双丫髻，黑色发色。服饰穿搭：粉色交领襦裙，裙摆绣着浅白色小花，外披浅粉色薄款披帛，脚蹬绣花木屐。其他：眼神柔和带感激，面容娇俏清秀。姿态：站立。简单背景。",
+        "ageGroup": "青少年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "558606922170298334",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "9932696248426354849",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "恶霸",
+        "tone": "凶横阴鸷的地方恶徒",
+        "style": "国风半写实",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，油头后梳，黑色发色。服饰穿搭：藏青色织金锦缎长袍，腰间挂着羊脂白玉佩，脚蹬厚底云头鞋。其他：面露凶横，眼神阴鸷，体态肥胖臃肿。姿态：站立。简单背景。",
+        "ageGroup": "中年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    },
+    {
+      "elementId": "3139114131789165333",
+      "elementType": "CHARACTER",
+      "transStatus": "PENDING",
+      "transId": "1923454266552010296",
+      "elementUrl": "",
+      "elementCtx": {
+        "name": "富商",
+        "tone": "温和憔悴的受害富商",
+        "style": "国风半写实",
+        "gender": "男性",
+        "images": {
+          "frontPath": ""
+        },
+        "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，束发戴玉冠，黑色发色。服饰穿搭：宝蓝色绸缎长衫，腰间系素色丝绦，脚蹬黑色布鞋。其他：面容温和略带憔悴，身形略显消瘦。姿态：站立。简单背景。",
+        "ageGroup": "中年",
+        "sourceId": 0,
+        "sourceType": 0,
+        "characterType": "human",
+        "imageSourceType": 0,
+        "dramaCharacterId": 0,
+        "dramaCharacterImageId": 0,
+        "toneAudioUrl": "",
+        "toneId": 0,
+        "planCharacterId": "",
+        "consistencyFlag": false
+      }
+    }
+  ]
+}

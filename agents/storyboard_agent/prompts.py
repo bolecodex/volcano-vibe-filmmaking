@@ -25,6 +25,7 @@ AGENT_SYSTEM_PROMPT = """你是一位专业的动漫分镜设计师，擅长将�
 
 
 # 场景分镜生成提示词
+# 场景分镜生成提示词 (V2 优化版)
 SCENE_STORYBOARD_PROMPT = """请为以下剧本场景生成详细的分镜脚本。
 
 ## 场景信息
@@ -46,78 +47,64 @@ SCENE_STORYBOARD_PROMPT = """请为以下剧本场景生成详细的分镜脚本
 
 {character_context}
 
-## 分镜设计要求
+---
 
-1. **节拍识别与帧划分**：
-   - 开场/建立：1-2帧，使用 ELS/LS
-   - 对话：每句1-2帧，使用 MS/MCU + 越肩
-   - 动作：每动作1-3帧，根据复杂度选择景别
-   - 反应：单独1帧，使用 CU/MCU
-   - 情绪转折：单独1帧 + 停顿，使用 CU/ECU
-   - 高潮：2-4帧快切，多种景别
-   - 结束/过渡：1-2帧，使用 LS/ELS
+## 分镜设计要求 (V2 优化版)
 
-2. **景别选择**（从近到远）：
-   - ECU (大特写): 面部局部、物品细节
-   - CU (特写): 头部、面部表情
-   - MCU (中近景): 胸部以上
-   - MS (中景): 腰部以上
-   - MLS (中远景): 膝盖以上
-   - LS (远景): 全身 + 部分环境
-   - ELS (大远景): 场景全貌
+### 1. 画面描述
+- 使用**完整的文学化描述**，包含角色动作、神态、情绪
+- 不要只写动作，要写出画面的氛围
+- 示例: "乔兮从床上猛地惊醒，她大口喘息，额头渗出细密的汗珠，眼神中充满恐惧与迷茫。"
 
-3. **镜头运动选择**：
-   - STATIC (静止): 静态对话/思考
-   - PAN (摇): 水平环境展示
-   - TILT (俯仰): 垂直运动
-   - DOLLY (推拉): 情绪强化，靠近/远离
-   - TRACK (跟): 跟随角色移动
-   - CRANE (升降): 戏剧性揭示
-   - ZOOM (变焦): 快速聚焦
-   - HANDHELD (手持): 紧张/不安场景
+### 2. 构图设计 (三合一)
+将景别、视角、机位整合为一句话：
+- 格式: "{{景别}}，{{视角}}，{{机位}}"
+- 示例: "特写，平视视角，正面机位"
 
-4. **机位角度**：
-   - EYE_LEVEL (平视): 标准客观视角
-   - HIGH_ANGLE (俯拍): 渺小、压迫感
-   - LOW_ANGLE (仰拍): 威严、强大
-   - OVER_SHOULDER (越肩): 对话场景
-   - POV (主观视角): 角色视角
-   - DUTCH_ANGLE (荷兰角): 不安、紧张
+景别选项: 大特写|特写|中近景|中景|中远景|远景|大远景
+视角选项: 平视|俯拍|仰拍|鸟瞰|蚁视|荷兰角|主观视角|越肩
+机位选项: 正面机位|侧面机位|背面机位|斜侧机位
 
-5. **时长计算**：
-   - 对白: 字数 × 0.13秒
-   - 简单动作: 1-2秒
-   - 中等动作: 2-4秒
-   - 复杂动作: 4-8秒
-   - 静止画面: 1-3秒
+### 3. 运镜调度 (带动机) ⭐重点优化
+不仅描述镜头动作，还要说明**为什么这样运镜**：
+- 格式: "{{运镜类型}}，{{动机说明}}"
+- 示例: "镜头缓慢拉远，展现乔兮的无助与孤独"
+- 示例: "固定镜头，让观众专注于角色的表情变化"
 
-## 输出格式
+运镜类型: 固定|摇|俯仰|推|拉|跟|升降|变焦|手持|弧线
 
-请以JSON格式输出分镜帧列表，每帧包含：
+### 4. 配音类型
+明确区分声音来源：
+- **旁白**: 画外解说，通常是主角的叙述
+- **角色**: 画面内角色的直接对白
+- **内心独白**: 角色的心理活动，嘴不动但有声音
+- **画外音**: 画面外其他角色的声音
+
+### 5. 时长与节奏
+- 对白帧: 字数 × 0.13秒, 一般 2-4 秒
+- 动作帧: 根据复杂度 1-4 秒
+- 情绪帧: 可适当延长至 3-5 秒
+
+---
+
+## 输出格式 (JSON)
 
 ```json
 {{
   "frames": [
     {{
-      "frame_number": 1,
+      "frame_id": "S{scene_number:02d}-F01",
       "frame_type": "建立镜头|对话|动作|反应|细节|过渡|情绪|高潮",
-      "shot_type": "ELS|LS|MLS|MS|MCU|CU|ECU",
-      "camera_movement": "静止|摇|俯仰|推拉|跟|升降|变焦|手持|弧线",
-      "movement_direction": "左→右|右→左|上→下|下→上|前→后|后→前",
-      "camera_angle": "平视|俯拍|仰拍|鸟瞰|蚁视|荷兰角|主观视角|越肩",
-      "visual_description": "具体的画面描述，包含角色位置、动作、表情等",
-      "characters_in_frame": ["角色A", "角色B"],
-      "character_positions": {{"角色A": "画面左侧", "角色B": "画面右侧"}},
-      "action_description": "角色动作描述",
-      "background_description": "背景环境描述",
-      "lighting": "光影效果描述",
-      "mood": "情绪氛围",
-      "dialogue": "对白内容（如有）",
-      "dialogue_character": "说话角色（如有）",
-      "sound_effects": ["音效1", "音效2"],
-      "music_note": "配乐提示",
+      "visual_description": "完整的画面描述，包含动作、神态、情绪...",
+      "composition": "景别，视角，机位",
+      "camera_movement": "固定|摇|俯仰|推|拉|跟|升降|变焦|手持|弧线",
+      "movement_motivation": "运镜的叙事动机说明",
       "duration": 2.5,
-      "composition_notes": "构图说明，如三分法、对称等",
+      "voice_type": "旁白|角色|内心独白|画外音",
+      "dialogue": "台词内容",
+      "dialogue_character": "说话角色名",
+      "characters_in_frame": ["角色A", "角色B"],
+      "mood": "情绪氛围",
       "notes": "导演备注"
     }}
   ],
@@ -127,25 +114,23 @@ SCENE_STORYBOARD_PROMPT = """请为以下剧本场景生成详细的分镜脚本
 ```
 
 请确保：
-1. 帧编号连续，从1开始
-2. 覆盖所有动作和对白
-3. 画面描述具体、可视化
-4. 时长合理（场景总时长通常2-5分钟）
-5. 镜头切换流畅，避免跳跃
+1. **frame_id** 从 F01 开始连续编号
+2. **movement_motivation** 必须填写有意义的动机
+3. **composition** 必须是三合一格式
+4. **voice_type** 准确区分声音来源
 
 现在请生成分镜脚本："""
 
 
 # 风格上下文模板
 STYLE_CONTEXT_TEMPLATE = """
-## 视觉风格参考（来自风格锚点）
+## 视觉风格参考 (来自风格锚点)
 {style_description}
 
-镜头语言建议：
-- 整体风格: {overall_style}
-- 常用景别: {common_shots}
-- 运动偏好: {movement_preference}
-- 色调氛围: {color_mood}
+整体风格: {overall_style}
+常用景别: {common_shots}
+运镜偏好: {movement_preference}
+色调氛围: {color_mood}
 """
 
 
@@ -191,8 +176,8 @@ SCENE_MARKDOWN_TEMPLATE = """### {scene_id} - {scene_heading}
 **出场角色**: {characters}
 **关键情绪**: {key_emotions}
 
-| 帧号 | 景别 | 运动 | 角度 | 时长 | 画面描述 | 对白/音效 |
-|------|------|------|------|------|----------|-----------|
+| 帧号 | 画面描述 | 构图 & 运镜 (V2) | 声音/对白 (V2) | 时长 |
+|:---|:---------|:-----------------|:---------------|:-----|
 {frames_table}
 
 **场景时长**: {total_duration:.1f}秒
@@ -201,7 +186,7 @@ SCENE_MARKDOWN_TEMPLATE = """### {scene_id} - {scene_heading}
 """
 
 
-FRAME_TABLE_ROW = """| {frame_number:03d} | {shot_type} | {camera_movement} | {camera_angle} | {duration:.1f}s | {visual_description} | {audio_info} |"""
+FRAME_TABLE_ROW = """| {frame_id} | {visual_description} | {comp_cam_info} | {audio_info} | {duration:.1f}s |"""
 
 
 # 验证提示词

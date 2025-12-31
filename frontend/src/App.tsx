@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import HomePage from './pages/Home';
 import WorkspacePage from './pages/Workspace';
 import TaskProgressPage from './pages/TaskProgress';
+import NovelAnalyzerPage from './pages/NovelAnalyzer';
 
 console.log('App.tsx loaded');
 
@@ -13,6 +14,7 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/workspace" element={<WorkspacePage />} />
         <Route path="/task-progress" element={<TaskProgressPage />} />
+        <Route path="/novel-analyzer" element={<NovelAnalyzerPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
