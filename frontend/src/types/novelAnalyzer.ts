@@ -274,6 +274,8 @@ export interface ExecutionRecordSummary {
   created_at: string;
   updated_at: string;
   error?: string;
+  story_title?: string;     // 故事标题
+  story_summary?: string;   // 故事概要
 }
 
 /**

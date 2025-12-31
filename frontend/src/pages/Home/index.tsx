@@ -111,8 +111,11 @@ export default function HomePage() {
   const filteredExecutions = executions
     .filter((e) => {
       const fileName = getFileName(e.source_file);
-      return fileName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        e.execution_id.toLowerCase().includes(searchQuery.toLowerCase());
+      const query = searchQuery.toLowerCase();
+      return fileName.toLowerCase().includes(query) ||
+        e.execution_id.toLowerCase().includes(query) ||
+        (e.story_title && e.story_title.toLowerCase().includes(query)) ||
+        (e.story_summary && e.story_summary.toLowerCase().includes(query));
     })
     .sort((a, b) => {
       let comparison = 0;
@@ -621,6 +624,8 @@ interface ExecutionItemProps {
 function ExecutionGridItem({ execution, onClick, onResume, onDelete }: ExecutionItemProps) {
   const status = getStatusInfo(execution);
   const fileName = getFileName(execution.source_file);
+  // 优先显示故事标题，如果没有则显示文件名
+  const displayTitle = execution.story_title || fileName;
 
   return (
     <motion.div
@@ -636,6 +641,15 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
                         bg-black/40 backdrop-blur-sm ${status.color}`}>
           {status.icon}
         </div>
+
+        {/* 故事概要（如果有） */}
+        {execution.story_summary && (
+          <div className="absolute inset-0 p-3 flex items-center justify-center">
+            <p className="text-[10px] text-gray-400 text-center line-clamp-3 leading-relaxed">
+              {execution.story_summary}
+            </p>
+          </div>
+        )}
 
         {/* 阶段进度 */}
         <div className="absolute bottom-2 left-2 right-2">
@@ -678,7 +692,7 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
 
       <div>
         <h3 className="text-xs text-gray-300 truncate group-hover:text-white transition-colors">
-          {fileName}
+          {displayTitle}
         </h3>
         <p className="text-[10px] text-gray-600 mt-0.5">
           {formatTime(execution.updated_at)}
@@ -692,6 +706,8 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
 function ExecutionListItem({ execution, onClick, onResume, onDelete }: ExecutionItemProps) {
   const status = getStatusInfo(execution);
   const fileName = getFileName(execution.source_file);
+  // 优先显示故事标题，如果没有则显示文件名
+  const displayTitle = execution.story_title || fileName;
 
   return (
     <motion.div
@@ -708,8 +724,14 @@ function ExecutionListItem({ execution, onClick, onResume, onDelete }: Execution
       {/* 信息 */}
       <div className="flex-1 min-w-0">
         <h3 className="text-sm text-gray-300 truncate group-hover:text-white transition-colors">
-          {fileName}
+          {displayTitle}
         </h3>
+        {/* 显示故事概要（如果有） */}
+        {execution.story_summary && (
+          <p className="text-xs text-gray-500 truncate mt-0.5 max-w-md">
+            {execution.story_summary}
+          </p>
+        )}
         <div className="flex items-center gap-3 text-[11px] text-gray-600 mt-1">
           <span className={status.color}>{status.label}</span>
           <span>•</span>

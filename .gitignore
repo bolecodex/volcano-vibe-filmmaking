@@ -40,4 +40,6 @@ tests/reports/
 
 # Drafts storage (development)
 drafts/
+output/
+
 
