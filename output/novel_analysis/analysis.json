@@ -1,74 +1,32 @@
 {
-  "synopsis": {
-    "title": "生死列车试炼",
-    "genre": "悬疑、生存、人性博弈",
-    "summary": "未知宇宙系统发起人类试炼，13名普通人登上生死列车。第一关饕餮之宴中，90秒抢座环节，主角刘天铎与胡芳救下癫痫女孩周晓晓，三人艰难挤进车厢，门外三人被系统抹杀。随后众人需吃光自己最厌恶的食物，濒临绝望时，刘天铎发现规则漏洞，众人交换食物完成考验。第二关贪婪迷宫，众人在超市疯狂争抢奢侈品文物，遭遇丝袜陷阱、寒潮等危机，靠钱大爷的帐篷模型脱困。最终价值清算时，苏瑶的亿元债券成废纸，刘欣的翡翠手镯碎裂价值归零被抹杀，钱大爷儿子的卫国日记价值最高。刘天铎获选队友资格，众人将迎来更残酷的考验。",
-    "core_conflict": "人类在系统的生死试炼中，于自私求生与坚守人性、贪婪索取与坚守底线之间艰难抉择",
-    "themes": [
-      "刘天铎",
-      "胡芳",
-      "周晓晓",
-      "王德发",
-      "刘欣",
-      "苏瑶",
-      "张伟",
-      "李大明",
-      "钱铁成",
-      "张月明"
-    ]
-  },
+  "synopsis": null,
   "art_style": {
-    "base_style": "暗黑写实",
+    "base_style": "国风半写实",
     "style_keywords": [
-      "暗黑写实"
+      "国风半写实"
     ],
-    "detailed_prompt": "整体采用暗黑写实带赛博朋克诡异质感的画风，基调紧张压抑，充满生死博弈的紧绷感，强调高对比度光影和沉重色彩运用。主色调前期以冷黑色与猩红诡异色为主，超市阶段点缀高饱和霓虹色，后期回归低饱和冷灰调。人物面部着重刻画惊恐扭曲的表情、汗水浸透的衣衫、癫痫女生残留白沫的脸，凸显生存压力下的狼狈与善恶外化的神态。系统面板用淡蓝色冷光形成色彩反差，食物采用暗沉色调反衬饕餮之宴的讽刺感。多用低角度仰拍和面部特写，强化生死存亡的视觉张力。",
-    "mood": "整体紧张压抑，交织人性冲突的沉重与合作突围的短暂温暖，全程充满生死博弈的紧绷感",
-    "genre": "科幻生存悬疑（无限流）"
+    "detailed_prompt": "整体采用国风半写实插画风格，融合江南温婉与侠义热血的双重氛围基调，日常场景以低饱和暖调水墨色彩营造雅致感，高潮场景运用中等对比度侧光增强戏剧张力。主色调以黛瓦灰、米白、赭石暖棕构建江南水乡底色，行侠与公堂场景点缀朱砂红、石青等高饱和正色突出正邪冲突。人物面部着重刻画情绪变化：张三英气硬朗的少年侠气，小红前期愁容满面后期明媚舒展，恶霸面露凶相的蛮横，县令威严公正的神态，精准传递角色特质。",
+    "mood": "前期略带紧张，整体热血正义，后期温馨圆满",
+    "genre": "历史武侠"
   },
-  "highlights": [
-    {
-      "index": 1,
-      "title": "90秒夺命抢座的人性修罗场",
-      "description": "极致生存压力下的众生百态，将人性自私与善良的对立展现得淋漓尽致",
-      "type": "visual"
-    },
-    {
-      "index": 2,
-      "title": "从绝望深渊翻盘的食物交换",
-      "description": "用智慧破解系统陷阱，实现从全员覆灭到集体通关的反转",
-      "type": "visual"
-    },
-    {
-      "index": 3,
-      "title": "",
-      "description": "颠覆世俗价值评判，凸显精神价值的终极意义",
-      "type": "visual"
-    },
-    {
-      "index": 4,
-      "title": "绝境里的人性微光",
-      "description": "在暗黑试炼中保留的善意火种，照亮冰冷的生存游戏",
-      "type": "visual"
-    }
-  ],
+  "highlights": [],
   "entities": {
     "characters": [
       {
-        "elementId": "3084557390283730422",
+        "elementId": "7979447331266221152",
         "elementType": "CHARACTER",
         "transStatus": "PENDING",
-        "transId": "5189383605661168012",
+        "transId": "1822242220437034364",
         "elementUrl": "",
         "elementCtx": {
-          "name": "刘天铎",
-          "tone": "真诚有担当的策划师",
-          "style": "暗黑写实",
+          "name": "张三",
+          "tone": "坚毅仗义的游侠少年",
+          "style": "国风半写实",
           "gender": "男性",
           "images": {
             "frontPath": ""
           },
-          "prompt": "暗黑写实。全景，正面拍摄，男性，青年，亚洲人，短发，黑色发色。服饰穿搭：深色商务休闲衬衫，外穿多功能战术背心，搭配深色长裤和通勤皮鞋，背心带有多个储物口袋。其他：眼神沉稳坚毅，面部线条硬朗。姿态：站立。简单背景。",
+          "prompt": "国风半写实。全景，正面拍摄，男性，青年，亚洲人，高束马尾，黑色发色。服饰穿搭：青色传统游侠劲装，腰间系黑色布带，斜挎木质剑鞘配长剑，脚蹬黑色粗布布鞋。其他：眼神锐利坚毅，面容俊朗英气。姿态：站立。简单背景。",
           "ageGroup": "青年",
           "sourceId": 0,
           "sourceType": 0,
@@ -83,48 +41,20 @@
         }
       },
       {
-        "elementId": "8906143603112607243",
+        "elementId": "487331259961757869",
         "elementType": "CHARACTER",
         "transStatus": "PENDING",
-        "transId": "451591498076671138",
+        "transId": "6571715911897379930",
         "elementUrl": "",
         "elementCtx": {
-          "name": "胡芳",
-          "tone": "热心聪明的全科医生",
-          "style": "暗黑写实",
+          "name": "小红",
+          "tone": "温柔娇俏的富商之女",
+          "style": "国风半写实",
           "gender": "女性",
           "images": {
             "frontPath": ""
           },
-          "prompt": "暗黑写实。全景，正面拍摄，女性，青年，亚洲人，齐肩长发，黑色发色。服饰穿搭：简约白色医生外套，内搭浅灰色圆领T恤，下身搭配藏青色工装裤和白色医护鞋，腰间挂着超级急救包。其他：眼神温柔干练，面部带着疲惫但坚定的神情。姿态：站立。简单背景。",
-          "ageGroup": "青年",
-          "sourceId": 0,
-          "sourceType": 0,
-          "characterType": "human",
-          "imageSourceType": 0,
-          "dramaCharacterId": 0,
-          "dramaCharacterImageId": 0,
-          "toneAudioUrl": "",
-          "toneId": 0,
-          "planCharacterId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "3515512736086572432",
-        "elementType": "CHARACTER",
-        "transStatus": "PENDING",
-        "transId": "7475244680801010328",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "周晓晓",
-          "tone": "怯懦但坚韧的女大学生",
-          "style": "暗黑写实",
-          "gender": "女性",
-          "images": {
-            "frontPath": ""
-          },
-          "prompt": "暗黑写实。全景，正面拍摄，女性，青少年，亚洲人，齐耳短发，黑色发色。服饰穿搭：宽松白色连帽卫衣，搭配浅蓝色牛仔裤和白色帆布鞋，背着简约双肩包。其他：眼神带着怯意，身形瘦弱。姿态：站立。简单背景。",
+          "prompt": "国风半写实。全景，正面拍摄，女性，青少年，亚洲人，双丫髻，黑色发色。服饰穿搭：粉色交领襦裙，裙摆绣着浅白色小花，外披浅粉色薄款披帛，脚蹬绣花木屐。其他：眼神柔和带感激，面容娇俏清秀。姿态：站立。简单背景。",
           "ageGroup": "青少年",
           "sourceId": 0,
           "sourceType": 0,
@@ -139,48 +69,20 @@
         }
       },
       {
-        "elementId": "966839368903160224",
+        "elementId": "558606922170298334",
         "elementType": "CHARACTER",
         "transStatus": "PENDING",
-        "transId": "5319035747095259121",
+        "transId": "9932696248426354849",
         "elementUrl": "",
         "elementCtx": {
-          "name": "张伟",
-          "tone": "油嘴滑舌但有善心的地产中介",
-          "style": "暗黑写实",
+          "name": "恶霸",
+          "tone": "凶横阴鸷的地方恶徒",
+          "style": "国风半写实",
           "gender": "男性",
           "images": {
             "frontPath": ""
           },
-          "prompt": "暗黑写实。全景，正面拍摄，男性，青年，亚洲人，短发，黑色发色。服饰穿搭：修身深色西装套装，内搭白色正装衬衫，系着条纹领带，脚穿黑色皮鞋。其他：眼神灵活，面带市侩笑容。姿态：站立。简单背景。",
-          "ageGroup": "青年",
-          "sourceId": 0,
-          "sourceType": 0,
-          "characterType": "human",
-          "imageSourceType": 0,
-          "dramaCharacterId": 0,
-          "dramaCharacterImageId": 0,
-          "toneAudioUrl": "",
-          "toneId": 0,
-          "planCharacterId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "1725033165518939442",
-        "elementType": "CHARACTER",
-        "transStatus": "PENDING",
-        "transId": "3486609673114677014",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "李大明",
-          "tone": "魁梧热心的保安",
-          "style": "暗黑写实",
-          "gender": "男性",
-          "images": {
-            "frontPath": ""
-          },
-          "prompt": "暗黑写实。全景，正面拍摄，男性，中年，亚洲人，寸头，黑色发色。服饰穿搭：藏青色保安制服，带有安保肩章，搭配黑色执勤裤和黑色作训鞋。其他：身形魁梧，面容憨厚。姿态：站立。简单背景。",
+          "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，油头后梳，黑色发色。服饰穿搭：藏青色织金锦缎长袍，腰间挂着羊脂白玉佩，脚蹬厚底云头鞋。其他：面露凶横，眼神阴鸷，体态肥胖臃肿。姿态：站立。简单背景。",
           "ageGroup": "中年",
           "sourceId": 0,
           "sourceType": 0,
@@ -195,133 +97,21 @@
         }
       },
       {
-        "elementId": "4961179153328568032",
+        "elementId": "3139114131789165333",
         "elementType": "CHARACTER",
         "transStatus": "PENDING",
-        "transId": "8411132132913639416",
+        "transId": "1923454266552010296",
         "elementUrl": "",
         "elementCtx": {
-          "name": "钱铁成",
-          "tone": "沉稳有担当的退伍老人",
-          "style": "暗黑写实",
+          "name": "富商",
+          "tone": "温和憔悴的受害富商",
+          "style": "国风半写实",
           "gender": "男性",
           "images": {
             "frontPath": ""
           },
-          "prompt": "暗黑写实。全景，正面拍摄，男性，老年，亚洲人，花白短发。服饰穿搭：洗旧的军绿色中山装，搭配深色长裤和黑色老布鞋。其他：面容沧桑，眼神坚毅。姿态：站立。简单背景。",
-          "ageGroup": "老年",
-          "sourceId": 0,
-          "sourceType": 0,
-          "characterType": "human",
-          "imageSourceType": 0,
-          "dramaCharacterId": 0,
-          "dramaCharacterImageId": 0,
-          "toneAudioUrl": "",
-          "toneId": 0,
-          "planCharacterId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "6525809752084432041",
-        "elementType": "CHARACTER",
-        "transStatus": "PENDING",
-        "transId": "5526783887873864278",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "张月明",
-          "tone": "稳健温和的老太太",
-          "style": "暗黑写实",
-          "gender": "女性",
-          "images": {
-            "frontPath": ""
-          },
-          "prompt": "暗黑写实。全景，正面拍摄，女性，老年，亚洲人，盘发，花白发色。服饰穿搭：藏青色斜襟布衫，搭配深色棉裤和黑色布鞋，手腕戴着银镯子。其他：面容慈祥，脚步稳健。姿态：站立。简单背景。",
-          "ageGroup": "老年",
-          "sourceId": 0,
-          "sourceType": 0,
-          "characterType": "human",
-          "imageSourceType": 0,
-          "dramaCharacterId": 0,
-          "dramaCharacterImageId": 0,
-          "toneAudioUrl": "",
-          "toneId": 0,
-          "planCharacterId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "2408962368001342929",
-        "elementType": "CHARACTER",
-        "transStatus": "PENDING",
-        "transId": "1219966092794288506",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "王德发",
-          "tone": "自私暴躁的电商老板",
-          "style": "暗黑写实",
-          "gender": "男性",
-          "images": {
-            "frontPath": ""
-          },
-          "prompt": "暗黑写实。全景，正面拍摄，男性，中年，亚洲人，短发，黑色发色。服饰穿搭：宽松的名牌Polo衫，搭配大码西裤和皮鞋，身形肥胖。其他：眼神贪婪，面色赤红。姿态：站立。简单背景。",
+          "prompt": "国风半写实。全景，正面拍摄，男性，中年，亚洲人，束发戴玉冠，黑色发色。服饰穿搭：宝蓝色绸缎长衫，腰间系素色丝绦，脚蹬黑色布鞋。其他：面容温和略带憔悴，身形略显消瘦。姿态：站立。简单背景。",
           "ageGroup": "中年",
-          "sourceId": 0,
-          "sourceType": 0,
-          "characterType": "human",
-          "imageSourceType": 0,
-          "dramaCharacterId": 0,
-          "dramaCharacterImageId": 0,
-          "toneAudioUrl": "",
-          "toneId": 0,
-          "planCharacterId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "8901331006268397658",
-        "elementType": "CHARACTER",
-        "transStatus": "PENDING",
-        "transId": "4142492575465272007",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "苏瑶",
-          "tone": "高傲自私的投行高管",
-          "style": "暗黑写实",
-          "gender": "女性",
-          "images": {
-            "frontPath": ""
-          },
-          "prompt": "暗黑写实。全景，正面拍摄，女性，青年，亚洲人，大波浪卷发，深棕发色。服饰穿搭：修身黑色西装套裙，内搭白色真丝衬衫，脚踩高跟长靴，佩戴精致首饰。其他：眼神高傲冷漠，妆容精致。姿态：站立。简单背景。",
-          "ageGroup": "青年",
-          "sourceId": 0,
-          "sourceType": 0,
-          "characterType": "human",
-          "imageSourceType": 0,
-          "dramaCharacterId": 0,
-          "dramaCharacterImageId": 0,
-          "toneAudioUrl": "",
-          "toneId": 0,
-          "planCharacterId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "6852648929144809190",
-        "elementType": "CHARACTER",
-        "transStatus": "PENDING",
-        "transId": "3100004142912341324",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "刘欣",
-          "tone": "刻薄自私的女律师",
-          "style": "暗黑写实",
-          "gender": "女性",
-          "images": {
-            "frontPath": ""
-          },
-          "prompt": "暗黑写实。全景，正面拍摄，女性，青年，亚洲人，齐耳短发，黑色发色。服饰穿搭：干练黑色西装套装，内搭白色衬衫，佩戴细框眼镜，脚穿高跟鞋。其他：眼神刻薄锋利，面容带着算计神情。姿态：站立。简单背景。",
-          "ageGroup": "青年",
           "sourceId": 0,
           "sourceType": 0,
           "characterType": "human",
@@ -337,16 +127,16 @@
     ],
     "scenes": [
       {
-        "elementId": "6575151423436713948",
+        "elementId": "8829526921597313925",
         "elementType": "SCENE",
         "transStatus": "PENDING",
-        "transId": "8260381647065185913",
+        "transId": "7178974890241792667",
         "elementUrl": "",
         "elementCtx": {
-          "name": "猩红灯光车厢站台",
+          "name": "江南水乡街头",
           "image": "",
-          "style": "暗黑写实",
-          "prompt": "暗黑写实。布满不祥气息的站台，冰冷金属车厢散发猩红色灯光，像巨兽张开的食道。光影效果：猩红诡异的灯光从车厢透出，照亮站台冰冷地面。色调描述：以暗红和冷黑为主色调。环境细节：站台上挤满狂奔的人群，地面散落着丢弃的物品。氛围描述：绝望压抑的生死竞速氛围。",
+          "style": "国风半写实",
+          "prompt": "国风半写实。明朝嘉靖年间的江南水乡街头，青石板路蜿蜒延伸，两侧是白墙黑瓦的临街商铺与临水民居，河道旁停泊着乌篷小船。光影效果：午后柔和的自然光，色调描述：清新淡雅的水墨色调。环境细节：石桥横跨河道，岸边摆着竹制小摊，挂着写着字号的布幌子，水面泛着细碎波光。氛围描述：市井烟火气浓厚，带着江南水乡温婉宁静的日常氛围。",
           "sourceId": 0,
           "sourceType": 0,
           "dramaSceneId": 0,
@@ -357,16 +147,16 @@
         }
       },
       {
-        "elementId": "4474704617328460132",
+        "elementId": "9420651042402236100",
         "elementType": "SCENE",
         "transStatus": "PENDING",
-        "transId": "5530768346865441905",
+        "transId": "1672027680623241386",
         "elementUrl": "",
         "elementCtx": {
-          "name": "饕餮之宴车厢",
+          "name": "富商宅院客厅",
           "image": "",
-          "style": "暗黑写实",
-          "prompt": "暗黑写实。封闭的金属车厢内，十张餐桌堆满令人作呕的食物。光影效果：前期猩红诡异灯光，后期恢复冷白色正常灯光。色调描述：前期暗红压抑，后期冷白冷静。环境细节：餐桌上的食物从令人厌恶的食材变成交换后的美食，人们从绝望到热闹互动。氛围描述：从死寂绝望转为热闹庆幸的氛围。",
+          "style": "国风半写实",
+          "prompt": "国风半写实。明朝富商宅院的中式客厅，红木雕花桌椅整齐摆放，案几上摆着青瓷花瓶与卷轴书画，墙面挂着山水字画。光影效果：柔和自然光透过雕花窗棂洒入地面，形成错落的光影纹路，色调描述：沉稳雅致的深木色搭配浅米色墙面。环境细节：地面铺着木质地板，角落摆放着盆栽翠竹，案几旁立着落地宫灯。氛围描述：典雅庄重，带着世家宅院的静谧氛围。",
           "sourceId": 0,
           "sourceType": 0,
           "dramaSceneId": 0,
@@ -377,16 +167,16 @@
         }
       },
       {
-        "elementId": "2655121060627943138",
+        "elementId": "6273521164234112848",
         "elementType": "SCENE",
         "transStatus": "PENDING",
-        "transId": "9674423563616989017",
+        "transId": "7222156849042596468",
         "elementUrl": "",
         "elementCtx": {
-          "name": "梦想成真超市一楼奢侈品区",
+          "name": "县衙公堂",
           "image": "",
-          "style": "暗黑写实",
-          "prompt": "暗黑写实。金碧辉煌的奢侈品殿堂，展台上摆满最新款电子产品、名牌包包和璀璨珠宝。光影效果：华丽的射灯照亮货架，反射出冰冷的金属和珠宝光泽。色调描述：以金色和冷白为主色调，透着诡异奢华感。环境细节：人群疯狂哄抢货架上的奢侈品，地面散落着丢弃的包装袋。氛围描述：贪婪疯狂的哄抢氛围。",
+          "style": "国风半写实",
+          "prompt": "国风半写实。明朝县衙公堂，正中央摆着县令的雕花公案，上方挂着鎏金的\"明镜高悬\"牌匾，两侧站着持水火棍的衙役。光影效果：庄严肃穆的顶光，色调描述：偏冷的深木色为主，点缀红色官印与衙役服饰的红色。环境细节：公案上摆着惊堂木、笔墨纸砚与堆叠的卷宗，地面铺着青石板。氛围描述：威严肃穆，带着官场的正式严肃氛围。",
           "sourceId": 0,
           "sourceType": 0,
           "dramaSceneId": 0,
@@ -397,56 +187,16 @@
         }
       },
       {
-        "elementId": "6016543302991362679",
+        "elementId": "713621473286134317",
         "elementType": "SCENE",
         "transStatus": "PENDING",
-        "transId": "5674812548002673217",
+        "transId": "5958735657358403639",
         "elementUrl": "",
         "elementCtx": {
-          "name": "梦想成真超市二楼文物区",
+          "name": "江南水乡婚后临水宅院",
           "image": "",
-          "style": "暗黑写实",
-          "prompt": "暗黑写实。充满古朴陈旧气息的文物区，摆放着古字画、青铜器和唐三彩。光影效果：昏暗的暖黄色灯光照射文物，透着历史厚重感。色调描述：以棕黄和深黑为主色调。环境细节：货架上的文物布满灰尘，人们围在文物前疯狂挑选。氛围描述：肃穆诡异的贪婪掠夺氛围。",
-          "sourceId": 0,
-          "sourceType": 0,
-          "dramaSceneId": 0,
-          "imageSourceType": 0,
-          "dramaSceneImageId": 0,
-          "planSceneId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "5779162835754066946",
-        "elementType": "SCENE",
-        "transStatus": "PENDING",
-        "transId": "2521399615410562786",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "梦想成真超市三楼文件实验区",
-          "image": "",
-          "style": "暗黑写实",
-          "prompt": "暗黑写实。冰冷的金属文件柜和实验台布满整个空间，摆放着泛黄文件和药剂瓶。光影效果：惨白的荧光灯照射空间，透着冰冷实验氛围。色调描述：以冷白和深灰为主色调。环境细节：文件柜上布满灰尘，实验台散落着试管和药剂。氛围描述：冷清压抑的神秘实验氛围。",
-          "sourceId": 0,
-          "sourceType": 0,
-          "dramaSceneId": 0,
-          "imageSourceType": 0,
-          "dramaSceneImageId": 0,
-          "planSceneId": "",
-          "consistencyFlag": false
-        }
-      },
-      {
-        "elementId": "7845044911669960399",
-        "elementType": "SCENE",
-        "transStatus": "PENDING",
-        "transId": "2676369855951255513",
-        "elementUrl": "",
-        "elementCtx": {
-          "name": "贪婪迷宫站台",
-          "image": "",
-          "style": "暗黑写实",
-          "prompt": "暗黑写实。被浓厚迷雾笼罩的站台，远处矗立着霓虹闪烁的“梦想成真超市”招牌。光影效果：超市霓虹招牌发出诡异彩色灯光，照亮站台迷雾。色调描述：以冷黑和霓虹彩色为主色调。环境细节：站台上的人们惊魂未定，检视手中的物品。氛围描述：阴森诡异的贪婪收尾氛围。",
+          "style": "国风半写实",
+          "prompt": "国风半写实。明朝江南水乡的临水宅院，白墙黑瓦的民居依河而建，院中小花园种着盛放的荷花，屋前木质回廊延伸至河道旁。光影效果：清晨柔和的暖光，色调描述：清新明亮的浅色调搭配荷花的粉色与荷叶的绿色。环境细节：回廊上摆着竹制桌椅，河道上飘着薄薄的水雾，水面倒映着白墙黑瓦。氛围描述：温馨祥和，带着江南水乡的闲适幸福氛围。",
           "sourceId": 0,
           "sourceType": 0,
           "dramaSceneId": 0,
@@ -457,7 +207,508 @@
         }
       }
     ],
-    "character_count": 10,
-    "scene_count": 6
+    "character_count": 4,
+    "scene_count": 4
+  },
+  "storyboard": {
+    "storyboard": {
+      "scenes": [
+        {
+          "sceneId": 1,
+          "sceneName": "水乡路见不平",
+          "location": "江南水乡临河青石板路",
+          "timeOfDay": "上午",
+          "description": "黛瓦白墙的江南水乡临河街道，河面上飘着乌篷船，石板路上行人寥寥，阳光透过柳树洒下斑驳光影",
+          "atmosphere": "紧张侠义、路见不平",
+          "shots": [
+            {
+              "shotNumber": 1,
+              "shotType": "大远景镜头",
+              "camera": {
+                "angle": "鸟瞰",
+                "movement": "静止镜头"
+              },
+              "characters": [],
+              "composition": "江南水乡全景构图，青石板路沿河蜿蜒，乌篷船在河面缓缓划过，柳树垂落河面",
+              "dialogues": [
+                {
+                  "type": "narration",
+                  "speaker": "旁白",
+                  "text": "嘉靖年间江南水乡，少年游侠张三仗剑而行"
+                }
+              ],
+              "prompts": {
+                "image": "大远景，鸟瞰视角，柔和自然光，江南水乡临河青石板路全景，黛瓦白墙搭配浅绿垂柳，河面飘着乌篷船，低饱和暖调水墨国风半写实风格，氛围悠然暗藏紧张",
+                "video": "镜头静止，乌篷船缓慢划过河面，柳树枝条随风轻摆"
+              }
+            },
+            {
+              "shotNumber": 2,
+              "shotType": "中景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "跟拍镜头"
+              },
+              "characters": [
+                "恶霸",
+                "小红"
+              ],
+              "composition": "恶霸带着家仆推搡小红，小红踉跄后退险些跌入河中，恶霸面露凶横",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "恶霸",
+                  "text": "小娘子，跟爷回去享福吧！"
+                }
+              ],
+              "prompts": {
+                "image": "中景，平视视角，侧光突出正邪对比，@恶霸#推搡@小红#，小红面露惊恐后退，背景是水乡石板路，国风半写实风格，氛围紧张",
+                "video": "镜头跟拍恶霸动作，恶霸伸手抓向小红，小红躲闪后退"
+              }
+            },
+            {
+              "shotNumber": 3,
+              "shotType": "特写镜头",
+              "camera": {
+                "angle": "仰拍",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三"
+              ],
+              "composition": "张三拔剑出鞘的特写，剑刃反光，眼神锐利坚毅",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "张三",
+                  "text": "光天化日，竟敢强抢民女！"
+                }
+              ],
+              "prompts": {
+                "image": "特写，仰拍视角，侧光打亮剑刃与张三面部，@张三#拔剑出鞘，眼神锐利，国风半写实风格，氛围激昂侠义",
+                "video": "镜头静止，剑刃出鞘瞬间反光闪过，张三眼神坚定"
+              }
+            },
+            {
+              "shotNumber": 4,
+              "shotType": "中景镜头",
+              "camera": {
+                "angle": "越肩视角（张三）",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三",
+                "小红"
+              ],
+              "composition": "张三挡在小红身前，小红躲在身后面露感激，恶霸愣在原地",
+              "dialogues": [],
+              "prompts": {
+                "image": "中景，越肩视角，侧光突出张三背影，@张三#挡在@小红#身前，小红眼神柔和带感激，国风半写实风格，氛围安稳",
+                "video": "镜头静止，张三稳稳站立挡在小红身前，小红微微低头面露感激"
+              }
+            }
+          ]
+        },
+        {
+          "sceneId": 2,
+          "sceneName": "深宅诉冤",
+          "location": "富商雅致宅院客厅",
+          "timeOfDay": "下午",
+          "description": "江南富商宅院的木质客厅，摆放着红木桌椅，窗边摆着青瓷花瓶插着白梅，光线柔和",
+          "atmosphere": "悲伤恳切、坚定决绝",
+          "shots": [
+            {
+              "shotNumber": 1,
+              "shotType": "远景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "推镜头"
+              },
+              "characters": [
+                "张三",
+                "小红"
+              ],
+              "composition": "小红带着张三走进宅院客厅，富商端坐主位面露憔悴",
+              "dialogues": [],
+              "prompts": {
+                "image": "远景，平视推镜，暖调柔光，@小红#带@张三#走进富商宅院客厅，@富商#端坐主位，国风半写实风格，氛围悲伤",
+                "video": "镜头缓慢推近，画面聚焦到富商憔悴的面容"
+              }
+            },
+            {
+              "shotNumber": 2,
+              "shotType": "中景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "富商",
+                "张三"
+              ],
+              "composition": "富商握住张三的手诉说冤屈，眼神带着恳求",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "富商",
+                  "text": "侠士，求您为我讨回公道！"
+                }
+              ],
+              "prompts": {
+                "image": "中景，平视视角，暖调柔光，@富商#握住@张三#的手诉说冤屈，面容憔悴，国风半写实风格，氛围恳切",
+                "video": "镜头静止，富商微微哽咽诉说，张三认真倾听"
+              }
+            },
+            {
+              "shotNumber": 3,
+              "shotType": "特写镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三"
+              ],
+              "composition": "张三握拳的特写，指节发白，眼神坚定",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "张三",
+                  "text": "老伯放心，我定将恶霸绳之以法！"
+                }
+              ],
+              "prompts": {
+                "image": "特写，平视视角，侧光打亮拳头，@张三#握拳的手，指节发白，国风半写实风格，氛围坚定",
+                "video": "镜头静止，张三握拳微微用力，眼神坚毅"
+              }
+            }
+          ]
+        },
+        {
+          "sceneId": 3,
+          "sceneName": "夜探取证",
+          "location": "恶霸府邸后巷",
+          "timeOfDay": "傍晚",
+          "description": "恶霸府邸阴暗后巷，墙面爬着青苔，巷口挂着昏黄灯笼，阴影密布",
+          "atmosphere": "隐秘紧张",
+          "shots": [
+            {
+              "shotNumber": 1,
+              "shotType": "远景镜头",
+              "camera": {
+                "angle": "俯拍",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三"
+              ],
+              "composition": "张三躲在巷口阴影里，观察恶霸府邸后门动静",
+              "dialogues": [],
+              "prompts": {
+                "image": "远景，俯拍视角，昏暗灯笼光，@张三#躲在巷口阴影里，背景是恶霸府邸后门，国风半写实风格，氛围隐秘",
+                "video": "镜头静止，张三在阴影里微微探头观察"
+              }
+            },
+            {
+              "shotNumber": 2,
+              "shotType": "中近景镜头",
+              "camera": {
+                "angle": "主观视角（张三）",
+                "movement": "跟拍镜头"
+              },
+              "characters": [
+                "恶霸"
+              ],
+              "composition": "恶霸和师爷在后门勾结交谈，偷偷传递银票",
+              "dialogues": [],
+              "prompts": {
+                "image": "中近景，主观视角，昏暗侧光，@恶霸#和师爷传递银票交谈，国风半写实风格，氛围紧张",
+                "video": "镜头跟拍恶霸动作，师爷将银票塞进恶霸手中"
+              }
+            },
+            {
+              "shotNumber": 3,
+              "shotType": "特写镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三"
+              ],
+              "composition": "张三将偷拿到的罪证塞进怀中，动作利落",
+              "dialogues": [],
+              "prompts": {
+                "image": "特写，平视视角，暗光打亮手部，@张三#将罪证塞进怀中，国风半写实风格，氛围紧张",
+                "video": "镜头静止，张三快速将罪证藏好"
+              }
+            }
+          ]
+        },
+        {
+          "sceneId": 4,
+          "sceneName": "公堂对峙",
+          "location": "县衙公堂",
+          "timeOfDay": "正午",
+          "description": "县衙公堂庄严肃穆，县令端坐公案后，两侧站着衙役，堂前摆放惊堂木",
+          "atmosphere": "严肃激昂",
+          "shots": [
+            {
+              "shotNumber": 1,
+              "shotType": "大远景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "县令",
+                "恶霸"
+              ],
+              "composition": "公堂全貌，县令端坐，恶霸嚣张站在堂前",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "恶霸",
+                  "text": "污蔑！张三你这刁民竟敢污蔑本官！"
+                }
+              ],
+              "prompts": {
+                "image": "大远景，平视视角，明亮正午光，公堂全貌，县令端坐，@恶霸#嚣张站立，国风半写实风格，氛围严肃",
+                "video": "镜头静止，恶霸拍着胸口叫嚣"
+              }
+            },
+            {
+              "shotNumber": 2,
+              "shotType": "中景镜头",
+              "camera": {
+                "angle": "越肩视角（县令）",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三"
+              ],
+              "composition": "张三将罪证呈给县令，眼神坚定",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "张三",
+                  "text": "大人，这就是恶霸勾结官府欺压百姓的证据！"
+                }
+              ],
+              "prompts": {
+                "image": "中景，越肩视角，侧光突出证据，@张三#呈上证物，眼神坚定，国风半写实风格，氛围激昂",
+                "video": "镜头静止，张三双手将证据递到公案前"
+              }
+            },
+            {
+              "shotNumber": 3,
+              "shotType": "特写镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "恶霸"
+              ],
+              "composition": "恶霸惊慌失措的表情，额头冒汗",
+              "dialogues": [],
+              "prompts": {
+                "image": "特写，平视视角，侧光打亮面部，@恶霸#惊慌失措的表情，额头冒汗，国风半写实风格，氛围慌乱",
+                "video": "镜头静止，恶霸眼神躲闪，额头冒出冷汗"
+              }
+            },
+            {
+              "shotNumber": 4,
+              "shotType": "中景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "县令",
+                "恶霸"
+              ],
+              "composition": "县令惊堂木一拍，下令衙役拿下恶霸",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "县令",
+                  "text": "大胆恶贼，还不束手就擒！"
+                }
+              ],
+              "prompts": {
+                "image": "中景，平视视角，明亮光效，县令拍惊堂木，衙役拿下@恶霸#，国风半写实风格，氛围威严",
+                "video": "镜头静止，县令拍下惊堂木，衙役上前按住恶霸"
+              }
+            },
+            {
+              "shotNumber": 5,
+              "shotType": "近景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "小红",
+                "张三"
+              ],
+              "composition": "小红看向张三眼神含情脉脉，富商在旁激动落泪",
+              "dialogues": [],
+              "prompts": {
+                "image": "近景，平视视角，暖调柔光，@小红#看向@张三#眼神含情，富商在旁落泪，国风半写实风格，氛围温馨",
+                "video": "镜头静止，小红微微低头面带羞涩，张三回以微笑"
+              }
+            }
+          ]
+        },
+        {
+          "sceneId": 5,
+          "sceneName": "喜结连理",
+          "location": "江南宅院庭院",
+          "timeOfDay": "上午",
+          "description": "江南宅院庭院挂满红灯笼，宾客满堂，庭院中央摆着拜天地的香案",
+          "atmosphere": "喜庆温馨",
+          "shots": [
+            {
+              "shotNumber": 1,
+              "shotType": "大远景镜头",
+              "camera": {
+                "angle": "鸟瞰",
+                "movement": "静止镜头"
+              },
+              "characters": [],
+              "composition": "庭院挂满红灯笼，宾客穿梭，香案摆放在庭院中央",
+              "dialogues": [
+                {
+                  "type": "narration",
+                  "speaker": "旁白",
+                  "text": "数月之后，张三与小红喜结连理"
+                }
+              ],
+              "prompts": {
+                "image": "大远景，鸟瞰视角，明亮正午光，江南宅院庭院挂满红灯笼，宾客满堂，国风半写实风格，氛围喜庆",
+                "video": "镜头静止，宾客穿梭交谈，红灯笼随风轻摆"
+              }
+            },
+            {
+              "shotNumber": 2,
+              "shotType": "中景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三",
+                "小红"
+              ],
+              "composition": "张三和小红拜天地，两人面带微笑",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "司仪",
+                  "text": "一拜天地！"
+                }
+              ],
+              "prompts": {
+                "image": "中景，平视视角，暖调柔光，@张三#与@小红#拜天地，两人面带微笑，国风半写实风格，氛围温馨",
+                "video": "镜头静止，张三和小红弯腰行礼"
+              }
+            },
+            {
+              "shotNumber": 3,
+              "shotType": "特写镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三",
+                "小红"
+              ],
+              "composition": "两人交拜时相视而笑的脸，眼神充满爱意",
+              "dialogues": [],
+              "prompts": {
+                "image": "特写，平视视角，暖调柔光，@张三#与@小红#相视而笑，眼神含情，国风半写实风格，氛围甜蜜",
+                "video": "镜头静止，两人对视微笑，眼神充满爱意"
+              }
+            }
+          ]
+        },
+        {
+          "sceneId": 6,
+          "sceneName": "游侠传奇",
+          "location": "江南水乡集市",
+          "timeOfDay": "下午",
+          "description": "水乡集市热闹非凡，小贩叫卖声此起彼伏，河上飘着乌篷船",
+          "atmosphere": "祥和侠义",
+          "shots": [
+            {
+              "shotNumber": 1,
+              "shotType": "大远景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "摇镜头"
+              },
+              "characters": [
+                "张三",
+                "小红"
+              ],
+              "composition": "张三牵着小红的手走过集市，小贩热情招呼",
+              "dialogues": [],
+              "prompts": {
+                "image": "大远景，平视摇镜，暖调柔光，@张三#牵着@小红#走过水乡集市，热闹非凡，国风半写实风格，氛围祥和",
+                "video": "镜头缓慢摇拍，张三和小红牵手走过集市，小贩热情招呼"
+              }
+            },
+            {
+              "shotNumber": 2,
+              "shotType": "中景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "静止镜头"
+              },
+              "characters": [
+                "张三"
+              ],
+              "composition": "张三出手赶走欺负小贩的地痞，地痞狼狈逃窜",
+              "dialogues": [
+                {
+                  "type": "dialogue",
+                  "speaker": "张三",
+                  "text": "光天化日竟敢欺压百姓，滚！"
+                }
+              ],
+              "prompts": {
+                "image": "中景，平视视角，侧光突出侠义感，@张三#出手赶走地痞，地痞狼狈逃窜，国风半写实风格，氛围激昂",
+                "video": "镜头静止，张三伸手抓住地痞手腕，地痞疼得大叫逃窜"
+              }
+            },
+            {
+              "shotNumber": 3,
+              "shotType": "远景镜头",
+              "camera": {
+                "angle": "平视",
+                "movement": "拉镜头"
+              },
+              "characters": [
+                "张三"
+              ],
+              "composition": "张三背着剑消失在巷口，留下传奇背影",
+              "dialogues": [
+                {
+                  "type": "narration",
+                  "speaker": "旁白",
+                  "text": "张三继续行侠仗义，成为江南水乡一代传奇游侠"
+                }
+              ],
+              "prompts": {
+                "image": "远景，平视拉镜，暖调柔光，@张三#背着剑消失在巷口，背影坚毅，国风半写实风格，氛围悠然传奇",
+                "video": "镜头缓慢拉远，张三背影逐渐消失在巷口，集市依旧热闹"
+              }
+            }
+          ]
+        }
+      ]
+    }
   }
 }
