@@ -88,16 +88,16 @@ class StylePromptAgent:
     
     def process(self, novel_content: str) -> Dict[str, Any]:
         """
-        处理小说内容，生成风格提示词
+        处理小说内容，从风格库中匹配最佳风格
         
         Args:
             novel_content: 小说文本内容
             
         Returns:
-            包含风格提示词的结果字典
+            包含匹配风格的结果字典
         """
         self._log("\n" + "=" * 60)
-        self._log("🎨 风格提示词生成 Agent 启动")
+        self._log("🎨 风格提示词生成 Agent 启动（风格库匹配模式）")
         self._log("=" * 60)
         
         self.messages = []
@@ -109,9 +109,9 @@ class StylePromptAgent:
             load_result = self.extractor.load_novel_content(novel_content)
             self._log(f"   ✅ 已加载 {load_result['content_length']} 字符")
             
-            # Step 2: 分析风格
-            self._log("\n🔍 Step 2: 分析小说风格...")
-            analysis_result = self.extractor.analyze_style()
+            # Step 2: 轻量分析
+            self._log("\n🔍 Step 2: 轻量风格分析...")
+            analysis_result = self.extractor.analyze_style_lite()
             if "error" in analysis_result:
                 self._log(f"   ❌ {analysis_result['error']}")
                 return {"success": False, "error": analysis_result["error"]}
@@ -119,38 +119,38 @@ class StylePromptAgent:
             analysis = analysis_result["analysis"]
             self._log(f"   ✅ 题材类型: {analysis.get('genre', '未知')}")
             self._log(f"   ✅ 情绪基调: {analysis.get('mood', '未知')}")
+            self._log(f"   ✅ 时代背景: {analysis.get('era', '未知')}")
             
-            # Step 3: 生成风格提示词
-            self._log("\n✍️ Step 3: 生成风格提示词...")
-            prompt_result = self.extractor.generate_style_prompt()
-            if "error" in prompt_result:
-                self._log(f"   ❌ {prompt_result['error']}")
-                return {"success": False, "error": prompt_result["error"]}
+            # Step 3: 风格库匹配
+            self._log("\n🎯 Step 3: 从风格库匹配最佳风格...")
+            match_result = self.extractor.match_style()
+            if "error" in match_result:
+                self._log(f"   ❌ {match_result['error']}")
+                return {"success": False, "error": match_result["error"]}
             
-            style_prompt = prompt_result["style_prompt"]
-            self._log(f"   ✅ 基础风格: {style_prompt.get('base_style', '未知')}")
-            
-            # Step 4: 格式化输出
-            self._log("\n📝 Step 4: 格式化输出...")
-            format_result = self.extractor.format_final_output()
-            if "error" in format_result:
-                self._log(f"   ❌ {format_result['error']}")
-                return {"success": False, "error": format_result["error"]}
-            
-            self._log("   ✅ 格式化完成")
+            result = self.extractor.state.result
+            self._log(f"   ✅ 匹配风格: {result.matched_style_name}")
+            self._log(f"   ✅ 匹配理由: {result.match_reason}")
+            self._log(f"   ✅ 置信度: {result.match_confidence:.0%}")
             
             # 输出结果
             self._log("\n" + "=" * 60)
-            self._log("📋 生成结果:")
+            self._log("📋 匹配结果:")
             self._log("=" * 60)
-            self._log(format_result["formatted_output"])
+            self._log(result.to_formatted_output())
             
             return {
                 "success": True,
-                "formatted_output": format_result["formatted_output"],
-                "result": format_result["result"],
+                "formatted_output": result.to_formatted_output(),
+                "result": result.to_dict(),
                 "analysis": analysis,
-                "style_prompt": style_prompt,
+                "style_prompt": {
+                    "base_style": result.matched_style_name,
+                    "matched_style_id": result.matched_style_id,
+                    "matched_style_name": result.matched_style_name,
+                    "matched_style_description": result.matched_style_description,
+                    "matched_style_image": result.matched_style_image,
+                },
                 "state": self.extractor.state.to_dict(),
             }
             
