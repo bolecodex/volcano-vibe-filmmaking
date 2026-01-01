@@ -925,6 +925,172 @@ class AnalysisImportService:
         finally:
             session.close()
     
+    def update_character_info(
+        self,
+        character_id: int,
+        name: Optional[str] = None,
+        prompt: Optional[str] = None
+    ) -> Optional[Dict]:
+        """
+        更新角色基本信息（名字、提示词）
+        
+        Args:
+            character_id: 角色记录ID
+            name: 新的角色名（可选）
+            prompt: 新的提示词（可选）
+            
+        Returns:
+            更新后的角色信息，如果角色不存在则返回 None
+        """
+        session = self.db.get_session()
+        try:
+            character = session.query(Character).filter(Character.id == character_id).first()
+            if not character:
+                return None
+            
+            if name is not None:
+                character.name = name
+            if prompt is not None:
+                character.prompt = prompt
+            
+            session.commit()
+            
+            # 返回更新后的角色信息
+            return {
+                "id": character.id,
+                "name": character.name,
+                "prompt": character.prompt,
+                "gender": character.gender,
+                "age_group": character.age_group,
+                "image_status": character.image_status,
+                "front_image_path": character.front_image_path,
+                "front_image_url": character.front_image_url,
+            }
+        except Exception as e:
+            session.rollback()
+            raise AnalysisImportError(f"更新失败: {str(e)}")
+        finally:
+            session.close()
+    
+    def create_character(
+        self,
+        analysis_db_id: int,
+        name: str,
+        gender: Optional[str] = None,
+        age_group: Optional[str] = None,
+        character_type: Optional[str] = "human",
+        prompt: Optional[str] = None,
+        tone: Optional[str] = None,
+        style: Optional[str] = None
+    ) -> Optional[Dict]:
+        """
+        创建新角色
+        
+        Args:
+            analysis_db_id: 分析记录数据库ID
+            name: 角色名称
+            gender: 性别
+            age_group: 年龄段
+            character_type: 类型 human/non-human
+            prompt: 绘画提示词
+            tone: 语调/性格
+            style: 绘画风格
+            
+        Returns:
+            创建的角色信息字典，失败返回 None
+        """
+        session = self.db.get_session()
+        try:
+            # 创建角色
+            character = Character(
+                analysis_id=analysis_db_id,
+                name=name,
+                gender=gender,
+                age_group=age_group,
+                character_type=character_type,
+                prompt=prompt,
+                tone=tone,
+                style=style,
+                image_status='pending'
+            )
+            session.add(character)
+            session.commit()
+            
+            # 返回创建的角色信息
+            return {
+                "id": character.id,
+                "name": character.name,
+                "prompt": character.prompt,
+                "gender": character.gender,
+                "age_group": character.age_group,
+                "character_type": character.character_type,
+                "tone": character.tone,
+                "style": character.style,
+                "image_status": character.image_status,
+                "front_image_path": character.front_image_path,
+                "front_image_url": character.front_image_url,
+                "elementCtx": {
+                    "name": character.name,
+                    "gender": character.gender,
+                    "ageGroup": character.age_group,
+                    "characterType": character.character_type,
+                    "prompt": character.prompt,
+                    "tone": character.tone,
+                    "style": character.style,
+                }
+            }
+        except Exception as e:
+            session.rollback()
+            raise AnalysisImportError(f"创建角色失败: {str(e)}")
+        finally:
+            session.close()
+    
+    def delete_character(
+        self,
+        analysis_db_id: int,
+        character_id: int
+    ) -> Optional[Dict]:
+        """
+        删除角色
+        
+        Args:
+            analysis_db_id: 分析记录数据库ID
+            character_id: 角色ID
+            
+        Returns:
+            被删除的角色信息字典，如果角色不存在或不属于该分析记录则返回 None
+        """
+        session = self.db.get_session()
+        try:
+            # 查找角色并验证归属
+            character = session.query(Character).filter(
+                Character.id == character_id,
+                Character.analysis_id == analysis_db_id
+            ).first()
+            
+            if not character:
+                return None
+            
+            # 保存被删除角色的信息
+            deleted_info = {
+                "id": character.id,
+                "name": character.name,
+                "gender": character.gender,
+                "age_group": character.age_group,
+            }
+            
+            # 删除角色
+            session.delete(character)
+            session.commit()
+            
+            return deleted_info
+            
+        except Exception as e:
+            session.rollback()
+            raise AnalysisImportError(f"删除角色失败: {str(e)}")
+        finally:
+            session.close()
+    
     def update_shot_image(
         self,
         shot_id: int,

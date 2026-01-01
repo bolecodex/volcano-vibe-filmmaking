@@ -10,8 +10,9 @@ from typing import Optional, Dict, Any, List
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, Body
+from fastapi import APIRouter, HTTPException, Query, Body, UploadFile, File, Form
 from pydantic import BaseModel, Field
+import shutil
 
 from backend.services.analysis_import import (
     AnalysisImportService, 
@@ -127,6 +128,58 @@ class CharacterImageUpdateRequest(BaseModel):
     image_url: Optional[str] = Field(None, description="图片URL")
     image_path: Optional[str] = Field(None, description="本地图片路径")
     generation_params: Optional[Dict[str, Any]] = Field(None, description="生成参数")
+
+
+class CharacterInfoUpdateRequest(BaseModel):
+    """角色基本信息更新请求"""
+    name: Optional[str] = Field(None, description="角色名字")
+    prompt: Optional[str] = Field(None, description="角色提示词")
+
+
+class CharacterInfoUpdateResponse(BaseModel):
+    """角色信息更新响应"""
+    success: bool
+    message: str
+    data: Optional[Dict[str, Any]] = None
+
+
+class CharacterImageUploadResponse(BaseModel):
+    """角色图片上传响应"""
+    success: bool
+    message: str
+    character_id: Optional[int] = None
+    character_name: Optional[str] = None
+    image_url: Optional[str] = None
+    image_path: Optional[str] = None
+    error: Optional[str] = None
+
+
+class CharacterCreateRequest(BaseModel):
+    """创建角色请求"""
+    name: str = Field(..., description="角色名称（必需）")
+    gender: Optional[str] = Field(None, description="性别")
+    age_group: Optional[str] = Field(None, description="年龄段")
+    character_type: Optional[str] = Field("human", description="类型: human/non-human")
+    prompt: Optional[str] = Field(None, description="角色绘画提示词")
+    tone: Optional[str] = Field(None, description="语调/性格")
+    style: Optional[str] = Field(None, description="绘画风格")
+
+
+class CharacterCreateResponse(BaseModel):
+    """创建角色响应"""
+    success: bool
+    message: str
+    character_id: Optional[int] = None
+    character: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+
+
+class CharacterDeleteResponse(BaseModel):
+    """删除角色响应"""
+    success: bool
+    message: str
+    deleted_character: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
 
 
 class ShotImageUpdateRequest(BaseModel):
@@ -589,6 +642,147 @@ async def update_character_image(
         raise HTTPException(status_code=500, detail=f"更新失败: {str(e)}")
 
 
+@router.put("/{analysis_id}/characters/{char_id}", response_model=CharacterInfoUpdateResponse, summary="更新角色信息")
+async def update_character_info(
+    analysis_id: str,
+    char_id: int,
+    request: CharacterInfoUpdateRequest
+):
+    """
+    更新角色的基本信息（名字、提示词）
+    
+    - **name**: 新的角色名（可选）
+    - **prompt**: 新的角色提示词（可选）
+    """
+    service = get_import_service()
+    
+    try:
+        # 验证 analysis_id 存在
+        await get_analysis_db_id(analysis_id)
+        
+        result = service.update_character_info(
+            character_id=char_id,
+            name=request.name,
+            prompt=request.prompt
+        )
+        if result is None:
+            raise HTTPException(status_code=404, detail="角色不存在")
+        
+        return CharacterInfoUpdateResponse(
+            success=True, 
+            message="更新成功",
+            data=result
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新失败: {str(e)}")
+
+
+@router.post("/{analysis_id}/characters", response_model=CharacterCreateResponse, summary="创建角色")
+async def create_character(
+    analysis_id: str,
+    request: CharacterCreateRequest
+):
+    """
+    为分析记录创建新角色
+    
+    当自动分析遗漏了某个角色时，可以使用此接口手动添加。
+    
+    - **name**: 角色名称（必需）
+    - **gender**: 性别（可选）
+    - **age_group**: 年龄段（可选）
+    - **character_type**: 类型 human/non-human（默认 human）
+    - **prompt**: 角色绘画提示词（可选）
+    - **tone**: 语调/性格（可选）
+    - **style**: 绘画风格（可选）
+    """
+    service = get_import_service()
+    
+    try:
+        # 获取 analysis_db_id
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
+        # 创建角色
+        result = service.create_character(
+            analysis_db_id=analysis_db_id,
+            name=request.name,
+            gender=request.gender,
+            age_group=request.age_group,
+            character_type=request.character_type,
+            prompt=request.prompt,
+            tone=request.tone,
+            style=request.style
+        )
+        
+        if not result:
+            return CharacterCreateResponse(
+                success=False,
+                message="创建角色失败",
+                error="无法创建角色"
+            )
+        
+        return CharacterCreateResponse(
+            success=True,
+            message=f"成功创建角色 '{request.name}'",
+            character_id=result.get("id"),
+            character=result
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        return CharacterCreateResponse(
+            success=False,
+            message="创建角色失败",
+            error=str(e)
+        )
+
+
+@router.delete("/{analysis_id}/characters/{char_id}", response_model=CharacterDeleteResponse, summary="删除角色")
+async def delete_character(
+    analysis_id: str,
+    char_id: int
+):
+    """
+    删除指定角色
+    
+    - **analysis_id**: 分析记录UUID
+    - **char_id**: 角色ID
+    
+    注意：删除操作不可恢复
+    """
+    service = get_import_service()
+    
+    try:
+        # 获取 analysis_db_id
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
+        # 删除角色
+        result = service.delete_character(
+            analysis_db_id=analysis_db_id,
+            character_id=char_id
+        )
+        
+        if not result:
+            raise HTTPException(status_code=404, detail=f"角色不存在: char_id={char_id}")
+        
+        return CharacterDeleteResponse(
+            success=True,
+            message=f"成功删除角色 '{result.get('name')}'",
+            deleted_character=result
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        return CharacterDeleteResponse(
+            success=False,
+            message="删除角色失败",
+            error=str(e)
+        )
+
+
 @router.put("/{analysis_id}/shots/{shot_id}/image", response_model=UpdateResponse, summary="更新镜头图片")
 async def update_shot_image(
     analysis_id: str,
@@ -621,6 +815,114 @@ async def update_shot_image(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"更新失败: {str(e)}")
+
+
+@router.post("/{analysis_id}/characters/{char_id}/upload-image", response_model=CharacterImageUploadResponse, summary="上传角色图片")
+async def upload_character_image(
+    analysis_id: str,
+    char_id: int,
+    file: UploadFile = File(..., description="上传的图片文件")
+):
+    """
+    上传角色图片
+    
+    用户可以从本地选择图片上传，图片会被复制到角色图片管理目录下。
+    
+    - **analysis_id**: 分析记录UUID
+    - **char_id**: 角色ID
+    - **file**: 上传的图片文件 (支持 png, jpg, jpeg, webp)
+    """
+    service = get_import_service()
+    
+    try:
+        # 1. 验证文件类型
+        allowed_types = {'image/png', 'image/jpeg', 'image/jpg', 'image/webp'}
+        if file.content_type not in allowed_types:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"不支持的文件类型: {file.content_type}，支持: png, jpg, jpeg, webp"
+            )
+        
+        # 2. 获取角色信息和 analysis_db_id
+        from backend.models.analysis_db import Character, NovelAnalysis, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            # 获取 analysis_db_id
+            analysis = session.query(NovelAnalysis).filter(
+                NovelAnalysis.analysis_id == analysis_id
+            ).first()
+            
+            if not analysis:
+                raise HTTPException(status_code=404, detail="分析记录不存在")
+            
+            analysis_db_id = analysis.id
+            
+            # 获取角色信息
+            character = session.query(Character).filter(
+                Character.id == char_id,
+                Character.analysis_id == analysis_db_id
+            ).first()
+            
+            if not character:
+                raise HTTPException(status_code=404, detail="角色不存在")
+            
+            char_name = character.name
+            
+        finally:
+            session.close()
+        
+        # 3. 确定保存路径
+        output_base = Path(__file__).parent.parent.parent / "output" / "character_images" / str(analysis_db_id)
+        output_base.mkdir(parents=True, exist_ok=True)
+        
+        # 4. 生成文件名
+        safe_name = "".join(c if c.isalnum() or c in ('_', '-') else '_' for c in char_name)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        
+        # 获取文件扩展名
+        original_ext = Path(file.filename).suffix.lower() if file.filename else '.png'
+        if original_ext not in ['.png', '.jpg', '.jpeg', '.webp']:
+            original_ext = '.png'
+        
+        filename = f"char_{char_id}_{safe_name}_{timestamp}_uploaded{original_ext}"
+        file_path = output_base / filename
+        
+        # 5. 保存文件
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        
+        # 6. 更新数据库
+        service.update_character_image(
+            character_id=char_id,
+            image_status='completed',
+            image_url=None,  # 本地上传没有 URL
+            image_path=str(file_path),
+            generation_params={
+                "source": "upload",
+                "original_filename": file.filename
+            }
+        )
+        
+        return CharacterImageUploadResponse(
+            success=True,
+            message=f"角色 '{char_name}' 图片上传成功",
+            character_id=char_id,
+            character_name=char_name,
+            image_path=str(file_path)
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        return CharacterImageUploadResponse(
+            success=False,
+            message="图片上传失败",
+            character_id=char_id,
+            error=str(e)
+        )
 
 
 @router.post("/{analysis_id}/characters/{char_id}/generate-image", response_model=CharacterImageGenerateResponse, summary="生成角色图片")

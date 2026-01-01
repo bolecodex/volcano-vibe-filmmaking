@@ -428,6 +428,105 @@ export interface EntitiesListResponse {
   };
 }
 
+/**
+ * 更新角色信息请求
+ */
+export interface CharacterInfoUpdateRequest {
+  name?: string;
+  prompt?: string;
+}
+
+/**
+ * 更新角色信息响应
+ */
+export interface CharacterInfoUpdateResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    id: number;
+    name: string;
+    prompt: string;
+    gender: string;
+    age_group: string;
+    image_status: string;
+    front_image_path: string | null;
+    front_image_url: string | null;
+  };
+}
+
+/**
+ * 上传角色图片响应
+ */
+export interface CharacterImageUploadResponse {
+  success: boolean;
+  message: string;
+  character_id?: number;
+  character_name?: string;
+  image_url?: string | null;
+  image_path?: string | null;
+  error?: string;
+}
+
+/**
+ * 创建角色请求
+ */
+export interface CharacterCreateRequest {
+  name: string;
+  gender?: string;
+  age_group?: string;
+  character_type?: string;
+  prompt?: string;
+  tone?: string;
+  style?: string;
+}
+
+/**
+ * 创建角色响应
+ */
+export interface CharacterCreateResponse {
+  success: boolean;
+  message: string;
+  character_id?: number;
+  character?: {
+    id: number;
+    name: string;
+    prompt?: string;
+    gender?: string;
+    age_group?: string;
+    character_type?: string;
+    tone?: string;
+    style?: string;
+    image_status: string;
+    front_image_path?: string | null;
+    front_image_url?: string | null;
+    elementCtx?: {
+      name: string;
+      gender?: string;
+      ageGroup?: string;
+      characterType?: string;
+      prompt?: string;
+      tone?: string;
+      style?: string;
+    };
+  };
+  error?: string;
+}
+
+/**
+ * 删除角色响应
+ */
+export interface CharacterDeleteResponse {
+  success: boolean;
+  message: string;
+  deleted_character?: {
+    id: number;
+    name: string;
+    gender?: string;
+    age_group?: string;
+  };
+  error?: string;
+}
+
 // ========== 分镜头列表类型 ==========
 
 /**
@@ -684,5 +783,97 @@ export interface BatchShotImageTaskResponse {
   task_id?: string;
   total: number;
   analysis_id?: string;
+}
+
+// ========== 角色库类型 ==========
+
+/**
+ * 项目简要信息
+ */
+export interface CharacterLibraryProjectInfo {
+  id: number;
+  uuid?: string;  // 项目UUID，用于识别当前项目
+  name: string;
+  source_file?: string;
+  character_count?: number;
+  created_at?: string;
+}
+
+/**
+ * 角色库列表项
+ */
+export interface CharacterLibraryItem {
+  id: number;
+  name: string;
+  gender?: string;
+  age_group?: string;
+  character_type?: string;
+  prompt?: string;
+  image_url?: string;
+  image_path?: string;
+  image_status?: string;
+  project: CharacterLibraryProjectInfo;
+}
+
+/**
+ * 角色库列表响应
+ */
+export interface CharacterLibraryListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  page: number;
+  page_size: number;
+  characters: CharacterLibraryItem[];
+}
+
+/**
+ * 角色库统计响应
+ */
+export interface CharacterLibraryStatsResponse {
+  success: boolean;
+  total_characters: number;
+  total_projects: number;
+  with_image_count: number;
+  gender_distribution: Record<string, number>;
+  type_distribution: Record<string, number>;
+}
+
+/**
+ * 有角色的项目列表响应
+ */
+export interface CharacterLibraryProjectsResponse {
+  success: boolean;
+  projects: CharacterLibraryProjectInfo[];
+}
+
+// ========== 角色批量导入类型 ==========
+
+/**
+ * 批量导入角色请求
+ */
+export interface BatchImportCharactersRequest {
+  analysis_uuid: string;    // 目标项目UUID（推荐使用）
+  character_ids: number[];  // 要导入的角色ID列表
+}
+
+/**
+ * 导入的角色信息
+ */
+export interface ImportedCharacterInfo {
+  id: number;
+  name: string;
+  source_id: number;
+  source_project_name?: string;
+}
+
+/**
+ * 批量导入角色响应
+ */
+export interface BatchImportCharactersResponse {
+  success: boolean;
+  message: string;
+  imported_count: number;
+  imported_characters: ImportedCharacterInfo[];
 }
 

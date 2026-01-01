@@ -31,6 +31,17 @@ import type {
   BatchShotImageGenerateRequest,
   BatchShotImageGenerateResponse,
   BatchShotImageTaskResponse,
+  CharacterInfoUpdateRequest,
+  CharacterInfoUpdateResponse,
+  CharacterImageUploadResponse,
+  CharacterCreateRequest,
+  CharacterCreateResponse,
+  CharacterDeleteResponse,
+  CharacterLibraryListResponse,
+  CharacterLibraryStatsResponse,
+  CharacterLibraryProjectsResponse,
+  BatchImportCharactersRequest,
+  BatchImportCharactersResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -385,6 +396,68 @@ class ApiService {
     return data;
   }
 
+  /**
+   * 更新角色信息
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param request 更新请求（name, prompt）
+   * @returns 更新响应
+   */
+  async updateCharacterInfo(analysisId: string, characterId: number, request: CharacterInfoUpdateRequest): Promise<CharacterInfoUpdateResponse> {
+    const { data } = await this.client.put<CharacterInfoUpdateResponse>(`/analysis/${analysisId}/characters/${characterId}`, request);
+    return data;
+  }
+
+  /**
+   * 上传角色图片
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param file 图片文件
+   * @returns 上传响应
+   */
+  async uploadCharacterImage(analysisId: string, characterId: number, file: File): Promise<CharacterImageUploadResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    const { data } = await this.client.post<CharacterImageUploadResponse>(
+      `/analysis/${analysisId}/characters/${characterId}/upload-image`,
+      formData,
+      {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+        timeout: 60000, // 60秒超时
+      }
+    );
+    return data;
+  }
+
+  /**
+   * 创建角色
+   * 
+   * @param analysisId 分析任务 ID
+   * @param request 创建请求（name, gender, age_group, prompt 等）
+   * @returns 创建响应
+   */
+  async createCharacter(analysisId: string, request: CharacterCreateRequest): Promise<CharacterCreateResponse> {
+    const { data } = await this.client.post<CharacterCreateResponse>(`/analysis/${analysisId}/characters`, request);
+    return data;
+  }
+
+  /**
+   * 删除角色
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @returns 删除响应
+   */
+  async deleteCharacter(analysisId: string, characterId: number): Promise<CharacterDeleteResponse> {
+    const { data } = await this.client.delete<CharacterDeleteResponse>(`/analysis/${analysisId}/characters/${characterId}`);
+    return data;
+  }
+
   // ========== 分镜头管理 ==========
 
   /**
@@ -583,6 +656,64 @@ class ApiService {
     };
 
     return eventSource;
+  }
+
+  // ========== 角色库 ==========
+
+  /**
+   * 获取角色库列表
+   */
+  async getCharacterLibrary(params: {
+    page?: number;
+    page_size?: number;
+    search?: string;
+    project_id?: number;
+    gender?: string;
+    character_type?: string;
+    has_image?: boolean;
+  } = {}): Promise<CharacterLibraryListResponse> {
+    const { data } = await this.client.get<CharacterLibraryListResponse>('/character-library', {
+      params,
+    });
+    return data;
+  }
+
+  /**
+   * 获取角色库统计信息
+   */
+  async getCharacterLibraryStats(): Promise<CharacterLibraryStatsResponse> {
+    const { data } = await this.client.get<CharacterLibraryStatsResponse>('/character-library/stats');
+    return data;
+  }
+
+  /**
+   * 获取有角色的项目列表
+   */
+  async getCharacterLibraryProjects(): Promise<CharacterLibraryProjectsResponse> {
+    const { data } = await this.client.get<CharacterLibraryProjectsResponse>('/character-library/projects');
+    return data;
+  }
+
+  /**
+   * 批量导入角色到指定项目
+   * 
+   * @param analysisUuid 目标项目的UUID
+   * @param characterIds 要导入的角色ID列表
+   * @returns 导入结果
+   */
+  async batchImportCharacters(
+    analysisUuid: string,
+    characterIds: number[]
+  ): Promise<BatchImportCharactersResponse> {
+    const request: BatchImportCharactersRequest = {
+      analysis_uuid: analysisUuid,
+      character_ids: characterIds,
+    };
+    const { data } = await this.client.post<BatchImportCharactersResponse>(
+      '/character-library/batch-import',
+      request
+    );
+    return data;
   }
 }
 
