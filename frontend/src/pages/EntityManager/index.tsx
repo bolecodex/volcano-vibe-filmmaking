@@ -844,13 +844,7 @@ export default function EntityManagerPage() {
                 {storyboardScenes.length === 0 ? (
                   <EmptyState type="storyboard" />
                 ) : (
-                  <div className="space-y-6">
-                    {storyboardScenes.map((scene) => (
-                      <motion.div key={scene.id} variants={cardVariants}>
-                        <StoryboardSceneCard scene={scene} />
-                      </motion.div>
-                    ))}
-                  </div>
+                  <ShotListView scenes={storyboardScenes} onRefresh={loadEntities} analysisId={analysisId || ''} projectCharacters={characters} />
                 )}
               </motion.div>
             )}
@@ -1886,216 +1880,6 @@ function GenerateButton({
   );
 }
 
-// 分镜场景卡片组件
-function StoryboardSceneCard({ scene }: { scene: StoryboardSceneDetail }) {
-  const [isExpanded, setIsExpanded] = useState(true);
-  
-  return (
-    <motion.div
-      layout
-      className="bg-gradient-to-b from-white/[0.04] to-white/[0.01] border border-white/[0.08] rounded-2xl overflow-hidden"
-    >
-      {/* 场景头部 */}
-      <div 
-        className="p-4 flex items-center justify-between cursor-pointer hover:bg-white/[0.02] transition-colors"
-        onClick={() => setIsExpanded(!isExpanded)}
-      >
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 flex items-center justify-center border border-amber-500/20">
-            <Film size={18} className="text-amber-400" />
-          </div>
-          <div>
-            <h3 className="text-base font-medium text-white flex items-center gap-2">
-              <span className="text-amber-400/80 text-sm">场景 {scene.scene_id}</span>
-              <span className="text-white/20">|</span>
-              {scene.scene_name}
-            </h3>
-            <div className="flex items-center gap-3 mt-1 text-xs text-white/40">
-              <span className="flex items-center gap-1">
-                <MapPin size={10} />
-                {scene.location}
-              </span>
-              <span className="flex items-center gap-1">
-                <Clock size={10} />
-                {scene.time_of_day}
-              </span>
-              <span className="flex items-center gap-1">
-                <Clapperboard size={10} />
-                {scene.shots.length} 个镜头
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-xs px-2.5 py-1 bg-amber-500/10 text-amber-300/70 rounded-lg border border-amber-500/20">
-            {scene.atmosphere}
-          </span>
-          <motion.div
-            animate={{ rotate: isExpanded ? 180 : 0 }}
-            transition={{ duration: 0.2 }}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-white/40"
-          >
-            <ChevronDown size={16} />
-          </motion.div>
-        </div>
-      </div>
-      
-      {/* 场景描述 */}
-      {scene.description && (
-        <div className="px-4 pb-3">
-          <p className="text-white/30 text-sm leading-relaxed pl-14">
-            {scene.description}
-          </p>
-        </div>
-      )}
-      
-      {/* 镜头列表 */}
-      <AnimatePresence>
-        {isExpanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            className="border-t border-white/[0.06]"
-          >
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
-              {scene.shots.map((shot) => (
-                <StoryboardShotCard key={shot.id} shot={shot} sceneId={scene.scene_id} />
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  );
-}
-
-// 分镜头卡片组件
-function StoryboardShotCard({ shot, sceneId }: { shot: StoryboardShotDetail; sceneId: number }) {
-  const hasImage = shot.image_url || shot.image_path;
-  const hasVideo = shot.video_url || shot.video_path;
-  
-  // 状态样式映射
-  const statusStyles = {
-    pending: 'bg-white/5 text-white/40',
-    generating: 'bg-amber-500/20 text-amber-300',
-    completed: 'bg-emerald-500/20 text-emerald-300',
-    error: 'bg-red-500/20 text-red-300'
-  };
-  
-  return (
-    <motion.div
-      layout
-      whileHover={{ y: -2 }}
-      className="group bg-gradient-to-b from-white/[0.03] to-transparent border border-white/[0.06] rounded-xl overflow-hidden hover:border-amber-500/30 transition-all"
-    >
-      {/* 镜头图片区域 */}
-      <div className="aspect-video relative overflow-hidden bg-gradient-to-br from-amber-500/5 to-orange-500/5">
-        {hasImage ? (
-          <img 
-            src={shot.image_url || shot.image_path || ''} 
-            alt={`镜头 ${shot.shot_number}`}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <div className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-2">
-              <Camera size={20} className="text-white/15" />
-            </div>
-            <span className="text-white/20 text-xs">待生成</span>
-          </div>
-        )}
-        
-        {/* 镜头编号角标 */}
-        <div className="absolute top-2 left-2 px-2 py-0.5 bg-black/70 backdrop-blur-sm rounded-md text-[10px] text-white/80 font-medium border border-white/10">
-          {sceneId}-{shot.shot_number}
-        </div>
-        
-        {/* 视频状态角标 */}
-        {hasVideo && (
-          <div className="absolute top-2 right-2 p-1.5 bg-black/70 backdrop-blur-sm rounded-md border border-white/10">
-            <Play size={10} className="text-emerald-400" />
-          </div>
-        )}
-        
-        {/* 悬浮信息层 */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col justify-end p-3">
-          <p className="text-white/80 text-xs leading-relaxed line-clamp-3">
-            {shot.composition}
-          </p>
-        </div>
-      </div>
-      
-      {/* 镜头信息 */}
-      <div className="p-3 space-y-2">
-        {/* 镜头类型标签 */}
-        <div className="flex flex-wrap gap-1.5">
-          <span className="text-[10px] px-1.5 py-0.5 bg-amber-500/10 text-amber-300/70 rounded border border-amber-500/20">
-            {shot.shot_type}
-          </span>
-          <span className="text-[10px] px-1.5 py-0.5 bg-violet-500/10 text-violet-300/70 rounded border border-violet-500/20">
-            {shot.camera_angle}
-          </span>
-          {shot.camera_movement !== '静止镜头' && (
-            <span className="text-[10px] px-1.5 py-0.5 bg-cyan-500/10 text-cyan-300/70 rounded border border-cyan-500/20">
-              {shot.camera_movement}
-            </span>
-          )}
-        </div>
-        
-        {/* 角色列表 */}
-        {shot.characters && shot.characters.length > 0 && (
-          <div className="flex items-center gap-1.5">
-            <User size={10} className="text-white/30" />
-            <span className="text-[10px] text-white/40">
-              {shot.characters.join('、')}
-            </span>
-          </div>
-        )}
-        
-        {/* 对白 */}
-        {shot.dialogues && shot.dialogues.length > 0 && (
-          <div className="space-y-1">
-            {shot.dialogues.slice(0, 2).map((dialogue, idx) => (
-              <div key={idx} className="flex items-start gap-1.5">
-                <MessageCircle size={10} className="text-white/30 mt-0.5 flex-shrink-0" />
-                <span className="text-[10px] text-white/40 line-clamp-1">
-                  <span className="text-white/50">{dialogue.speaker}:</span> {dialogue.text}
-                </span>
-              </div>
-            ))}
-            {shot.dialogues.length > 2 && (
-              <span className="text-[10px] text-white/30 pl-4">
-                +{shot.dialogues.length - 2} 条对白
-              </span>
-            )}
-          </div>
-        )}
-        
-        {/* 状态指示器 */}
-        <div className="flex items-center gap-2 pt-1 border-t border-white/[0.04]">
-          <div className="flex items-center gap-1">
-            <ImageIcon size={10} className="text-white/30" />
-            <span className={`text-[9px] px-1.5 py-0.5 rounded ${statusStyles[shot.image_status]}`}>
-              {shot.image_status === 'pending' ? '待生成' : 
-               shot.image_status === 'generating' ? '生成中' :
-               shot.image_status === 'completed' ? '已完成' : '失败'}
-            </span>
-          </div>
-          <div className="flex items-center gap-1">
-            <Video size={10} className="text-white/30" />
-            <span className={`text-[9px] px-1.5 py-0.5 rounded ${statusStyles[shot.video_status]}`}>
-              {shot.video_status === 'pending' ? '待生成' : 
-               shot.video_status === 'generating' ? '生成中' :
-               shot.video_status === 'completed' ? '已完成' : '失败'}
-            </span>
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
 
 // 导入角色卡片组件
 function ImportCharacterCard({
@@ -2170,5 +1954,1196 @@ function ImportCharacterCard({
         <p className="text-[10px] text-white/40 truncate mt-0.5">{character.project.name}</p>
       </div>
     </motion.div>
+  );
+}
+
+// ============ 分镜头列表视图组件 ============
+
+// 分镜头列表视图
+function ShotListView({ 
+  scenes, 
+  onRefresh,
+  analysisId,
+  projectCharacters 
+}: { 
+  scenes: StoryboardSceneDetail[]; 
+  onRefresh: () => void;
+  analysisId: string;
+  projectCharacters: CharacterWithImages[];
+}) {
+  const [expandedScenes, setExpandedScenes] = useState<Set<number>>(new Set(scenes.map(s => s.id)));
+  const [editingShot, setEditingShot] = useState<StoryboardShotDetail | null>(null);
+  const [editingShotSceneId, setEditingShotSceneId] = useState<number | null>(null);
+  const [generatingShots, setGeneratingShots] = useState<Set<number>>(new Set());
+  const [deletingShots, setDeletingShots] = useState<Set<number>>(new Set());
+  const [creatingInScene, setCreatingInScene] = useState<number | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<{ shotId: number; shotNumber: number } | null>(null);
+  const [insertingAt, setInsertingAt] = useState<{ sceneId: number; position: number } | null>(null);
+  
+  // 切换场景展开状态
+  const toggleScene = (sceneId: number) => {
+    setExpandedScenes(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(sceneId)) {
+        newSet.delete(sceneId);
+      } else {
+        newSet.add(sceneId);
+      }
+      return newSet;
+    });
+  };
+  
+  // 展开/折叠所有
+  const expandAll = () => setExpandedScenes(new Set(scenes.map(s => s.id)));
+  const collapseAll = () => setExpandedScenes(new Set());
+  
+  // 生成镜头图片
+  const handleGenerateImage = async (shotId: number) => {
+    setGeneratingShots(prev => new Set(prev).add(shotId));
+    try {
+      const response = await api.generateShotImage(analysisId, shotId);
+      if (response.success) {
+        // 延迟刷新
+        setTimeout(onRefresh, 500);
+      } else {
+        alert(response.error || '生成失败');
+      }
+    } catch (err) {
+      console.error('生成镜头图片失败:', err);
+      alert('生成镜头图片失败');
+    } finally {
+      setGeneratingShots(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(shotId);
+        return newSet;
+      });
+    }
+  };
+  
+  // 请求删除镜头（打开确认弹窗）
+  const requestDeleteShot = (shotId: number, shotNumber: number) => {
+    setDeleteConfirm({ shotId, shotNumber });
+  };
+  
+  // 确认删除镜头
+  const confirmDeleteShot = async () => {
+    if (!deleteConfirm) return;
+    
+    const { shotId } = deleteConfirm;
+    setDeleteConfirm(null);
+    setDeletingShots(prev => new Set(prev).add(shotId));
+    
+    try {
+      const response = await api.deleteShot(analysisId, shotId);
+      if (response.success) {
+        onRefresh();
+      } else {
+        alert(response.message || '删除失败');
+      }
+    } catch (err) {
+      console.error('删除镜头失败:', err);
+      alert('删除镜头失败');
+    } finally {
+      setDeletingShots(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(shotId);
+        return newSet;
+      });
+    }
+  };
+  
+  // 添加镜头
+  const handleCreateShot = async (sceneId: number) => {
+    setCreatingInScene(sceneId);
+    try {
+      const response = await api.createShot(analysisId, sceneId, {
+        composition: '新镜头画面描述',
+        shot_type: '中景',
+        camera_angle: '平视',
+        camera_movement: '静止镜头',
+      });
+      if (response.success) {
+        onRefresh();
+        // 打开编辑侧边栏
+        if (response.shot) {
+          setEditingShot(response.shot as unknown as StoryboardShotDetail);
+          setEditingShotSceneId(sceneId);
+        }
+      } else {
+        alert(response.message || '创建失败');
+      }
+    } catch (err) {
+      console.error('创建镜头失败:', err);
+      alert('创建镜头失败');
+    } finally {
+      setCreatingInScene(null);
+    }
+  };
+  
+  // 在指定位置插入镜头
+  const handleInsertShot = async (sceneId: number, position: number) => {
+    setInsertingAt({ sceneId, position });
+    try {
+      const response = await api.createShot(analysisId, sceneId, {
+        shot_number: position,
+        composition: '新镜头画面描述',
+        shot_type: '中景',
+        camera_angle: '平视',
+        camera_movement: '静止镜头',
+      });
+      if (response.success) {
+        onRefresh();
+        // 打开编辑侧边栏
+        if (response.shot) {
+          setEditingShot(response.shot as unknown as StoryboardShotDetail);
+          setEditingShotSceneId(sceneId);
+        }
+      } else {
+        alert(response.message || '插入失败');
+      }
+    } catch (err) {
+      console.error('插入镜头失败:', err);
+      alert('插入镜头失败');
+    } finally {
+      setInsertingAt(null);
+    }
+  };
+  
+  return (
+    <div className="space-y-4">
+      {/* 操作栏 */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={expandAll}
+            className="px-3 py-1.5 text-xs text-white/50 hover:text-white/80 bg-white/[0.03] hover:bg-white/[0.08] rounded-lg border border-white/[0.06] transition-all cursor-pointer"
+          >
+            展开全部
+          </button>
+          <button
+            onClick={collapseAll}
+            className="px-3 py-1.5 text-xs text-white/50 hover:text-white/80 bg-white/[0.03] hover:bg-white/[0.08] rounded-lg border border-white/[0.06] transition-all cursor-pointer"
+          >
+            折叠全部
+          </button>
+        </div>
+      </div>
+      
+      {/* 场景列表 */}
+      <div className="space-y-3">
+        {scenes.map((scene) => (
+          <ShotListSceneGroup
+            key={scene.id}
+            scene={scene}
+            isExpanded={expandedScenes.has(scene.id)}
+            onToggle={() => toggleScene(scene.id)}
+            onEditShot={(shot) => {
+              setEditingShot(shot);
+              setEditingShotSceneId(scene.id);
+            }}
+            onGenerateImage={handleGenerateImage}
+            onDeleteShot={requestDeleteShot}
+            onCreateShot={() => handleCreateShot(scene.id)}
+            onInsertShot={(position) => handleInsertShot(scene.id, position)}
+            generatingShots={generatingShots}
+            deletingShots={deletingShots}
+            isCreating={creatingInScene === scene.id}
+            insertingAtPosition={insertingAt?.sceneId === scene.id ? insertingAt.position : null}
+            analysisId={analysisId}
+          />
+        ))}
+      </div>
+      
+      {/* 编辑分镜头侧边栏 */}
+      <AnimatePresence>
+        {editingShot && (
+          <ShotEditSidebar
+            shot={editingShot}
+            sceneId={editingShotSceneId || 0}
+            analysisId={analysisId}
+            projectCharacters={projectCharacters}
+            onClose={() => {
+              setEditingShot(null);
+              setEditingShotSceneId(null);
+            }}
+            onSave={() => {
+              setEditingShot(null);
+              setEditingShotSceneId(null);
+              onRefresh();
+            }}
+          />
+        )}
+      </AnimatePresence>
+      
+      {/* 删除确认弹窗 */}
+      <AnimatePresence>
+        {deleteConfirm && (
+          <>
+            {/* 遮罩层 */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
+              onClick={() => setDeleteConfirm(null)}
+            />
+            
+            {/* 弹窗 */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 400 }}
+              className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[400px]"
+            >
+              <div className="bg-gradient-to-b from-[#1a1a1c] to-[#0f0f11] rounded-2xl border border-white/[0.08] shadow-2xl shadow-black/50 overflow-hidden">
+                {/* 头部装饰 */}
+                <div className="h-1 bg-gradient-to-r from-red-500/50 via-orange-500/50 to-red-500/50" />
+                
+                {/* 内容 */}
+                <div className="p-6">
+                  {/* 图标 */}
+                  <div className="flex justify-center mb-5">
+                    <motion.div
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      transition={{ delay: 0.1, type: 'spring', damping: 15 }}
+                      className="w-16 h-16 rounded-2xl bg-gradient-to-br from-red-500/20 to-orange-500/20 flex items-center justify-center border border-red-500/30"
+                    >
+                      <Trash2 size={28} className="text-red-400" />
+                    </motion.div>
+                  </div>
+                  
+                  {/* 标题 */}
+                  <h3 className="text-lg font-medium text-white text-center mb-2">
+                    确认删除镜头
+                  </h3>
+                  
+                  {/* 描述 */}
+                  <p className="text-white/50 text-sm text-center leading-relaxed mb-6">
+                    即将删除 <span className="text-amber-400 font-medium">镜头 {deleteConfirm.shotNumber}</span>，
+                    此操作将同时删除关联的图片和历史记录，且<span className="text-red-400">无法恢复</span>。
+                  </p>
+                  
+                  {/* 按钮 */}
+                  <div className="flex gap-3">
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => setDeleteConfirm(null)}
+                      className="flex-1 py-3 rounded-xl text-sm font-medium text-white/70 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/[0.12] transition-all cursor-pointer"
+                    >
+                      取消
+                    </motion.button>
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={confirmDeleteShot}
+                      className="flex-1 py-3 rounded-xl text-sm font-medium text-white bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-400 hover:to-orange-400 shadow-lg shadow-red-500/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <Trash2 size={14} />
+                      确认删除
+                    </motion.button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// 场景分组
+function ShotListSceneGroup({
+  scene,
+  isExpanded,
+  onToggle,
+  onEditShot,
+  onGenerateImage,
+  onDeleteShot,
+  onCreateShot,
+  onInsertShot,
+  generatingShots,
+  deletingShots,
+  isCreating,
+  insertingAtPosition,
+  analysisId,
+}: {
+  scene: StoryboardSceneDetail;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onEditShot: (shot: StoryboardShotDetail) => void;
+  onGenerateImage: (shotId: number) => void;
+  onDeleteShot: (shotId: number, shotNumber: number) => void;
+  onCreateShot: () => void;
+  onInsertShot: (position: number) => void;
+  generatingShots: Set<number>;
+  deletingShots: Set<number>;
+  isCreating: boolean;
+  insertingAtPosition: number | null;
+  analysisId: string;
+}) {
+  return (
+    <div className="bg-gradient-to-b from-white/[0.03] to-white/[0.01] border border-white/[0.08] rounded-xl overflow-hidden">
+      {/* 场景头部 */}
+      <div
+        className="flex items-center justify-between p-4 cursor-pointer hover:bg-white/[0.02] transition-colors"
+        onClick={onToggle}
+      >
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 flex items-center justify-center border border-amber-500/20">
+            <Film size={18} className="text-amber-400" />
+          </div>
+          <div>
+            <h3 className="text-base font-medium text-white flex items-center gap-2">
+              <span className="text-amber-400/80 text-sm">场景 {scene.scene_id}</span>
+              <span className="text-white/20">|</span>
+              <span className="truncate max-w-[300px]">{scene.scene_name}</span>
+            </h3>
+            <div className="flex items-center gap-3 mt-1 text-xs text-white/40">
+              <span className="flex items-center gap-1">
+                <MapPin size={10} />
+                {scene.location}
+              </span>
+              <span className="flex items-center gap-1">
+                <Clock size={10} />
+                {scene.time_of_day}
+              </span>
+              <span className="flex items-center gap-1">
+                <Clapperboard size={10} />
+                {scene.shots.length} 个镜头
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs px-2.5 py-1 bg-amber-500/10 text-amber-300/70 rounded-lg border border-amber-500/20">
+            {scene.atmosphere}
+          </span>
+          <motion.div
+            animate={{ rotate: isExpanded ? 180 : 0 }}
+            transition={{ duration: 0.2 }}
+            className="p-1.5 rounded-lg hover:bg-white/10 text-white/40"
+          >
+            <ChevronDown size={16} />
+          </motion.div>
+        </div>
+      </div>
+      
+      {/* 场景描述 */}
+      {scene.description && (
+        <div className="px-4 pb-3 border-b border-white/[0.04]">
+          <p className="text-white/30 text-sm leading-relaxed pl-14 line-clamp-2">
+            {scene.description}
+          </p>
+        </div>
+      )}
+      
+      {/* 镜头列表 */}
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            {/* 列表表头 */}
+            <div className="grid grid-cols-[80px_160px_1fr_100px_100px_120px_80px] gap-4 px-4 py-2 bg-white/[0.02] border-y border-white/[0.04] text-xs text-white/40 font-medium">
+              <div>编号</div>
+              <div>图片</div>
+              <div>画面描述</div>
+              <div>景别</div>
+              <div>角度</div>
+              <div>运动</div>
+              <div className="text-center">操作</div>
+            </div>
+            
+            {/* 镜头行 */}
+            <div>
+              {scene.shots.map((shot, idx) => (
+                <div key={shot.id}>
+                  {/* 插入按钮 - 在第一个镜头之前 */}
+                  {idx === 0 && (
+                    <ShotInsertButton 
+                      onClick={() => onInsertShot(shot.shot_number)}
+                      isInserting={insertingAtPosition === shot.shot_number}
+                    />
+                  )}
+                  
+                  {/* 镜头行 */}
+                  <div className="border-b border-white/[0.04]">
+                    <ShotListRow
+                      shot={shot}
+                      sceneId={scene.scene_id}
+                      onEdit={() => onEditShot(shot)}
+                      onGenerate={() => onGenerateImage(shot.id)}
+                      onDelete={() => onDeleteShot(shot.id, shot.shot_number)}
+                      isGenerating={generatingShots.has(shot.id)}
+                      isDeleting={deletingShots.has(shot.id)}
+                    />
+                  </div>
+                  
+                  {/* 插入按钮 - 在镜头之间（不在最后一个后面，因为底部有添加按钮） */}
+                  {idx < scene.shots.length - 1 && (
+                    <ShotInsertButton 
+                      onClick={() => onInsertShot(shot.shot_number + 1)}
+                      isInserting={insertingAtPosition === shot.shot_number + 1}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            
+            {/* 添加镜头按钮 */}
+            <div className="p-3 border-t border-white/[0.04]">
+              <button 
+                onClick={onCreateShot}
+                disabled={isCreating}
+                className="w-full py-2.5 text-sm text-white/40 hover:text-amber-300 bg-white/[0.02] hover:bg-amber-500/10 rounded-lg border border-dashed border-white/[0.08] hover:border-amber-500/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+              >
+                {isCreating ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    添加中...
+                  </>
+                ) : (
+                  <>
+                    <Plus size={14} />
+                    添加镜头
+                  </>
+                )}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// 插入镜头按钮组件
+function ShotInsertButton({ 
+  onClick, 
+  isInserting 
+}: { 
+  onClick: () => void; 
+  isInserting: boolean;
+}) {
+  return (
+    <div className="group/insert relative h-0">
+      {/* 悬浮触发区域 */}
+      <div className="absolute left-0 right-0 -top-2 h-4 z-10">
+        {/* 插入线和按钮 */}
+        <div className="absolute left-4 right-4 top-1/2 -translate-y-1/2 flex items-center opacity-0 group-hover/insert:opacity-100 transition-all duration-200">
+          <div className="flex-1 h-[2px] bg-gradient-to-r from-transparent via-amber-500/50 to-amber-500/50" />
+          <button
+            onClick={onClick}
+            disabled={isInserting}
+            className="flex-shrink-0 px-2.5 py-1 text-[10px] font-medium text-amber-300 bg-amber-500/20 hover:bg-amber-500/30 rounded-full border border-amber-500/30 flex items-center gap-1 cursor-pointer transition-all disabled:opacity-50 disabled:cursor-wait shadow-lg shadow-black/20"
+          >
+            {isInserting ? (
+              <>
+                <Loader2 size={10} className="animate-spin" />
+                插入中
+              </>
+            ) : (
+              <>
+                <Plus size={10} />
+                插入镜头
+              </>
+            )}
+          </button>
+          <div className="flex-1 h-[2px] bg-gradient-to-l from-transparent via-amber-500/50 to-amber-500/50" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 镜头行组件
+function ShotListRow({
+  shot,
+  sceneId,
+  onEdit,
+  onGenerate,
+  onDelete,
+  isGenerating,
+  isDeleting,
+}: {
+  shot: StoryboardShotDetail;
+  sceneId: number;
+  onEdit: () => void;
+  onGenerate: () => void;
+  onDelete: () => void;
+  isGenerating: boolean;
+  isDeleting: boolean;
+}) {
+  const hasImage = shot.image_url || shot.image_path;
+  const imageUrl = convertToStaticPath(shot.image_path) || shot.image_url;
+  
+  return (
+    <div className="group grid grid-cols-[80px_160px_1fr_100px_100px_120px_80px] gap-4 px-4 py-3 hover:bg-white/[0.02] transition-colors items-center">
+      {/* 编号 */}
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-mono text-amber-400/80">
+          {sceneId}-{shot.shot_number}
+        </span>
+        <div className={`w-2 h-2 rounded-full ${
+          shot.image_status === 'completed' ? 'bg-emerald-400' :
+          shot.image_status === 'generating' ? 'bg-amber-400 animate-pulse' :
+          shot.image_status === 'error' ? 'bg-red-400' :
+          'bg-white/20'
+        }`} title={shot.image_status} />
+      </div>
+      
+      {/* 图片缩略图 */}
+      <div className="relative">
+        <div className="w-28 h-16 rounded-lg overflow-hidden bg-gradient-to-br from-amber-500/5 to-orange-500/5 border border-white/[0.06]">
+          {hasImage && imageUrl ? (
+            <img
+              src={imageUrl}
+              alt={`镜头 ${shot.shot_number}`}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center">
+              <Camera size={16} className="text-white/15" />
+            </div>
+          )}
+        </div>
+        {/* 视频状态指示 */}
+        {(shot.video_url || shot.video_path) && (
+          <div className="absolute -top-1 -right-1 w-5 h-5 bg-emerald-500 rounded-full flex items-center justify-center border-2 border-[#0c0c0e]">
+            <Play size={10} className="text-white ml-0.5" />
+          </div>
+        )}
+      </div>
+      
+      {/* 画面描述 */}
+      <div className="min-w-0">
+        <p className="text-sm text-white/70 line-clamp-2 leading-relaxed">
+          {shot.composition}
+        </p>
+        {/* 对白预览 */}
+        {shot.dialogues && shot.dialogues.length > 0 && (
+          <div className="flex items-center gap-1.5 mt-1">
+            <MessageCircle size={10} className="text-violet-400/60 flex-shrink-0" />
+            <span className="text-xs text-violet-300/60 truncate">
+              {shot.dialogues[0].speaker}: {shot.dialogues[0].text}
+            </span>
+            {shot.dialogues.length > 1 && (
+              <span className="text-[10px] text-white/30 flex-shrink-0">
+                +{shot.dialogues.length - 1}
+              </span>
+            )}
+          </div>
+        )}
+        {/* 角色标签 */}
+        {shot.characters && shot.characters.length > 0 && (
+          <div className="flex items-center gap-1 mt-1.5">
+            {shot.characters.slice(0, 3).map((char, idx) => (
+              <span
+                key={idx}
+                className="text-[10px] px-1.5 py-0.5 bg-cyan-500/10 text-cyan-300/60 rounded border border-cyan-500/20"
+              >
+                {char}
+              </span>
+            ))}
+            {shot.characters.length > 3 && (
+              <span className="text-[10px] text-white/30">+{shot.characters.length - 3}</span>
+            )}
+          </div>
+        )}
+      </div>
+      
+      {/* 景别 */}
+      <div>
+        <span className="text-xs px-2 py-1 bg-amber-500/10 text-amber-300/80 rounded border border-amber-500/20">
+          {shot.shot_type}
+        </span>
+      </div>
+      
+      {/* 角度 */}
+      <div>
+        <span className="text-xs text-white/50">
+          {shot.camera_angle}
+        </span>
+      </div>
+      
+      {/* 运动 */}
+      <div>
+        <span className={`text-xs ${shot.camera_movement !== '静止镜头' ? 'text-cyan-300/70' : 'text-white/30'}`}>
+          {shot.camera_movement}
+        </span>
+      </div>
+      
+      {/* 操作 */}
+      <div className="flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <button
+          onClick={onEdit}
+          className="p-1.5 rounded-lg hover:bg-white/10 text-white/40 hover:text-white transition-all cursor-pointer"
+          title="编辑"
+        >
+          <Edit3 size={14} />
+        </button>
+        <button
+          onClick={onGenerate}
+          disabled={isGenerating}
+          className="p-1.5 rounded-lg hover:bg-white/10 text-white/40 hover:text-amber-400 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+          title="生成图片"
+        >
+          {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+        </button>
+        <button
+          onClick={onDelete}
+          disabled={isDeleting}
+          className="p-1.5 rounded-lg hover:bg-red-500/20 text-white/40 hover:text-red-400 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+          title="删除"
+        >
+          {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// 编辑分镜头侧边栏
+function ShotEditSidebar({
+  shot,
+  sceneId,
+  analysisId,
+  projectCharacters,
+  onClose,
+  onSave,
+}: {
+  shot: StoryboardShotDetail;
+  sceneId: number;
+  analysisId: string;
+  projectCharacters: CharacterWithImages[];
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const [editedShot, setEditedShot] = useState(shot);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  
+  // 添加角色状态
+  const [isAddingCharacter, setIsAddingCharacter] = useState(false);
+  
+  // 可选择的角色列表（排除已添加的）
+  const availableCharacters = projectCharacters.filter(
+    char => !editedShot.characters.includes(char.name)
+  );
+  
+  // 添加对白状态
+  const [isAddingDialogue, setIsAddingDialogue] = useState(false);
+  const [newDialogue, setNewDialogue] = useState({ type: 'dialogue', speaker: '', text: '' });
+  
+  // 编辑对白状态
+  const [editingDialogueIdx, setEditingDialogueIdx] = useState<number | null>(null);
+  
+  const imageUrl = convertToStaticPath(shot.image_path) || shot.image_url;
+  
+  // 添加角色
+  const handleAddCharacter = (characterName: string) => {
+    if (!characterName) return;
+    setEditedShot(prev => ({
+      ...prev,
+      characters: [...prev.characters, characterName]
+    }));
+    setIsAddingCharacter(false);
+  };
+  
+  // 删除角色
+  const handleRemoveCharacter = (idx: number) => {
+    setEditedShot(prev => ({
+      ...prev,
+      characters: prev.characters.filter((_, i) => i !== idx)
+    }));
+  };
+  
+  // 添加对白
+  const handleAddDialogue = () => {
+    if (!newDialogue.text.trim()) return;
+    setEditedShot(prev => ({
+      ...prev,
+      dialogues: [...prev.dialogues, {
+        type: newDialogue.type as 'narration' | 'dialogue' | 'inner' | 'off_screen',
+        speaker: newDialogue.speaker,
+        text: newDialogue.text.trim()
+      }]
+    }));
+    setNewDialogue({ type: 'dialogue', speaker: '', text: '' });
+    setIsAddingDialogue(false);
+  };
+  
+  // 删除对白
+  const handleRemoveDialogue = (idx: number) => {
+    setEditedShot(prev => ({
+      ...prev,
+      dialogues: prev.dialogues.filter((_, i) => i !== idx)
+    }));
+  };
+  
+  // 更新对白
+  const handleUpdateDialogue = (idx: number, field: string, value: string) => {
+    setEditedShot(prev => ({
+      ...prev,
+      dialogues: prev.dialogues.map((d, i) => 
+        i === idx ? { ...d, [field]: value } : d
+      )
+    }));
+  };
+  
+  const handleSave = async () => {
+    setIsSaving(true);
+    setSaveError(null);
+    
+    try {
+      const response = await api.updateShot(analysisId, shot.id, {
+        shot_type: editedShot.shot_type,
+        camera_angle: editedShot.camera_angle,
+        camera_movement: editedShot.camera_movement,
+        composition: editedShot.composition,
+        image_prompt: editedShot.image_prompt,
+        video_prompt: editedShot.video_prompt,
+        characters: editedShot.characters,
+        dialogues: editedShot.dialogues?.map(d => ({
+          type: d.type as 'narration' | 'dialogue' | 'inner' | 'off_screen' | undefined,
+          speaker: d.speaker,
+          text: d.text,
+        })),
+      });
+      
+      if (response.success) {
+        onSave();
+      } else {
+        setSaveError(response.message || '保存失败');
+      }
+    } catch (err) {
+      console.error('保存镜头失败:', err);
+      setSaveError('保存失败，请重试');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+  
+  return (
+    <>
+      {/* 遮罩层 */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40"
+        onClick={onClose}
+      />
+      
+      {/* 侧边栏 */}
+      <motion.div
+        initial={{ x: '100%' }}
+        animate={{ x: 0 }}
+        exit={{ x: '100%' }}
+        transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+        className="fixed right-0 top-0 bottom-0 w-[520px] bg-[#0c0c0e] border-l border-white/[0.08] z-50 flex flex-col"
+      >
+        {/* 头部 */}
+        <div className="flex items-center justify-between p-5 border-b border-white/[0.06]">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 border border-amber-500/20">
+              <Camera size={18} className="text-amber-400" />
+            </div>
+            <div>
+              <h3 className="text-white font-medium">编辑镜头 {sceneId}-{shot.shot_number}</h3>
+              <p className="text-white/40 text-xs mt-0.5">修改镜头信息和参数</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-white/40 hover:text-white transition-all cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        
+        {/* 内容区 */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* 图片预览 */}
+          <div className="space-y-2">
+            <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
+              <ImageIcon size={12} />
+              镜头图片
+            </label>
+            <div className="aspect-video relative rounded-xl overflow-hidden bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-white/[0.08]">
+              {imageUrl ? (
+                <img
+                  src={imageUrl}
+                  alt={`镜头 ${shot.shot_number}`}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <Camera size={32} className="text-white/15 mb-2" />
+                  <span className="text-white/20 text-sm">暂无图片</span>
+                </div>
+              )}
+            </div>
+          </div>
+          
+          {/* 景别和角度 */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-xs text-white/50 uppercase tracking-wider">景别</label>
+              <select
+                value={editedShot.shot_type}
+                onChange={(e) => setEditedShot({ ...editedShot, shot_type: e.target.value })}
+                className="w-full px-3 py-2.5 bg-white/[0.03] border border-white/[0.08] rounded-lg text-sm text-white focus:outline-none focus:border-amber-500/40 cursor-pointer"
+              >
+                <option value="远景" className="bg-[#1a1a1e]">远景</option>
+                <option value="全景" className="bg-[#1a1a1e]">全景</option>
+                <option value="中景" className="bg-[#1a1a1e]">中景</option>
+                <option value="近景" className="bg-[#1a1a1e]">近景</option>
+                <option value="特写" className="bg-[#1a1a1e]">特写</option>
+                <option value="大特写" className="bg-[#1a1a1e]">大特写</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs text-white/50 uppercase tracking-wider">机位角度</label>
+              <select
+                value={editedShot.camera_angle}
+                onChange={(e) => setEditedShot({ ...editedShot, camera_angle: e.target.value })}
+                className="w-full px-3 py-2.5 bg-white/[0.03] border border-white/[0.08] rounded-lg text-sm text-white focus:outline-none focus:border-amber-500/40 cursor-pointer"
+              >
+                <option value="平视" className="bg-[#1a1a1e]">平视</option>
+                <option value="俯视" className="bg-[#1a1a1e]">俯视</option>
+                <option value="仰视" className="bg-[#1a1a1e]">仰视</option>
+                <option value="鸟瞰" className="bg-[#1a1a1e]">鸟瞰</option>
+                <option value="主观视角" className="bg-[#1a1a1e]">主观视角</option>
+              </select>
+            </div>
+          </div>
+          
+          {/* 镜头运动 */}
+          <div className="space-y-2">
+            <label className="text-xs text-white/50 uppercase tracking-wider">镜头运动</label>
+            <select
+              value={editedShot.camera_movement}
+              onChange={(e) => setEditedShot({ ...editedShot, camera_movement: e.target.value })}
+              className="w-full px-3 py-2.5 bg-white/[0.03] border border-white/[0.08] rounded-lg text-sm text-white focus:outline-none focus:border-amber-500/40 cursor-pointer"
+            >
+              <option value="静止镜头" className="bg-[#1a1a1e]">静止镜头</option>
+              <option value="推镜" className="bg-[#1a1a1e]">推镜</option>
+              <option value="拉镜" className="bg-[#1a1a1e]">拉镜</option>
+              <option value="摇镜" className="bg-[#1a1a1e]">摇镜</option>
+              <option value="跟镜" className="bg-[#1a1a1e]">跟镜</option>
+              <option value="移动镜头" className="bg-[#1a1a1e]">移动镜头</option>
+              <option value="升降镜头" className="bg-[#1a1a1e]">升降镜头</option>
+            </select>
+          </div>
+          
+          {/* 画面描述 */}
+          <div className="space-y-2">
+            <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
+              <Edit3 size={12} />
+              画面描述
+            </label>
+            <textarea
+              value={editedShot.composition}
+              onChange={(e) => setEditedShot({ ...editedShot, composition: e.target.value })}
+              rows={4}
+              className="w-full px-3 py-2.5 bg-white/[0.03] border border-white/[0.08] rounded-xl text-sm text-white placeholder-white/30 focus:outline-none focus:border-amber-500/40 resize-none"
+              placeholder="描述画面内容..."
+            />
+          </div>
+          
+          {/* 图片提示词 */}
+          <div className="space-y-2">
+            <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
+              <Wand2 size={12} />
+              图片生成提示词
+            </label>
+            <textarea
+              value={editedShot.image_prompt}
+              onChange={(e) => setEditedShot({ ...editedShot, image_prompt: e.target.value })}
+              rows={4}
+              className="w-full px-3 py-2.5 bg-white/[0.03] border border-white/[0.08] rounded-xl text-sm text-white placeholder-white/30 focus:outline-none focus:border-amber-500/40 resize-none"
+              placeholder="用于AI生成图片的提示词..."
+            />
+          </div>
+          
+          {/* 出镜角色 */}
+          <div className="space-y-2">
+            <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
+              <Users size={12} />
+              出镜角色
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {editedShot.characters.map((char, idx) => (
+                <span
+                  key={idx}
+                  className="text-xs px-2.5 py-1.5 bg-cyan-500/10 text-cyan-300/80 rounded-lg border border-cyan-500/20 flex items-center gap-1.5 group"
+                >
+                  {char}
+                  <button 
+                    onClick={() => handleRemoveCharacter(idx)}
+                    className="hover:text-red-400 transition-colors cursor-pointer opacity-60 group-hover:opacity-100"
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+              
+              {isAddingCharacter ? (
+                <div className="flex items-center gap-1.5">
+                  {availableCharacters.length > 0 ? (
+                    <select
+                      autoFocus
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          handleAddCharacter(e.target.value);
+                        }
+                      }}
+                      onBlur={() => setIsAddingCharacter(false)}
+                      className="px-2 py-1.5 text-xs bg-[#1a1a1c] border border-cyan-500/30 rounded-lg text-white focus:outline-none focus:border-cyan-400/50 cursor-pointer min-w-[120px]"
+                      defaultValue=""
+                    >
+                      <option value="" disabled>选择角色...</option>
+                      {availableCharacters.map(char => (
+                        <option key={char.id} value={char.name}>
+                          {char.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="text-xs text-white/40 px-2 py-1.5">所有角色已添加</span>
+                  )}
+                  <button
+                    onClick={() => setIsAddingCharacter(false)}
+                    className="p-1.5 bg-white/[0.05] hover:bg-white/[0.1] text-white/50 rounded-lg border border-white/[0.1] cursor-pointer"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ) : (
+                <button 
+                  onClick={() => setIsAddingCharacter(true)}
+                  disabled={availableCharacters.length === 0}
+                  className="text-xs px-2.5 py-1.5 text-white/40 hover:text-cyan-300 bg-white/[0.03] hover:bg-cyan-500/10 rounded-lg border border-dashed border-white/[0.1] hover:border-cyan-500/30 flex items-center gap-1 cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-white/40 disabled:hover:bg-white/[0.03] disabled:hover:border-white/[0.1]"
+                  title={availableCharacters.length === 0 ? '所有角色已添加' : '添加角色'}
+                >
+                  <Plus size={12} />
+                  添加
+                </button>
+              )}
+            </div>
+          </div>
+          
+          {/* 对白列表 */}
+          <div className="space-y-2">
+            <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
+              <MessageCircle size={12} />
+              对白
+            </label>
+            <div className="space-y-2">
+              {editedShot.dialogues.map((dialogue, idx) => (
+                <div key={idx} className="group p-3 bg-white/[0.02] rounded-lg border border-white/[0.06] hover:border-white/[0.1] transition-colors">
+                  {editingDialogueIdx === idx ? (
+                    // 编辑模式
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] text-white/40 mb-1 block">说话人</label>
+                          <select
+                            value={dialogue.speaker}
+                            onChange={(e) => handleUpdateDialogue(idx, 'speaker', e.target.value)}
+                            className="w-full px-2 py-1.5 text-xs bg-white/[0.05] border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-violet-500/40 cursor-pointer"
+                          >
+                            <option value="">旁白/无</option>
+                            {projectCharacters.map(char => (
+                              <option key={char.id} value={char.name}>
+                                {char.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-white/40 mb-1 block">类型</label>
+                          <select
+                            value={dialogue.type}
+                            onChange={(e) => handleUpdateDialogue(idx, 'type', e.target.value)}
+                            className="w-full px-2 py-1.5 text-xs bg-white/[0.05] border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-violet-500/40 cursor-pointer"
+                          >
+                            <option value="dialogue">对话</option>
+                            <option value="narration">旁白</option>
+                            <option value="inner">内心</option>
+                            <option value="off_screen">画外音</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-white/40 mb-1 block">内容</label>
+                        <textarea
+                          value={dialogue.text}
+                          onChange={(e) => handleUpdateDialogue(idx, 'text', e.target.value)}
+                          rows={2}
+                          className="w-full px-2 py-1.5 text-xs bg-white/[0.05] border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-violet-500/40 resize-none"
+                          placeholder="对白内容..."
+                        />
+                      </div>
+                      <button
+                        onClick={() => setEditingDialogueIdx(null)}
+                        className="w-full py-1.5 text-xs text-violet-300 bg-violet-500/10 hover:bg-violet-500/20 rounded-lg border border-violet-500/20 cursor-pointer flex items-center justify-center gap-1"
+                      >
+                        <Check size={12} />
+                        完成编辑
+                      </button>
+                    </div>
+                  ) : (
+                    // 显示模式
+                    <div className="flex items-start gap-2">
+                      <div 
+                        className="flex-1 cursor-pointer"
+                        onClick={() => setEditingDialogueIdx(idx)}
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs text-violet-300/80 font-medium">{dialogue.speaker || '未知'}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 bg-violet-500/10 text-violet-300/50 rounded border border-violet-500/20">
+                            {dialogue.type === 'dialogue' ? '对话' : 
+                             dialogue.type === 'narration' ? '旁白' : 
+                             dialogue.type === 'inner' ? '内心' : 
+                             dialogue.type === 'off_screen' ? '画外音' : dialogue.type}
+                          </span>
+                        </div>
+                        <p className="text-sm text-white/60 leading-relaxed">{dialogue.text}</p>
+                      </div>
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button 
+                          onClick={() => setEditingDialogueIdx(idx)}
+                          className="p-1.5 hover:bg-white/10 rounded-lg text-white/30 hover:text-white cursor-pointer"
+                          title="编辑"
+                        >
+                          <Edit3 size={12} />
+                        </button>
+                        <button 
+                          onClick={() => handleRemoveDialogue(idx)}
+                          className="p-1.5 hover:bg-red-500/10 rounded-lg text-white/30 hover:text-red-400 cursor-pointer"
+                          title="删除"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+              
+              {/* 添加对白表单 */}
+              {isAddingDialogue ? (
+                <div className="p-3 bg-violet-500/5 rounded-lg border border-violet-500/20 space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-white/40 mb-1 block">说话人</label>
+                      <select
+                        value={newDialogue.speaker}
+                        onChange={(e) => setNewDialogue(prev => ({ ...prev, speaker: e.target.value }))}
+                        className="w-full px-2 py-1.5 text-xs bg-white/[0.05] border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-violet-500/40 cursor-pointer"
+                        autoFocus
+                      >
+                        <option value="">旁白/无</option>
+                        {projectCharacters.map(char => (
+                          <option key={char.id} value={char.name}>
+                            {char.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-white/40 mb-1 block">类型</label>
+                      <select
+                        value={newDialogue.type}
+                        onChange={(e) => setNewDialogue(prev => ({ ...prev, type: e.target.value }))}
+                        className="w-full px-2 py-1.5 text-xs bg-white/[0.05] border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-violet-500/40 cursor-pointer"
+                      >
+                        <option value="dialogue">对话</option>
+                        <option value="narration">旁白</option>
+                        <option value="inner">内心</option>
+                        <option value="off_screen">画外音</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-white/40 mb-1 block">内容</label>
+                    <textarea
+                      value={newDialogue.text}
+                      onChange={(e) => setNewDialogue(prev => ({ ...prev, text: e.target.value }))}
+                      rows={2}
+                      className="w-full px-2 py-1.5 text-xs bg-white/[0.05] border border-white/[0.1] rounded-lg text-white focus:outline-none focus:border-violet-500/40 resize-none"
+                      placeholder="对白内容..."
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => {
+                        setIsAddingDialogue(false);
+                        setNewDialogue({ type: 'dialogue', speaker: '', text: '' });
+                      }}
+                      className="flex-1 py-1.5 text-xs text-white/50 bg-white/[0.05] hover:bg-white/[0.1] rounded-lg border border-white/[0.1] cursor-pointer"
+                    >
+                      取消
+                    </button>
+                    <button
+                      onClick={handleAddDialogue}
+                      disabled={!newDialogue.text.trim()}
+                      className="flex-1 py-1.5 text-xs text-violet-200 bg-violet-500/20 hover:bg-violet-500/30 rounded-lg border border-violet-500/30 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1"
+                    >
+                      <Plus size={12} />
+                      添加
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button 
+                  onClick={() => setIsAddingDialogue(true)}
+                  className="w-full py-2.5 text-xs text-white/40 hover:text-violet-300 bg-white/[0.02] hover:bg-violet-500/10 rounded-lg border border-dashed border-white/[0.08] hover:border-violet-500/30 flex items-center justify-center gap-1 cursor-pointer transition-all"
+                >
+                  <Plus size={12} />
+                  添加对白
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        
+        {/* 底部操作 */}
+        <div className="p-5 border-t border-white/[0.06] flex gap-3">
+          <button
+            onClick={onClose}
+            className="flex-1 py-3 bg-white/[0.03] hover:bg-white/[0.08] text-white/60 hover:text-white text-sm font-medium rounded-xl border border-white/[0.08] transition-all cursor-pointer"
+          >
+            取消
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={isSaving}
+            className="flex-1 py-3 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 text-amber-200 text-sm font-medium rounded-xl border border-amber-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+          >
+            {isSaving ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                保存中...
+              </>
+            ) : (
+              <>
+                <Save size={14} />
+                保存修改
+              </>
+            )}
+          </button>
+        </div>
+      </motion.div>
+    </>
   );
 }

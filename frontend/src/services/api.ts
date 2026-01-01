@@ -42,6 +42,13 @@ import type {
   CharacterLibraryProjectsResponse,
   BatchImportCharactersRequest,
   BatchImportCharactersResponse,
+  ShotUpdateRequest,
+  ShotUpdateResponse,
+  ShotCreateRequest,
+  ShotCreateResponse,
+  ShotDeleteResponse,
+  ShotImageGenerateRequest,
+  ShotImageGenerateResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -468,6 +475,73 @@ class ApiService {
    */
   async getStoryboardList(analysisId: string): Promise<StoryboardListResponse> {
     const { data } = await this.client.get<StoryboardListResponse>(`/analysis/${analysisId}/storyboard`);
+    return data;
+  }
+
+  /**
+   * 更新分镜头信息
+   * 
+   * @param analysisId 分析任务 ID
+   * @param shotId 镜头 ID
+   * @param request 更新请求（景别、角度、运动、描述、提示词、角色、对白等）
+   * @returns 更新响应
+   */
+  async updateShot(analysisId: string, shotId: number, request: ShotUpdateRequest): Promise<ShotUpdateResponse> {
+    const { data } = await this.client.put<ShotUpdateResponse>(
+      `/analysis/${analysisId}/shots/${shotId}`,
+      request
+    );
+    return data;
+  }
+
+  /**
+   * 删除分镜头
+   * 
+   * @param analysisId 分析任务 ID
+   * @param shotId 镜头 ID
+   * @returns 删除响应
+   */
+  async deleteShot(analysisId: string, shotId: number): Promise<ShotDeleteResponse> {
+    const { data } = await this.client.delete<ShotDeleteResponse>(
+      `/analysis/${analysisId}/shots/${shotId}`
+    );
+    return data;
+  }
+
+  /**
+   * 添加分镜头
+   * 
+   * @param analysisId 分析任务 ID
+   * @param sceneId 场景 ID
+   * @param request 创建请求
+   * @returns 创建响应
+   */
+  async createShot(analysisId: string, sceneId: number, request: ShotCreateRequest): Promise<ShotCreateResponse> {
+    const { data } = await this.client.post<ShotCreateResponse>(
+      `/analysis/${analysisId}/scenes/${sceneId}/shots`,
+      request
+    );
+    return data;
+  }
+
+  /**
+   * 生成单个分镜头图片
+   * 
+   * @param analysisId 分析任务 ID
+   * @param shotId 镜头 ID
+   * @param request 生成请求参数
+   * @returns 生成响应
+   */
+  async generateShotImage(
+    analysisId: string, 
+    shotId: number, 
+    request: ShotImageGenerateRequest = {}
+  ): Promise<ShotImageGenerateResponse> {
+    const { data } = await this.client.post<ShotImageGenerateResponse>(
+      `/analysis/${analysisId}/shots/${shotId}/generate-image`,
+      request,
+      { timeout: 180000 }  // 3 分钟超时
+    );
     return data;
   }
 

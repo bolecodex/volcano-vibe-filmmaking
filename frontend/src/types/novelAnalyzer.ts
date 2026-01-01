@@ -877,3 +877,123 @@ export interface BatchImportCharactersResponse {
   imported_characters: ImportedCharacterInfo[];
 }
 
+// ========== 分镜头增删改类型 ==========
+
+/**
+ * 对白输入
+ */
+export interface ShotDialogueInput {
+  type?: 'narration' | 'dialogue' | 'inner' | 'off_screen';
+  speaker?: string;
+  text: string;
+}
+
+/**
+ * 更新分镜头请求
+ */
+export interface ShotUpdateRequest {
+  shot_type?: string;
+  camera_angle?: string;
+  camera_movement?: string;
+  composition?: string;
+  image_prompt?: string;
+  video_prompt?: string;
+  characters?: string[];
+  dialogues?: ShotDialogueInput[];
+}
+
+/**
+ * 更新分镜头响应
+ */
+export interface ShotUpdateResponse {
+  success: boolean;
+  message: string;
+  shot?: {
+    id: number;
+    shot_number: number;
+    shot_type: string;
+    camera_angle: string;
+    camera_movement: string;
+    composition: string;
+    image_prompt: string;
+    video_prompt: string;
+    image_status: string;
+    characters: string[];
+    dialogues: { type: string; speaker: string; text: string }[];
+  };
+}
+
+/**
+ * 创建分镜头请求
+ */
+export interface ShotCreateRequest {
+  shot_number?: number;
+  shot_type?: string;
+  camera_angle?: string;
+  camera_movement?: string;
+  composition: string;
+  image_prompt?: string;
+  video_prompt?: string;
+  characters?: string[];
+  dialogues?: ShotDialogueInput[];
+}
+
+/**
+ * 创建分镜头响应
+ */
+export interface ShotCreateResponse {
+  success: boolean;
+  message: string;
+  shot?: {
+    id: number;
+    shot_number: number;
+    shot_type: string;
+    camera_angle: string;
+    camera_movement: string;
+    composition: string;
+    image_prompt: string;
+    video_prompt: string;
+    image_status: string;
+    video_status: string;
+    characters: string[];
+    dialogues: { type: string; speaker: string; text: string }[];
+  };
+  shot_id?: number;
+}
+
+/**
+ * 删除分镜头响应
+ */
+export interface ShotDeleteResponse {
+  success: boolean;
+  message: string;
+  deleted_shot_id?: number;
+  deleted_shot_number?: number;
+}
+
+/**
+ * 生成分镜头图片请求
+ */
+export interface ShotImageGenerateRequest {
+  size?: '2K' | '4K';
+  aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
+  use_character_reference?: boolean;
+}
+
+/**
+ * 生成分镜头图片响应
+ */
+export interface ShotImageGenerateResponse {
+  success: boolean;
+  message: string;
+  shot_id?: number;
+  scene_id?: number;
+  shot_number?: number;
+  image_url?: string;
+  image_path?: string;
+  reference_characters?: string[];
+  generation_type?: 'txt2img' | 'img2img';
+  version?: number;
+  error?: string;
+}
+

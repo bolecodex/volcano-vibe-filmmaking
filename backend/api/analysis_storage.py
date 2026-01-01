@@ -367,6 +367,63 @@ class VersionOperationResponse(BaseModel):
     version: Optional[int] = None
 
 
+# ============ 分镜头增删改模型 ============
+
+class ShotDialogueInput(BaseModel):
+    """对白输入"""
+    type: Optional[str] = Field(None, description="对白类型: narration/inner/dialogue/off_screen")
+    speaker: Optional[str] = Field(None, description="说话人")
+    text: str = Field(..., description="对白内容")
+
+
+class ShotUpdateRequest(BaseModel):
+    """更新分镜头请求"""
+    shot_type: Optional[str] = Field(None, description="景别: 远景/全景/中景/近景/特写/大特写")
+    camera_angle: Optional[str] = Field(None, description="机位角度: 平视/俯视/仰视/鸟瞰/主观视角")
+    camera_movement: Optional[str] = Field(None, description="镜头运动: 静止镜头/推镜/拉镜/摇镜/跟镜/移动镜头/升降镜头")
+    composition: Optional[str] = Field(None, description="画面描述/构图")
+    image_prompt: Optional[str] = Field(None, description="图片生成提示词")
+    video_prompt: Optional[str] = Field(None, description="视频生成提示词")
+    characters: Optional[List[str]] = Field(None, description="出镜角色列表")
+    dialogues: Optional[List[ShotDialogueInput]] = Field(None, description="对白列表")
+
+
+class ShotUpdateResponse(BaseModel):
+    """更新分镜头响应"""
+    success: bool
+    message: str
+    shot: Optional[Dict[str, Any]] = None
+
+
+class ShotCreateRequest(BaseModel):
+    """创建分镜头请求"""
+    shot_number: Optional[int] = Field(None, description="镜头序号，不填则自动追加到末尾")
+    shot_type: str = Field(default="中景", description="景别")
+    camera_angle: str = Field(default="平视", description="机位角度")
+    camera_movement: str = Field(default="静止镜头", description="镜头运动")
+    composition: str = Field(..., description="画面描述/构图")
+    image_prompt: Optional[str] = Field(None, description="图片生成提示词")
+    video_prompt: Optional[str] = Field(None, description="视频生成提示词")
+    characters: Optional[List[str]] = Field(default=[], description="出镜角色列表")
+    dialogues: Optional[List[ShotDialogueInput]] = Field(default=[], description="对白列表")
+
+
+class ShotCreateResponse(BaseModel):
+    """创建分镜头响应"""
+    success: bool
+    message: str
+    shot: Optional[Dict[str, Any]] = None
+    shot_id: Optional[int] = None
+
+
+class ShotDeleteResponse(BaseModel):
+    """删除分镜头响应"""
+    success: bool
+    message: str
+    deleted_shot_id: Optional[int] = None
+    deleted_shot_number: Optional[int] = None
+
+
 # ============ API 路由 ============
 
 @router.post("/import", response_model=ImportResponse, summary="导入分析结果")
@@ -815,6 +872,319 @@ async def update_shot_image(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"更新失败: {str(e)}")
+
+
+@router.put("/{analysis_id}/shots/{shot_id}", response_model=ShotUpdateResponse, summary="更新分镜头信息")
+async def update_shot(
+    analysis_id: str,
+    shot_id: int,
+    request: ShotUpdateRequest
+):
+    """
+    更新分镜头的基本信息
+    
+    可更新的字段：
+    - shot_type: 景别
+    - camera_angle: 机位角度
+    - camera_movement: 镜头运动
+    - composition: 画面描述/构图
+    - image_prompt: 图片生成提示词
+    - video_prompt: 视频生成提示词
+    - characters: 出镜角色列表
+    - dialogues: 对白列表
+    """
+    from backend.models.analysis_db import (
+        StoryboardShot, StoryboardScene, ShotCharacter, ShotDialogue, get_database
+    )
+    
+    try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            # 查找镜头并验证归属
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if not shot:
+                raise HTTPException(status_code=404, detail=f"镜头不存在: shot_id={shot_id}")
+            
+            scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == shot.storyboard_scene_id
+            ).first()
+            
+            if not scene or scene.analysis_id != analysis_db_id:
+                raise HTTPException(status_code=404, detail="镜头不属于该分析记录")
+            
+            # 更新基本字段
+            update_data = request.model_dump(exclude_unset=True)
+            
+            if 'shot_type' in update_data and update_data['shot_type'] is not None:
+                shot.shot_type = update_data['shot_type']
+            if 'camera_angle' in update_data and update_data['camera_angle'] is not None:
+                shot.camera_angle = update_data['camera_angle']
+            if 'camera_movement' in update_data and update_data['camera_movement'] is not None:
+                shot.camera_movement = update_data['camera_movement']
+            if 'composition' in update_data and update_data['composition'] is not None:
+                shot.composition = update_data['composition']
+            if 'image_prompt' in update_data and update_data['image_prompt'] is not None:
+                shot.image_prompt = update_data['image_prompt']
+            if 'video_prompt' in update_data and update_data['video_prompt'] is not None:
+                shot.video_prompt = update_data['video_prompt']
+            
+            # 更新角色列表
+            if 'characters' in update_data and update_data['characters'] is not None:
+                # 删除旧角色
+                session.query(ShotCharacter).filter(ShotCharacter.shot_id == shot_id).delete()
+                # 添加新角色
+                for char_name in update_data['characters']:
+                    char = ShotCharacter(shot_id=shot_id, character_name=char_name)
+                    session.add(char)
+            
+            # 更新对白列表
+            if 'dialogues' in update_data and update_data['dialogues'] is not None:
+                # 删除旧对白
+                session.query(ShotDialogue).filter(ShotDialogue.shot_id == shot_id).delete()
+                # 添加新对白
+                for dlg in update_data['dialogues']:
+                    dialogue = ShotDialogue(
+                        shot_id=shot_id,
+                        dialogue_type=dlg.get('type') or dlg.get('dialogue_type'),
+                        speaker=dlg.get('speaker'),
+                        text=dlg.get('text')
+                    )
+                    session.add(dialogue)
+            
+            session.commit()
+            
+            # 重新加载返回最新数据
+            session.refresh(shot)
+            
+            # 构造返回数据
+            shot_data = {
+                'id': shot.id,
+                'shot_number': shot.shot_number,
+                'shot_type': shot.shot_type,
+                'camera_angle': shot.camera_angle,
+                'camera_movement': shot.camera_movement,
+                'composition': shot.composition,
+                'image_prompt': shot.image_prompt,
+                'video_prompt': shot.video_prompt,
+                'image_status': shot.image_status,
+                'image_url': shot.image_url,
+                'image_path': shot.image_path,
+                'characters': [c.character_name for c in shot.characters],
+                'dialogues': [
+                    {'type': d.dialogue_type, 'speaker': d.speaker, 'text': d.text}
+                    for d in shot.dialogues
+                ]
+            }
+            
+            return ShotUpdateResponse(
+                success=True,
+                message=f"镜头 {shot.shot_number} 更新成功",
+                shot=shot_data
+            )
+            
+        finally:
+            session.close()
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"更新镜头失败: {str(e)}")
+
+
+@router.delete("/{analysis_id}/shots/{shot_id}", response_model=ShotDeleteResponse, summary="删除分镜头")
+async def delete_shot(
+    analysis_id: str,
+    shot_id: int
+):
+    """
+    删除分镜头
+    
+    删除后会自动重新编号该场景中的其他镜头。
+    同时会删除关联的角色、对白和图片历史记录。
+    """
+    from backend.models.analysis_db import (
+        StoryboardShot, StoryboardScene, get_database
+    )
+    
+    try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            # 查找镜头并验证归属
+            shot = session.query(StoryboardShot).filter(StoryboardShot.id == shot_id).first()
+            if not shot:
+                raise HTTPException(status_code=404, detail=f"镜头不存在: shot_id={shot_id}")
+            
+            scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == shot.storyboard_scene_id
+            ).first()
+            
+            if not scene or scene.analysis_id != analysis_db_id:
+                raise HTTPException(status_code=404, detail="镜头不属于该分析记录")
+            
+            deleted_shot_number = shot.shot_number
+            scene_id = shot.storyboard_scene_id
+            
+            # 删除镜头（级联删除角色、对白、历史记录）
+            session.delete(shot)
+            
+            # 重新编号后续镜头
+            remaining_shots = session.query(StoryboardShot).filter(
+                StoryboardShot.storyboard_scene_id == scene_id,
+                StoryboardShot.shot_number > deleted_shot_number
+            ).order_by(StoryboardShot.shot_number).all()
+            
+            for s in remaining_shots:
+                s.shot_number -= 1
+            
+            session.commit()
+            
+            return ShotDeleteResponse(
+                success=True,
+                message=f"镜头 {deleted_shot_number} 已删除",
+                deleted_shot_id=shot_id,
+                deleted_shot_number=deleted_shot_number
+            )
+            
+        finally:
+            session.close()
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除镜头失败: {str(e)}")
+
+
+@router.post("/{analysis_id}/scenes/{scene_id}/shots", response_model=ShotCreateResponse, summary="添加分镜头")
+async def create_shot(
+    analysis_id: str,
+    scene_id: int,
+    request: ShotCreateRequest
+):
+    """
+    在指定场景中添加新的分镜头
+    
+    - 如果不指定 shot_number，会自动追加到场景末尾
+    - 如果指定 shot_number，会插入到该位置，后续镜头自动重新编号
+    """
+    from backend.models.analysis_db import (
+        StoryboardShot, StoryboardScene, ShotCharacter, ShotDialogue, get_database
+    )
+    
+    try:
+        analysis_db_id = await get_analysis_db_id(analysis_id)
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            # 验证场景存在且属于该分析记录
+            scene = session.query(StoryboardScene).filter(
+                StoryboardScene.id == scene_id,
+                StoryboardScene.analysis_id == analysis_db_id
+            ).first()
+            
+            if not scene:
+                raise HTTPException(status_code=404, detail=f"场景不存在: scene_id={scene_id}")
+            
+            # 获取当前最大镜头号
+            max_shot_number = session.query(StoryboardShot).filter(
+                StoryboardShot.storyboard_scene_id == scene_id
+            ).count()
+            
+            # 确定新镜头的序号
+            if request.shot_number is None:
+                new_shot_number = max_shot_number + 1
+            else:
+                new_shot_number = min(request.shot_number, max_shot_number + 1)
+                new_shot_number = max(1, new_shot_number)
+                
+                # 如果是插入位置，后续镜头需要重新编号
+                if new_shot_number <= max_shot_number:
+                    later_shots = session.query(StoryboardShot).filter(
+                        StoryboardShot.storyboard_scene_id == scene_id,
+                        StoryboardShot.shot_number >= new_shot_number
+                    ).order_by(StoryboardShot.shot_number.desc()).all()
+                    
+                    for s in later_shots:
+                        s.shot_number += 1
+            
+            # 创建新镜头
+            new_shot = StoryboardShot(
+                storyboard_scene_id=scene_id,
+                shot_number=new_shot_number,
+                shot_type=request.shot_type,
+                camera_angle=request.camera_angle,
+                camera_movement=request.camera_movement,
+                composition=request.composition,
+                image_prompt=request.image_prompt,
+                video_prompt=request.video_prompt,
+                image_status='pending',
+                video_status='pending'
+            )
+            session.add(new_shot)
+            session.flush()  # 获取新镜头的 ID
+            
+            # 添加角色
+            if request.characters:
+                for char_name in request.characters:
+                    char = ShotCharacter(shot_id=new_shot.id, character_name=char_name)
+                    session.add(char)
+            
+            # 添加对白
+            if request.dialogues:
+                for dlg in request.dialogues:
+                    dialogue = ShotDialogue(
+                        shot_id=new_shot.id,
+                        dialogue_type=dlg.type,
+                        speaker=dlg.speaker,
+                        text=dlg.text
+                    )
+                    session.add(dialogue)
+            
+            session.commit()
+            session.refresh(new_shot)
+            
+            # 构造返回数据
+            shot_data = {
+                'id': new_shot.id,
+                'shot_number': new_shot.shot_number,
+                'shot_type': new_shot.shot_type,
+                'camera_angle': new_shot.camera_angle,
+                'camera_movement': new_shot.camera_movement,
+                'composition': new_shot.composition,
+                'image_prompt': new_shot.image_prompt,
+                'video_prompt': new_shot.video_prompt,
+                'image_status': new_shot.image_status,
+                'video_status': new_shot.video_status,
+                'characters': [c.character_name for c in new_shot.characters],
+                'dialogues': [
+                    {'type': d.dialogue_type, 'speaker': d.speaker, 'text': d.text}
+                    for d in new_shot.dialogues
+                ]
+            }
+            
+            return ShotCreateResponse(
+                success=True,
+                message=f"镜头 {new_shot_number} 创建成功",
+                shot=shot_data,
+                shot_id=new_shot.id
+            )
+            
+        finally:
+            session.close()
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建镜头失败: {str(e)}")
 
 
 @router.post("/{analysis_id}/characters/{char_id}/upload-image", response_model=CharacterImageUploadResponse, summary="上传角色图片")
