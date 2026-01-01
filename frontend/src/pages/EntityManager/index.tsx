@@ -1961,7 +1961,7 @@ function ImportCharacterCard({
 
 // 分镜头列表视图
 function ShotListView({ 
-  scenes, 
+  scenes: initialScenes, 
   onRefresh,
   analysisId,
   projectCharacters 
@@ -1971,7 +1971,9 @@ function ShotListView({
   analysisId: string;
   projectCharacters: CharacterWithImages[];
 }) {
-  const [expandedScenes, setExpandedScenes] = useState<Set<number>>(new Set(scenes.map(s => s.id)));
+  // 使用本地状态管理场景数据，实现局部更新
+  const [localScenes, setLocalScenes] = useState<StoryboardSceneDetail[]>(initialScenes);
+  const [expandedScenes, setExpandedScenes] = useState<Set<number>>(new Set(initialScenes.map(s => s.id)));
   const [editingShot, setEditingShot] = useState<StoryboardShotDetail | null>(null);
   const [editingShotSceneId, setEditingShotSceneId] = useState<number | null>(null);
   const [generatingShots, setGeneratingShots] = useState<Set<number>>(new Set());
@@ -1980,8 +1982,85 @@ function ShotListView({
   const [deleteConfirm, setDeleteConfirm] = useState<{ shotId: number; shotNumber: number } | null>(null);
   const [insertingAt, setInsertingAt] = useState<{ sceneId: number; position: number } | null>(null);
   
+  // 当外部 scenes 更新时同步到本地状态
+  useEffect(() => {
+    setLocalScenes(initialScenes);
+  }, [initialScenes]);
+  
+  // 局部更新单个镜头数据
+  const updateLocalShot = useCallback((sceneId: number, shotId: number, updates: Partial<StoryboardShotDetail>) => {
+    setLocalScenes(prevScenes => 
+      prevScenes.map(scene => {
+        if (scene.id === sceneId) {
+          return {
+            ...scene,
+            shots: scene.shots.map(shot => 
+              shot.id === shotId ? { ...shot, ...updates } : shot
+            )
+          };
+        }
+        return scene;
+      })
+    );
+  }, []);
+  
+  // 局部删除镜头
+  const removeLocalShot = useCallback((sceneId: number, shotId: number) => {
+    setLocalScenes(prevScenes => 
+      prevScenes.map(scene => {
+        if (scene.id === sceneId) {
+          return {
+            ...scene,
+            shots: scene.shots.filter(shot => shot.id !== shotId)
+          };
+        }
+        return scene;
+      })
+    );
+  }, []);
+  
+  // 局部添加镜头（末尾追加）
+  const addLocalShot = useCallback((sceneId: number, newShot: StoryboardShotDetail) => {
+    setLocalScenes(prevScenes => 
+      prevScenes.map(scene => {
+        if (scene.id === sceneId) {
+          const updatedShots = [...scene.shots, newShot].sort((a, b) => a.shot_number - b.shot_number);
+          return {
+            ...scene,
+            shots: updatedShots
+          };
+        }
+        return scene;
+      })
+    );
+  }, []);
+  
+  // 局部插入镜头（在指定位置插入，并更新后续镜头编号）
+  const insertLocalShot = useCallback((sceneId: number, newShot: StoryboardShotDetail, position: number) => {
+    setLocalScenes(prevScenes => 
+      prevScenes.map(scene => {
+        if (scene.id === sceneId) {
+          // 更新后续镜头的 shot_number
+          const updatedShots = scene.shots.map(shot => {
+            if (shot.shot_number >= position) {
+              return { ...shot, shot_number: shot.shot_number + 1 };
+            }
+            return shot;
+          });
+          // 添加新镜头并排序
+          const finalShots = [...updatedShots, newShot].sort((a, b) => a.shot_number - b.shot_number);
+          return {
+            ...scene,
+            shots: finalShots
+          };
+        }
+        return scene;
+      })
+    );
+  }, []);
+  
   // 切换场景展开状态
-  const toggleScene = (sceneId: number) => {
+  const toggleScene = useCallback((sceneId: number) => {
     setExpandedScenes(prev => {
       const newSet = new Set(prev);
       if (newSet.has(sceneId)) {
@@ -1991,20 +2070,27 @@ function ShotListView({
       }
       return newSet;
     });
-  };
+  }, []);
   
   // 展开/折叠所有
-  const expandAll = () => setExpandedScenes(new Set(scenes.map(s => s.id)));
-  const collapseAll = () => setExpandedScenes(new Set());
+  const expandAll = useCallback(() => setExpandedScenes(new Set(localScenes.map(s => s.id))), [localScenes]);
+  const collapseAll = useCallback(() => setExpandedScenes(new Set()), []);
   
-  // 生成镜头图片
-  const handleGenerateImage = async (shotId: number) => {
+  // 生成镜头图片 - 使用 useCallback 稳定引用
+  const handleGenerateImage = useCallback(async (shotId: number) => {
     setGeneratingShots(prev => new Set(prev).add(shotId));
     try {
       const response = await api.generateShotImage(analysisId, shotId);
       if (response.success) {
-        // 延迟刷新
-        setTimeout(onRefresh, 500);
+        // 局部更新镜头数据而不是全量刷新
+        const sceneId = localScenes.find(s => s.shots.some(shot => shot.id === shotId))?.id;
+        if (sceneId) {
+          updateLocalShot(sceneId, shotId, {
+            image_url: response.image_url,
+            image_path: response.image_path,
+            image_status: 'completed'
+          });
+        }
       } else {
         alert(response.error || '生成失败');
       }
@@ -2018,15 +2104,15 @@ function ShotListView({
         return newSet;
       });
     }
-  };
+  }, [analysisId, localScenes, updateLocalShot]);
   
   // 请求删除镜头（打开确认弹窗）
-  const requestDeleteShot = (shotId: number, shotNumber: number) => {
+  const requestDeleteShot = useCallback((shotId: number, shotNumber: number) => {
     setDeleteConfirm({ shotId, shotNumber });
-  };
+  }, []);
   
   // 确认删除镜头
-  const confirmDeleteShot = async () => {
+  const confirmDeleteShot = useCallback(async () => {
     if (!deleteConfirm) return;
     
     const { shotId } = deleteConfirm;
@@ -2036,7 +2122,11 @@ function ShotListView({
     try {
       const response = await api.deleteShot(analysisId, shotId);
       if (response.success) {
-        onRefresh();
+        // 局部删除镜头而不是全量刷新
+        const sceneId = localScenes.find(s => s.shots.some(shot => shot.id === shotId))?.id;
+        if (sceneId) {
+          removeLocalShot(sceneId, shotId);
+        }
       } else {
         alert(response.message || '删除失败');
       }
@@ -2050,10 +2140,10 @@ function ShotListView({
         return newSet;
       });
     }
-  };
+  }, [analysisId, deleteConfirm, localScenes, removeLocalShot]);
   
   // 添加镜头
-  const handleCreateShot = async (sceneId: number) => {
+  const handleCreateShot = useCallback(async (sceneId: number) => {
     setCreatingInScene(sceneId);
     try {
       const response = await api.createShot(analysisId, sceneId, {
@@ -2063,9 +2153,9 @@ function ShotListView({
         camera_movement: '静止镜头',
       });
       if (response.success) {
-        onRefresh();
-        // 打开编辑侧边栏
+        // 局部添加镜头而不是全量刷新
         if (response.shot) {
+          addLocalShot(sceneId, response.shot as unknown as StoryboardShotDetail);
           setEditingShot(response.shot as unknown as StoryboardShotDetail);
           setEditingShotSceneId(sceneId);
         }
@@ -2078,10 +2168,10 @@ function ShotListView({
     } finally {
       setCreatingInScene(null);
     }
-  };
+  }, [analysisId, addLocalShot]);
   
   // 在指定位置插入镜头
-  const handleInsertShot = async (sceneId: number, position: number) => {
+  const handleInsertShot = useCallback(async (sceneId: number, position: number) => {
     setInsertingAt({ sceneId, position });
     try {
       const response = await api.createShot(analysisId, sceneId, {
@@ -2092,9 +2182,9 @@ function ShotListView({
         camera_movement: '静止镜头',
       });
       if (response.success) {
-        onRefresh();
-        // 打开编辑侧边栏
+        // 局部插入镜头而不是全量刷新
         if (response.shot) {
+          insertLocalShot(sceneId, response.shot as unknown as StoryboardShotDetail, position);
           setEditingShot(response.shot as unknown as StoryboardShotDetail);
           setEditingShotSceneId(sceneId);
         }
@@ -2107,7 +2197,14 @@ function ShotListView({
     } finally {
       setInsertingAt(null);
     }
-  };
+  }, [analysisId, insertLocalShot]);
+  
+  // 处理编辑保存后的回调 - 局部更新
+  const handleShotSaved = useCallback((updatedShot: StoryboardShotDetail, sceneId: number) => {
+    updateLocalShot(sceneId, updatedShot.id, updatedShot);
+    setEditingShot(null);
+    setEditingShotSceneId(null);
+  }, [updateLocalShot]);
   
   return (
     <div className="space-y-4">
@@ -2131,7 +2228,7 @@ function ShotListView({
       
       {/* 场景列表 */}
       <div className="space-y-3">
-        {scenes.map((scene) => (
+        {localScenes.map((scene) => (
           <ShotListSceneGroup
             key={scene.id}
             scene={scene}
@@ -2156,20 +2253,24 @@ function ShotListView({
       
       {/* 编辑分镜头侧边栏 */}
       <AnimatePresence>
-        {editingShot && (
+        {editingShot && editingShotSceneId && (
           <ShotEditSidebar
             shot={editingShot}
-            sceneId={editingShotSceneId || 0}
+            sceneId={editingShotSceneId}
             analysisId={analysisId}
             projectCharacters={projectCharacters}
             onClose={() => {
               setEditingShot(null);
               setEditingShotSceneId(null);
             }}
-            onSave={() => {
-              setEditingShot(null);
-              setEditingShotSceneId(null);
-              onRefresh();
+            onSave={(updatedShot) => {
+              // 局部更新镜头数据
+              if (updatedShot && editingShotSceneId) {
+                handleShotSaved(updatedShot, editingShotSceneId);
+              } else {
+                setEditingShot(null);
+                setEditingShotSceneId(null);
+              }
             }}
           />
         )}
@@ -2255,8 +2356,8 @@ function ShotListView({
   );
 }
 
-// 场景分组
-function ShotListSceneGroup({
+// 场景分组 - 使用 React.memo 优化避免不必要的重渲染
+const ShotListSceneGroup = React.memo(function ShotListSceneGroup({
   scene,
   isExpanded,
   onToggle,
@@ -2422,10 +2523,10 @@ function ShotListSceneGroup({
       </AnimatePresence>
     </div>
   );
-}
+});
 
 // 插入镜头按钮组件
-function ShotInsertButton({ 
+const ShotInsertButton = React.memo(function ShotInsertButton({ 
   onClick, 
   isInserting 
 }: { 
@@ -2461,10 +2562,10 @@ function ShotInsertButton({
       </div>
     </div>
   );
-}
+});
 
-// 镜头行组件
-function ShotListRow({
+// 镜头行组件 - 使用 React.memo 优化避免不必要的重渲染
+const ShotListRow = React.memo(function ShotListRow({
   shot,
   sceneId,
   onEdit,
@@ -2608,7 +2709,7 @@ function ShotListRow({
       </div>
     </div>
   );
-}
+});
 
 // 编辑分镜头侧边栏
 function ShotEditSidebar({
@@ -2624,7 +2725,7 @@ function ShotEditSidebar({
   analysisId: string;
   projectCharacters: CharacterWithImages[];
   onClose: () => void;
-  onSave: () => void;
+  onSave: (updatedShot?: StoryboardShotDetail) => void;
 }) {
   const [editedShot, setEditedShot] = useState(shot);
   const [isSaving, setIsSaving] = useState(false);
@@ -2719,7 +2820,8 @@ function ShotEditSidebar({
       });
       
       if (response.success) {
-        onSave();
+        // 传递更新后的数据进行局部刷新
+        onSave(editedShot);
       } else {
         setSaveError(response.message || '保存失败');
       }
