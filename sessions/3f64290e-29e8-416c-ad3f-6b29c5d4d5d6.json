@@ -1,0 +1,77 @@
+{
+  "session_id": "3f64290e-29e8-416c-ad3f-6b29c5d4d5d6",
+  "analysis_id": "4a7ba520-e34d-424d-a759-ab3ecb4cf520",
+  "analysis_db_id": 2,
+  "scene_id": 1,
+  "shot_id": 7,
+  "shot_data": {
+    "shot_id": 7,
+    "shot_number": 2,
+    "shot_type": "中景镜头",
+    "camera_angle": "平视",
+    "camera_movement": "静止镜头",
+    "composition": "@王伯#站在古董店内擦拭泛黄瓷瓶，藏青色对襟褂子衬得身形微驼，手腕佛珠轻晃",
+    "image_prompt": "中景，平视视角，柔和侧光，@王伯#擦拭瓷瓶，身后货架摆满古董摆件，氛围悠闲治愈，宫崎骏风格（温暖柔和的色彩，细腻的场景描绘，充满想象力的奇幻元素，治愈系氛围）",
+    "video_prompt": "镜头静止，王伯(老年男性)抬手擦拭瓷瓶动作舒缓，指尖拂过瓷瓶纹理",
+    "image_status": "pending",
+    "image_url": null,
+    "image_path": null,
+    "characters": [
+      "王伯"
+    ],
+    "dialogues": []
+  },
+  "scene_data": {
+    "scene_id": 2,
+    "scene_number": 1,
+    "scene_name": "胡同深处的清晨古董店",
+    "location": "北京老胡同王伯的古董店",
+    "time_of_day": "清晨",
+    "atmosphere": "悠闲宁静、古朴治愈",
+    "description": "阳光斜照进灰砖胡同，老旧木质店门半开，门口摆放着藤椅与青花瓷茶盏"
+  },
+  "characters_in_shot": [
+    "王伯"
+  ],
+  "character_reference_images": {
+    "王伯": "https://replicate.delivery/xezq/tDeISzhPDjTerE52zSSIiB9fNgN5lWn05ZPKdl8wRjM5IbxrA/tmpgjhfyx92.jpg"
+  },
+  "style_prompt": "",
+  "style_anchor": {
+    "art_style": "宫崎骏",
+    "base_style": "宫崎骏",
+    "genre": "都市奇幻",
+    "mood": "温暖治愈，略带怀旧",
+    "era": "现代北京胡同与古代桃花村双重背景",
+    "visual_direction": "新国风写实风格",
+    "match_reason": "该风格的温暖柔和色彩、细腻场景描绘与小说的怀旧治愈情绪高度契合，能够同时兼顾现代北京胡同和古代桃花村的双重背景刻画，其自带的奇幻元素表现力也适配都市奇幻题材，可以很好地呈现胡同古店、桃花旧梦的氛围感，贴合小说的视觉表达需求。"
+  },
+  "current_image_url": null,
+  "current_image_path": null,
+  "has_image": false,
+  "current_prompt": null,
+  "current_prompt_cn": null,
+  "base_image_prompt": "中景，平视视角，柔和侧光，@王伯#擦拭瓷瓶，身后货架摆满古董摆件，氛围悠闲治愈，宫崎骏风格（温暖柔和的色彩，细腻的场景描绘，充满想象力的奇幻元素，治愈系氛围）",
+  "conversation_history": [
+    {
+      "role": "assistant",
+      "content": "📸 已加载镜头 #7\n\n**镜头信息:**\n- 景别: 中景镜头\n- 视角: 平视\n- 构图: @王伯#站在古董店内擦拭泛黄瓷瓶，藏青色对襟褂子衬得身形微驼，手腕佛珠轻晃...\n\n**场景信息:**\n- 场景: 胡同深处的清晨古董店\n- 氛围: 悠闲宁静、古朴治愈\n\n**出镜角色:** 王伯\n\n💡 该镜头还没有图片，请告诉我您的生成需求。",
+      "timestamp": "2026-01-01T08:53:37.863836",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    }
+  ],
+  "generation_history": [],
+  "created_at": "2026-01-01T08:53:37.862184",
+  "updated_at": "2026-01-01T08:53:37.863838",
+  "is_active": true,
+  "messages": [
+    "✅ 会话创建成功: 3f64290e-29e8-416c-ad3f-6b29c5d4d5d6",
+    "   镜头: 中景镜头",
+    "   场景: 胡同深处的清晨古董店",
+    "   角色: 王伯",
+    "   当前图片: 无"
+  ],
+  "errors": []
+}

@@ -1,0 +1,77 @@
+{
+  "session_id": "b9e97f7e-5482-4a41-b5f4-1e3edbb4aa60",
+  "analysis_id": "4a7ba520-e34d-424d-a759-ab3ecb4cf520",
+  "analysis_db_id": 2,
+  "scene_id": 4,
+  "shot_id": 14,
+  "shot_data": {
+    "shot_id": 14,
+    "shot_number": 1,
+    "shot_type": "中景镜头",
+    "camera_angle": "平视",
+    "camera_movement": "推镜头",
+    "composition": "@张伟#目光锁定玻璃柜内的古旧木盒，脚步慢慢靠近",
+    "image_prompt": "中景推镜，平视视角，暖光聚焦木盒，@张伟#目光紧盯木盒，氛围神秘好奇，宫崎骏风格（温暖柔和的色彩，细腻的场景描绘，充满想象力的奇幻元素，治愈系氛围）",
+    "video_prompt": "镜头缓缓推近，聚焦玻璃柜内的古旧木盒，张伟(青年男性)眼神逐渐专注",
+    "image_status": "pending",
+    "image_url": null,
+    "image_path": null,
+    "characters": [
+      "张伟"
+    ],
+    "dialogues": []
+  },
+  "scene_data": {
+    "scene_id": 5,
+    "scene_number": 4,
+    "scene_name": "张伟发现梳妆盒与玉佩",
+    "location": "古董店内",
+    "time_of_day": "下午",
+    "atmosphere": "神秘好奇",
+    "description": "张伟被清代梳妆盒吸引，打开后发现泛着绿光的古玉佩"
+  },
+  "characters_in_shot": [
+    "张伟"
+  ],
+  "character_reference_images": {
+    "张伟": "https://replicate.delivery/xezq/WzG7mQeXC5RJTaFf9g5SjSh3nvxHWllhfoIZ6huieCwVP2iXB/tmp2oguq2_0.jpg"
+  },
+  "style_prompt": "",
+  "style_anchor": {
+    "art_style": "宫崎骏",
+    "base_style": "宫崎骏",
+    "genre": "都市奇幻",
+    "mood": "温暖治愈，略带怀旧",
+    "era": "现代北京胡同与古代桃花村双重背景",
+    "visual_direction": "新国风写实风格",
+    "match_reason": "该风格的温暖柔和色彩、细腻场景描绘与小说的怀旧治愈情绪高度契合，能够同时兼顾现代北京胡同和古代桃花村的双重背景刻画，其自带的奇幻元素表现力也适配都市奇幻题材，可以很好地呈现胡同古店、桃花旧梦的氛围感，贴合小说的视觉表达需求。"
+  },
+  "current_image_url": null,
+  "current_image_path": null,
+  "has_image": false,
+  "current_prompt": null,
+  "current_prompt_cn": null,
+  "base_image_prompt": "中景推镜，平视视角，暖光聚焦木盒，@张伟#目光紧盯木盒，氛围神秘好奇，宫崎骏风格（温暖柔和的色彩，细腻的场景描绘，充满想象力的奇幻元素，治愈系氛围）",
+  "conversation_history": [
+    {
+      "role": "assistant",
+      "content": "📸 已加载镜头 #14\n\n**镜头信息:**\n- 景别: 中景镜头\n- 视角: 平视\n- 构图: @张伟#目光锁定玻璃柜内的古旧木盒，脚步慢慢靠近...\n\n**场景信息:**\n- 场景: 张伟发现梳妆盒与玉佩\n- 氛围: 神秘好奇\n\n**出镜角色:** 张伟\n\n💡 该镜头还没有图片，请告诉我您的生成需求。",
+      "timestamp": "2026-01-01T08:54:46.454906",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    }
+  ],
+  "generation_history": [],
+  "created_at": "2026-01-01T08:54:46.453624",
+  "updated_at": "2026-01-01T08:54:46.454908",
+  "is_active": true,
+  "messages": [
+    "✅ 会话创建成功: b9e97f7e-5482-4a41-b5f4-1e3edbb4aa60",
+    "   镜头: 中景镜头",
+    "   场景: 张伟发现梳妆盒与玉佩",
+    "   角色: 张伟",
+    "   当前图片: 无"
+  ],
+  "errors": []
+}

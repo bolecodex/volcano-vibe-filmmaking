@@ -14,6 +14,7 @@ from .character_visual import router as character_visual_router
 from .tasks import router as tasks_router
 from .novel_analyzer import router as novel_analyzer_router
 from .analysis_storage import router as analysis_storage_router
+from .image_gen import router as image_gen_router
 
 # 创建主路由
 api_router = APIRouter()
@@ -30,5 +31,6 @@ api_router.include_router(character_visual_router, prefix="/character-visual", t
 api_router.include_router(tasks_router, prefix="/tasks", tags=["异步任务"])
 api_router.include_router(novel_analyzer_router, prefix="/novel-analyzer", tags=["小说分析"])
 api_router.include_router(analysis_storage_router, prefix="/analysis", tags=["分析结果存储"])
+api_router.include_router(image_gen_router, prefix="/image-gen", tags=["图像生成对话"])
 
 __all__ = ["api_router"]

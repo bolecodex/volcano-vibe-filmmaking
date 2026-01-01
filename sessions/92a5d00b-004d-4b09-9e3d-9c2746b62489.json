@@ -1,0 +1,145 @@
+{
+  "session_id": "92a5d00b-004d-4b09-9e3d-9c2746b62489",
+  "analysis_id": "431134c5-26d5-416c-ba40-70560cf029da",
+  "analysis_db_id": 1,
+  "scene_id": 1,
+  "shot_id": 1,
+  "shot_data": {
+    "shot_id": 1,
+    "shot_number": 1,
+    "shot_type": "大远景建立镜头",
+    "camera_angle": "平视",
+    "camera_movement": "静止",
+    "composition": "小明站在石板路尽头，渺小的身影与广阔的森林和村庄形成对比",
+    "image_prompt": "大远景，平视，清晨柔和冷光与村屋暖炊烟形成冷暖对比，@小明#站在异世界中世纪村口石板路尽头，背景是晨雾缭绕的魔法森林与尖顶村屋，日漫异世界风格，典型日系动画线稿与清晰描边，奇幻中世纪世界观，角色五官精致，发丝块面清晰，背景细腻不喧宾夺主，电影感构图，高清高质量",
+    "video_prompt": "镜头静止，小明(男性青少年)站在原地深呼吸，晨雾缓缓飘动，村屋炊烟逐渐升起",
+    "image_status": "completed",
+    "image_url": "https://replicate.delivery/xezq/6fUB35cGl6ye6EIp48jP5X1fm48vHiIhB2vCo1OFhq04weiXB/tmp1jbvqdee.jpg",
+    "image_path": "output/test_image_gen/shot_images/431134c5-26d5-416c-ba40-70560cf029da/shot_1_20251231_234120.png",
+    "characters": [
+      "小明"
+    ],
+    "dialogues": [
+      {
+        "type": "narration",
+        "speaker": "旁白",
+        "text": "少年的冒险，从此刻开始"
+      }
+    ]
+  },
+  "scene_data": {
+    "scene_id": 1,
+    "scene_number": 1,
+    "scene_name": "村口的启程时刻",
+    "location": "异世界中世纪风格的宁静村口，石板路通向远处的幽暗魔法森林",
+    "time_of_day": "清晨",
+    "atmosphere": "充满憧憬、略带紧张的冒险开端",
+    "description": "晨雾还未完全消散，村口的木质路牌挂着褪色的森林警告标识，路边野花沾着露珠，远处尖顶村屋冒着袅袅炊烟"
+  },
+  "characters_in_shot": [
+    "小明"
+  ],
+  "character_reference_images": {
+    "小明": "https://replicate.delivery/xezq/NLpGNlVtdt6GF5oUa2hNOeQrihof7l20uMksq7ejRo2ivQxrA/tmp9b4l3g5x.jpg"
+  },
+  "style_prompt": "",
+  "style_anchor": {
+    "art_style": "日漫异世界",
+    "base_style": "日漫异世界",
+    "genre": "奇幻冒险",
+    "mood": "热血励志",
+    "era": "架空奇幻世界",
+    "visual_direction": "二次元插画",
+    "match_reason": "该风格完美适配架空奇幻世界的时代背景与二次元插画的视觉方向，典型日系动画线稿与清晰描边符合少年冒险题材的人物表现需求，细腻的奇幻场景刻画可以呈现充满想象力的冒险画面，冷暖对比光影契合明亮光影的视觉关键词，电影感构图能够烘托热血励志的情绪氛围"
+  },
+  "current_image_url": "https://replicate.delivery/xezq/g18jpehvUsRrfEAMdlUcDQsm1uml4fC7MlnTyeu6rsoyucjXB/tmpqpdbc_58.jpg",
+  "current_image_path": "/Users/m007/codes/novel_split/output/shot_images/shot_images/431134c5-26d5-416c-ba40-70560cf029da/shot_1_20260101_083352.png",
+  "has_image": true,
+  "current_prompt": "masterpiece, best quality, ultra-detailed, high resolution,\nanime style, high quality illustration, typical Japanese anime line art with clean outlines, Isekai fantasy medieval art style,\nestablishing extreme long shot, eye-level static shot,\nearly morning at a serene medieval Isekai village entrance, cool soft morning lighting contrasting with warm curling smoke from cottage chimneys, morning mist enveloping the distant dark enchanted forest, peaceful yet tense adventurous starting atmosphere,\na tiny young boy Xiaoming standing at the end of the cobblestone path, gazing toward the forest with a mix of longing and slight nervousness, delicate facial features, clearly defined blocky hair strands,\ncinematic composition, background details are intricate without overpowering the central character, the small figure of the boy creates a stark contrast with the expansive forest and village, textless",
+  "current_prompt_cn": null,
+  "base_image_prompt": "大远景，平视，清晨柔和冷光与村屋暖炊烟形成冷暖对比，@小明#站在异世界中世纪村口石板路尽头，背景是晨雾缭绕的魔法森林与尖顶村屋，日漫异世界风格，典型日系动画线稿与清晰描边，奇幻中世纪世界观，角色五官精致，发丝块面清晰，背景细腻不喧宾夺主，电影感构图，高清高质量",
+  "conversation_history": [
+    {
+      "role": "assistant",
+      "content": "📸 已加载镜头 #1\n\n**镜头信息:**\n- 景别: 大远景建立镜头\n- 视角: 平视\n- 构图: 小明站在石板路尽头，渺小的身影与广阔的森林和村庄形成对比...\n\n**场景信息:**\n- 场景: 村口的启程时刻\n- 氛围: 充满憧憬、略带紧张的冒险开端\n\n**出镜角色:** 小明\n\n⚠️ 该镜头已有图片，可以进行修改或重新生成。",
+      "timestamp": "2026-01-01T08:31:23.644956",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    },
+    {
+      "role": "user",
+      "content": "生成图片",
+      "timestamp": "2026-01-01T08:32:22.015841",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    },
+    {
+      "role": "assistant",
+      "content": "✅ 图片已成功生成并保存\n\n**生成模式**: 文生图（未使用角色参考图）\n**核心提示词**: 大远景建立镜头，清晨异世界村口，小明渺小的身影与广阔森林村庄形成对比，冷暖光影交织，日漫异世界风格\n**图片URL**: https://replicate.delivery/xezq/g18jpehvUsRrfEAMdlUcDQsm1uml4fC7MlnTyeu6rsoyucjXB/tmpqpdbc_58.jpg\n\n请问你对当前生成的图片是否满意？是否需要进行调整？",
+      "timestamp": "2026-01-01T08:33:58.411355",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    },
+    {
+      "role": "user",
+      "content": "你好，这张图片看起来不错",
+      "timestamp": "2026-01-01T08:37:19.878476",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    },
+    {
+      "role": "assistant",
+      "content": "😊 很高兴你喜欢这张图片！\n\n如果你后续需要调整画面细节、更换风格或生成其他镜头，随时都可以告诉我。\n\n这张图片已经保存为镜头 #1 的当前版本，你可以继续进行下一个镜头的创作。",
+      "timestamp": "2026-01-01T08:37:22.233637",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    },
+    {
+      "role": "user",
+      "content": "生成图片",
+      "timestamp": "2026-01-01T08:44:52.934521",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    },
+    {
+      "role": "assistant",
+      "content": "😢 很抱歉，连续两次生成图片都失败了。\n\n**错误原因**: 服务端返回404错误，可能是临时的网络问题或服务异常。\n\n**建议**:\n1. 稍等片刻后再尝试生成\n2. 我可以调整提示词重新生成\n3. 或者使用图生图模式基于已有图片修改\n\n你希望我如何处理？",
+      "timestamp": "2026-01-01T08:45:20.548213",
+      "tool_calls": [],
+      "image_url": "https://replicate.delivery/xezq/g18jpehvUsRrfEAMdlUcDQsm1uml4fC7MlnTyeu6rsoyucjXB/tmpqpdbc_58.jpg",
+      "image_path": "/Users/m007/codes/novel_split/output/shot_images/shot_images/431134c5-26d5-416c-ba40-70560cf029da/shot_1_20260101_083352.png"
+    }
+  ],
+  "generation_history": [
+    {
+      "record_id": "f5513300-0131-475a-adfd-d18fb3c67960",
+      "mode": "text_to_image",
+      "prompt": "masterpiece, best quality, ultra-detailed, high resolution, cinematic composition\nanime style, high quality illustration, Japanese fantasy anime aesthetic, clean bold lineart\nextreme long shot, eye-level static shot\nearly morning medieval fantasy village entrance, cobblestone path stretching towards a mist-shrouded enchanted dark forest, soft cool morning sunlight filtering through wispy fog, warm curling smoke rising from stone and thatched village rooftops creating a gentle warm-cool color contrast, serene yet tense adventurous atmosphere marking the start of a journey\na young teenage boy standing alone at the very end of the cobblestone path, his tiny figure starkly contrasting against the sprawling forest and village, wearing simple linen medieval traveler's tunic and leather boots, determined yet slightly nervous expression, well-defined delicate facial features, clear blocky strands of dark hair\nsubtle detailed background that does not overpower the main character, crisp color grading, soft shadows, no character reference images used",
+      "prompt_cn": "",
+      "reference_images": [],
+      "image_url": "https://replicate.delivery/xezq/g18jpehvUsRrfEAMdlUcDQsm1uml4fC7MlnTyeu6rsoyucjXB/tmpqpdbc_58.jpg",
+      "image_path": null,
+      "size": "2K",
+      "aspect_ratio": "16:9",
+      "created_at": "2026-01-01T08:33:49.473380",
+      "user_request": "文生图"
+    }
+  ],
+  "created_at": "2026-01-01T08:31:23.640987",
+  "updated_at": "2026-01-01T08:45:20.548217",
+  "is_active": true,
+  "messages": [
+    "✅ 会话创建成功: 92a5d00b-004d-4b09-9e3d-9c2746b62489",
+    "   镜头: 大远景建立镜头",
+    "   场景: 村口的启程时刻",
+    "   角色: 小明",
+    "   当前图片: 有"
+  ],
+  "errors": []
+}

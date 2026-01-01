@@ -23,7 +23,6 @@ import {
   Layers,
   Eye,
   MoreHorizontal,
-  Zap,
   Clapperboard,
   Video,
   Camera,
@@ -74,6 +73,17 @@ const cardVariants = {
       damping: 24
     }
   }
+};
+
+// 将本地绝对路径转换为后端静态文件服务路径
+// 例如: /Users/.../output/character_images/2/xxx.png -> http://127.0.0.1:8765/static/output/character_images/2/xxx.png
+const convertToStaticPath = (path: string | null | undefined): string | null => {
+  if (!path) return null;
+  const outputMatch = path.match(/output[/\\](.+)$/);
+  if (outputMatch) {
+    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
+  }
+  return null;
 };
 
 export default function EntityManagerPage() {
@@ -414,6 +424,23 @@ export default function EntityManagerPage() {
                 animate="show"
                 exit={{ opacity: 0, y: -20 }}
               >
+                {/* 顶部操作栏 */}
+                <div className="flex items-center justify-between mb-6">
+                  <div className="text-sm text-white/40">
+                    共 {storyboardScenes.length} 个场景，
+                    {storyboardScenes.reduce((acc, s) => acc + s.shots.length, 0)} 个镜头
+                  </div>
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => navigate(`/storyboard-editor?id=${analysisId}`)}
+                    className="px-4 py-2.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 text-amber-300 text-sm font-medium rounded-xl transition-all flex items-center gap-2 border border-amber-500/20 cursor-pointer"
+                  >
+                    <Clapperboard size={16} />
+                    打开分镜编辑器
+                  </motion.button>
+                </div>
+                
                 {storyboardScenes.length === 0 ? (
                   <EmptyState type="storyboard" />
                 ) : (
@@ -430,32 +457,6 @@ export default function EntityManagerPage() {
           </AnimatePresence>
         </div>
       </main>
-
-      {/* 底部操作栏 */}
-      <div className="flex-shrink-0 border-t border-white/[0.06] bg-[#09090b]/90 backdrop-blur-2xl relative z-20">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-white/[0.03] border border-white/[0.06]">
-                <Zap size={14} className="text-amber-400/70" />
-              </div>
-              <span className="text-sm text-white/40">
-                点击卡片上的 <span className="text-white/60">生成图片</span> 按钮为角色或场景生成作画
-              </span>
-            </div>
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => navigate(`/storyboard?id=${analysisId}`)}
-              className="px-6 py-2.5 bg-gradient-to-r from-white to-white/90 text-black text-sm font-semibold rounded-xl transition-all 
-                       hover:shadow-lg hover:shadow-white/10 flex items-center gap-2.5 cursor-pointer"
-            >
-              <Film size={15} />
-              进入分镜
-            </motion.button>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
@@ -591,9 +592,11 @@ function CharacterCard({
   const ageGroup = ctx.ageGroup || ctx.age_group || '';
   const prompt = ctx.prompt || ctx.description || '';
   
-  // 支持两种图片格式：images 数组或直接的 front_image_url
+  // 支持两种图片格式：images 数组或直接的 front_image_path
+  // 优先使用本地路径 (front_image_path)，转换为后端静态文件服务路径
   const currentImage = character.images?.find(img => img.is_current);
-  const imageUrl = currentImage?.url || (character as any).front_image_url;
+  const localPath = currentImage?.path || (character as any).front_image_path;
+  const imageUrl = convertToStaticPath(localPath) || currentImage?.url || (character as any).front_image_url;
   
   return (
     <motion.div
@@ -711,9 +714,11 @@ function SceneCard({
   const style = ctx.style || '';
   const prompt = ctx.prompt || ctx.description || '';
   
-  // 支持两种图片格式：images 数组或直接的 image_url
+  // 支持两种图片格式：images 数组或直接的 image_path
+  // 优先使用本地路径 (image_path)，转换为后端静态文件服务路径
   const currentImage = scene.images?.find(img => img.is_current);
-  const imageUrl = currentImage?.url || (scene as any).image_url;
+  const localPath = currentImage?.path || (scene as any).image_path;
+  const imageUrl = convertToStaticPath(localPath) || currentImage?.url || (scene as any).image_url;
   
   return (
     <motion.div

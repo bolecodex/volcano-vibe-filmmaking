@@ -45,6 +45,7 @@ class TaskType(str, Enum):
     CHARACTER_VISUAL = "character_visual"  # 角色视觉生成
     ANALYSIS_PHASE = "analysis_phase"  # 完整分析阶段
     NOVEL_ANALYSIS = "novel_analysis"  # 小说综合分析（NovelAnalyzerOrchestrator）
+    BATCH_SHOT_IMAGE = "batch_shot_image"  # 批量分镜图片生成
 
 
 @dataclass
@@ -457,6 +458,29 @@ class TaskManager:
                 "task_id": task_id,
                 "phase": phase,
                 "result": result,
+                "timestamp": datetime.now().isoformat()
+            }
+        })
+    
+    def send_shot_completed(
+        self,
+        task_id: str,
+        shot_data: Dict[str, Any]
+    ):
+        """
+        发送单个镜头完成事件到 SSE 订阅者
+        
+        用于批量分镜图片生成时，每完成一个镜头就推送更新
+        
+        Args:
+            task_id: 任务ID
+            shot_data: 镜头数据，包含 shot_id, scene_id, image_url, image_path 等
+        """
+        self._notify_subscribers(task_id, {
+            "event": "shot_completed",
+            "data": {
+                "task_id": task_id,
+                **shot_data,
                 "timestamp": datetime.now().isoformat()
             }
         })

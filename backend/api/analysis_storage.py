@@ -19,6 +19,7 @@ from backend.services.analysis_import import (
     DuplicateImportError,
     AnalysisImportError
 )
+from backend.services.task_manager import get_task_manager, TaskType
 
 # 导入图像生成工具
 import sys
@@ -237,6 +238,15 @@ class BatchShotImageGenerateResponse(BaseModel):
     failed_count: int = Field(0, description="失败数量")
     skipped_count: int = Field(0, description="跳过数量")
     results: List[BatchShotImageResult] = Field(default_factory=list, description="详细结果")
+
+
+class BatchShotImageTaskResponse(BaseModel):
+    """批量分镜图片生成任务创建响应"""
+    success: bool
+    message: str
+    task_id: Optional[str] = None
+    total: int = Field(0, description="待处理的镜头总数")
+    analysis_id: Optional[str] = None
 
 
 # ============ 分镜头图片历史记录模型 ============
@@ -1259,16 +1269,191 @@ async def generate_shot_image(
     )
 
 
-@router.post("/{analysis_id}/shots/batch-generate", response_model=BatchShotImageGenerateResponse, summary="批量生成分镜头图片")
+def _get_shot_ids_to_process(
+    analysis_db_id: int,
+    request: BatchShotImageGenerateRequest
+) -> List[int]:
+    """
+    获取需要处理的镜头 ID 列表（同步版本，供后台任务使用）
+    """
+    from backend.models.analysis_db import (
+        StoryboardShot, StoryboardScene, get_database
+    )
+    
+    db = get_database()
+    session = db.get_session()
+    
+    try:
+        shot_ids_to_process = []
+        
+        if request.shot_ids:
+            shot_ids_to_process = list(request.shot_ids)
+        elif request.scene_ids:
+            for scene_id in request.scene_ids:
+                sb_scene = session.query(StoryboardScene).filter(
+                    StoryboardScene.analysis_id == analysis_db_id,
+                    StoryboardScene.scene_id == scene_id
+                ).first()
+                
+                if sb_scene:
+                    query = session.query(StoryboardShot).filter(
+                        StoryboardShot.storyboard_scene_id == sb_scene.id
+                    )
+                    if request.pending_only:
+                        query = query.filter(StoryboardShot.image_status == 'pending')
+                    
+                    shots = query.order_by(StoryboardShot.shot_number).all()
+                    shot_ids_to_process.extend([s.id for s in shots])
+        else:
+            query = session.query(StoryboardShot).join(StoryboardScene).filter(
+                StoryboardScene.analysis_id == analysis_db_id
+            )
+            if request.pending_only:
+                query = query.filter(StoryboardShot.image_status == 'pending')
+            
+            shots = query.order_by(StoryboardScene.scene_id, StoryboardShot.shot_number).all()
+            shot_ids_to_process = [s.id for s in shots]
+            
+    finally:
+        session.close()
+    
+    return shot_ids_to_process
+
+
+async def _run_batch_shot_image_task(
+    task_id: str,
+    analysis_id: str,
+    analysis_db_id: int,
+    shot_ids: List[int],
+    size: str,
+    aspect_ratio: str,
+    use_character_reference: bool,
+    concurrency: int
+):
+    """
+    后台运行批量分镜图片生成任务
+    
+    通过 TaskManager 实时推送进度到前端
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    manager = get_task_manager()
+    total = len(shot_ids)
+    completed = 0
+    success_count = 0
+    failed_count = 0
+    results = []
+    
+    try:
+        manager.update_progress(task_id, 0, f"开始批量生成 {total} 张分镜图片...")
+        
+        # 使用信号量控制并发
+        semaphore = asyncio.Semaphore(concurrency)
+        
+        async def generate_with_progress(shot_id: int, index: int) -> Dict[str, Any]:
+            nonlocal completed, success_count, failed_count
+            
+            async with semaphore:
+                try:
+                    result = await _generate_single_shot_image_core(
+                        analysis_db_id=analysis_db_id,
+                        shot_id=shot_id,
+                        size=size,
+                        aspect_ratio=aspect_ratio,
+                        use_character_reference=use_character_reference
+                    )
+                    
+                    completed += 1
+                    progress = int((completed / total) * 100)
+                    
+                    if result.get("success"):
+                        success_count += 1
+                        manager.update_progress(
+                            task_id, 
+                            progress, 
+                            f"已完成 {completed}/{total} (成功: {success_count}, 失败: {failed_count})"
+                        )
+                        # 发送单个镜头完成事件，前端可实时更新显示
+                        manager.send_shot_completed(task_id, {
+                            "shot_id": shot_id,
+                            "scene_id": result.get("scene_id"),
+                            "shot_number": result.get("shot_number"),
+                            "success": True,
+                            "image_url": result.get("image_url"),
+                            "image_path": result.get("image_path"),
+                            "generation_type": result.get("generation_type"),
+                            "version": result.get("version"),
+                        })
+                    else:
+                        failed_count += 1
+                        manager.update_progress(
+                            task_id, 
+                            progress, 
+                            f"已完成 {completed}/{total} (成功: {success_count}, 失败: {failed_count})"
+                        )
+                    
+                    return {"shot_id": shot_id, **result}
+                    
+                except Exception as e:
+                    completed += 1
+                    failed_count += 1
+                    progress = int((completed / total) * 100)
+                    manager.update_progress(
+                        task_id, 
+                        progress, 
+                        f"已完成 {completed}/{total} (成功: {success_count}, 失败: {failed_count})"
+                    )
+                    logger.error(f"生成镜头 {shot_id} 失败: {e}")
+                    return {"shot_id": shot_id, "success": False, "error": str(e)}
+        
+        # 并发执行所有任务
+        tasks = [generate_with_progress(sid, i) for i, sid in enumerate(shot_ids)]
+        raw_results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # 处理结果
+        for raw_result in raw_results:
+            if isinstance(raw_result, Exception):
+                results.append({
+                    "success": False,
+                    "error": str(raw_result)
+                })
+            else:
+                results.append(raw_result)
+        
+        # 完成任务
+        manager.complete_task(task_id, {
+            "analysis_id": analysis_id,
+            "total": total,
+            "success_count": success_count,
+            "failed_count": failed_count,
+            "results": results
+        })
+        
+        logger.info(f"[Task {task_id}] 批量生成完成: {success_count}/{total} 成功")
+        
+    except Exception as e:
+        logger.error(f"[Task {task_id}] 批量生成失败: {e}")
+        manager.fail_task(task_id, str(e))
+
+
+@router.post("/{analysis_id}/shots/batch-generate", response_model=BatchShotImageTaskResponse, summary="批量生成分镜头图片（异步任务）")
 async def batch_generate_shot_images(
     analysis_id: str,
     request: BatchShotImageGenerateRequest
 ):
     """
-    批量生成分镜头图片
+    批量生成分镜头图片（异步任务模式）
     
-    支持并发控制，可以指定镜头ID列表或场景ID列表进行批量生成。
+    创建一个后台任务来批量生成分镜图片，立即返回任务 ID。
+    前端可以通过 SSE 订阅进度更新。
     
+    使用方式：
+    1. 调用此接口获取 task_id
+    2. 通过 GET /api/tasks/{task_id}/stream 订阅 SSE 实时进度
+    3. 或通过 GET /api/tasks/{task_id} 轮询任务状态
+    
+    参数：
     - **analysis_id**: 分析记录UUID
     - **shot_ids**: 指定要生成的镜头ID列表（可选）
     - **scene_ids**: 指定场景ID，生成该场景所有镜头（可选）
@@ -1277,146 +1462,66 @@ async def batch_generate_shot_images(
     - **aspect_ratio**: 宽高比（默认 16:9）
     - **use_character_reference**: 是否使用角色图片参考（默认 True）
     - **concurrency**: 并发数 1-10（默认 3）
-    
-    注意：如果 shot_ids 和 scene_ids 都不提供，将根据 pending_only 筛选所有符合条件的镜头。
     """
-    from backend.models.analysis_db import (
-        StoryboardShot, StoryboardScene, get_database
-    )
-    
     # 转换 analysis_id 为 analysis_db_id
     analysis_db_id = await get_analysis_db_id(analysis_id)
     
     try:
-        # 1. 获取要处理的镜头列表
-        db = get_database()
-        session = db.get_session()
-        
-        try:
-            shot_ids_to_process = []
-            
-            if request.shot_ids:
-                # 直接使用指定的镜头ID
-                shot_ids_to_process = list(request.shot_ids)
-            elif request.scene_ids:
-                # 根据场景ID查找镜头
-                for scene_id in request.scene_ids:
-                    sb_scene = session.query(StoryboardScene).filter(
-                        StoryboardScene.analysis_id == analysis_db_id,
-                        StoryboardScene.scene_id == scene_id
-                    ).first()
-                    
-                    if sb_scene:
-                        query = session.query(StoryboardShot).filter(
-                            StoryboardShot.storyboard_scene_id == sb_scene.id
-                        )
-                        if request.pending_only:
-                            query = query.filter(StoryboardShot.image_status == 'pending')
-                        
-                        shots = query.order_by(StoryboardShot.shot_number).all()
-                        shot_ids_to_process.extend([s.id for s in shots])
-            else:
-                # 查找所有符合条件的镜头
-                query = session.query(StoryboardShot).join(StoryboardScene).filter(
-                    StoryboardScene.analysis_id == analysis_db_id
-                )
-                if request.pending_only:
-                    query = query.filter(StoryboardShot.image_status == 'pending')
-                
-                shots = query.order_by(StoryboardScene.scene_id, StoryboardShot.shot_number).all()
-                shot_ids_to_process = [s.id for s in shots]
-                
-        finally:
-            session.close()
+        # 获取要处理的镜头列表
+        shot_ids_to_process = _get_shot_ids_to_process(analysis_db_id, request)
         
         if not shot_ids_to_process:
-            return BatchShotImageGenerateResponse(
+            return BatchShotImageTaskResponse(
                 success=True,
                 message="没有需要处理的镜头",
+                task_id=None,
                 total=0,
-                success_count=0,
-                failed_count=0,
-                skipped_count=0,
-                results=[]
+                analysis_id=analysis_id
             )
         
-        # 2. 使用信号量控制并发
-        semaphore = asyncio.Semaphore(request.concurrency)
+        # 创建后台任务
+        manager = get_task_manager()
         
-        async def generate_with_semaphore(shot_id: int) -> Dict[str, Any]:
-            async with semaphore:
-                return await _generate_single_shot_image_core(
-                    analysis_db_id=analysis_db_id,
-                    shot_id=shot_id,
-                    size=request.size,
-                    aspect_ratio=request.aspect_ratio,
-                    use_character_reference=request.use_character_reference
-                )
+        # 检查是否有同类型任务正在运行
+        running_task = manager.get_running_task(analysis_id, TaskType.BATCH_SHOT_IMAGE)
+        if running_task:
+            raise HTTPException(
+                status_code=409,
+                detail=f"已有批量生成任务正在运行: {running_task.task_id}"
+            )
         
-        # 3. 并发执行所有任务
-        tasks = [generate_with_semaphore(sid) for sid in shot_ids_to_process]
-        raw_results = await asyncio.gather(*tasks, return_exceptions=True)
-        
-        # 4. 处理结果
-        results = []
-        success_count = 0
-        failed_count = 0
-        
-        for i, raw_result in enumerate(raw_results):
-            shot_id = shot_ids_to_process[i]
-            
-            if isinstance(raw_result, Exception):
-                # 任务抛出异常
-                results.append(BatchShotImageResult(
-                    shot_id=shot_id,
-                    success=False,
-                    error=str(raw_result)
-                ))
-                failed_count += 1
-            elif isinstance(raw_result, dict):
-                if raw_result.get("success"):
-                    results.append(BatchShotImageResult(
-                        shot_id=shot_id,
-                        scene_id=raw_result.get("scene_id"),
-                        shot_number=raw_result.get("shot_number"),
-                        success=True,
-                        image_url=raw_result.get("image_url"),
-                        image_path=raw_result.get("image_path"),
-                        generation_type=raw_result.get("generation_type"),
-                        reference_characters=raw_result.get("reference_characters")
-                    ))
-                    success_count += 1
-                else:
-                    results.append(BatchShotImageResult(
-                        shot_id=shot_id,
-                        scene_id=raw_result.get("scene_id"),
-                        shot_number=raw_result.get("shot_number"),
-                        success=False,
-                        error=raw_result.get("error")
-                    ))
-                    failed_count += 1
-            else:
-                # 未知结果类型
-                results.append(BatchShotImageResult(
-                    shot_id=shot_id,
-                    success=False,
-                    error="未知错误"
-                ))
-                failed_count += 1
-        
-        total = len(shot_ids_to_process)
-        return BatchShotImageGenerateResponse(
-            success=failed_count == 0,
-            message=f"批量生成完成: {success_count}/{total} 成功" + (f", {failed_count} 失败" if failed_count > 0 else ""),
-            total=total,
-            success_count=success_count,
-            failed_count=failed_count,
-            skipped_count=0,
-            results=results
+        task_id = manager.create_task(
+            task_type=TaskType.BATCH_SHOT_IMAGE,
+            project_path=analysis_id  # 使用 analysis_id 作为项目标识
         )
         
+        # 在后台启动任务
+        task = asyncio.create_task(
+            _run_batch_shot_image_task(
+                task_id=task_id,
+                analysis_id=analysis_id,
+                analysis_db_id=analysis_db_id,
+                shot_ids=shot_ids_to_process,
+                size=request.size,
+                aspect_ratio=request.aspect_ratio,
+                use_character_reference=request.use_character_reference,
+                concurrency=request.concurrency
+            )
+        )
+        manager.register_running_task(task_id, task)
+        
+        return BatchShotImageTaskResponse(
+            success=True,
+            message=f"批量生成任务已创建，共 {len(shot_ids_to_process)} 个镜头待处理",
+            task_id=task_id,
+            total=len(shot_ids_to_process),
+            analysis_id=analysis_id
+        )
+        
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"批量生成失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"创建批量生成任务失败: {str(e)}")
 
 
 @router.get("/{analysis_id}/pending/characters", response_model=PendingItemsResponse, summary="获取待绘画角色")

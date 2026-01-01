@@ -1,0 +1,83 @@
+{
+  "session_id": "d7a53f84-3dbd-4744-b509-57f82a9b3aa7",
+  "analysis_id": "431134c5-26d5-416c-ba40-70560cf029da",
+  "analysis_db_id": 1,
+  "scene_id": 1,
+  "shot_id": 5,
+  "shot_data": {
+    "shot_id": 5,
+    "shot_number": 5,
+    "shot_type": "大远景拉镜",
+    "camera_angle": "俯拍",
+    "camera_movement": "拉镜",
+    "composition": "俯拍拉镜，小明的身影逐渐变小，最终成为森林边缘的一个小点，石板路蜿蜒消失在森林深处",
+    "image_prompt": "大远景俯拍，拉镜效果，@小明#的身影逐渐融入晨雾森林，异世界中世纪村庄与森林形成鲜明对比，日漫异世界风格，细腻背景，冷暖光影，电影感构图，高清",
+    "video_prompt": "镜头缓缓拉远，小明身影逐渐缩小，晨雾慢慢笼罩森林入口，整体画面逐渐变暗",
+    "image_status": "completed",
+    "image_url": "https://replicate.delivery/xezq/hAzOyCc8B3oMD5Aeg3cHgbftIzNgC8CR6QhM6PYg2KUH4o4VA/tmpo85qhcvs.jpg",
+    "image_path": "/Users/m007/codes/novel_split/output/shot_images/1/shot_1_5_村口的启程时刻_20251231_161637_0.png",
+    "characters": [
+      "小明"
+    ],
+    "dialogues": [
+      {
+        "type": "narration",
+        "speaker": "旁白",
+        "text": "少年踏入了未知的世界，冒险正式开启"
+      }
+    ]
+  },
+  "scene_data": {
+    "scene_id": 1,
+    "scene_number": 1,
+    "scene_name": "村口的启程时刻",
+    "location": "异世界中世纪风格的宁静村口，石板路通向远处的幽暗魔法森林",
+    "time_of_day": "清晨",
+    "atmosphere": "充满憧憬、略带紧张的冒险开端",
+    "description": "晨雾还未完全消散，村口的木质路牌挂着褪色的森林警告标识，路边野花沾着露珠，远处尖顶村屋冒着袅袅炊烟"
+  },
+  "characters_in_shot": [
+    "小明"
+  ],
+  "character_reference_images": {
+    "小明": "https://replicate.delivery/xezq/NLpGNlVtdt6GF5oUa2hNOeQrihof7l20uMksq7ejRo2ivQxrA/tmp9b4l3g5x.jpg"
+  },
+  "style_prompt": "",
+  "style_anchor": {
+    "art_style": "日漫异世界",
+    "base_style": "日漫异世界",
+    "genre": "奇幻冒险",
+    "mood": "热血励志",
+    "era": "架空奇幻世界",
+    "visual_direction": "二次元插画",
+    "match_reason": "该风格完美适配架空奇幻世界的时代背景与二次元插画的视觉方向，典型日系动画线稿与清晰描边符合少年冒险题材的人物表现需求，细腻的奇幻场景刻画可以呈现充满想象力的冒险画面，冷暖对比光影契合明亮光影的视觉关键词，电影感构图能够烘托热血励志的情绪氛围"
+  },
+  "current_image_url": "https://replicate.delivery/xezq/G7srwH4GAiLQFRnP49aezO2V91qZ3YQnfe8AIOESCf7Y3djXB/tmp2_5s258v.jpg",
+  "current_image_path": "/Users/m007/codes/novel_split/output/shot_images/shot_images/431134c5-26d5-416c-ba40-70560cf029da/shot_5_20260101_085314.png",
+  "has_image": true,
+  "current_prompt": null,
+  "current_prompt_cn": null,
+  "base_image_prompt": "大远景俯拍，拉镜效果，@小明#的身影逐渐融入晨雾森林，异世界中世纪村庄与森林形成鲜明对比，日漫异世界风格，细腻背景，冷暖光影，电影感构图，高清",
+  "conversation_history": [
+    {
+      "role": "assistant",
+      "content": "📸 已加载镜头 #5\n\n**镜头信息:**\n- 景别: 大远景拉镜\n- 视角: 俯拍\n- 构图: 俯拍拉镜，小明的身影逐渐变小，最终成为森林边缘的一个小点，石板路蜿蜒消失在森林深处...\n\n**场景信息:**\n- 场景: 村口的启程时刻\n- 氛围: 充满憧憬、略带紧张的冒险开端\n\n**出镜角色:** 小明\n\n⚠️ 该镜头已有图片，可以进行修改或重新生成。",
+      "timestamp": "2026-01-01T08:53:01.668481",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    }
+  ],
+  "generation_history": [],
+  "created_at": "2026-01-01T08:53:01.666173",
+  "updated_at": "2026-01-01T08:53:01.668491",
+  "is_active": true,
+  "messages": [
+    "✅ 会话创建成功: d7a53f84-3dbd-4744-b509-57f82a9b3aa7",
+    "   镜头: 大远景拉镜",
+    "   场景: 村口的启程时刻",
+    "   角色: 小明",
+    "   当前图片: 有"
+  ],
+  "errors": []
+}

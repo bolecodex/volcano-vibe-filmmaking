@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend.api import api_router
 from backend.models.schemas import HealthResponse
@@ -96,6 +97,12 @@ async def log_requests(request: Request, call_next):
 
 
 # ============ 路由注册 ============
+
+# 静态文件服务 - 挂载 output 目录用于提供本地图片
+output_path = Path(__file__).parent.parent / "output"
+if output_path.exists():
+    app.mount("/static/output", StaticFiles(directory=str(output_path)), name="output_files")
+    print(f"   静态文件目录: {output_path}")
 
 # 健康检查
 @app.get("/api/health", response_model=HealthResponse, tags=["系统"])

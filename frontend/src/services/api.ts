@@ -20,6 +20,17 @@ import type {
   ImportAnalysisResponse,
   EntitiesListResponse,
   StoryboardListResponse,
+  ImageGenStartSessionRequest,
+  ImageGenSessionResponse,
+  ImageGenChatRequest,
+  ImageGenChatResponse,
+  ImageGenConversationHistoryResponse,
+  ShotImageHistoryResponse,
+  ShotImageVersionDetailResponse,
+  VersionOperationResponse,
+  BatchShotImageGenerateRequest,
+  BatchShotImageGenerateResponse,
+  BatchShotImageTaskResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -385,6 +396,193 @@ class ApiService {
   async getStoryboardList(analysisId: string): Promise<StoryboardListResponse> {
     const { data } = await this.client.get<StoryboardListResponse>(`/analysis/${analysisId}/storyboard`);
     return data;
+  }
+
+  // ========== 图片生成会话 ==========
+
+  /**
+   * 启动图片生成会话
+   */
+  async startImageGenSession(request: ImageGenStartSessionRequest): Promise<ImageGenSessionResponse> {
+    const { data } = await this.client.post<ImageGenSessionResponse>('/image-gen/sessions', request);
+    return data;
+  }
+
+  /**
+   * 发送对话消息
+   * 图片生成可能需要较长时间，设置 5 分钟超时
+   */
+  async sendImageGenChat(request: ImageGenChatRequest): Promise<ImageGenChatResponse> {
+    const { data } = await this.client.post<ImageGenChatResponse>('/image-gen/chat', request, {
+      timeout: 300000,  // 5 分钟超时
+    });
+    return data;
+  }
+
+  /**
+   * 获取对话历史
+   */
+  async getImageGenHistory(sessionId: string, limit: number = 50): Promise<ImageGenConversationHistoryResponse> {
+    const { data } = await this.client.get<ImageGenConversationHistoryResponse>(
+      `/image-gen/sessions/${sessionId}/history`,
+      { params: { limit } }
+    );
+    return data;
+  }
+
+  // ========== 镜头图片历史 ==========
+
+  /**
+   * 获取镜头图片历史
+   */
+  async getShotImageHistory(analysisId: string, shotId: number): Promise<ShotImageHistoryResponse> {
+    const { data } = await this.client.get<ShotImageHistoryResponse>(
+      `/analysis/${analysisId}/shots/${shotId}/history`
+    );
+    return data;
+  }
+
+  /**
+   * 获取指定版本详情
+   */
+  async getShotImageVersion(analysisId: string, shotId: number, version: number): Promise<ShotImageVersionDetailResponse> {
+    const { data } = await this.client.get<ShotImageVersionDetailResponse>(
+      `/analysis/${analysisId}/shots/${shotId}/history/${version}`
+    );
+    return data;
+  }
+
+  /**
+   * 设置当前版本
+   */
+  async setCurrentVersion(analysisId: string, shotId: number, version: number): Promise<VersionOperationResponse> {
+    const { data } = await this.client.post<VersionOperationResponse>(
+      `/analysis/${analysisId}/shots/${shotId}/history/${version}/set-current`
+    );
+    return data;
+  }
+
+  /**
+   * 删除指定版本
+   */
+  async deleteShotVersion(analysisId: string, shotId: number, version: number): Promise<VersionOperationResponse> {
+    const { data } = await this.client.delete<VersionOperationResponse>(
+      `/analysis/${analysisId}/shots/${shotId}/history/${version}`
+    );
+    return data;
+  }
+
+  // ========== 批量分镜头图片生成 ==========
+
+  /**
+   * 批量生成分镜头图片（异步任务模式）
+   * 
+   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 
+   * @param analysisId 分析任务 ID
+   * @param request 批量生成请求参数
+   * @returns 任务创建响应，包含 task_id
+   */
+  async batchGenerateShotImages(
+    analysisId: string,
+    request: BatchShotImageGenerateRequest = {}
+  ): Promise<BatchShotImageTaskResponse> {
+    const { data } = await this.client.post<BatchShotImageTaskResponse>(
+      `/analysis/${analysisId}/shots/batch-generate`,
+      request
+    );
+    return data;
+  }
+
+  /**
+   * 订阅批量分镜图片生成进度（SSE）
+   * 
+   * @param taskId 任务 ID
+   * @param callbacks 回调函数
+   * @returns EventSource 实例，用于关闭订阅
+   */
+  subscribeBatchShotImageProgress(
+    taskId: string,
+    callbacks: {
+      onProgress: (data: { progress: number; current_step: string; completed?: number; total?: number }) => void;
+      onShotCompleted: (data: { 
+        shot_id: number; 
+        scene_id?: number; 
+        shot_number?: number;
+        image_url?: string; 
+        image_path?: string;
+        success: boolean;
+      }) => void;
+      onComplete: (result: { total: number; success_count: number; failed_count: number }) => void;
+      onError: (error: string) => void;
+    }
+  ): EventSource {
+    const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
+    
+    eventSource.addEventListener('status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch {}
+    });
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch {}
+    });
+
+    // 单个镜头完成事件
+    eventSource.addEventListener('shot_completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onShotCompleted({
+          shot_id: data.shot_id,
+          scene_id: data.scene_id,
+          shot_number: data.shot_number,
+          image_url: data.image_url,
+          image_path: data.image_path,
+          success: data.success,
+        });
+      } catch {}
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        const result = data.result || {};
+        callbacks.onComplete({
+          total: result.total || 0,
+          success_count: result.success_count || 0,
+          failed_count: result.failed_count || 0,
+        });
+      } catch {}
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('failed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onError(data.error || '批量生成失败');
+      } catch {
+        callbacks.onError('批量生成失败');
+      }
+      eventSource.close();
+    });
+
+    eventSource.onerror = () => {
+      callbacks.onError('连接中断');
+      eventSource.close();
+    };
+
+    return eventSource;
   }
 }
 

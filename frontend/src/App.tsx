@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import HomePage from './pages/Home';
 import ExecutionDetailPage from './pages/ExecutionDetail';
 import EntityManagerPage from './pages/EntityManager';
+import StoryboardEditorPage from './pages/StoryboardEditor';
 
 console.log('App.tsx loaded');
 
@@ -14,6 +15,7 @@ function App() {
         <Route path="/execution/live" element={<ExecutionDetailPage />} />
         <Route path="/execution/:executionId" element={<ExecutionDetailPage />} />
         <Route path="/entities" element={<EntityManagerPage />} />
+        <Route path="/storyboard-editor" element={<StoryboardEditorPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

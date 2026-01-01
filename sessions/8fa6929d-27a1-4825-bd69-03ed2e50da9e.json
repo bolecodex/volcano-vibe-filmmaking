@@ -1,0 +1,83 @@
+{
+  "session_id": "8fa6929d-27a1-4825-bd69-03ed2e50da9e",
+  "analysis_id": "431134c5-26d5-416c-ba40-70560cf029da",
+  "analysis_db_id": 1,
+  "scene_id": 1,
+  "shot_id": 3,
+  "shot_data": {
+    "shot_id": 3,
+    "shot_number": 3,
+    "shot_type": "中景越肩镜头",
+    "camera_angle": "平视越肩",
+    "camera_movement": "静止",
+    "composition": "从背后越肩拍摄小明，他抬手抚摸腰间的皮质工具包，指尖划过包上的磨损痕迹",
+    "image_prompt": "中景越肩视角，平视，柔和漫射光，@小明#的背影与腰间皮质工具包清晰可见，工具包上挂着小铜扣装饰，日漫异世界风格，精致线稿，细腻背景不抢镜，电影感构图",
+    "video_prompt": "镜头静止，小明抬手抚摸腰间工具包，指尖划过磨损痕迹，表情带着坚定",
+    "image_status": "completed",
+    "image_url": "https://replicate.delivery/xezq/bTVfh8E0mrVeaU7wHDt5dIlaJG8AR9ZgzfwD9dEMFcBLvRxrA/tmperou3190.jpg",
+    "image_path": "/Users/m007/codes/novel_split/output/shot_images/1/shot_1_3_村口的启程时刻_20251231_161612_0.png",
+    "characters": [
+      "小明"
+    ],
+    "dialogues": [
+      {
+        "type": "inner",
+        "speaker": "小明",
+        "text": "准备好了吗，接下来就是全新的冒险了"
+      }
+    ]
+  },
+  "scene_data": {
+    "scene_id": 1,
+    "scene_number": 1,
+    "scene_name": "村口的启程时刻",
+    "location": "异世界中世纪风格的宁静村口，石板路通向远处的幽暗魔法森林",
+    "time_of_day": "清晨",
+    "atmosphere": "充满憧憬、略带紧张的冒险开端",
+    "description": "晨雾还未完全消散，村口的木质路牌挂着褪色的森林警告标识，路边野花沾着露珠，远处尖顶村屋冒着袅袅炊烟"
+  },
+  "characters_in_shot": [
+    "小明"
+  ],
+  "character_reference_images": {
+    "小明": "https://replicate.delivery/xezq/NLpGNlVtdt6GF5oUa2hNOeQrihof7l20uMksq7ejRo2ivQxrA/tmp9b4l3g5x.jpg"
+  },
+  "style_prompt": "",
+  "style_anchor": {
+    "art_style": "日漫异世界",
+    "base_style": "日漫异世界",
+    "genre": "奇幻冒险",
+    "mood": "热血励志",
+    "era": "架空奇幻世界",
+    "visual_direction": "二次元插画",
+    "match_reason": "该风格完美适配架空奇幻世界的时代背景与二次元插画的视觉方向，典型日系动画线稿与清晰描边符合少年冒险题材的人物表现需求，细腻的奇幻场景刻画可以呈现充满想象力的冒险画面，冷暖对比光影契合明亮光影的视觉关键词，电影感构图能够烘托热血励志的情绪氛围"
+  },
+  "current_image_url": "https://replicate.delivery/xezq/bTVfh8E0mrVeaU7wHDt5dIlaJG8AR9ZgzfwD9dEMFcBLvRxrA/tmperou3190.jpg",
+  "current_image_path": "/Users/m007/codes/novel_split/output/shot_images/1/shot_1_3_村口的启程时刻_20251231_161612_0.png",
+  "has_image": true,
+  "current_prompt": null,
+  "current_prompt_cn": null,
+  "base_image_prompt": "中景越肩视角，平视，柔和漫射光，@小明#的背影与腰间皮质工具包清晰可见，工具包上挂着小铜扣装饰，日漫异世界风格，精致线稿，细腻背景不抢镜，电影感构图",
+  "conversation_history": [
+    {
+      "role": "assistant",
+      "content": "📸 已加载镜头 #3\n\n**镜头信息:**\n- 景别: 中景越肩镜头\n- 视角: 平视越肩\n- 构图: 从背后越肩拍摄小明，他抬手抚摸腰间的皮质工具包，指尖划过包上的磨损痕迹...\n\n**场景信息:**\n- 场景: 村口的启程时刻\n- 氛围: 充满憧憬、略带紧张的冒险开端\n\n**出镜角色:** 小明\n\n⚠️ 该镜头已有图片，可以进行修改或重新生成。",
+      "timestamp": "2026-01-01T08:53:00.598950",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    }
+  ],
+  "generation_history": [],
+  "created_at": "2026-01-01T08:53:00.597649",
+  "updated_at": "2026-01-01T08:53:00.598953",
+  "is_active": true,
+  "messages": [
+    "✅ 会话创建成功: 8fa6929d-27a1-4825-bd69-03ed2e50da9e",
+    "   镜头: 中景越肩镜头",
+    "   场景: 村口的启程时刻",
+    "   角色: 小明",
+    "   当前图片: 有"
+  ],
+  "errors": []
+}

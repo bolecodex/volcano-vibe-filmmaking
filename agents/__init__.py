@@ -190,6 +190,19 @@ from .character_extraction_agent import (
     CharacterExtractionAgent,
 )
 
+# Image Gen Agent (图像生成 - 多轮对话)
+from .image_gen_agent import (
+    ImageGenAgent,
+    create_image_gen_agent,
+    quick_generate,
+    ImageGenState,
+    GenerationRecord,
+    GenerationMode,
+    SessionManager,
+    ContextLoader,
+    IMAGE_GEN_TOOLS,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -309,4 +322,14 @@ __all__ = [
     'PropState',
     # Character Extraction Agent (角色信息提取与绘画提示词生成)
     'CharacterExtractionAgent',
+    # Image Gen Agent (图像生成 - 多轮对话)
+    'ImageGenAgent',
+    'create_image_gen_agent',
+    'quick_generate',
+    'ImageGenState',
+    'GenerationRecord',
+    'GenerationMode',
+    'SessionManager',
+    'ContextLoader',
+    'IMAGE_GEN_TOOLS',
 ]

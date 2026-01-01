@@ -1,0 +1,77 @@
+{
+  "session_id": "3ebbc719-df82-40ea-bb39-2175ebeb5b25",
+  "analysis_id": "431134c5-26d5-416c-ba40-70560cf029da",
+  "analysis_db_id": 1,
+  "scene_id": 1,
+  "shot_id": 2,
+  "shot_data": {
+    "shot_id": 2,
+    "shot_number": 2,
+    "shot_type": "中远景",
+    "camera_angle": "平视",
+    "camera_movement": "跟拍",
+    "composition": "小明迈开步伐向森林方向走去，斗篷衣角随着步伐轻轻摆动",
+    "image_prompt": "中远景，平视，清晨侧光勾勒小明轮廓，@小明#穿着浅亚麻色连帽短斗篷、米白色粗麻布衬衫与深棕色工装长裤，磨旧牛皮短靴踩过带露珠的青草，日漫异世界风格，清晰描边，发丝块面清晰，背景是村口路牌与森林边缘，冷暖光影对比，高清",
+    "video_prompt": "镜头跟拍小明向前行走，斗篷衣角随步伐摆动，路边野花被带起的微风轻轻晃动",
+    "image_status": "completed",
+    "image_url": "https://replicate.delivery/xezq/1VRjkesRoCyJTi9fVr6IS3xemleegwZkLyejbwNRGE7A7NKeKA/tmp5rrpvasj.jpg",
+    "image_path": "/Users/m007/codes/novel_split/output/shot_images/1/shot_1_2_村口的启程时刻_20251231_161612_0.png",
+    "characters": [
+      "小明"
+    ],
+    "dialogues": []
+  },
+  "scene_data": {
+    "scene_id": 1,
+    "scene_number": 1,
+    "scene_name": "村口的启程时刻",
+    "location": "异世界中世纪风格的宁静村口，石板路通向远处的幽暗魔法森林",
+    "time_of_day": "清晨",
+    "atmosphere": "充满憧憬、略带紧张的冒险开端",
+    "description": "晨雾还未完全消散，村口的木质路牌挂着褪色的森林警告标识，路边野花沾着露珠，远处尖顶村屋冒着袅袅炊烟"
+  },
+  "characters_in_shot": [
+    "小明"
+  ],
+  "character_reference_images": {
+    "小明": "https://replicate.delivery/xezq/NLpGNlVtdt6GF5oUa2hNOeQrihof7l20uMksq7ejRo2ivQxrA/tmp9b4l3g5x.jpg"
+  },
+  "style_prompt": "",
+  "style_anchor": {
+    "art_style": "日漫异世界",
+    "base_style": "日漫异世界",
+    "genre": "奇幻冒险",
+    "mood": "热血励志",
+    "era": "架空奇幻世界",
+    "visual_direction": "二次元插画",
+    "match_reason": "该风格完美适配架空奇幻世界的时代背景与二次元插画的视觉方向，典型日系动画线稿与清晰描边符合少年冒险题材的人物表现需求，细腻的奇幻场景刻画可以呈现充满想象力的冒险画面，冷暖对比光影契合明亮光影的视觉关键词，电影感构图能够烘托热血励志的情绪氛围"
+  },
+  "current_image_url": "https://replicate.delivery/xezq/1VRjkesRoCyJTi9fVr6IS3xemleegwZkLyejbwNRGE7A7NKeKA/tmp5rrpvasj.jpg",
+  "current_image_path": "/Users/m007/codes/novel_split/output/shot_images/1/shot_1_2_村口的启程时刻_20251231_161612_0.png",
+  "has_image": true,
+  "current_prompt": null,
+  "current_prompt_cn": null,
+  "base_image_prompt": "中远景，平视，清晨侧光勾勒小明轮廓，@小明#穿着浅亚麻色连帽短斗篷、米白色粗麻布衬衫与深棕色工装长裤，磨旧牛皮短靴踩过带露珠的青草，日漫异世界风格，清晰描边，发丝块面清晰，背景是村口路牌与森林边缘，冷暖光影对比，高清",
+  "conversation_history": [
+    {
+      "role": "assistant",
+      "content": "📸 已加载镜头 #2\n\n**镜头信息:**\n- 景别: 中远景\n- 视角: 平视\n- 构图: 小明迈开步伐向森林方向走去，斗篷衣角随着步伐轻轻摆动...\n\n**场景信息:**\n- 场景: 村口的启程时刻\n- 氛围: 充满憧憬、略带紧张的冒险开端\n\n**出镜角色:** 小明\n\n⚠️ 该镜头已有图片，可以进行修改或重新生成。",
+      "timestamp": "2026-01-01T08:52:59.400403",
+      "tool_calls": [],
+      "image_url": null,
+      "image_path": null
+    }
+  ],
+  "generation_history": [],
+  "created_at": "2026-01-01T08:52:59.397327",
+  "updated_at": "2026-01-01T08:52:59.400417",
+  "is_active": true,
+  "messages": [
+    "✅ 会话创建成功: 3ebbc719-df82-40ea-bb39-2175ebeb5b25",
+    "   镜头: 中远景",
+    "   场景: 村口的启程时刻",
+    "   角色: 小明",
+    "   当前图片: 有"
+  ],
+  "errors": []
+}

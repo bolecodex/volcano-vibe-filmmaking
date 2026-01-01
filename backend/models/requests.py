@@ -126,3 +126,18 @@ class Settings(BaseModel):
     auto_save: bool = True
     enable_telemetry: bool = False
 
+
+# ============ 图像生成对话相关请求 ============
+
+class ImageGenStartSessionRequest(BaseModel):
+    """启动图像生成会话请求"""
+    analysis_id: str = Field(..., description="分析记录UUID")
+    scene_id: int = Field(..., ge=1, description="场景ID")
+    shot_id: int = Field(..., ge=1, description="镜头ID")
+
+
+class ImageGenChatRequest(BaseModel):
+    """图像生成对话请求"""
+    message: str = Field(..., min_length=1, description="用户消息内容")
+    session_id: str = Field(..., description="会话ID")
+

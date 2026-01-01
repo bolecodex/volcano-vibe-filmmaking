@@ -15,9 +15,10 @@
 """
 import asyncio
 import logging
+import os
 import traceback
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Query
 from fastapi import Path as PathParam
@@ -353,6 +354,94 @@ def _get_checkpoint_orchestrator(checkpoint_dir: Optional[str] = None):
     )
 
 
+def _find_cover_image(execution_id: str) -> Optional[str]:
+    """
+    根据 execution_id 查找项目封面图片
+    
+    查找顺序：shot_images > character_images > scene_images
+    返回最新修改的图片的本地路径
+    
+    Args:
+        execution_id: 执行记录 UUID
+        
+    Returns:
+        封面图片的本地路径，如果没有找到则返回 None
+    """
+    try:
+        # 通过数据库查找 analysis_db_id
+        from backend.models.analysis_db import NovelAnalysis, get_database
+        
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            analysis = session.query(NovelAnalysis).filter(
+                NovelAnalysis.analysis_id == execution_id
+            ).first()
+            
+            if not analysis:
+                return None
+            
+            analysis_db_id = analysis.id
+        finally:
+            session.close()
+        
+        # 图片目录基础路径
+        output_base = Path(__file__).parent.parent.parent / "output"
+        
+        # 按优先级查找图片目录
+        image_dirs = [
+            output_base / "shot_images" / str(analysis_db_id),
+            output_base / "character_images" / str(analysis_db_id),
+            output_base / "scene_images" / str(analysis_db_id),
+        ]
+        
+        latest_image: Optional[Path] = None
+        latest_mtime: float = 0
+        
+        for image_dir in image_dirs:
+            if not image_dir.exists():
+                continue
+            
+            # 遍历目录中的所有图片文件
+            for img_file in image_dir.glob("*.png"):
+                try:
+                    mtime = img_file.stat().st_mtime
+                    if mtime > latest_mtime:
+                        latest_mtime = mtime
+                        latest_image = img_file
+                except Exception:
+                    continue
+            
+            # 也检查 jpg/jpeg 格式
+            for img_file in image_dir.glob("*.jpg"):
+                try:
+                    mtime = img_file.stat().st_mtime
+                    if mtime > latest_mtime:
+                        latest_mtime = mtime
+                        latest_image = img_file
+                except Exception:
+                    continue
+            
+            for img_file in image_dir.glob("*.jpeg"):
+                try:
+                    mtime = img_file.stat().st_mtime
+                    if mtime > latest_mtime:
+                        latest_mtime = mtime
+                        latest_image = img_file
+                except Exception:
+                    continue
+        
+        if latest_image:
+            return str(latest_image)
+        
+        return None
+        
+    except Exception as e:
+        logger.warning(f"查找封面图片失败 (execution_id={execution_id}): {e}")
+        return None
+
+
 @router.get("/checkpoints/list", response_model=CheckpointListResponse, summary="列出所有执行记录")
 async def list_checkpoints(
     include_completed: bool = Query(False, description="是否包含已完成的记录"),
@@ -369,6 +458,7 @@ async def list_checkpoints(
     - is_completed: 是否已完成
     - created_at: 创建时间
     - updated_at: 更新时间
+    - cover_image: 封面图片（本地路径，最新生成的图片）
     
     **参数：**
     - include_completed: 是否包含已完成的记录（默认 False，只返回未完成的）
@@ -380,6 +470,15 @@ async def list_checkpoints(
             tasks = orchestrator.list_all_tasks()
         else:
             tasks = orchestrator.list_incomplete_tasks()
+        
+        # 为每个任务添加封面图片
+        for task in tasks:
+            execution_id = task.get("execution_id")
+            if execution_id:
+                cover_image = _find_cover_image(execution_id)
+                task["cover_image"] = cover_image
+            else:
+                task["cover_image"] = None
         
         return CheckpointListResponse(
             success=True,

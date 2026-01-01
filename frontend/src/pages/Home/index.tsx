@@ -34,6 +34,21 @@ import SettingsModal from '@/components/SettingsModal';
 import { api } from '@/services/api';
 import type { ExecutionRecordSummary } from '@/types/novelAnalyzer';
 
+// 将本地绝对路径转换为后端静态文件服务路径
+// 例如: /Users/.../output/character_images/2/xxx.png -> http://127.0.0.1:8765/static/output/character_images/2/xxx.png
+const convertToStaticPath = (path: string | null | undefined): string | null => {
+  if (!path) return null;
+  // 如果已经是 HTTP URL，直接返回
+  if (path.startsWith('http://') || path.startsWith('https://')) {
+    return path;
+  }
+  const outputMatch = path.match(/output[/\\](.+)$/);
+  if (outputMatch) {
+    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
+  }
+  return null;
+};
+
 // 功能按钮配置
 const featureButtons = [
   { icon: Droplet, label: '图片去水印', color: 'from-sky-500 to-blue-600' },
@@ -728,6 +743,7 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
   const fileName = getFileName(execution.source_file);
   const displayTitle = execution.story_title || fileName;
   const status = getStatusInfo(execution);
+  const coverImageUrl = convertToStaticPath(execution.cover_image);
 
   return (
     <motion.div
@@ -740,21 +756,34 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
                     overflow-hidden relative border border-white/5 
                     group-hover:border-purple-500/30 transition-all duration-300
                     shadow-lg group-hover:shadow-purple-500/10">
+        {/* 封面图片 */}
+        {coverImageUrl ? (
+          <img 
+            src={coverImageUrl} 
+            alt={displayTitle}
+            className="absolute inset-0 w-full h-full object-cover"
+            onError={(e) => {
+              // 图片加载失败时隐藏
+              (e.target as HTMLImageElement).style.display = 'none';
+            }}
+          />
+        ) : (
+          /* 无封面时显示故事概要 */
+          execution.story_summary && (
+            <div className="absolute inset-0 p-4 pt-10 flex items-center justify-center">
+              <p className="text-xs text-gray-500 text-center line-clamp-3 leading-relaxed">
+                {execution.story_summary}
+              </p>
+            </div>
+          )
+        )}
+
         {/* 状态徽章 */}
         <div className={`absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2 py-1 
-                        rounded-full ${status.bgColor} border border-white/5`}>
+                        rounded-full ${status.bgColor} border border-white/5 backdrop-blur-sm`}>
           <span className={status.color}>{status.icon}</span>
           <span className={`text-[10px] font-medium ${status.color}`}>{status.label}</span>
         </div>
-
-        {/* 故事概要 */}
-        {execution.story_summary && (
-          <div className="absolute inset-0 p-4 pt-10 flex items-center justify-center">
-            <p className="text-xs text-gray-500 text-center line-clamp-3 leading-relaxed">
-              {execution.story_summary}
-            </p>
-          </div>
-        )}
 
         {/* 悬浮操作层 */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent 
@@ -806,6 +835,7 @@ function ExecutionListItem({ execution, onClick, onResume, onDelete }: Execution
   const status = getStatusInfo(execution);
   const fileName = getFileName(execution.source_file);
   const displayTitle = execution.story_title || fileName;
+  const coverImageUrl = convertToStaticPath(execution.cover_image);
 
   return (
     <motion.div
@@ -816,10 +846,32 @@ function ExecutionListItem({ execution, onClick, onResume, onDelete }: Execution
                  bg-white/[0.02] hover:bg-white/[0.04] border border-transparent 
                  hover:border-white/5"
     >
-      {/* 状态图标 */}
-      <div className={`w-11 h-11 rounded-xl ${status.bgColor} flex items-center justify-center ${status.color}`}>
-        {status.icon}
-      </div>
+      {/* 封面缩略图 / 状态图标 */}
+      {coverImageUrl ? (
+        <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 relative border border-white/10">
+          <img 
+            src={coverImageUrl} 
+            alt={displayTitle}
+            className="w-full h-full object-cover"
+            onError={(e) => {
+              // 图片加载失败时显示状态图标
+              (e.target as HTMLImageElement).parentElement!.innerHTML = `
+                <div class="w-full h-full ${status.bgColor} flex items-center justify-center ${status.color}">
+                </div>
+              `;
+            }}
+          />
+          {/* 状态指示点 */}
+          <div className={`absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full border border-[#0a0a0c] ${
+            execution.is_completed ? 'bg-emerald-400' : 
+            execution.error ? 'bg-red-400' : 'bg-amber-400'
+          }`} />
+        </div>
+      ) : (
+        <div className={`w-11 h-11 rounded-xl ${status.bgColor} flex items-center justify-center ${status.color} flex-shrink-0`}>
+          {status.icon}
+        </div>
+      )}
 
       {/* 信息 */}
       <div className="flex-1 min-w-0">

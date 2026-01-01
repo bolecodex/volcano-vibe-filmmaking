@@ -276,6 +276,7 @@ export interface ExecutionRecordSummary {
   error?: string;
   story_title?: string;     // 故事标题
   story_summary?: string;   // 故事概要
+  cover_image?: string;     // 封面图片（本地路径）
 }
 
 /**
@@ -483,5 +484,205 @@ export interface StoryboardListResponse {
   data: {
     scenes: StoryboardSceneDetail[];
   };
+}
+
+// ========== 图片生成会话类型 ==========
+
+/**
+ * 图片生成会话信息
+ */
+export interface ImageGenSessionInfo {
+  session_id: string;
+  analysis_id: string;
+  scene_id: number;
+  shot_id: number;
+  scene_name: string | null;
+  characters: string[];
+  has_image: boolean;
+  conversation_count: number;
+  generation_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+/**
+ * 启动会话请求
+ */
+export interface ImageGenStartSessionRequest {
+  analysis_id: string;
+  scene_id: number;
+  shot_id: number;
+}
+
+/**
+ * 启动会话响应
+ */
+export interface ImageGenSessionResponse {
+  success: boolean;
+  message: string;
+  session_id: string;
+  analysis_id: string;
+  scene_id: number;
+  shot_id: number;
+  scene_name: string | null;
+  characters: string[];
+  has_image: boolean;
+}
+
+/**
+ * 对话请求
+ */
+export interface ImageGenChatRequest {
+  session_id: string;
+  message: string;
+}
+
+/**
+ * 对话响应
+ */
+export interface ImageGenChatResponse {
+  success: boolean;
+  message: string;
+  response: string;
+  session_id: string;
+  generated_image?: string | null;
+  image_path?: string | null;
+  mode?: 'text_to_image' | 'image_to_image' | 'chat' | null;
+  error?: string | null;
+}
+
+/**
+ * 对话消息
+ */
+export interface ImageGenConversationMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+  image_url?: string | null;  // 生成的图片URL（如果有）
+  image_path?: string | null; // 图片本地路径（如果有）
+}
+
+/**
+ * 对话历史响应
+ */
+export interface ImageGenConversationHistoryResponse {
+  success: boolean;
+  message: string;
+  session_id: string;
+  total: number;
+  messages: ImageGenConversationMessage[];
+}
+
+// ========== 镜头图片历史类型 ==========
+
+/**
+ * 镜头图片版本
+ */
+export interface ShotImageVersion {
+  id: number;
+  shot_id: number;
+  version: number;
+  is_current: boolean;
+  image_url: string | null;
+  image_path: string | null;
+  image_thumbnail: string | null;
+  generation_type: 'text2img' | 'img2img' | 'manual' | string;
+  generation_params: Record<string, any> | null;
+  reference_characters: string[] | null;
+  prompt_used: string | null;
+  status: 'pending' | 'generating' | 'completed' | 'error';
+  error_message: string | null;
+  file_size: number | null;
+  image_width: number | null;
+  image_height: number | null;
+  created_by: string | null;
+  created_at: string;
+  note: string | null;
+}
+
+/**
+ * 镜头图片历史响应
+ */
+export interface ShotImageHistoryResponse {
+  success: boolean;
+  message: string | null;
+  shot_id: number;
+  total_versions: number;
+  current_version: number | null;
+  history: ShotImageVersion[];
+}
+
+/**
+ * 版本详情响应
+ */
+export interface ShotImageVersionDetailResponse {
+  success: boolean;
+  message: string | null;
+  data: ShotImageVersion & {
+    shot_id: number;
+    scene_id: number;
+  };
+}
+
+/**
+ * 版本操作响应
+ */
+export interface VersionOperationResponse {
+  success: boolean;
+  message: string;
+}
+
+// ========== 批量分镜头图片生成类型 ==========
+
+/**
+ * 批量生成分镜头图片请求
+ */
+export interface BatchShotImageGenerateRequest {
+  shot_ids?: number[];           // 指定要生成的镜头ID列表
+  scene_ids?: number[];          // 指定场景ID，生成该场景所有镜头
+  pending_only?: boolean;        // 是否只处理 pending 状态的镜头（默认 true）
+  size?: '2K' | '4K';            // 图像分辨率
+  aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';  // 宽高比
+  use_character_reference?: boolean;  // 是否使用角色图片参考
+  concurrency?: number;          // 并发数 (1-10)
+}
+
+/**
+ * 单个镜头批量生成结果
+ */
+export interface BatchShotImageResult {
+  shot_id: number;
+  scene_id?: number;
+  shot_number?: number;
+  success: boolean;
+  image_url?: string;
+  image_path?: string;
+  generation_type?: string;
+  reference_characters?: string[];
+  error?: string;
+}
+
+/**
+ * 批量生成分镜头图片响应（同步模式，已废弃）
+ */
+export interface BatchShotImageGenerateResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  success_count: number;
+  failed_count: number;
+  skipped_count: number;
+  results: BatchShotImageResult[];
+}
+
+/**
+ * 批量生成分镜头图片任务响应（异步任务模式）
+ */
+export interface BatchShotImageTaskResponse {
+  success: boolean;
+  message: string;
+  task_id?: string;
+  total: number;
+  analysis_id?: string;
 }
 

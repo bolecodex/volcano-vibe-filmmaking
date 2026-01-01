@@ -1139,3 +1139,78 @@ class CharacterVisualRunResponse(BaseModel):
     elapsed_time: Optional[str] = Field(None, description="耗时")
     output_file: Optional[str] = Field(None, description="输出文件")
 
+
+# ============ 图像生成对话相关响应 ============
+
+class ImageGenSessionResponse(BaseModel):
+    """图像生成会话创建响应"""
+    success: bool
+    message: str
+    session_id: str = Field(..., description="会话ID")
+    analysis_id: str = Field(..., description="分析ID")
+    scene_id: int = Field(..., description="场景ID")
+    shot_id: int = Field(..., description="镜头ID")
+    scene_name: Optional[str] = Field(None, description="场景名称")
+    characters: List[str] = Field(default_factory=list, description="镜头中的角色列表")
+    has_image: bool = Field(False, description="是否已有图片")
+
+
+class ImageGenChatResponse(BaseModel):
+    """图像生成对话响应"""
+    success: bool
+    message: str
+    response: str = Field(..., description="助手回复内容")
+    session_id: str = Field(..., description="会话ID")
+    generated_image: Optional[str] = Field(None, description="生成的图片URL（如有）")
+    image_path: Optional[str] = Field(None, description="生成的图片本地路径（如有）")
+    mode: Optional[str] = Field(None, description="生成模式（text_to_image/image_to_image）")
+    error: Optional[str] = Field(None, description="错误信息（如有）")
+
+
+class ImageGenSessionInfo(BaseModel):
+    """会话信息"""
+    session_id: str
+    analysis_id: str
+    scene_id: int
+    shot_id: int
+    scene_name: Optional[str] = None
+    characters: List[str] = Field(default_factory=list)
+    has_image: bool = False
+    conversation_count: int = Field(0, description="对话轮数")
+    generation_count: int = Field(0, description="生成图片次数")
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class ImageGenSessionDetailResponse(BaseModel):
+    """会话详情响应"""
+    success: bool
+    message: str
+    session: ImageGenSessionInfo
+
+
+class ImageGenSessionListResponse(BaseModel):
+    """会话列表响应"""
+    success: bool
+    message: str
+    total: int = Field(0, description="会话总数")
+    sessions: List[ImageGenSessionInfo] = Field(default_factory=list)
+
+
+class ImageGenConversationMessage(BaseModel):
+    """对话消息"""
+    role: str = Field(..., description="消息角色 (user/assistant/system)")
+    content: str = Field(..., description="消息内容")
+    timestamp: str = Field(..., description="时间戳")
+    image_url: Optional[str] = Field(None, description="生成的图片URL（如果有）")
+    image_path: Optional[str] = Field(None, description="图片本地路径（如果有）")
+
+
+class ImageGenConversationHistoryResponse(BaseModel):
+    """对话历史响应"""
+    success: bool
+    message: str
+    session_id: str
+    total: int = Field(0, description="消息总数")
+    messages: List[ImageGenConversationMessage] = Field(default_factory=list)
+
