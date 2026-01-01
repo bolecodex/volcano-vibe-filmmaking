@@ -50,6 +50,36 @@ import type {
   BatchShotImageTaskResponse,
 } from '@/types/novelAnalyzer';
 
+// ========== 批量生成任务持久化存储 ==========
+const BATCH_TASK_STORAGE_KEY = 'storyboard_batch_task';
+
+interface StoredBatchTask {
+  taskId: string;
+  analysisId: string;
+  total: number;
+  startedAt: string;
+}
+
+function getStoredBatchTask(analysisId: string): StoredBatchTask | null {
+  try {
+    const data = localStorage.getItem(BATCH_TASK_STORAGE_KEY);
+    if (!data) return null;
+    const task = JSON.parse(data) as StoredBatchTask;
+    // 只返回当前 analysisId 的任务
+    return task.analysisId === analysisId ? task : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeBatchTask(task: StoredBatchTask): void {
+  localStorage.setItem(BATCH_TASK_STORAGE_KEY, JSON.stringify(task));
+}
+
+function clearBatchTask(): void {
+  localStorage.removeItem(BATCH_TASK_STORAGE_KEY);
+}
+
 // 将本地绝对路径转换为后端静态文件服务路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
   if (!path) return null;
@@ -161,6 +191,170 @@ export default function StoryboardEditorPage() {
   useEffect(() => {
     loadStoryboard();
   }, [loadStoryboard]);
+
+  // 订阅批量生成任务进度的通用函数
+  const subscribeToBatchTask = useCallback((taskId: string, total: number) => {
+    // 关闭之前的 SSE 连接
+    if (batchEventSourceRef.current) {
+      batchEventSourceRef.current.close();
+      batchEventSourceRef.current = null;
+    }
+
+    setIsBatchGenerating(true);
+    setBatchProgress({
+      total,
+      completed: 0,
+      success: 0,
+      failed: 0,
+      currentStep: '正在恢复进度...',
+    });
+
+    const eventSource = api.subscribeBatchShotImageProgress(taskId, {
+      onProgress: (data) => {
+        const match = data.current_step?.match(/已完成\s*(\d+)\/(\d+)\s*\(成功:\s*(\d+),\s*失败:\s*(\d+)\)/);
+        if (match) {
+          setBatchProgress({
+            total: parseInt(match[2]),
+            completed: parseInt(match[1]),
+            success: parseInt(match[3]),
+            failed: parseInt(match[4]),
+            currentStep: data.current_step,
+          });
+        } else {
+          setBatchProgress(prev => ({
+            ...prev!,
+            currentStep: data.current_step,
+          }));
+        }
+      },
+      onShotCompleted: (data) => {
+        if (data.success && data.scene_id !== undefined) {
+          setScenes(prevScenes => {
+            return prevScenes.map(scene => {
+              if (scene.scene_id === data.scene_id) {
+                return {
+                  ...scene,
+                  shots: scene.shots.map(shot => {
+                    if (shot.id === data.shot_id) {
+                      return {
+                        ...shot,
+                        image_url: data.image_url,
+                        image_path: data.image_path,
+                        image_status: 'generated',
+                      };
+                    }
+                    return shot;
+                  }),
+                };
+              }
+              return scene;
+            });
+          });
+          
+          setSelectedShot(prev => {
+            if (prev && prev.shot.id === data.shot_id) {
+              return {
+                ...prev,
+                shot: {
+                  ...prev.shot,
+                  image_url: data.image_url,
+                  image_path: data.image_path,
+                  image_status: 'generated',
+                },
+              };
+            }
+            return prev;
+          });
+        }
+      },
+      onComplete: (result) => {
+        setBatchResult({
+          success: result.failed_count === 0,
+          message: `批量生成完成: ${result.success_count}/${result.total} 成功` + 
+                   (result.failed_count > 0 ? `, ${result.failed_count} 失败` : ''),
+          total: result.total,
+          success_count: result.success_count,
+          failed_count: result.failed_count,
+        });
+        setBatchProgress(prev => ({
+          ...prev!,
+          completed: result.total,
+          success: result.success_count,
+          failed: result.failed_count,
+          currentStep: '完成',
+        }));
+        setIsBatchGenerating(false);
+        batchEventSourceRef.current = null;
+        clearBatchTask(); // 清除持久化的任务
+        
+        if (result.success_count > 0) {
+          loadStoryboard();
+        }
+      },
+      onError: (error) => {
+        setBatchResult({
+          success: false,
+          message: error,
+          total: batchProgress?.total || 0,
+          success_count: batchProgress?.success || 0,
+          failed_count: batchProgress?.failed || 0,
+        });
+        setIsBatchGenerating(false);
+        batchEventSourceRef.current = null;
+        clearBatchTask(); // 清除持久化的任务
+      },
+    });
+
+    batchEventSourceRef.current = eventSource;
+    return eventSource;
+  }, [loadStoryboard]);
+
+  // 页面加载时尝试恢复批量生成任务
+  useEffect(() => {
+    if (!analysisId || isLoading) return;
+
+    const resumeBatchTask = async () => {
+      const storedTask = getStoredBatchTask(analysisId);
+      if (!storedTask) return;
+
+      console.log('[BatchTask] Found stored task:', storedTask.taskId);
+
+      try {
+        // 查询后端任务状态
+        const response = await api.getTaskStatus(storedTask.taskId);
+        
+        if (response.success && response.task) {
+          const status = response.task.status;
+          console.log('[BatchTask] Task status:', status);
+
+          if (status === 'pending' || status === 'running') {
+            // 任务仍在运行，重新订阅 SSE
+            console.log('[BatchTask] Resuming task subscription...');
+            setShowBatchModal(true);
+            subscribeToBatchTask(storedTask.taskId, storedTask.total);
+          } else if (status === 'completed') {
+            // 任务已完成，清除存储并刷新数据
+            console.log('[BatchTask] Task already completed, refreshing data...');
+            clearBatchTask();
+            loadStoryboard();
+          } else {
+            // 任务失败或取消，清除存储
+            console.log('[BatchTask] Task failed or cancelled, clearing...');
+            clearBatchTask();
+          }
+        } else {
+          // 任务不存在，清除存储
+          console.log('[BatchTask] Task not found, clearing storage...');
+          clearBatchTask();
+        }
+      } catch (err) {
+        console.error('[BatchTask] Failed to check task status:', err);
+        clearBatchTask();
+      }
+    };
+
+    resumeBatchTask();
+  }, [analysisId, isLoading, subscribeToBatchTask, loadStoryboard]);
 
   // 当选中镜头变化时，启动或获取会话
   useEffect(() => {
@@ -377,6 +571,14 @@ export default function StoryboardEditorPage() {
         currentStep: '正在连接进度流...',
       }));
 
+      // 持久化任务信息，支持页面刷新/返回后恢复
+      storeBatchTask({
+        taskId: response.task_id,
+        analysisId,
+        total: response.total,
+        startedAt: new Date().toISOString(),
+      });
+
       // 订阅 SSE 进度更新
       const eventSource = api.subscribeBatchShotImageProgress(response.task_id, {
         onProgress: (data) => {
@@ -458,6 +660,7 @@ export default function StoryboardEditorPage() {
           }));
           setIsBatchGenerating(false);
           batchEventSourceRef.current = null;
+          clearBatchTask(); // 清除持久化的任务
           
           // 最终刷新一次完整数据，确保同步
           if (result.success_count > 0) {
@@ -474,6 +677,7 @@ export default function StoryboardEditorPage() {
           });
           setIsBatchGenerating(false);
           batchEventSourceRef.current = null;
+          clearBatchTask(); // 清除持久化的任务
         },
       });
 
