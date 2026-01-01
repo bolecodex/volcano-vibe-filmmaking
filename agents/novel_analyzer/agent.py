@@ -455,12 +455,21 @@ class NovelAnalyzerOrchestrator:
                 
             if self.state.art_style:
                 self._log(f"   📤 推送 style: {self.state.art_style.base_style}")
+                # 从原始结果中获取 matched_style_image
+                style_prompt = {}
+                if style_result and style_result.get('success'):
+                    style_prompt = style_result.get('style_prompt', {}) or style_result.get('result', {})
+                
                 self._emit_phase_result("style", {
                     "base_style": self.state.art_style.base_style,
                     "style_keywords": self.state.art_style.style_keywords,
                     "detailed_prompt": self.state.art_style.detailed_prompt,
                     "mood": self.state.art_style.mood,
                     "genre": self.state.art_style.genre,
+                    # 包含风格参考图
+                    "matched_style_image": style_prompt.get('matched_style_image', ''),
+                    "matched_style_name": style_prompt.get('matched_style_name', ''),
+                    "matched_style_description": style_prompt.get('matched_style_description', ''),
                 })
             else:
                 self._log("   ⚠️ art_style 为空，跳过推送")

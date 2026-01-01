@@ -302,6 +302,35 @@ class BatchShotImageTaskResponse(BaseModel):
     analysis_id: Optional[str] = None
 
 
+# ============ 批量角色图片生成模型 ============
+
+class BatchCharacterImageGenerateRequest(BaseModel):
+    """批量角色图片生成请求"""
+    character_ids: Optional[List[int]] = Field(default=None, description="指定要生成的角色ID列表，不传则根据其他条件筛选")
+    pending_only: bool = Field(default=True, description="是否只处理 pending 状态的角色")
+    size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
+    concurrency: int = Field(default=3, ge=1, le=10, description="并发数 (1-10)")
+
+
+class BatchCharacterImageResult(BaseModel):
+    """单个角色的批量生成结果"""
+    character_id: int
+    character_name: Optional[str] = None
+    success: bool
+    image_url: Optional[str] = None
+    image_path: Optional[str] = None
+    error: Optional[str] = None
+
+
+class BatchCharacterImageTaskResponse(BaseModel):
+    """批量角色图片生成任务创建响应"""
+    success: bool
+    message: str
+    task_id: Optional[str] = None
+    total: int = Field(0, description="待处理的角色总数")
+    analysis_id: Optional[str] = None
+
+
 # ============ 分镜头图片历史记录模型 ============
 
 class ShotImageHistoryItem(BaseModel):
@@ -2194,6 +2223,383 @@ async def batch_generate_shot_images(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"创建批量生成任务失败: {str(e)}")
+
+
+# ============ 批量角色图片生成 ============
+
+def _get_character_ids_to_process(
+    analysis_db_id: int,
+    request: BatchCharacterImageGenerateRequest
+) -> List[int]:
+    """
+    获取需要处理的角色 ID 列表（同步版本，供后台任务使用）
+    """
+    from backend.models.analysis_db import Character, get_database
+    
+    db = get_database()
+    session = db.get_session()
+    
+    try:
+        character_ids_to_process = []
+        
+        if request.character_ids:
+            # 指定了角色ID列表
+            character_ids_to_process = list(request.character_ids)
+        else:
+            # 根据条件查询
+            query = session.query(Character).filter(
+                Character.analysis_id == analysis_db_id
+            )
+            if request.pending_only:
+                query = query.filter(Character.image_status == 'pending')
+            
+            # 只处理有 prompt 的角色
+            query = query.filter(Character.prompt.isnot(None))
+            query = query.filter(Character.prompt != '')
+            
+            characters = query.order_by(Character.id).all()
+            character_ids_to_process = [c.id for c in characters]
+            
+    finally:
+        session.close()
+    
+    return character_ids_to_process
+
+
+async def _generate_single_character_image_core(
+    analysis_db_id: int,
+    character_id: int,
+    size: str = "2K"
+) -> Dict[str, Any]:
+    """
+    生成单个角色图片的核心逻辑（供批量生成使用）
+    
+    Returns:
+        {
+            "success": bool,
+            "character_id": int,
+            "character_name": str,
+            "image_url": str,
+            "image_path": str,
+            "error": str (可选)
+        }
+    """
+    from backend.models.analysis_db import Character, get_database
+    
+    service = get_import_service()
+    db = get_database()
+    session = db.get_session()
+    
+    try:
+        # 1. 获取角色信息
+        character = session.query(Character).filter(
+            Character.id == character_id,
+            Character.analysis_id == analysis_db_id
+        ).first()
+        
+        if not character:
+            return {
+                "success": False,
+                "character_id": character_id,
+                "character_name": None,
+                "error": f"角色不存在: character_id={character_id}"
+            }
+        
+        if not character.prompt:
+            return {
+                "success": False,
+                "character_id": character_id,
+                "character_name": character.name,
+                "error": f"角色 '{character.name}' 没有绘画提示词(prompt)"
+            }
+        
+        char_name = character.name
+        char_prompt = character.prompt
+        
+    finally:
+        session.close()
+    
+    # 2. 更新状态为 generating
+    service.update_character_image(
+        character_id=character_id,
+        image_status='generating'
+    )
+    
+    # 3. 确定保存路径
+    output_base = Path(__file__).parent.parent.parent / "output" / "character_images" / str(analysis_db_id)
+    output_base.mkdir(parents=True, exist_ok=True)
+    
+    # 4. 调用图像生成工具
+    safe_name = "".join(c if c.isalnum() or c in ('_', '-') else '_' for c in char_name)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename_prefix = f"char_{character_id}_{safe_name}_{timestamp}"
+    
+    try:
+        # 在线程池中执行图像生成
+        result_json = await asyncio.to_thread(
+            seedream_text_to_image.invoke,
+            {
+                "prompt": char_prompt,
+                "size": size,
+                "aspect_ratio": "3:4",
+                "save_path": str(output_base),
+                "filename_prefix": filename_prefix,
+            }
+        )
+        
+        # 5. 解析结果
+        result = json.loads(result_json)
+        
+        if not result.get("success"):
+            # 生成失败
+            service.update_character_image(
+                character_id=character_id,
+                image_status='failed',
+                generation_params={"error": result.get("error")}
+            )
+            return {
+                "success": False,
+                "character_id": character_id,
+                "character_name": char_name,
+                "error": result.get("error")
+            }
+        
+        # 6. 获取生成结果
+        urls = result.get("urls", [])
+        files = result.get("files", [])
+        
+        image_url = urls[0] if urls else None
+        image_path = files[0] if files else None
+        
+        # 7. 更新数据库
+        service.update_character_image(
+            character_id=character_id,
+            image_status='completed',
+            image_url=image_url,
+            image_path=image_path,
+            generation_params={
+                "size": size,
+                "aspect_ratio": "3:4",
+                "prompt": char_prompt
+            }
+        )
+        
+        return {
+            "success": True,
+            "character_id": character_id,
+            "character_name": char_name,
+            "image_url": image_url,
+            "image_path": image_path
+        }
+        
+    except Exception as e:
+        service.update_character_image(
+            character_id=character_id,
+            image_status='failed',
+            generation_params={"error": str(e)}
+        )
+        return {
+            "success": False,
+            "character_id": character_id,
+            "character_name": char_name,
+            "error": str(e)
+        }
+
+
+async def _run_batch_character_image_task(
+    task_id: str,
+    analysis_id: str,
+    analysis_db_id: int,
+    character_ids: List[int],
+    size: str,
+    concurrency: int
+):
+    """
+    后台运行批量角色图片生成任务
+    
+    通过 TaskManager 实时推送进度到前端
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    manager = get_task_manager()
+    total = len(character_ids)
+    completed = 0
+    success_count = 0
+    failed_count = 0
+    results = []
+    
+    try:
+        manager.update_progress(task_id, 0, f"开始批量生成 {total} 张角色图片...")
+        
+        # 使用信号量控制并发
+        semaphore = asyncio.Semaphore(concurrency)
+        
+        async def generate_with_progress(character_id: int, index: int) -> Dict[str, Any]:
+            nonlocal completed, success_count, failed_count
+            
+            async with semaphore:
+                try:
+                    result = await _generate_single_character_image_core(
+                        analysis_db_id=analysis_db_id,
+                        character_id=character_id,
+                        size=size
+                    )
+                    
+                    completed += 1
+                    progress = int((completed / total) * 100)
+                    
+                    if result.get("success"):
+                        success_count += 1
+                        manager.update_progress(
+                            task_id, 
+                            progress, 
+                            f"已完成 {completed}/{total} (成功: {success_count}, 失败: {failed_count})"
+                        )
+                        # 发送单个角色完成事件，前端可实时更新显示
+                        manager.send_character_completed(task_id, {
+                            "character_id": character_id,
+                            "character_name": result.get("character_name"),
+                            "success": True,
+                            "image_url": result.get("image_url"),
+                            "image_path": result.get("image_path"),
+                        })
+                    else:
+                        failed_count += 1
+                        manager.update_progress(
+                            task_id, 
+                            progress, 
+                            f"已完成 {completed}/{total} (成功: {success_count}, 失败: {failed_count})"
+                        )
+                    
+                    return {"character_id": character_id, **result}
+                    
+                except Exception as e:
+                    completed += 1
+                    failed_count += 1
+                    progress = int((completed / total) * 100)
+                    manager.update_progress(
+                        task_id, 
+                        progress, 
+                        f"已完成 {completed}/{total} (成功: {success_count}, 失败: {failed_count})"
+                    )
+                    logger.error(f"生成角色 {character_id} 失败: {e}")
+                    return {"character_id": character_id, "success": False, "error": str(e)}
+        
+        # 并发执行所有任务
+        tasks = [generate_with_progress(cid, i) for i, cid in enumerate(character_ids)]
+        raw_results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # 处理结果
+        for raw_result in raw_results:
+            if isinstance(raw_result, Exception):
+                results.append({
+                    "success": False,
+                    "error": str(raw_result)
+                })
+            else:
+                results.append(raw_result)
+        
+        # 完成任务
+        manager.complete_task(task_id, {
+            "analysis_id": analysis_id,
+            "total": total,
+            "success_count": success_count,
+            "failed_count": failed_count,
+            "results": results
+        })
+        
+        logger.info(f"[Task {task_id}] 批量角色图片生成完成: {success_count}/{total} 成功")
+        
+    except Exception as e:
+        logger.error(f"[Task {task_id}] 批量角色图片生成失败: {e}")
+        manager.fail_task(task_id, str(e))
+
+
+@router.post("/{analysis_id}/characters/batch-generate", response_model=BatchCharacterImageTaskResponse, summary="批量生成角色图片（异步任务）")
+async def batch_generate_character_images(
+    analysis_id: str,
+    request: BatchCharacterImageGenerateRequest = None
+):
+    """
+    批量生成角色图片（异步任务模式）
+    
+    创建一个后台任务来批量生成角色图片，立即返回任务 ID。
+    前端可以通过 SSE 订阅进度更新。
+    
+    使用方式：
+    1. 调用此接口获取 task_id
+    2. 通过 GET /api/tasks/{task_id}/stream 订阅 SSE 实时进度
+    3. 或通过 GET /api/tasks/{task_id} 轮询任务状态
+    
+    参数：
+    - **analysis_id**: 分析记录UUID
+    - **character_ids**: 指定要生成的角色ID列表（可选）
+    - **pending_only**: 是否只处理 pending 状态的角色（默认 True）
+    - **size**: 图像分辨率（默认 2K）
+    - **concurrency**: 并发数 1-10（默认 3）
+    """
+    # 设置默认请求
+    if request is None:
+        request = BatchCharacterImageGenerateRequest()
+    
+    # 转换 analysis_id 为 analysis_db_id
+    analysis_db_id = await get_analysis_db_id(analysis_id)
+    
+    try:
+        # 获取要处理的角色列表
+        character_ids_to_process = _get_character_ids_to_process(analysis_db_id, request)
+        
+        if not character_ids_to_process:
+            return BatchCharacterImageTaskResponse(
+                success=True,
+                message="没有需要处理的角色",
+                task_id=None,
+                total=0,
+                analysis_id=analysis_id
+            )
+        
+        # 创建后台任务
+        manager = get_task_manager()
+        
+        # 检查是否有同类型任务正在运行
+        running_task = manager.get_running_task(analysis_id, TaskType.BATCH_CHARACTER_IMAGE)
+        if running_task:
+            raise HTTPException(
+                status_code=409,
+                detail=f"已有批量角色生成任务正在运行: {running_task.task_id}"
+            )
+        
+        task_id = manager.create_task(
+            task_type=TaskType.BATCH_CHARACTER_IMAGE,
+            project_path=analysis_id  # 使用 analysis_id 作为项目标识
+        )
+        
+        # 在后台启动任务
+        task = asyncio.create_task(
+            _run_batch_character_image_task(
+                task_id=task_id,
+                analysis_id=analysis_id,
+                analysis_db_id=analysis_db_id,
+                character_ids=character_ids_to_process,
+                size=request.size,
+                concurrency=request.concurrency
+            )
+        )
+        manager.register_running_task(task_id, task)
+        
+        return BatchCharacterImageTaskResponse(
+            success=True,
+            message=f"批量生成任务已创建，共 {len(character_ids_to_process)} 个角色待处理",
+            task_id=task_id,
+            total=len(character_ids_to_process),
+            analysis_id=analysis_id
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建批量角色生成任务失败: {str(e)}")
 
 
 @router.get("/{analysis_id}/pending/characters", response_model=PendingItemsResponse, summary="获取待绘画角色")

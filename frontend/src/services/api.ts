@@ -31,6 +31,8 @@ import type {
   BatchShotImageGenerateRequest,
   BatchShotImageGenerateResponse,
   BatchShotImageTaskResponse,
+  BatchCharacterImageGenerateRequest,
+  BatchCharacterImageTaskResponse,
   CharacterInfoUpdateRequest,
   CharacterInfoUpdateResponse,
   CharacterImageUploadResponse,
@@ -694,6 +696,117 @@ class ApiService {
           shot_id: data.shot_id,
           scene_id: data.scene_id,
           shot_number: data.shot_number,
+          image_url: data.image_url,
+          image_path: data.image_path,
+          success: data.success,
+        });
+      } catch {}
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        const result = data.result || {};
+        callbacks.onComplete({
+          total: result.total || 0,
+          success_count: result.success_count || 0,
+          failed_count: result.failed_count || 0,
+        });
+      } catch {}
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('failed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onError(data.error || '批量生成失败');
+      } catch {
+        callbacks.onError('批量生成失败');
+      }
+      eventSource.close();
+    });
+
+    eventSource.onerror = () => {
+      callbacks.onError('连接中断');
+      eventSource.close();
+    };
+
+    return eventSource;
+  }
+
+  // ========== 批量角色图片生成 ==========
+
+  /**
+   * 批量生成角色图片（异步任务模式）
+   * 
+   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 
+   * @param analysisId 分析任务 ID
+   * @param request 批量生成请求参数
+   * @returns 任务创建响应，包含 task_id
+   */
+  async batchGenerateCharacterImages(
+    analysisId: string,
+    request: BatchCharacterImageGenerateRequest = {}
+  ): Promise<BatchCharacterImageTaskResponse> {
+    const { data } = await this.client.post<BatchCharacterImageTaskResponse>(
+      `/analysis/${analysisId}/characters/batch-generate`,
+      request
+    );
+    return data;
+  }
+
+  /**
+   * 订阅批量角色图片生成进度（SSE）
+   * 
+   * @param taskId 任务 ID
+   * @param callbacks 回调函数
+   * @returns EventSource 实例，用于关闭订阅
+   */
+  subscribeBatchCharacterImageProgress(
+    taskId: string,
+    callbacks: {
+      onProgress: (data: { progress: number; current_step: string }) => void;
+      onCharacterCompleted: (data: { 
+        character_id: number; 
+        character_name?: string;
+        image_url?: string; 
+        image_path?: string;
+        success: boolean;
+      }) => void;
+      onComplete: (result: { total: number; success_count: number; failed_count: number }) => void;
+      onError: (error: string) => void;
+    }
+  ): EventSource {
+    const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
+    
+    eventSource.addEventListener('status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch {}
+    });
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch {}
+    });
+
+    // 单个角色完成事件
+    eventSource.addEventListener('character_completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onCharacterCompleted({
+          character_id: data.character_id,
+          character_name: data.character_name,
           image_url: data.image_url,
           image_path: data.image_path,
           success: data.success,

@@ -66,6 +66,9 @@ export interface NovelAnalysisResult {
   formatted_output?: string;
   saved_files?: SavedFiles;
   errors?: string[];
+  // 任务标识（UUID 格式，用于导入和后续操作）
+  task_id?: string;
+  task_output_dir?: string;
 }
 
 /**
@@ -778,6 +781,41 @@ export interface BatchShotImageGenerateResponse {
  * 批量生成分镜头图片任务响应（异步任务模式）
  */
 export interface BatchShotImageTaskResponse {
+  success: boolean;
+  message: string;
+  task_id?: string;
+  total: number;
+  analysis_id?: string;
+}
+
+// ========== 批量角色图片生成类型 ==========
+
+/**
+ * 批量生成角色图片请求
+ */
+export interface BatchCharacterImageGenerateRequest {
+  character_ids?: number[];      // 指定要生成的角色ID列表
+  pending_only?: boolean;        // 是否只处理 pending 状态的角色（默认 true）
+  size?: '2K' | '4K';            // 图像分辨率
+  concurrency?: number;          // 并发数（1-10，默认 3）
+}
+
+/**
+ * 单个角色批量生成结果
+ */
+export interface BatchCharacterImageResult {
+  character_id: number;
+  character_name?: string;
+  success: boolean;
+  image_url?: string;
+  image_path?: string;
+  error?: string;
+}
+
+/**
+ * 批量生成角色图片任务响应（异步任务模式）
+ */
+export interface BatchCharacterImageTaskResponse {
   success: boolean;
   message: string;
   task_id?: string;

@@ -154,6 +154,11 @@ export default function EntityManagerPage() {
   const [importTotal, setImportTotal] = useState(0);
   const importPageSize = 20;
   
+  // 批量角色画图状态
+  const [isBatchGenerating, setIsBatchGenerating] = useState(false);
+  const [batchGenerateProgress, setBatchGenerateProgress] = useState(0);
+  const [batchGenerateStep, setBatchGenerateStep] = useState('');
+  
   // 加载主体数据
   const loadEntities = useCallback(async () => {
     if (!analysisId) {
@@ -241,6 +246,90 @@ export default function EntityManagerPage() {
   // 获取生成按钮状态
   const getGenerateButtonState = (key: string) => {
     return generatingState[key] || 'idle';
+  };
+
+  // 批量生成角色图片
+  const handleBatchGenerateCharacterImages = async () => {
+    if (!analysisId || isBatchGenerating) return;
+    
+    // 计算待处理的角色数量（有 prompt 但没有图片的角色）
+    const pendingCharacters = characters.filter(char => {
+      const ctx = char.elementCtx || char as any;
+      const hasPrompt = ctx.prompt && ctx.prompt.trim();
+      const hasImage = char.images && char.images.length > 0;
+      return hasPrompt && !hasImage;
+    });
+    
+    if (pendingCharacters.length === 0) {
+      alert('没有需要生成图片的角色（所有角色都已有图片或缺少提示词）');
+      return;
+    }
+    
+    setIsBatchGenerating(true);
+    setBatchGenerateProgress(0);
+    setBatchGenerateStep(`准备生成 ${pendingCharacters.length} 个角色图片...`);
+    
+    try {
+      // 调用批量生成接口
+      const response = await api.batchGenerateCharacterImages(analysisId, {
+        pending_only: true,
+        concurrency: 3
+      });
+      
+      if (!response.success || !response.task_id) {
+        setBatchGenerateStep(response.message || '创建任务失败');
+        setTimeout(() => {
+          setIsBatchGenerating(false);
+          setBatchGenerateStep('');
+        }, 2000);
+        return;
+      }
+      
+      // 订阅 SSE 进度
+      const eventSource = api.subscribeBatchCharacterImageProgress(response.task_id, {
+        onProgress: (data) => {
+          setBatchGenerateProgress(data.progress);
+          setBatchGenerateStep(data.current_step);
+        },
+        onCharacterCompleted: (data) => {
+          // 单个角色完成时刷新数据
+          if (data.success) {
+            loadEntities();
+          }
+        },
+        onComplete: (result) => {
+          setBatchGenerateProgress(100);
+          setBatchGenerateStep(`完成！成功 ${result.success_count}/${result.total}`);
+          loadEntities();
+          setTimeout(() => {
+            setIsBatchGenerating(false);
+            setBatchGenerateProgress(0);
+            setBatchGenerateStep('');
+          }, 2000);
+        },
+        onError: (error) => {
+          setBatchGenerateStep(`错误: ${error}`);
+          setTimeout(() => {
+            setIsBatchGenerating(false);
+            setBatchGenerateProgress(0);
+            setBatchGenerateStep('');
+          }, 3000);
+        }
+      });
+      
+      // 组件卸载时关闭连接
+      return () => {
+        eventSource.close();
+      };
+    } catch (err) {
+      console.error('Failed to batch generate character images:', err);
+      setBatchGenerateStep('批量生成失败');
+      setTimeout(() => {
+        setIsBatchGenerating(false);
+        setBatchGenerateProgress(0);
+        setBatchGenerateStep('');
+      }, 2000);
+    }
   };
 
   // 打开角色编辑侧边栏
@@ -732,6 +821,52 @@ export default function EntityManagerPage() {
                 animate="show"
                 exit={{ opacity: 0, y: -20 }}
               >
+                {/* 角色列表工具栏 */}
+                <div className="flex items-center justify-between mb-4">
+                  <div className="text-white/40 text-sm">
+                    {characters.filter(c => {
+                      const ctx = c.elementCtx || c as any;
+                      return ctx.prompt && ctx.prompt.trim() && (!c.images || c.images.length === 0);
+                    }).length > 0 && (
+                      <span>
+                        {characters.filter(c => {
+                          const ctx = c.elementCtx || c as any;
+                          return ctx.prompt && ctx.prompt.trim() && (!c.images || c.images.length === 0);
+                        }).length} 个角色待生成图片
+                      </span>
+                    )}
+                  </div>
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleBatchGenerateCharacterImages}
+                    disabled={isBatchGenerating}
+                    className={`
+                      flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all
+                      ${isBatchGenerating 
+                        ? 'bg-cyan-500/20 text-cyan-300 cursor-wait' 
+                        : 'bg-gradient-to-r from-cyan-600/80 to-cyan-500/80 hover:from-cyan-500 hover:to-cyan-400 text-white cursor-pointer'
+                      }
+                      border border-cyan-400/30 backdrop-blur-md shadow-lg
+                    `}
+                  >
+                    {isBatchGenerating ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        <span>{batchGenerateStep || '生成中...'}</span>
+                        {batchGenerateProgress > 0 && (
+                          <span className="ml-1 text-cyan-200">{batchGenerateProgress}%</span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Wand2 size={16} />
+                        <span>批量画图</span>
+                      </>
+                    )}
+                  </motion.button>
+                </div>
+                
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 lg:gap-4">
                   {characters.map((char) => (
                     <motion.div key={char.id} variants={cardVariants}>

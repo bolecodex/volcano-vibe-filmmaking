@@ -164,11 +164,12 @@ export default function ExecutionDetailPage() {
 
   // 导入分析结果并跳转到主体列表页面
   const handleImportAndNavigate = useCallback(async () => {
-    // 获取 analysis_id：优先使用 taskIdFromUrl，其次使用 activeTaskId，最后使用 executionId
-    const analysisId = taskIdFromUrl || activeTaskId || executionId;
+    // 获取 analysis_id：优先使用 liveResult.task_id（UUID 格式），然后是 executionId
+    // 注意：liveResult.task_id 是 NovelAnalyzerOrchestrator 生成的 UUID，而不是任务管理器的 task_id
+    const analysisId = liveResult?.task_id || executionId;
     
     if (!analysisId) {
-      setImportError('无法获取分析ID');
+      setImportError('无法获取分析ID，请等待分析完成后重试');
       return;
     }
     
@@ -215,7 +216,7 @@ export default function ExecutionDetailPage() {
     } finally {
       setIsImporting(false);
     }
-  }, [taskIdFromUrl, activeTaskId, executionId, navigate]);
+  }, [liveResult?.task_id, executionId, navigate]);
 
   // 更新流式内容项数据
   const updateStreamItem = useCallback((id: string, updates: Partial<StreamItem>) => {
@@ -481,7 +482,28 @@ export default function ExecutionDetailPage() {
         if (phase === 'storyboard') {
           removeProgressItem('storyboard-progress');
           if (result.storyboard) {
-            addStreamItem({ id: 'storyboard-info', type: 'list-item', content: '分镜生成完成' });
+            // 获取场景列表
+            const storyboardScenes = result.storyboard.storyboard?.scenes || result.storyboard.scenes || [];
+            const sceneCount = storyboardScenes.length;
+            
+            // 添加场景数量信息
+            if (!addedItems.current.has('storyboard-info')) {
+              addStreamItem({ id: 'storyboard-info', type: 'list-item', content: `已生成 ${sceneCount} 个场景的分镜` });
+            }
+            
+            // 添加每个场景卡片
+            storyboardScenes.forEach((scene: any, sceneIdx: number) => {
+              const cardId = `storyboard-scene-card-${sceneIdx}`;
+              if (!addedItems.current.has(cardId)) {
+                const sceneName = scene.sceneName || scene.name || `场景${scene.sceneId || sceneIdx + 1}`;
+                addStreamItem({
+                  id: cardId,
+                  type: 'storyboard-scene',
+                  content: sceneName,
+                  sceneData: { ...scene, index: sceneIdx + 1 }
+                });
+              }
+            });
           }
         }
       },
