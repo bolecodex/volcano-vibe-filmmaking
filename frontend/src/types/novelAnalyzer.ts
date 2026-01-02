@@ -1137,3 +1137,69 @@ export interface SceneImageGenerateRequest {
   model?: string;
 }
 
+// ========== 角色图片历史类型 ==========
+
+/**
+ * 角色图片版本（Asset 格式）
+ */
+export interface CharacterImageVersion {
+  id: string;
+  asset_type: string;
+  asset_subtype: string;
+  asset_category: string;
+  owner_type: string;
+  owner_id: number;
+  analysis_id: string | null;
+  file_path: string | null;
+  file_url: string | null;
+  file_format: string | null;
+  file_size: number | null;
+  thumbnail_path: string | null;
+  width: number | null;
+  height: number | null;
+  aspect_ratio: string | null;
+  generation_mode: string | null;
+  model_id: string | null;
+  prompt_cn: string | null;
+  prompt_en: string | null;
+  status: 'pending' | 'generating' | 'completed' | 'failed';
+  version: number;
+  is_current: boolean;
+  parent_id: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+/**
+ * 角色图片历史响应
+ */
+export interface CharacterImageHistoryResponse {
+  success: boolean;
+  message: string;
+  character_id: number;
+  character_name: string;
+  current_version: number | null;
+  total_versions: number;
+  history: CharacterImageVersion[];
+}
+
+/**
+ * 设置版本为当前的响应
+ */
+export interface SetCurrentVersionResponse {
+  success: boolean;
+  message: string;
+  asset_id?: string;
+  version?: number;
+  image_url?: string;
+  image_path?: string;
+}
+
+/**
+ * 删除版本响应
+ */
+export interface DeleteVersionResponse {
+  success: boolean;
+  message: string;
+}
+

@@ -672,6 +672,185 @@ class AssetService:
         
         return query.first()
     
+    # ============ 角色图片历史方法 ============
+    
+    def get_character_image_history(
+        self,
+        character_id: int,
+        category: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        获取角色的图片历史记录
+        
+        Args:
+            character_id: 角色ID
+            category: 图片类别过滤（可选，默认返回所有类别）
+            
+        Returns:
+            包含历史记录的字典
+        """
+        # 获取角色信息
+        character = self.session.query(Character).filter(
+            Character.id == character_id
+        ).first()
+        
+        if not character:
+            return {
+                "success": False,
+                "error": f"角色不存在: {character_id}",
+                "history": []
+            }
+        
+        # 构建查询
+        query = self.session.query(Asset).filter(
+            Asset.owner_type == "character",
+            Asset.owner_id == character_id,
+            Asset.asset_type == AssetType.IMAGE.value,
+        )
+        
+        if category:
+            query = query.filter(Asset.asset_category == category)
+        
+        # 按版本降序排列
+        assets = query.order_by(desc(Asset.version)).all()
+        
+        # 找到当前版本
+        current_asset = next((a for a in assets if a.is_current), None)
+        current_version = current_asset.version if current_asset else None
+        
+        return {
+            "success": True,
+            "character_id": character_id,
+            "character_name": character.name,
+            "current_version": current_version,
+            "total_versions": len(assets),
+            "history": [self._asset_to_info(a) for a in assets]
+        }
+    
+    def set_character_image_version(
+        self,
+        character_id: int,
+        asset_id: str,
+    ) -> Tuple[Optional[Asset], Optional[str]]:
+        """
+        设置角色的当前图片版本
+        
+        Args:
+            character_id: 角色ID
+            asset_id: 要设为当前的素材ID
+            
+        Returns:
+            (Asset对象, 错误信息)
+        """
+        # 获取目标素材
+        target_asset = self.get_asset(asset_id)
+        if not target_asset:
+            return None, f"素材不存在: {asset_id}"
+        
+        if target_asset.owner_type != "character" or target_asset.owner_id != character_id:
+            return None, f"素材 {asset_id} 不属于角色 {character_id}"
+        
+        # 获取该角色同类别的所有素材
+        all_assets = self.session.query(Asset).filter(
+            Asset.owner_type == "character",
+            Asset.owner_id == character_id,
+            Asset.asset_category == target_asset.asset_category,
+            Asset.asset_type == AssetType.IMAGE.value,
+        ).all()
+        
+        # 将所有版本设为非当前
+        for asset in all_assets:
+            asset.is_current = False
+        
+        # 设置目标版本为当前
+        target_asset.is_current = True
+        
+        # 同步更新 Character 表
+        character = self.session.query(Character).filter(
+            Character.id == character_id
+        ).first()
+        
+        if character:
+            character.front_image_url = target_asset.file_url
+            character.front_image_path = target_asset.file_path
+            character.image_status = target_asset.status
+            character.generated_at = target_asset.created_at
+        
+        self.session.commit()
+        self.session.refresh(target_asset)
+        
+        return target_asset, None
+    
+    def delete_character_image_version(
+        self,
+        character_id: int,
+        asset_id: str,
+        delete_file: bool = False,
+    ) -> Tuple[bool, Optional[str]]:
+        """
+        删除角色的某个图片版本
+        
+        Args:
+            character_id: 角色ID
+            asset_id: 要删除的素材ID
+            delete_file: 是否同时删除文件
+            
+        Returns:
+            (是否成功, 错误信息)
+        """
+        # 获取目标素材
+        target_asset = self.get_asset(asset_id)
+        if not target_asset:
+            return False, f"素材不存在: {asset_id}"
+        
+        if target_asset.owner_type != "character" or target_asset.owner_id != character_id:
+            return False, f"素材 {asset_id} 不属于角色 {character_id}"
+        
+        was_current = target_asset.is_current
+        
+        # 删除素材
+        success, deleted_files = self.delete_asset(asset_id, delete_file)
+        
+        if not success:
+            return False, "删除失败"
+        
+        # 如果删除的是当前版本，需要设置新的当前版本
+        if was_current:
+            # 找到最新的一个版本设为当前
+            latest = self.session.query(Asset).filter(
+                Asset.owner_type == "character",
+                Asset.owner_id == character_id,
+                Asset.asset_category == target_asset.asset_category,
+                Asset.asset_type == AssetType.IMAGE.value,
+            ).order_by(desc(Asset.version)).first()
+            
+            if latest:
+                latest.is_current = True
+                
+                # 同步更新 Character 表
+                character = self.session.query(Character).filter(
+                    Character.id == character_id
+                ).first()
+                
+                if character:
+                    character.front_image_url = latest.file_url
+                    character.front_image_path = latest.file_path
+                    character.image_status = latest.status
+            else:
+                # 没有其他版本了，清空 Character 表的图片字段
+                character = self.session.query(Character).filter(
+                    Character.id == character_id
+                ).first()
+                
+                if character:
+                    character.front_image_url = None
+                    character.front_image_path = None
+                    character.image_status = 'pending'
+            
+            self.session.commit()
+        
+        return True, None
+    
     # ============ 辅助方法 ============
     
     def _asset_to_info(self, asset: Asset) -> AssetInfo:
@@ -742,9 +921,10 @@ class AssetService:
         model: str = "seedream-4.5",
     ) -> Tuple[Optional[Asset], Optional[str]]:
         """
-        生成角色图片
+        生成角色图片（支持版本控制）
         
         统一入口，同时更新 Asset 表和 Character 表
+        每次生成新图片会创建新版本，保留历史记录
         
         Args:
             character_id: 角色ID
@@ -785,7 +965,30 @@ class AssetService:
         model_id = get_model_id(model, mode="text-to-image")
         model_version = get_model_version(model)
         
-        # 3. 创建素材记录（状态为 generating）
+        # 3. 版本控制：查找该角色现有的素材
+        existing_assets = self.session.query(Asset).filter(
+            Asset.owner_type == "character",
+            Asset.owner_id == character_id,
+            Asset.asset_category == category,
+            Asset.asset_type == AssetType.IMAGE.value,
+        ).order_by(desc(Asset.version)).all()
+        
+        # 计算新版本号
+        if existing_assets:
+            max_version = max(a.version for a in existing_assets)
+            new_version = max_version + 1
+            # 获取当前版本作为父版本
+            current_asset = next((a for a in existing_assets if a.is_current), existing_assets[0])
+            parent_id = current_asset.id
+            # 将所有旧版本标记为非当前
+            for asset in existing_assets:
+                if asset.is_current:
+                    asset.is_current = False
+        else:
+            new_version = 1
+            parent_id = None
+        
+        # 4. 创建素材记录（状态为 generating）
         asset = Asset(
             id=str(uuid.uuid4()),
             asset_type=AssetType.IMAGE.value,
@@ -800,6 +1003,9 @@ class AssetService:
             prompt_cn=prompt,
             aspect_ratio=aspect_ratio,
             status=AssetStatus.GENERATING.value,
+            version=new_version,
+            is_current=True,
+            parent_id=parent_id,
         )
         
         self.session.add(asset)
@@ -1146,6 +1352,7 @@ class AssetService:
                     "prompt": prompt,
                     "reference_images": "|".join(reference_image_urls),
                     "size": size,
+                    "aspect_ratio": aspect_ratio,
                     "save_path": str(output_base),
                     "filename_prefix": filename_prefix,
                     "model": model,

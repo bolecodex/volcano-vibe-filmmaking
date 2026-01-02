@@ -59,6 +59,9 @@ import type {
   ImageModelsListResponse,
   CharacterImageGenerateRequest,
   SceneImageGenerateRequest,
+  CharacterImageHistoryResponse,
+  SetCurrentVersionResponse,
+  DeleteVersionResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -498,6 +501,70 @@ class ApiService {
    */
   async deleteCharacter(analysisId: string, characterId: number): Promise<CharacterDeleteResponse> {
     const { data } = await this.client.delete<CharacterDeleteResponse>(`/analysis/${analysisId}/characters/${characterId}`);
+    return data;
+  }
+
+  // ========== 角色图片历史 ==========
+
+  /**
+   * 获取角色图片历史版本列表
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param category 可选的图片类别过滤（portrait/full_body等）
+   * @returns 图片历史响应
+   */
+  async getCharacterImageHistory(
+    analysisId: string, 
+    characterId: number, 
+    category?: string
+  ): Promise<CharacterImageHistoryResponse> {
+    const params = category ? { category } : {};
+    const { data } = await this.client.get<CharacterImageHistoryResponse>(
+      `/analysis/${analysisId}/characters/${characterId}/image-history`,
+      { params }
+    );
+    return data;
+  }
+
+  /**
+   * 设置角色图片版本为当前
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param assetId 素材 ID
+   * @returns 设置响应
+   */
+  async setCharacterImageVersion(
+    analysisId: string, 
+    characterId: number, 
+    assetId: string
+  ): Promise<SetCurrentVersionResponse> {
+    const { data } = await this.client.post<SetCurrentVersionResponse>(
+      `/analysis/${analysisId}/characters/${characterId}/image-history/${assetId}/set-current`
+    );
+    return data;
+  }
+
+  /**
+   * 删除角色图片版本
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param assetId 素材 ID
+   * @param deleteFile 是否同时删除文件
+   * @returns 删除响应
+   */
+  async deleteCharacterImageVersion(
+    analysisId: string, 
+    characterId: number, 
+    assetId: string,
+    deleteFile: boolean = false
+  ): Promise<DeleteVersionResponse> {
+    const { data } = await this.client.delete<DeleteVersionResponse>(
+      `/analysis/${analysisId}/characters/${characterId}/image-history/${assetId}`,
+      { params: { delete_file: deleteFile } }
+    );
     return data;
   }
 

@@ -488,6 +488,7 @@ def _generate_image_edit_core(
     image_size: str = "auto_2K",
     width: Optional[int] = None,
     height: Optional[int] = None,
+    aspect_ratio: Optional[str] = None,
     num_images: int = 1,
     max_images: int = 1,
     seed: Optional[int] = None,
@@ -506,6 +507,7 @@ def _generate_image_edit_core(
         image_urls: 输入图片 URL 或本地路径列表
         image_size: 分辨率 "auto_2K"/"auto_4K"/"custom"
         width/height: 自定义尺寸 (image_size="custom"时)
+        aspect_ratio: 宽高比 (会追加到 prompt)，如 "16:9", "9:16" 等
         num_images: 独立生成次数 (1-6)
         max_images: 每次生成最大图像数 (1-6)
         seed: 随机种子
@@ -535,9 +537,14 @@ def _generate_image_edit_core(
     except Exception as e:
         return {"success": False, "error": f"处理图片失败: {str(e)}"}
     
+    # 处理 prompt (添加宽高比)
+    final_prompt = prompt
+    if aspect_ratio and aspect_ratio not in ("1:1", "match_input_image"):
+        final_prompt = f"{prompt}, {aspect_ratio} aspect ratio"
+    
     # 构建输入参数
     input_params: Dict[str, Any] = {
-        "prompt": prompt,
+        "prompt": final_prompt,
         "image_urls": processed_urls,
         "num_images": max(1, min(6, num_images)),
         "max_images": max(1, min(6, max_images)),
@@ -715,6 +722,7 @@ def seedream_image_to_image(
         prompt=prompt,
         image_urls=images,
         image_size=_normalize_size(size),
+        aspect_ratio=aspect_ratio if aspect_ratio != "match_input_image" else None,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
         model=model,

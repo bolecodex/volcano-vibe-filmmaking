@@ -58,6 +58,7 @@ import type {
   ImageModelInfo
 } from '@/types/novelAnalyzer';
 import { loadImageGenSettings, saveImageGenSettings } from '@/utils/imageGenSettings';
+import CharacterImageHistoryModal from '@/components/CharacterImageHistoryModal';
 
 // Tab 类型
 type TabType = 'characters' | 'scenes' | 'storyboard';
@@ -140,6 +141,9 @@ export default function EntityManagerPage() {
   // 删除角色确认状态
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  
+  // 角色图片历史弹窗状态
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
   
   // 复制角色状态
   const [duplicatingState, setDuplicatingState] = useState<{[key: number]: boolean}>({});
@@ -1289,6 +1293,15 @@ export default function EntityManagerPage() {
                       </button>
                     </div>
                   </div>
+                  
+                  {/* 查看历史按钮 - 放在图片容器外面 */}
+                  <button
+                    onClick={() => setHistoryModalOpen(true)}
+                    className="w-full py-2.5 bg-slate-700/50 hover:bg-slate-600/50 text-slate-300 hover:text-white text-sm font-medium rounded-xl border border-slate-600/30 flex items-center justify-center gap-2 transition-all mt-3"
+                  >
+                    <Clock size={14} />
+                    查看历史版本
+                  </button>
                 </div>
 
                 {/* 角色名字 */}
@@ -1758,6 +1771,21 @@ export default function EntityManagerPage() {
           </>
         )}
       </AnimatePresence>
+      
+      {/* 角色图片历史弹窗 */}
+      {selectedCharacter && analysisId && (
+        <CharacterImageHistoryModal
+          isOpen={historyModalOpen}
+          onClose={() => setHistoryModalOpen(false)}
+          analysisId={analysisId}
+          characterId={selectedCharacter.id}
+          characterName={(selectedCharacter.elementCtx || selectedCharacter as any).name || '未知角色'}
+          onVersionChange={() => {
+            // 刷新角色列表
+            loadData();
+          }}
+        />
+      )}
     </div>
   );
 }

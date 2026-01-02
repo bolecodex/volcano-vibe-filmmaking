@@ -1495,6 +1495,140 @@ async def generate_character_image(
         raise HTTPException(status_code=500, detail=f"生成图片失败: {str(e)}")
 
 
+@router.get("/{analysis_id}/characters/{char_id}/image-history", summary="获取角色图片历史")
+async def get_character_image_history(
+    analysis_id: str,
+    char_id: int,
+    category: Optional[str] = Query(None, description="图片类别过滤（portrait/full_body等）"),
+):
+    """
+    获取角色的图片历史版本列表
+    
+    返回该角色所有生成过的图片版本，按版本号降序排列。
+    
+    - **analysis_id**: 分析记录UUID
+    - **char_id**: 角色ID
+    - **category**: 可选的图片类别过滤
+    
+    响应包含：
+    - current_version: 当前使用的版本号
+    - total_versions: 总版本数
+    - history: 历史版本列表，每个版本包含图片URL、提示词、生成参数等
+    """
+    try:
+        asset_service = get_asset_service()
+        result = asset_service.get_character_image_history(char_id, category)
+        
+        if not result.get("success"):
+            error = result.get("error", "获取历史失败")
+            if "不存在" in error:
+                raise HTTPException(status_code=404, detail=error)
+            return {
+                "success": False,
+                "message": error,
+                "history": []
+            }
+        
+        return {
+            "success": True,
+            "message": f"获取到 {result['total_versions']} 个版本",
+            "character_id": result["character_id"],
+            "character_name": result["character_name"],
+            "current_version": result["current_version"],
+            "total_versions": result["total_versions"],
+            "history": [h.model_dump() for h in result["history"]]
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取图片历史失败: {str(e)}")
+
+
+@router.post("/{analysis_id}/characters/{char_id}/image-history/{asset_id}/set-current", summary="设置角色图片版本为当前")
+async def set_character_image_version(
+    analysis_id: str,
+    char_id: int,
+    asset_id: str,
+):
+    """
+    设置角色的某个历史图片版本为当前使用版本
+    
+    - **analysis_id**: 分析记录UUID
+    - **char_id**: 角色ID
+    - **asset_id**: 要设为当前的素材ID
+    """
+    try:
+        asset_service = get_asset_service()
+        asset, error = asset_service.set_character_image_version(char_id, asset_id)
+        
+        if error:
+            if "不存在" in error:
+                raise HTTPException(status_code=404, detail=error)
+            elif "不属于" in error:
+                raise HTTPException(status_code=400, detail=error)
+            return {
+                "success": False,
+                "message": error
+            }
+        
+        return {
+            "success": True,
+            "message": f"已将版本 {asset.version} 设为当前版本",
+            "asset_id": asset.id,
+            "version": asset.version,
+            "image_url": asset.file_url,
+            "image_path": asset.file_path
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"设置版本失败: {str(e)}")
+
+
+@router.delete("/{analysis_id}/characters/{char_id}/image-history/{asset_id}", summary="删除角色图片版本")
+async def delete_character_image_version(
+    analysis_id: str,
+    char_id: int,
+    asset_id: str,
+    delete_file: bool = Query(False, description="是否同时删除文件"),
+):
+    """
+    删除角色的某个历史图片版本
+    
+    - **analysis_id**: 分析记录UUID
+    - **char_id**: 角色ID
+    - **asset_id**: 要删除的素材ID
+    - **delete_file**: 是否同时删除本地文件
+    
+    注意：如果删除的是当前版本，会自动将最新的其他版本设为当前版本
+    """
+    try:
+        asset_service = get_asset_service()
+        success, error = asset_service.delete_character_image_version(char_id, asset_id, delete_file)
+        
+        if not success:
+            if error and "不存在" in error:
+                raise HTTPException(status_code=404, detail=error)
+            elif error and "不属于" in error:
+                raise HTTPException(status_code=400, detail=error)
+            return {
+                "success": False,
+                "message": error or "删除失败"
+            }
+        
+        return {
+            "success": True,
+            "message": "版本已删除"
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除版本失败: {str(e)}")
+
+
 @router.post("/{analysis_id}/scenes/{scene_id}/generate-image", response_model=SceneImageGenerateResponse, summary="生成场景图片")
 async def generate_scene_image(
     analysis_id: str,
