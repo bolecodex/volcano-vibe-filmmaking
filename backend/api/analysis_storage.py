@@ -21,11 +21,12 @@ from backend.services.analysis_import import (
     AnalysisImportError
 )
 from backend.services.task_manager import get_task_manager, TaskType
+from backend.services.asset_service import get_asset_service, AssetService
 
-# 导入图像生成工具
+# 导入图像生成工具（保留用于向后兼容和其他用途）
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-from agents.image_tools import seedream_text_to_image, seedream_image_to_image
+from agents.image_tools import seedream_text_to_image, seedream_image_to_image, get_available_image_models
 
 
 router = APIRouter()
@@ -206,6 +207,7 @@ class PendingItemsResponse(BaseModel):
 class CharacterImageGenerateRequest(BaseModel):
     """角色图片生成请求"""
     size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
+    model: str = Field(default="seedream-4.5", description="绘图模型: seedream-4.5(风格一致性强), seedream-4.0(速度快,真实感强)")
 
 
 class CharacterImageGenerateResponse(BaseModel):
@@ -216,6 +218,7 @@ class CharacterImageGenerateResponse(BaseModel):
     character_name: Optional[str] = None
     image_url: Optional[str] = None
     image_path: Optional[str] = None
+    asset_id: Optional[str] = None  # 素材ID（统一素材中心）
     error: Optional[str] = None
 
 
@@ -223,6 +226,7 @@ class SceneImageGenerateRequest(BaseModel):
     """场景图片生成请求"""
     size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
     aspect_ratio: str = Field(default="16:9", description="宽高比: 16:9(横屏), 9:16(竖屏), 1:1(正方形), 4:3, 3:4")
+    model: str = Field(default="seedream-4.5", description="绘图模型: seedream-4.5(风格一致性强), seedream-4.0(速度快,真实感强)")
 
 
 class SceneImageGenerateResponse(BaseModel):
@@ -233,6 +237,7 @@ class SceneImageGenerateResponse(BaseModel):
     scene_name: Optional[str] = None
     image_url: Optional[str] = None
     image_path: Optional[str] = None
+    asset_id: Optional[str] = None  # 素材ID（统一素材中心）
     error: Optional[str] = None
 
 
@@ -241,6 +246,7 @@ class ShotImageGenerateRequest(BaseModel):
     size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
     aspect_ratio: str = Field(default="16:9", description="宽高比: 16:9(横屏), 9:16(竖屏), 1:1(正方形), 4:3, 3:4")
     use_character_reference: bool = Field(default=True, description="是否使用角色图片作为参考进行图生图")
+    model: str = Field(default="seedream-4.5", description="绘图模型: seedream-4.5(风格一致性强), seedream-4.0(速度快,真实感强)")
 
 
 class ShotImageGenerateResponse(BaseModel):
@@ -252,6 +258,7 @@ class ShotImageGenerateResponse(BaseModel):
     shot_number: Optional[int] = None
     image_url: Optional[str] = None
     image_path: Optional[str] = None
+    asset_id: Optional[str] = None  # 素材ID（统一素材中心）
     reference_characters: Optional[List[str]] = None
     generation_type: Optional[str] = None  # "txt2img" 或 "img2img"
     version: Optional[int] = None  # 历史版本号
@@ -266,6 +273,7 @@ class BatchShotImageGenerateRequest(BaseModel):
     size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
     aspect_ratio: str = Field(default="16:9", description="宽高比: 16:9(横屏), 9:16(竖屏), 1:1(正方形), 4:3, 3:4")
     use_character_reference: bool = Field(default=True, description="是否使用角色图片作为参考进行图生图")
+    model: str = Field(default="seedream-4.5", description="绘图模型: seedream-4.5(风格一致性强), seedream-4.0(速度快,真实感强)")
     concurrency: int = Field(default=3, ge=1, le=10, description="并发数 (1-10)")
 
 
@@ -388,6 +396,31 @@ class UpdateVersionNoteRequest(BaseModel):
     note: str = Field(..., description="备注内容")
 
 
+# ============ 绘图模型配置模型 ============
+
+class ImageModelInfo(BaseModel):
+    """绘图模型信息"""
+    id: str = Field(..., description="模型ID，用于API调用")
+    name: str = Field(..., description="模型名称（中文）")
+    name_en: str = Field(..., description="模型名称（英文）")
+    description: str = Field(..., description="模型描述（中文）")
+    description_en: str = Field(..., description="模型描述（英文）")
+    provider: str = Field(..., description="供应商/提供者")
+    is_default: bool = Field(..., description="是否为默认模型")
+    supports: List[str] = Field(..., description="支持的功能列表")
+    max_resolution: str = Field(..., description="最大分辨率")
+    speed: str = Field(..., description="生成速度: fast/medium/slow")
+
+
+class ImageModelsListResponse(BaseModel):
+    """绘图模型列表响应"""
+    success: bool
+    message: str
+    total: int = Field(0, description="模型总数")
+    default_model: str = Field(..., description="默认模型ID")
+    models: List[ImageModelInfo] = Field(default_factory=list, description="模型列表")
+
+
 class VersionOperationResponse(BaseModel):
     """版本操作响应"""
     success: bool
@@ -454,6 +487,59 @@ class ShotDeleteResponse(BaseModel):
 
 
 # ============ API 路由 ============
+
+# ============ 绘图模型配置接口 ============
+
+@router.get("/image-models", response_model=ImageModelsListResponse, summary="获取可用绘图模型列表")
+async def get_image_models():
+    """
+    获取可用的图像生成模型列表
+    
+    返回所有支持的绘图模型及其详细信息，包括：
+    - **id**: 模型ID（用于API调用时的 model 参数）
+    - **name**: 模型名称（中文）
+    - **description**: 模型特点描述
+    - **provider**: 模型供应商
+    - **is_default**: 是否为默认模型
+    - **supports**: 支持的功能（text-to-image, image-to-image）
+    - **max_resolution**: 最大分辨率
+    - **speed**: 生成速度
+    
+    使用示例：
+    在调用图片生成接口时，可以通过 model 参数指定使用的模型：
+    ```json
+    {
+        "model": "seedream-4.5",
+        "size": "2K"
+    }
+    ```
+    """
+    try:
+        models_data = get_available_image_models()
+        
+        # 找出默认模型
+        default_model = "seedream-4.5"
+        for m in models_data:
+            if m.get("is_default"):
+                default_model = m["id"]
+                break
+        
+        return ImageModelsListResponse(
+            success=True,
+            message=f"获取到 {len(models_data)} 个可用模型",
+            total=len(models_data),
+            default_model=default_model,
+            models=[ImageModelInfo(**m) for m in models_data]
+        )
+    except Exception as e:
+        return ImageModelsListResponse(
+            success=False,
+            message=f"获取模型列表失败: {str(e)}",
+            total=0,
+            default_model="seedream-4.5",
+            models=[]
+        )
+
 
 @router.post("/import", response_model=ImportResponse, summary="导入分析结果")
 async def import_analysis(request: ImportRequest):
@@ -1331,10 +1417,13 @@ async def generate_character_image(
     request: CharacterImageGenerateRequest = None
 ):
     """
-    为角色生成图片
+    为角色生成图片（统一素材中心版本）
     
     使用角色的 prompt 提示词调用 seedream 即梦4.5 进行图像生成。
-    生成完成后自动保存到本地并更新数据库。
+    生成完成后：
+    - 保存到本地文件系统
+    - 在 Asset 素材表创建记录（完整参数）
+    - 同步更新 Character 表（保持兼容性）
     
     - **analysis_id**: 分析记录UUID
     - **char_id**: 角色ID
@@ -1342,135 +1431,66 @@ async def generate_character_image(
     
     固定使用 3:4 宽高比（适合人物肖像）
     """
-    service = get_import_service()
-    
     try:
-        # 1. 获取角色信息
-        from backend.models.analysis_db import Character, NovelAnalysis, get_database
+        # 获取参数
+        size = "2K"
+        model = "seedream-4.5"
+        if request:
+            if request.size:
+                size = request.size
+            if request.model:
+                model = request.model
         
+        # 使用素材服务生成图片
+        asset_service = get_asset_service()
+        
+        # 异步执行图片生成
+        asset, error = await asset_service.generate_character_image_async(
+            character_id=char_id,
+            analysis_uuid=analysis_id,
+            size=size,
+            aspect_ratio="3:4",
+            category="portrait",
+            model=model,
+        )
+        
+        if error:
+            # 判断错误类型
+            if "不存在" in error:
+                raise HTTPException(status_code=404, detail=error)
+            elif "没有绘画提示词" in error:
+                raise HTTPException(status_code=400, detail=error)
+            else:
+                return CharacterImageGenerateResponse(
+                    success=False,
+                    message="图片生成失败",
+                    character_id=char_id,
+                    error=error
+                )
+        
+        # 获取角色名（用于响应）
+        from backend.models.analysis_db import Character, get_database
         db = get_database()
         session = db.get_session()
-        
         try:
-            # 先通过 analysis_id (UUID) 查找 analysis_db_id
-            analysis = session.query(NovelAnalysis).filter(
-                NovelAnalysis.analysis_id == analysis_id
-            ).first()
-            
-            if not analysis:
-                raise HTTPException(status_code=404, detail=f"分析记录不存在: analysis_id={analysis_id}")
-            
-            analysis_db_id = analysis.id
-            
-            character = session.query(Character).filter(
-                Character.id == char_id,
-                Character.analysis_id == analysis_db_id
-            ).first()
-            
-            if not character:
-                raise HTTPException(status_code=404, detail=f"角色不存在: char_id={char_id}")
-            
-            if not character.prompt:
-                raise HTTPException(status_code=400, detail=f"角色 '{character.name}' 没有绘画提示词(prompt)")
-            
-            char_name = character.name
-            char_prompt = character.prompt
-            
+            character = session.query(Character).filter(Character.id == char_id).first()
+            char_name = character.name if character else f"角色{char_id}"
         finally:
             session.close()
-        
-        # 2. 更新状态为 generating
-        service.update_character_image(
-            character_id=char_id,
-            image_status='generating'
-        )
-        
-        # 3. 确定保存路径
-        # 保存到 output/character_images/{analysis_db_id}/ 目录
-        output_base = Path(__file__).parent.parent.parent / "output" / "character_images" / str(analysis_db_id)
-        output_base.mkdir(parents=True, exist_ok=True)
-        
-        # 4. 调用图像生成工具
-        size = "2K"
-        if request and request.size:
-            size = request.size
-        
-        # 文件名前缀使用 char_{id}_{name}_{timestamp}，避免覆盖
-        safe_name = "".join(c if c.isalnum() or c in ('_', '-') else '_' for c in char_name)
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename_prefix = f"char_{char_id}_{safe_name}_{timestamp}"
-        
-        # 在线程池中执行图像生成（因为它是同步的）
-        result_json = await asyncio.to_thread(
-            seedream_text_to_image.invoke,
-            {
-                "prompt": char_prompt,
-                "size": size,
-                "aspect_ratio": "3:4",
-                "save_path": str(output_base),
-                "filename_prefix": filename_prefix,
-            }
-        )
-        
-        # 5. 解析结果
-        result = json.loads(result_json)
-        
-        if not result.get("success"):
-            # 生成失败
-            service.update_character_image(
-                character_id=char_id,
-                image_status='failed',
-                generation_params={"error": result.get("error")}
-            )
-            return CharacterImageGenerateResponse(
-                success=False,
-                message="图片生成失败",
-                character_id=char_id,
-                character_name=char_name,
-                error=result.get("error")
-            )
-        
-        # 6. 获取生成结果
-        urls = result.get("urls", [])
-        files = result.get("files", [])
-        
-        image_url = urls[0] if urls else None
-        image_path = files[0] if files else None
-        
-        # 7. 更新数据库
-        service.update_character_image(
-            character_id=char_id,
-            image_status='completed',
-            image_url=image_url,
-            image_path=image_path,
-            generation_params={
-                "size": size,
-                "aspect_ratio": "3:4",
-                "prompt": char_prompt
-            }
-        )
         
         return CharacterImageGenerateResponse(
             success=True,
             message=f"角色 '{char_name}' 图片生成成功",
             character_id=char_id,
             character_name=char_name,
-            image_url=image_url,
-            image_path=image_path
+            image_url=asset.file_url,
+            image_path=asset.file_path,
+            asset_id=asset.id  # 新增：返回素材ID
         )
         
     except HTTPException:
         raise
     except Exception as e:
-        # 发生错误时更新状态
-        try:
-            service.update_character_image(
-                character_id=char_id,
-                image_status='failed',
-                generation_params={"error": str(e)}
-            )
-        except:
-            pass
         raise HTTPException(status_code=500, detail=f"生成图片失败: {str(e)}")
 
 
@@ -1481,149 +1501,81 @@ async def generate_scene_image(
     request: SceneImageGenerateRequest = None
 ):
     """
-    为场景生成图片
+    为场景生成图片（统一素材中心版本）
     
     使用场景的 prompt 提示词调用 seedream 即梦4.5 进行图像生成。
-    生成完成后自动保存到本地并更新数据库。
+    生成完成后：
+    - 保存到本地文件系统
+    - 在 Asset 素材表创建记录（完整参数）
+    - 同步更新 Scene 表（保持兼容性）
     
     - **analysis_id**: 分析记录UUID
     - **scene_id**: 场景ID
     - **size**: 图像分辨率 (2K 或 4K，默认 2K)
     - **aspect_ratio**: 宽高比 (默认 16:9 横屏，适合场景)
     """
-    service = get_import_service()
-    
     try:
-        # 1. 获取场景信息
-        from backend.models.analysis_db import Scene, NovelAnalysis, get_database
-        
-        db = get_database()
-        session = db.get_session()
-        
-        try:
-            # 先通过 analysis_id (UUID) 查找 analysis_db_id
-            analysis = session.query(NovelAnalysis).filter(
-                NovelAnalysis.analysis_id == analysis_id
-            ).first()
-            
-            if not analysis:
-                raise HTTPException(status_code=404, detail=f"分析记录不存在: analysis_id={analysis_id}")
-            
-            analysis_db_id = analysis.id
-            
-            scene = session.query(Scene).filter(
-                Scene.id == scene_id,
-                Scene.analysis_id == analysis_db_id
-            ).first()
-            
-            if not scene:
-                raise HTTPException(status_code=404, detail=f"场景不存在: scene_id={scene_id}")
-            
-            if not scene.prompt:
-                raise HTTPException(status_code=400, detail=f"场景 '{scene.name}' 没有绘画提示词(prompt)")
-            
-            scene_name = scene.name
-            scene_prompt = scene.prompt
-            
-        finally:
-            session.close()
-        
-        # 2. 更新状态为 generating
-        service.update_scene_image(
-            scene_id=scene_id,
-            image_status='generating'
-        )
-        
-        # 3. 确定保存路径
-        # 保存到 output/scene_images/{analysis_db_id}/ 目录
-        output_base = Path(__file__).parent.parent.parent / "output" / "scene_images" / str(analysis_db_id)
-        output_base.mkdir(parents=True, exist_ok=True)
-        
-        # 4. 调用图像生成工具
+        # 获取参数
         size = "2K"
         aspect_ratio = "16:9"
+        model = "seedream-4.5"
         if request:
             if request.size:
                 size = request.size
             if request.aspect_ratio:
                 aspect_ratio = request.aspect_ratio
+            if request.model:
+                model = request.model
         
-        # 文件名前缀使用 scene_{id}_{name}_{timestamp}，避免覆盖
-        safe_name = "".join(c if c.isalnum() or c in ('_', '-') else '_' for c in scene_name)
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename_prefix = f"scene_{scene_id}_{safe_name}_{timestamp}"
+        # 使用素材服务生成图片
+        asset_service = get_asset_service()
         
-        # 在线程池中执行图像生成（因为它是同步的）
-        result_json = await asyncio.to_thread(
-            seedream_text_to_image.invoke,
-            {
-                "prompt": scene_prompt,
-                "size": size,
-                "aspect_ratio": aspect_ratio,
-                "save_path": str(output_base),
-                "filename_prefix": filename_prefix,
-            }
-        )
-        
-        # 5. 解析结果
-        result = json.loads(result_json)
-        
-        if not result.get("success"):
-            # 生成失败
-            service.update_scene_image(
-                scene_id=scene_id,
-                image_status='failed',
-                generation_params={"error": result.get("error")}
-            )
-            return SceneImageGenerateResponse(
-                success=False,
-                message="图片生成失败",
-                scene_id=scene_id,
-                scene_name=scene_name,
-                error=result.get("error")
-            )
-        
-        # 6. 获取生成结果
-        urls = result.get("urls", [])
-        files = result.get("files", [])
-        
-        image_url = urls[0] if urls else None
-        image_path = files[0] if files else None
-        
-        # 7. 更新数据库
-        service.update_scene_image(
+        # 异步执行图片生成
+        asset, error = await asset_service.generate_scene_image_async(
             scene_id=scene_id,
-            image_status='completed',
-            image_url=image_url,
-            image_path=image_path,
-            generation_params={
-                "size": size,
-                "aspect_ratio": aspect_ratio,
-                "prompt": scene_prompt
-            }
+            analysis_uuid=analysis_id,
+            size=size,
+            aspect_ratio=aspect_ratio,
+            model=model,
         )
+        
+        if error:
+            # 判断错误类型
+            if "不存在" in error:
+                raise HTTPException(status_code=404, detail=error)
+            elif "没有绘画提示词" in error:
+                raise HTTPException(status_code=400, detail=error)
+            else:
+                return SceneImageGenerateResponse(
+                    success=False,
+                    message="图片生成失败",
+                    scene_id=scene_id,
+                    error=error
+                )
+        
+        # 获取场景名（用于响应）
+        from backend.models.analysis_db import Scene, get_database
+        db = get_database()
+        session = db.get_session()
+        try:
+            scene = session.query(Scene).filter(Scene.id == scene_id).first()
+            scene_name = scene.name if scene else f"场景{scene_id}"
+        finally:
+            session.close()
         
         return SceneImageGenerateResponse(
             success=True,
             message=f"场景 '{scene_name}' 图片生成成功",
             scene_id=scene_id,
             scene_name=scene_name,
-            image_url=image_url,
-            image_path=image_path
+            image_url=asset.file_url,
+            image_path=asset.file_path,
+            asset_id=asset.id
         )
         
     except HTTPException:
         raise
     except Exception as e:
-        # 发生错误时更新状态
-        try:
-            service.update_scene_image(
-                scene_id=scene_id,
-                image_status='failed',
-                generation_params={"error": str(e)}
-            )
-        except:
-            pass
         raise HTTPException(status_code=500, detail=f"生成图片失败: {str(e)}")
 
 
@@ -1634,7 +1586,8 @@ async def _generate_single_shot_image_core(
     shot_id: int,
     size: str = "2K",
     aspect_ratio: str = "16:9",
-    use_character_reference: bool = True
+    use_character_reference: bool = True,
+    model: str = "seedream-4.5"
 ) -> Dict[str, Any]:
     """
     单个分镜头图片生成的核心逻辑
@@ -1758,6 +1711,7 @@ async def _generate_single_shot_image_core(
                     "aspect_ratio": aspect_ratio,
                     "save_path": str(output_base),
                     "filename_prefix": filename_prefix,
+                    "model": model,
                 }
             )
         else:
@@ -1770,6 +1724,7 @@ async def _generate_single_shot_image_core(
                     "aspect_ratio": aspect_ratio,
                     "save_path": str(output_base),
                     "filename_prefix": filename_prefix,
+                    "model": model,
                 }
             )
         
@@ -1905,11 +1860,17 @@ async def generate_shot_image(
     request: ShotImageGenerateRequest = None
 ):
     """
-    为分镜头生成图片
+    为分镜头生成图片（统一素材中心版本）
     
     此接口会根据镜头中的角色信息，自动查找对应角色的已生成图片作为参考，
     使用 image_prompt 提示词调用 seedream 即梦4.5 进行图生图。
     如果没有找到角色参考图，则使用文生图。
+    
+    生成完成后：
+    - 保存到本地文件系统
+    - 在 Asset 素材表创建记录（完整参数）
+    - 创建角色关联记录
+    - 同步更新 StoryboardShot 表（保持兼容性）
     
     - **analysis_id**: 分析记录UUID
     - **shot_id**: 镜头ID
@@ -1917,57 +1878,135 @@ async def generate_shot_image(
     - **aspect_ratio**: 宽高比 (默认 16:9 横屏)
     - **use_character_reference**: 是否使用角色图片作为参考 (默认 True)
     """
-    # 转换 analysis_id 为 analysis_db_id
-    analysis_db_id = await get_analysis_db_id(analysis_id)
-    
-    # 解析请求参数
-    size = "2K"
-    aspect_ratio = "16:9"
-    use_character_reference = True
-    
-    if request:
-        if request.size:
-            size = request.size
-        if request.aspect_ratio:
-            aspect_ratio = request.aspect_ratio
-        use_character_reference = request.use_character_reference
-    
-    # 调用核心生成函数
-    result = await _generate_single_shot_image_core(
-        analysis_db_id=analysis_db_id,
-        shot_id=shot_id,
-        size=size,
-        aspect_ratio=aspect_ratio,
-        use_character_reference=use_character_reference
+    import base64
+    from backend.models.analysis_db import (
+        StoryboardShot, StoryboardScene, ShotCharacter, Character, get_database
     )
     
-    # 转换为响应
-    if not result.get("success"):
-        # 失败时也返回 200，但 success=False
-        return ShotImageGenerateResponse(
-            success=False,
-            message="图片生成失败",
-            shot_id=result.get("shot_id"),
-            scene_id=result.get("scene_id"),
-            shot_number=result.get("shot_number"),
-            generation_type=result.get("generation_type"),
-            reference_characters=result.get("reference_characters"),
-            error=result.get("error")
+    try:
+        # 解析请求参数
+        size = "2K"
+        aspect_ratio = "16:9"
+        use_character_reference = True
+        model = "seedream-4.5"
+        
+        if request:
+            if request.size:
+                size = request.size
+            if request.aspect_ratio:
+                aspect_ratio = request.aspect_ratio
+            use_character_reference = request.use_character_reference
+            if request.model:
+                model = request.model
+        
+        # 获取镜头信息以获取角色参考图
+        reference_image_urls = []
+        matched_characters = []
+        scene_id = None
+        shot_number = None
+        
+        if use_character_reference:
+            # 转换 analysis_id 为 analysis_db_id
+            analysis_db_id = await get_analysis_db_id(analysis_id)
+            
+            db = get_database()
+            session = db.get_session()
+            try:
+                # 查询镜头和场景信息
+                shot = session.query(StoryboardShot).filter(
+                    StoryboardShot.id == shot_id
+                ).first()
+                
+                if shot:
+                    storyboard_scene = session.query(StoryboardScene).filter(
+                        StoryboardScene.id == shot.storyboard_scene_id
+                    ).first()
+                    
+                    if storyboard_scene:
+                        scene_id = storyboard_scene.scene_id
+                        shot_number = shot.shot_number
+                        
+                        # 查找镜头中的角色
+                        shot_chars = session.query(ShotCharacter).filter(
+                            ShotCharacter.shot_id == shot_id
+                        ).all()
+                        
+                        for sc in shot_chars:
+                            character = session.query(Character).filter(
+                                Character.analysis_id == analysis_db_id,
+                                Character.name == sc.character_name,
+                                Character.image_status == 'completed'
+                            ).first()
+                            
+                            if character and character.front_image_path:
+                                char_image_path = Path(character.front_image_path)
+                                if char_image_path.exists():
+                                    try:
+                                        with open(char_image_path, 'rb') as img_file:
+                                            img_data = img_file.read()
+                                            suffix = char_image_path.suffix.lower()
+                                            mime_type = "image/png" if suffix == ".png" else "image/jpeg"
+                                            base64_data = base64.b64encode(img_data).decode('utf-8')
+                                            data_url = f"data:{mime_type};base64,{base64_data}"
+                                            reference_image_urls.append(data_url)
+                                            matched_characters.append(sc.character_name)
+                                    except Exception as e:
+                                        print(f"读取角色图片失败 {sc.character_name}: {e}")
+            finally:
+                session.close()
+        
+        # 使用素材服务生成图片
+        asset_service = get_asset_service()
+        
+        # 异步执行图片生成
+        asset, error = await asset_service.generate_shot_image_async(
+            shot_id=shot_id,
+            analysis_uuid=analysis_id,
+            size=size,
+            aspect_ratio=aspect_ratio,
+            reference_image_urls=reference_image_urls if reference_image_urls else None,
+            model=model,
         )
-    
-    version_info = f", 版本{result.get('version')}" if result.get('version') else ""
-    return ShotImageGenerateResponse(
-        success=True,
-        message=f"分镜头图片生成成功 (场景{result.get('scene_id')}-镜头{result.get('shot_number')}{version_info})",
-        shot_id=result.get("shot_id"),
-        scene_id=result.get("scene_id"),
-        shot_number=result.get("shot_number"),
-        image_url=result.get("image_url"),
-        image_path=result.get("image_path"),
-        generation_type=result.get("generation_type"),
-        reference_characters=result.get("reference_characters"),
-        version=result.get("version")
-    )
+        
+        generation_type = "img2img" if reference_image_urls else "txt2img"
+        
+        if error:
+            # 判断错误类型
+            if "不存在" in error:
+                raise HTTPException(status_code=404, detail=error)
+            elif "没有绘画提示词" in error:
+                raise HTTPException(status_code=400, detail=error)
+            else:
+                return ShotImageGenerateResponse(
+                    success=False,
+                    message="图片生成失败",
+                    shot_id=shot_id,
+                    scene_id=scene_id,
+                    shot_number=shot_number,
+                    generation_type=generation_type,
+                    reference_characters=matched_characters if matched_characters else None,
+                    error=error
+                )
+        
+        version_info = f", 版本1" if asset else ""
+        return ShotImageGenerateResponse(
+            success=True,
+            message=f"分镜头图片生成成功 (场景{scene_id}-镜头{shot_number}{version_info})",
+            shot_id=shot_id,
+            scene_id=scene_id,
+            shot_number=shot_number,
+            image_url=asset.file_url,
+            image_path=asset.file_path,
+            asset_id=asset.id,
+            generation_type=generation_type,
+            reference_characters=matched_characters if matched_characters else None,
+            version=asset.version
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成图片失败: {str(e)}")
 
 
 def _get_shot_ids_to_process(
@@ -2029,6 +2068,7 @@ async def _run_batch_shot_image_task(
     size: str,
     aspect_ratio: str,
     use_character_reference: bool,
+    model: str,
     concurrency: int
 ):
     """
@@ -2062,7 +2102,8 @@ async def _run_batch_shot_image_task(
                         shot_id=shot_id,
                         size=size,
                         aspect_ratio=aspect_ratio,
-                        use_character_reference=use_character_reference
+                        use_character_reference=use_character_reference,
+                        model=model
                     )
                     
                     completed += 1
@@ -2206,6 +2247,7 @@ async def batch_generate_shot_images(
                 size=request.size,
                 aspect_ratio=request.aspect_ratio,
                 use_character_reference=request.use_character_reference,
+                model=request.model,
                 concurrency=request.concurrency
             )
         )

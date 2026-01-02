@@ -51,6 +51,14 @@ import type {
   ShotDeleteResponse,
   ShotImageGenerateRequest,
   ShotImageGenerateResponse,
+  LLMSettingsResponse,
+  LLMSettingsUpdateRequest,
+  LLMSettingsUpdateResponse,
+  ModelTestRequest,
+  ModelTestResponse,
+  ImageModelsListResponse,
+  CharacterImageGenerateRequest,
+  SceneImageGenerateRequest,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -382,14 +390,31 @@ class ApiService {
   }
 
   /**
+   * 获取可用的图像生成模型列表
+   */
+  async getImageModels(): Promise<ImageModelsListResponse> {
+    const { data } = await this.client.get<ImageModelsListResponse>('/analysis/image-models');
+    return data;
+  }
+
+  /**
    * 生成角色图片
    * 
    * @param analysisId 分析任务 ID
    * @param characterId 角色 ID
+   * @param request 生成请求参数（size, model）
    * @returns 生成响应
    */
-  async generateCharacterImage(analysisId: string, characterId: number): Promise<{ success: boolean; message: string; task_id?: string }> {
-    const { data } = await this.client.post(`/analysis/${analysisId}/characters/${characterId}/generate-image`);
+  async generateCharacterImage(
+    analysisId: string, 
+    characterId: number,
+    request: CharacterImageGenerateRequest = {}
+  ): Promise<{ success: boolean; message: string; task_id?: string; image_url?: string; image_path?: string }> {
+    const { data } = await this.client.post(
+      `/analysis/${analysisId}/characters/${characterId}/generate-image`,
+      request,
+      { timeout: 180000 }  // 3 分钟超时
+    );
     return data;
   }
 
@@ -398,10 +423,19 @@ class ApiService {
    * 
    * @param analysisId 分析任务 ID
    * @param sceneId 场景 ID
+   * @param request 生成请求参数（size, aspect_ratio, model）
    * @returns 生成响应
    */
-  async generateSceneImage(analysisId: string, sceneId: number): Promise<{ success: boolean; message: string; task_id?: string }> {
-    const { data } = await this.client.post(`/analysis/${analysisId}/scenes/${sceneId}/generate-image`);
+  async generateSceneImage(
+    analysisId: string, 
+    sceneId: number,
+    request: SceneImageGenerateRequest = {}
+  ): Promise<{ success: boolean; message: string; task_id?: string; image_url?: string; image_path?: string }> {
+    const { data } = await this.client.post(
+      `/analysis/${analysisId}/scenes/${sceneId}/generate-image`,
+      request,
+      { timeout: 180000 }  // 3 分钟超时
+    );
     return data;
   }
 
@@ -900,6 +934,50 @@ class ApiService {
       '/character-library/batch-import',
       request
     );
+    return data;
+  }
+
+  // ========== LLM 设置 ==========
+
+  /**
+   * 获取 LLM 设置
+   */
+  async getLLMSettings(): Promise<LLMSettingsResponse> {
+    const { data } = await this.client.get<LLMSettingsResponse>('/llm/settings');
+    return data;
+  }
+
+  /**
+   * 更新 LLM 设置
+   */
+  async updateLLMSettings(request: LLMSettingsUpdateRequest): Promise<LLMSettingsUpdateResponse> {
+    const { data } = await this.client.put<LLMSettingsUpdateResponse>('/llm/settings', request);
+    return data;
+  }
+
+  /**
+   * 测试 LLM 模型连接
+   */
+  async testLLMModel(request: ModelTestRequest = {}): Promise<ModelTestResponse> {
+    const { data } = await this.client.post<ModelTestResponse>('/llm/settings/test', request, {
+      timeout: 60000, // 60秒超时
+    });
+    return data;
+  }
+
+  /**
+   * 添加新模型
+   */
+  async addLLMModel(modelName: string): Promise<{ success: boolean; message: string; available_models: string[] }> {
+    const { data } = await this.client.post(`/llm/settings/add-model?model_name=${encodeURIComponent(modelName)}`);
+    return data;
+  }
+
+  /**
+   * 移除模型
+   */
+  async removeLLMModel(modelName: string): Promise<{ success: boolean; message: string; available_models: string[] }> {
+    const { data } = await this.client.delete(`/llm/settings/remove-model/${encodeURIComponent(modelName)}`);
     return data;
   }
 }

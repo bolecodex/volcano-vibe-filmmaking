@@ -7,6 +7,7 @@
  * - 底部：所有镜头列表
  */
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -48,6 +49,7 @@ import type {
   ShotImageVersion,
   BatchShotImageGenerateResponse,
   BatchShotImageTaskResponse,
+  ImageModelInfo,
 } from '@/types/novelAnalyzer';
 
 // ========== 批量生成任务持久化存储 ==========
@@ -155,6 +157,15 @@ export default function StoryboardEditorPage() {
   } | null>(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const batchEventSourceRef = useRef<EventSource | null>(null);
+  
+  // 图像生成模型选项状态
+  const [imageModels, setImageModels] = useState<ImageModelInfo[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>('seedream-4.5');
+  const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>('2K');
+  const [selectedAspectRatio, setSelectedAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:3' | '3:4'>('16:9');
+  const [showGenOptions, setShowGenOptions] = useState(false);
+  const optionsButtonRef = useRef<HTMLButtonElement>(null);
+  const [optionsPosition, setOptionsPosition] = useState({ top: 0, right: 0 });
 
   // 加载分镜数据
   const loadStoryboard = useCallback(async () => {
@@ -191,6 +202,46 @@ export default function StoryboardEditorPage() {
   useEffect(() => {
     loadStoryboard();
   }, [loadStoryboard]);
+  
+  // 加载可用图像模型列表
+  useEffect(() => {
+    const loadImageModels = async () => {
+      try {
+        const response = await api.getImageModels();
+        if (response.success && response.models) {
+          setImageModels(response.models);
+          if (response.default_model) {
+            setSelectedModel(response.default_model);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load image models:', err);
+      }
+    };
+    loadImageModels();
+  }, []);
+  
+  // 点击外部关闭选项面板
+  useEffect(() => {
+    if (!showGenOptions) return;
+    
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.gen-options-panel') && !target.closest('.gen-options-button')) {
+        setShowGenOptions(false);
+      }
+    };
+    
+    // 延迟添加监听器，避免捕获触发打开的那次点击
+    const timer = setTimeout(() => {
+      document.addEventListener('click', handleClickOutside);
+    }, 10);
+    
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('click', handleClickOutside);
+    };
+  }, [showGenOptions]);
 
   // 订阅批量生成任务进度的通用函数
   const subscribeToBatchTask = useCallback((taskId: string, total: number) => {
@@ -545,8 +596,9 @@ export default function StoryboardEditorPage() {
       const response = await api.batchGenerateShotImages(analysisId, {
         scene_ids: sceneId ? [sceneId] : undefined,
         pending_only: true,
-        size: '2K',
-        aspect_ratio: '16:9',
+        size: selectedSize,
+        aspect_ratio: selectedAspectRatio,
+        model: selectedModel,
         use_character_reference: true,
         concurrency: 3,
       });
@@ -811,7 +863,7 @@ export default function StoryboardEditorPage() {
   return (
     <div className="h-screen bg-[#09090b] flex flex-col overflow-hidden">
       {/* 顶部导航栏 */}
-      <header className="flex-shrink-0 h-14 border-b border-white/[0.06] bg-[#09090b]/80 backdrop-blur-2xl flex items-center pl-20 pr-4 gap-4 window-drag-region">
+      <header className="flex-shrink-0 h-14 border-b border-white/[0.06] bg-[#09090b]/80 backdrop-blur-2xl flex items-center pl-20 pr-4 gap-4 window-drag-region overflow-visible">
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
@@ -841,6 +893,128 @@ export default function StoryboardEditorPage() {
             </span>
           </div>
         )}
+
+        {/* 生成选项按钮 */}
+        <div className="relative">
+          <motion.button
+            ref={optionsButtonRef}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={(e) => {
+              e.stopPropagation();
+              // 计算按钮位置用于 Portal 面板定位
+              if (optionsButtonRef.current) {
+                const rect = optionsButtonRef.current.getBoundingClientRect();
+                setOptionsPosition({
+                  top: rect.bottom + 8,
+                  right: window.innerWidth - rect.right,
+                });
+              }
+              setShowGenOptions(!showGenOptions);
+            }}
+            className="gen-options-button flex items-center gap-2 px-3 py-2 text-sm rounded-xl bg-white/[0.05] hover:bg-white/[0.08] text-white/70 hover:text-white border border-white/[0.1] transition-all window-no-drag cursor-pointer"
+          >
+            <Palette size={14} />
+            <span className="hidden sm:inline">选项</span>
+          </motion.button>
+          
+          {/* 生成选项下拉面板 - 使用 Portal 渲染到 body 避免 overflow 裁剪 */}
+          {showGenOptions && createPortal(
+            <AnimatePresence>
+              <motion.div
+                initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                onClick={(e) => e.stopPropagation()}
+                style={{ top: optionsPosition.top, right: optionsPosition.right }}
+                className="gen-options-panel fixed w-80 p-4 bg-slate-900/95 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl z-[9999] window-no-drag"
+              >
+                <div className="space-y-4">
+                  {/* 模型选择 */}
+                  <div>
+                    <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">绘图模型</label>
+                    <div className="space-y-1">
+                      {imageModels.map(model => (
+                        <motion.button
+                          key={model.id}
+                          whileHover={{ scale: 1.01 }}
+                          whileTap={{ scale: 0.99 }}
+                          onClick={() => setSelectedModel(model.id)}
+                          className={`w-full text-left px-3 py-2.5 rounded-xl transition-all ${
+                            selectedModel === model.id
+                              ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
+                              : 'bg-white/[0.03] border border-white/[0.05] text-white/70 hover:bg-white/[0.06] hover:text-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-medium text-sm">{model.name}</span>
+                            {model.is_default && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">默认</span>
+                            )}
+                          </div>
+                          <p className="text-xs text-white/40 mt-0.5">{model.description}</p>
+                        </motion.button>
+                      ))}
+                      {imageModels.length === 0 && (
+                        <div className="text-white/30 text-sm py-2 text-center">加载中...</div>
+                      )}
+                    </div>
+                  </div>
+                  
+                  {/* 尺寸选择 */}
+                  <div>
+                    <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">图像分辨率</label>
+                    <div className="flex gap-2">
+                      {(['2K', '4K'] as const).map(size => (
+                        <motion.button
+                          key={size}
+                          whileHover={{ scale: 1.02 }}
+                          whileTap={{ scale: 0.98 }}
+                          onClick={() => setSelectedSize(size)}
+                          className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+                            selectedSize === size
+                              ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
+                              : 'bg-white/[0.03] border border-white/[0.05] text-white/50 hover:bg-white/[0.06] hover:text-white'
+                          }`}
+                        >
+                          {size}
+                        </motion.button>
+                      ))}
+                    </div>
+                  </div>
+                  
+                  {/* 宽高比选择 */}
+                  <div>
+                    <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">宽高比</label>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {(['16:9', '9:16', '1:1', '4:3', '3:4'] as const).map(ratio => (
+                        <motion.button
+                          key={ratio}
+                          whileHover={{ scale: 1.02 }}
+                          whileTap={{ scale: 0.98 }}
+                          onClick={() => setSelectedAspectRatio(ratio)}
+                          className={`py-1.5 rounded-lg text-xs font-medium transition-all ${
+                            selectedAspectRatio === ratio
+                              ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
+                              : 'bg-white/[0.03] border border-white/[0.05] text-white/50 hover:bg-white/[0.06] hover:text-white'
+                          }`}
+                        >
+                          {ratio}
+                        </motion.button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                
+                {/* 当前选择摘要 */}
+                <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-white/40">
+                  当前: {imageModels.find(m => m.id === selectedModel)?.name || selectedModel} · {selectedSize} · {selectedAspectRatio}
+                </div>
+              </motion.div>
+            </AnimatePresence>,
+            document.body
+          )}
+        </div>
 
         {/* 批量生成按钮 */}
         <motion.button

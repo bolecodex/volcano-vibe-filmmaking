@@ -746,6 +746,7 @@ export interface BatchShotImageGenerateRequest {
   size?: '2K' | '4K';            // 图像分辨率
   aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';  // 宽高比
   use_character_reference?: boolean;  // 是否使用角色图片参考
+  model?: string;                // 绘图模型
   concurrency?: number;          // 并发数 (1-10)
 }
 
@@ -797,6 +798,7 @@ export interface BatchCharacterImageGenerateRequest {
   character_ids?: number[];      // 指定要生成的角色ID列表
   pending_only?: boolean;        // 是否只处理 pending 状态的角色（默认 true）
   size?: '2K' | '4K';            // 图像分辨率
+  model?: string;                // 绘图模型
   concurrency?: number;          // 并发数（1-10，默认 3）
 }
 
@@ -1016,6 +1018,7 @@ export interface ShotImageGenerateRequest {
   size?: '2K' | '4K';
   aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
   use_character_reference?: boolean;
+  model?: string;
 }
 
 /**
@@ -1033,5 +1036,104 @@ export interface ShotImageGenerateResponse {
   generation_type?: 'txt2img' | 'img2img';
   version?: number;
   error?: string;
+}
+
+// ========== LLM 设置类型 ==========
+
+/**
+ * LLM 设置响应
+ */
+export interface LLMSettingsResponse {
+  success: boolean;
+  base_url: string;
+  api_key: string;
+  current_model: string;
+  available_models: string[];
+}
+
+/**
+ * LLM 设置更新请求
+ */
+export interface LLMSettingsUpdateRequest {
+  base_url?: string;
+  api_key?: string;
+  current_model?: string;
+}
+
+/**
+ * LLM 设置更新响应
+ */
+export interface LLMSettingsUpdateResponse {
+  success: boolean;
+  message: string;
+  base_url: string;
+  api_key: string;
+  current_model: string;
+  available_models: string[];
+}
+
+/**
+ * 模型测试请求
+ */
+export interface ModelTestRequest {
+  model?: string;
+  base_url?: string;
+  api_key?: string;
+}
+
+/**
+ * 模型测试响应
+ */
+export interface ModelTestResponse {
+  success: boolean;
+  message: string;
+  model: string;
+  response?: string;
+}
+
+// ========== 图像生成模型类型 ==========
+
+/**
+ * 图像生成模型信息
+ */
+export interface ImageModelInfo {
+  id: string;
+  name: string;
+  name_en: string;
+  description: string;
+  description_en: string;
+  provider: string;
+  is_default: boolean;
+  supports: string[];
+  max_resolution: string;
+  speed: 'fast' | 'medium' | 'slow';
+}
+
+/**
+ * 图像模型列表响应
+ */
+export interface ImageModelsListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  default_model: string;
+  models: ImageModelInfo[];
+}
+
+/**
+ * 角色图片生成请求
+ */
+export interface CharacterImageGenerateRequest {
+  size?: '2K' | '4K';
+  model?: string;
+}
+
+/**
+ * 场景图片生成请求
+ */
+export interface SceneImageGenerateRequest {
+  size?: '2K' | '4K';
+  aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
+  model?: string;
 }
 

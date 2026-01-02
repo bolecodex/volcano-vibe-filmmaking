@@ -18,6 +18,11 @@ from sqlalchemy.pool import StaticPool
 
 Base = declarative_base()
 
+# 导出 Base 以便其他模块使用
+__all__ = ['Base', 'NovelAnalysis', 'Synopsis', 'Character', 'Scene', 'StoryboardScene', 
+           'StoryboardShot', 'ShotCharacter', 'ShotDialogue', 'ShotImageHistory',
+           'AnalysisDatabase', 'get_database', 'get_db_session']
+
 
 # ============ 主表 ============
 
@@ -424,6 +429,12 @@ class AnalysisDatabase:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
+        
+        # 导入素材相关模型以确保表被创建
+        try:
+            from .asset_db import Asset, AssetEntityLink, PromptTemplate
+        except ImportError:
+            pass  # 模块可能尚未创建
         
         # 创建所有表
         Base.metadata.create_all(self.engine)

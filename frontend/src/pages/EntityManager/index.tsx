@@ -4,7 +4,8 @@
  * 展示导入的分析结果中的角色和场景列表
  * 支持生成角色/场景图片
  */
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -53,7 +54,8 @@ import type {
   StoryboardSceneDetail,
   StoryboardShotDetail,
   CharacterLibraryItem,
-  CharacterLibraryProjectInfo
+  CharacterLibraryProjectInfo,
+  ImageModelInfo
 } from '@/types/novelAnalyzer';
 
 // Tab 类型
@@ -159,6 +161,14 @@ export default function EntityManagerPage() {
   const [batchGenerateProgress, setBatchGenerateProgress] = useState(0);
   const [batchGenerateStep, setBatchGenerateStep] = useState('');
   
+  // 图像生成模型选项状态
+  const [imageModels, setImageModels] = useState<ImageModelInfo[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>('seedream-4.5');
+  const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>('2K');
+  const [showGenOptions, setShowGenOptions] = useState(false);
+  const optionsButtonRef = useRef<HTMLButtonElement>(null);
+  const [optionsPosition, setOptionsPosition] = useState({ top: 0, right: 0 });
+  
   // 加载主体数据
   const loadEntities = useCallback(async () => {
     if (!analysisId) {
@@ -198,6 +208,47 @@ export default function EntityManagerPage() {
   useEffect(() => {
     loadEntities();
   }, [loadEntities]);
+  
+  // 加载可用图像模型列表
+  useEffect(() => {
+    const loadImageModels = async () => {
+      try {
+        const response = await api.getImageModels();
+        if (response.success && response.models) {
+          setImageModels(response.models);
+          // 设置默认模型
+          if (response.default_model) {
+            setSelectedModel(response.default_model);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load image models:', err);
+      }
+    };
+    loadImageModels();
+  }, []);
+  
+  // 点击外部关闭选项面板
+  useEffect(() => {
+    if (!showGenOptions) return;
+    
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.gen-options-panel') && !target.closest('.gen-options-button')) {
+        setShowGenOptions(false);
+      }
+    };
+    
+    // 延迟添加监听器，避免捕获触发打开的那次点击
+    const timer = setTimeout(() => {
+      document.addEventListener('click', handleClickOutside);
+    }, 10);
+    
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('click', handleClickOutside);
+    };
+  }, [showGenOptions]);
 
   // 生成角色图片
   const handleGenerateCharacterImage = async (characterId: number) => {
@@ -207,7 +258,10 @@ export default function EntityManagerPage() {
     setGeneratingState(prev => ({ ...prev, [key]: 'generating' }));
     
     try {
-      const response = await api.generateCharacterImage(analysisId, characterId);
+      const response = await api.generateCharacterImage(analysisId, characterId, {
+        size: selectedSize,
+        model: selectedModel,
+      });
       if (response.success) {
         setGeneratingState(prev => ({ ...prev, [key]: 'success' }));
         // 延迟刷新数据
@@ -229,7 +283,11 @@ export default function EntityManagerPage() {
     setGeneratingState(prev => ({ ...prev, [key]: 'generating' }));
     
     try {
-      const response = await api.generateSceneImage(analysisId, sceneId);
+      const response = await api.generateSceneImage(analysisId, sceneId, {
+        size: selectedSize,
+        model: selectedModel,
+        aspect_ratio: '16:9',
+      });
       if (response.success) {
         setGeneratingState(prev => ({ ...prev, [key]: 'success' }));
         // 延迟刷新数据
@@ -273,6 +331,8 @@ export default function EntityManagerPage() {
       // 调用批量生成接口
       const response = await api.batchGenerateCharacterImages(analysisId, {
         pending_only: true,
+        size: selectedSize,
+        model: selectedModel,
         concurrency: 3
       });
       
@@ -822,7 +882,7 @@ export default function EntityManagerPage() {
                 exit={{ opacity: 0, y: -20 }}
               >
                 {/* 角色列表工具栏 */}
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div className="text-white/40 text-sm">
                     {characters.filter(c => {
                       const ctx = c.elementCtx || c as any;
@@ -836,35 +896,140 @@ export default function EntityManagerPage() {
                       </span>
                     )}
                   </div>
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={handleBatchGenerateCharacterImages}
-                    disabled={isBatchGenerating}
-                    className={`
-                      flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all
-                      ${isBatchGenerating 
-                        ? 'bg-cyan-500/20 text-cyan-300 cursor-wait' 
-                        : 'bg-gradient-to-r from-cyan-600/80 to-cyan-500/80 hover:from-cyan-500 hover:to-cyan-400 text-white cursor-pointer'
-                      }
-                      border border-cyan-400/30 backdrop-blur-md shadow-lg
-                    `}
-                  >
-                    {isBatchGenerating ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin" />
-                        <span>{batchGenerateStep || '生成中...'}</span>
-                        {batchGenerateProgress > 0 && (
-                          <span className="ml-1 text-cyan-200">{batchGenerateProgress}%</span>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <Wand2 size={16} />
-                        <span>批量画图</span>
-                      </>
-                    )}
-                  </motion.button>
+                  
+                  <div className="flex items-center gap-2">
+                    {/* 生成选项按钮 */}
+                    <div className="relative">
+                      <motion.button
+                        ref={optionsButtonRef}
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          // 计算按钮位置用于 Portal 面板定位
+                          if (optionsButtonRef.current) {
+                            const rect = optionsButtonRef.current.getBoundingClientRect();
+                            setOptionsPosition({
+                              top: rect.bottom + 8,
+                              right: window.innerWidth - rect.right,
+                            });
+                          }
+                          setShowGenOptions(!showGenOptions);
+                        }}
+                        className="gen-options-button flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium bg-white/[0.05] hover:bg-white/[0.08] text-white/70 hover:text-white border border-white/[0.1] transition-all cursor-pointer"
+                      >
+                        <Layers size={14} />
+                        <span className="hidden sm:inline">选项</span>
+                        <ChevronDown size={14} className={`transition-transform ${showGenOptions ? 'rotate-180' : ''}`} />
+                      </motion.button>
+                      
+                      {/* 生成选项下拉面板 - 使用 Portal 渲染到 body 避免 overflow 裁剪 */}
+                      {showGenOptions && createPortal(
+                        <AnimatePresence>
+                          <motion.div
+                            initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                            onClick={(e) => e.stopPropagation()}
+                            style={{ top: optionsPosition.top, right: optionsPosition.right }}
+                            className="gen-options-panel fixed w-72 p-4 bg-slate-900/95 backdrop-blur-xl border border-white/[0.1] rounded-2xl shadow-2xl z-[9999] window-no-drag"
+                          >
+                            <div className="space-y-4">
+                              {/* 模型选择 */}
+                              <div>
+                                <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">绘图模型</label>
+                                <div className="space-y-1">
+                                  {imageModels.map(model => (
+                                    <motion.button
+                                      key={model.id}
+                                      whileHover={{ scale: 1.01 }}
+                                      whileTap={{ scale: 0.99 }}
+                                      onClick={() => setSelectedModel(model.id)}
+                                      className={`w-full text-left px-3 py-2.5 rounded-xl transition-all ${
+                                        selectedModel === model.id
+                                          ? 'bg-cyan-500/20 border border-cyan-400/40 text-cyan-300'
+                                          : 'bg-white/[0.03] border border-white/[0.05] text-white/70 hover:bg-white/[0.06] hover:text-white'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <span className="font-medium text-sm">{model.name}</span>
+                                        {model.is_default && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-400">默认</span>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-white/40 mt-0.5">{model.description}</p>
+                                    </motion.button>
+                                  ))}
+                                  {imageModels.length === 0 && (
+                                    <div className="text-white/30 text-sm py-2 text-center">加载中...</div>
+                                  )}
+                                </div>
+                              </div>
+                              
+                              {/* 尺寸选择 */}
+                              <div>
+                                <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">图像分辨率</label>
+                                <div className="flex gap-2">
+                                  {(['2K', '4K'] as const).map(size => (
+                                    <motion.button
+                                      key={size}
+                                      whileHover={{ scale: 1.02 }}
+                                      whileTap={{ scale: 0.98 }}
+                                      onClick={() => setSelectedSize(size)}
+                                      className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+                                        selectedSize === size
+                                          ? 'bg-cyan-500/20 border border-cyan-400/40 text-cyan-300'
+                                          : 'bg-white/[0.03] border border-white/[0.05] text-white/50 hover:bg-white/[0.06] hover:text-white'
+                                      }`}
+                                    >
+                                      {size}
+                                    </motion.button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                            
+                            {/* 当前选择摘要 */}
+                            <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-white/40">
+                              当前: {imageModels.find(m => m.id === selectedModel)?.name || selectedModel} · {selectedSize}
+                            </div>
+                          </motion.div>
+                        </AnimatePresence>,
+                        document.body
+                      )}
+                    </div>
+                    
+                    {/* 批量画图按钮 */}
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={handleBatchGenerateCharacterImages}
+                      disabled={isBatchGenerating}
+                      className={`
+                        flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all
+                        ${isBatchGenerating 
+                          ? 'bg-cyan-500/20 text-cyan-300 cursor-wait' 
+                          : 'bg-gradient-to-r from-cyan-600/80 to-cyan-500/80 hover:from-cyan-500 hover:to-cyan-400 text-white cursor-pointer'
+                        }
+                        border border-cyan-400/30 backdrop-blur-md shadow-lg
+                      `}
+                    >
+                      {isBatchGenerating ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          <span>{batchGenerateStep || '生成中...'}</span>
+                          {batchGenerateProgress > 0 && (
+                            <span className="ml-1 text-cyan-200">{batchGenerateProgress}%</span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <Wand2 size={16} />
+                          <span>批量画图</span>
+                        </>
+                      )}
+                    </motion.button>
+                  </div>
                 </div>
                 
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 lg:gap-4">
