@@ -57,6 +57,7 @@ import type {
   CharacterLibraryProjectInfo,
   ImageModelInfo
 } from '@/types/novelAnalyzer';
+import { loadImageGenSettings, saveImageGenSettings } from '@/utils/imageGenSettings';
 
 // Tab 类型
 type TabType = 'characters' | 'scenes' | 'storyboard';
@@ -163,8 +164,10 @@ export default function EntityManagerPage() {
   
   // 图像生成模型选项状态
   const [imageModels, setImageModels] = useState<ImageModelInfo[]>([]);
-  const [selectedModel, setSelectedModel] = useState<string>('seedream-4.5');
-  const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>('2K');
+  // 从本地存储加载初始设置
+  const savedSettings = loadImageGenSettings();
+  const [selectedModel, setSelectedModel] = useState<string>(savedSettings.model);
+  const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>(savedSettings.size);
   const [showGenOptions, setShowGenOptions] = useState(false);
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const [optionsPosition, setOptionsPosition] = useState({ top: 0, right: 0 });
@@ -216,9 +219,12 @@ export default function EntityManagerPage() {
         const response = await api.getImageModels();
         if (response.success && response.models) {
           setImageModels(response.models);
-          // 设置默认模型
-          if (response.default_model) {
+          // 如果本地存储的设置不在可用模型中，则使用默认模型
+          const savedSettings = loadImageGenSettings();
+          const modelExists = response.models.some(m => m.id === savedSettings.model);
+          if (!modelExists && response.default_model) {
             setSelectedModel(response.default_model);
+            saveImageGenSettings({ model: response.default_model });
           }
         }
       } catch (err) {
@@ -227,6 +233,14 @@ export default function EntityManagerPage() {
     };
     loadImageModels();
   }, []);
+
+  // 保存设置到本地存储
+  useEffect(() => {
+    saveImageGenSettings({
+      model: selectedModel,
+      size: selectedSize,
+    });
+  }, [selectedModel, selectedSize]);
   
   // 点击外部关闭选项面板
   useEffect(() => {
@@ -944,7 +958,10 @@ export default function EntityManagerPage() {
                                       key={model.id}
                                       whileHover={{ scale: 1.01 }}
                                       whileTap={{ scale: 0.99 }}
-                                      onClick={() => setSelectedModel(model.id)}
+                                      onClick={() => {
+                                        setSelectedModel(model.id);
+                                        saveImageGenSettings({ model: model.id });
+                                      }}
                                       className={`w-full text-left px-3 py-2.5 rounded-xl transition-all ${
                                         selectedModel === model.id
                                           ? 'bg-cyan-500/20 border border-cyan-400/40 text-cyan-300'
@@ -975,7 +992,10 @@ export default function EntityManagerPage() {
                                       key={size}
                                       whileHover={{ scale: 1.02 }}
                                       whileTap={{ scale: 0.98 }}
-                                      onClick={() => setSelectedSize(size)}
+                                      onClick={() => {
+                                        setSelectedSize(size);
+                                        saveImageGenSettings({ size });
+                                      }}
                                       className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
                                         selectedSize === size
                                           ? 'bg-cyan-500/20 border border-cyan-400/40 text-cyan-300'

@@ -51,6 +51,7 @@ import type {
   BatchShotImageTaskResponse,
   ImageModelInfo,
 } from '@/types/novelAnalyzer';
+import { loadImageGenSettings, saveImageGenSettings } from '@/utils/imageGenSettings';
 
 // ========== 批量生成任务持久化存储 ==========
 const BATCH_TASK_STORAGE_KEY = 'storyboard_batch_task';
@@ -160,9 +161,13 @@ export default function StoryboardEditorPage() {
   
   // 图像生成模型选项状态
   const [imageModels, setImageModels] = useState<ImageModelInfo[]>([]);
-  const [selectedModel, setSelectedModel] = useState<string>('seedream-4.5');
-  const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>('2K');
-  const [selectedAspectRatio, setSelectedAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:3' | '3:4'>('16:9');
+  // 从本地存储加载初始设置
+  const savedSettings = loadImageGenSettings();
+  const [selectedModel, setSelectedModel] = useState<string>(savedSettings.model);
+  const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>(savedSettings.size);
+  const [selectedAspectRatio, setSelectedAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:3' | '3:4'>(
+    savedSettings.aspectRatio || '16:9'
+  );
   const [showGenOptions, setShowGenOptions] = useState(false);
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const [optionsPosition, setOptionsPosition] = useState({ top: 0, right: 0 });
@@ -210,8 +215,12 @@ export default function StoryboardEditorPage() {
         const response = await api.getImageModels();
         if (response.success && response.models) {
           setImageModels(response.models);
-          if (response.default_model) {
+          // 如果本地存储的设置不在可用模型中，则使用默认模型
+          const savedSettings = loadImageGenSettings();
+          const modelExists = response.models.some(m => m.id === savedSettings.model);
+          if (!modelExists && response.default_model) {
             setSelectedModel(response.default_model);
+            saveImageGenSettings({ model: response.default_model });
           }
         }
       } catch (err) {
@@ -220,6 +229,15 @@ export default function StoryboardEditorPage() {
     };
     loadImageModels();
   }, []);
+
+  // 保存设置到本地存储
+  useEffect(() => {
+    saveImageGenSettings({
+      model: selectedModel,
+      size: selectedSize,
+      aspectRatio: selectedAspectRatio,
+    });
+  }, [selectedModel, selectedSize, selectedAspectRatio]);
   
   // 点击外部关闭选项面板
   useEffect(() => {
@@ -939,7 +957,10 @@ export default function StoryboardEditorPage() {
                           key={model.id}
                           whileHover={{ scale: 1.01 }}
                           whileTap={{ scale: 0.99 }}
-                          onClick={() => setSelectedModel(model.id)}
+                          onClick={() => {
+                            setSelectedModel(model.id);
+                            saveImageGenSettings({ model: model.id });
+                          }}
                           className={`w-full text-left px-3 py-2.5 rounded-xl transition-all ${
                             selectedModel === model.id
                               ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
@@ -970,7 +991,10 @@ export default function StoryboardEditorPage() {
                           key={size}
                           whileHover={{ scale: 1.02 }}
                           whileTap={{ scale: 0.98 }}
-                          onClick={() => setSelectedSize(size)}
+                          onClick={() => {
+                            setSelectedSize(size);
+                            saveImageGenSettings({ size });
+                          }}
                           className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
                             selectedSize === size
                               ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
@@ -992,7 +1016,10 @@ export default function StoryboardEditorPage() {
                           key={ratio}
                           whileHover={{ scale: 1.02 }}
                           whileTap={{ scale: 0.98 }}
-                          onClick={() => setSelectedAspectRatio(ratio)}
+                          onClick={() => {
+                            setSelectedAspectRatio(ratio);
+                            saveImageGenSettings({ aspectRatio: ratio });
+                          }}
                           className={`py-1.5 rounded-lg text-xs font-medium transition-all ${
                             selectedAspectRatio === ratio
                               ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'

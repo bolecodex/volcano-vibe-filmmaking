@@ -317,6 +317,7 @@ class BatchCharacterImageGenerateRequest(BaseModel):
     character_ids: Optional[List[int]] = Field(default=None, description="指定要生成的角色ID列表，不传则根据其他条件筛选")
     pending_only: bool = Field(default=True, description="是否只处理 pending 状态的角色")
     size: str = Field(default="2K", description="图像分辨率: 2K 或 4K")
+    model: str = Field(default="seedream-4.5", description="绘图模型: seedream-4.5(风格一致性强), seedream-4.0(速度快,真实感强)")
     concurrency: int = Field(default=3, ge=1, le=10, description="并发数 (1-10)")
 
 
@@ -2311,10 +2312,17 @@ def _get_character_ids_to_process(
 async def _generate_single_character_image_core(
     analysis_db_id: int,
     character_id: int,
-    size: str = "2K"
+    size: str = "2K",
+    model: str = "seedream-4.5"
 ) -> Dict[str, Any]:
     """
     生成单个角色图片的核心逻辑（供批量生成使用）
+    
+    Args:
+        analysis_db_id: 分析记录数据库ID
+        character_id: 角色ID
+        size: 图像分辨率 2K 或 4K
+        model: 绘图模型 seedream-4.5 或 seedream-4.0
     
     Returns:
         {
@@ -2386,6 +2394,7 @@ async def _generate_single_character_image_core(
                 "aspect_ratio": "3:4",
                 "save_path": str(output_base),
                 "filename_prefix": filename_prefix,
+                "model": model,
             }
         )
         
@@ -2454,6 +2463,7 @@ async def _run_batch_character_image_task(
     analysis_db_id: int,
     character_ids: List[int],
     size: str,
+    model: str,
     concurrency: int
 ):
     """
@@ -2472,7 +2482,8 @@ async def _run_batch_character_image_task(
     results = []
     
     try:
-        manager.update_progress(task_id, 0, f"开始批量生成 {total} 张角色图片...")
+        logger.info(f"[Task {task_id}] 开始批量生成 {total} 张角色图片, 使用模型: {model}, 分辨率: {size}")
+        manager.update_progress(task_id, 0, f"开始批量生成 {total} 张角色图片 (模型: {model})...")
         
         # 使用信号量控制并发
         semaphore = asyncio.Semaphore(concurrency)
@@ -2485,7 +2496,8 @@ async def _run_batch_character_image_task(
                     result = await _generate_single_character_image_core(
                         analysis_db_id=analysis_db_id,
                         character_id=character_id,
-                        size=size
+                        size=size,
+                        model=model
                     )
                     
                     completed += 1
@@ -2551,7 +2563,7 @@ async def _run_batch_character_image_task(
             "results": results
         })
         
-        logger.info(f"[Task {task_id}] 批量角色图片生成完成: {success_count}/{total} 成功")
+        logger.info(f"[Task {task_id}] 批量角色图片生成完成: {success_count}/{total} 成功, 使用模型: {model}")
         
     except Exception as e:
         logger.error(f"[Task {task_id}] 批量角色图片生成失败: {e}")
@@ -2625,6 +2637,7 @@ async def batch_generate_character_images(
                 analysis_db_id=analysis_db_id,
                 character_ids=character_ids_to_process,
                 size=request.size,
+                model=request.model,
                 concurrency=request.concurrency
             )
         )
