@@ -712,7 +712,8 @@ async def batch_generate_character_images(
             else:
                 query = session.query(Character).filter(Character.analysis_id == analysis_db_id)
                 if request and request.pending_only:
-                    query = query.filter(Character.image_status.in_(['pending', None, '']))
+                    # 同时处理 pending 和 failed 状态（failed 表示之前生成失败，需要重试）
+                    query = query.filter(Character.image_status.in_(['pending', 'failed', None, '']))
                 chars = query.all()
                 char_ids = [c.id for c in chars]
             
@@ -818,7 +819,8 @@ async def batch_generate_shot_images_api(
                     StoryboardShot.image_prompt != '',
                 )
                 if request.pending_only:
-                    query = query.filter(StoryboardShot.image_status.in_(['pending', None, '']))
+                    # 同时处理 pending 和 failed 状态（failed 表示之前生成失败，需要重试）
+                    query = query.filter(StoryboardShot.image_status.in_(['pending', 'failed', None, '']))
                 shots = query.all()
                 shot_ids = [s.id for s in shots]
             else:
@@ -835,7 +837,8 @@ async def batch_generate_shot_images_api(
                     StoryboardShot.image_prompt != '',
                 )
                 if request and request.pending_only:
-                    query = query.filter(StoryboardShot.image_status.in_(['pending', None, '']))
+                    # 同时处理 pending 和 failed 状态（failed 表示之前生成失败，需要重试）
+                    query = query.filter(StoryboardShot.image_status.in_(['pending', 'failed', None, '']))
                 shots = query.all()
                 shot_ids = [s.id for s in shots]
             
