@@ -145,7 +145,8 @@ class StylePromptAgent:
                 "result": result.to_dict(),
                 "analysis": analysis,
                 "style_prompt": {
-                    "base_style": result.matched_style_name,
+                    # base_style 使用完整的风格描述（description）而非名称
+                    "base_style": result.matched_style_description,
                     "matched_style_id": result.matched_style_id,
                     "matched_style_name": result.matched_style_name,
                     "matched_style_description": result.matched_style_description,

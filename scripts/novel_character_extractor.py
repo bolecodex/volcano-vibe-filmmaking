@@ -63,7 +63,7 @@ class ExtractedCharacter:
     background: str = ""
     tone: str = ""
     prompt: str = ""
-    style: str = "写实"
+    style: str = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
     
     def to_element_dict(self) -> Dict[str, Any]:
         """转换为 seko 平台的 element 格式"""
@@ -425,7 +425,7 @@ class NovelCharacterExtractor:
                 background=background,
                 tone=tone,
                 prompt=visual_prompt,
-                style="写实"
+                style="写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
             )
             extracted_characters.append(character)
         

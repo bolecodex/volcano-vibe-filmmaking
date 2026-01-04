@@ -62,10 +62,13 @@ class CharacterExtractionAgent:
     3. 两步流程：先提取后生成提示词
     """
 
+    # 默认风格描述（使用风格库的 description 格式）
+    DEFAULT_STYLE = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+    
     def __init__(
         self,
         llm_config: Optional[LLMConfig] = None,
-        style: str = "写实",  # 默认绘画风格
+        style: str = None,  # 绘画风格（使用完整的风格描述）
         verbose: bool = True,
         progress_callback: Optional[callable] = None
     ):
@@ -74,13 +77,13 @@ class CharacterExtractionAgent:
         
         Args:
             llm_config: LLM配置，不传则使用全局配置
-            style: 绘画风格（写实/二次元/水墨/油画等）
+            style: 绘画风格（使用完整的风格描述，如风格库中的 description）
             verbose: 是否输出详细日志
             progress_callback: 进度回调函数
         """
         self.verbose = verbose
         self.progress_callback = progress_callback
-        self.style = style
+        self.style = style or self.DEFAULT_STYLE
         
         # 使用项目全局配置初始化LLM
         config = llm_config or get_llm_config()

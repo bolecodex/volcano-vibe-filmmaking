@@ -522,9 +522,10 @@ class NovelAnalyzerOrchestrator:
             self._emit_phase_start("phase2", "开始提取角色和场景")
             self._emit_progress("phase2", "开始实体提取", 35)
             
-            # 使用 Phase 1 分析出的画风
-            style = self.state.derived_style or "写实"
-            self._log(f"   使用画风: {style}")
+            # 使用 Phase 1 分析出的画风（完整的风格描述）
+            default_style = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+            style = self.state.derived_style or default_style
+            self._log(f"   使用画风: {style[:50]}..." if len(style) > 50 else f"   使用画风: {style}")
             
             entity_result = self._run_entity_agent(style=style)
             self.state.entity_result = entity_result
@@ -709,9 +710,12 @@ class NovelAnalyzerOrchestrator:
             result = self.style_agent.process(self.state.content)
             if result.get('success'):
                 style_prompt = result.get('style_prompt', {}) or result.get('result', {})
-                base_style = style_prompt.get('base_style') or style_prompt.get('matched_style_name', '')
-                if base_style:
-                    self._log(f"   ✓ 匹配到画风: {base_style}")
+                # 使用完整的风格描述，而非风格名称
+                style_desc = style_prompt.get('matched_style_description') or style_prompt.get('base_style', '')
+                style_name = style_prompt.get('matched_style_name', '')
+                if style_desc:
+                    self._log(f"   ✓ 匹配到画风: {style_name}")
+                    self._log(f"   ✓ 风格描述: {style_desc[:50]}..." if len(style_desc) > 50 else f"   ✓ 风格描述: {style_desc}")
                 matched_image = style_prompt.get('matched_style_image')
                 if matched_image:
                     self._log(f"   ✓ 找到风格参考图")
@@ -723,14 +727,17 @@ class NovelAnalyzerOrchestrator:
             self.state.errors.append(f"StylePromptAgent 失败: {str(e)}")
             return {"success": False, "error": str(e)}
     
-    def _run_entity_agent(self, style: str = "写实") -> Dict[str, Any]:
+    def _run_entity_agent(self, style: str = None) -> Dict[str, Any]:
         """执行 EntityAgent"""
-        self._log(f"   👥 正在提取故事主体 (画风: {style})...")
+        default_style = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+        use_style = style or default_style
+        style_display = use_style[:30] + "..." if len(use_style) > 30 else use_style
+        self._log(f"   👥 正在提取故事主体 (画风: {style_display})...")
         self._log("   🔍 识别故事中的角色和场景...")
         try:
             result = self.entity_agent.extract_from_content(
                 self.state.content,
-                style=style
+                style=use_style
             )
             
             # 获取 JSON 格式的结果
@@ -1127,8 +1134,10 @@ class NovelAnalyzerOrchestrator:
             self._log("-" * 40)
             self._emit_progress("phase2", "开始实体提取", 35)
             
-            style = self.state.derived_style or "写实"
-            self._log(f"   使用画风: {style}")
+            # 使用完整的风格描述
+            default_style = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+            style = self.state.derived_style or default_style
+            self._log(f"   使用画风: {style[:50]}..." if len(style) > 50 else f"   使用画风: {style}")
             
             entity_result = self._run_entity_agent(style=style)
             self.state.entity_result = entity_result
@@ -1451,6 +1460,14 @@ class NovelAnalyzerOrchestrator:
             full_result.get("base_style") or 
             ""
         )
+        
+        # 获取风格库匹配的完整描述（description）
+        matched_style_description = (
+            style_prompt.get("matched_style_description") or
+            full_result.get("matched_style_description") or
+            ""
+        )
+        
         detailed_prompt = (
             style_prompt.get("detailed_prompt") or 
             style_prompt.get("detailed_description") or
@@ -1475,9 +1492,13 @@ class NovelAnalyzerOrchestrator:
         )
         
         # 提取画风供 EntityAgent 使用
-        self.state.derived_style = self.state.art_style.base_style or "写实"
+        # 优先使用风格库的完整描述（description），其次使用 detailed_prompt
+        # 默认使用写实风格的完整描述
+        default_style = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+        self.state.derived_style = matched_style_description or detailed_prompt or default_style
         
         self._log(f"   🎨 画风: {self.state.art_style.base_style}")
+        self._log(f"   📝 风格描述: {self.state.derived_style[:50]}..." if len(self.state.derived_style) > 50 else f"   📝 风格描述: {self.state.derived_style}")
         self._log(f"   🎭 基调: {self.state.art_style.mood}")
     
     def _parse_entity_result(self, result: Dict[str, Any]):
@@ -1873,8 +1894,9 @@ class NovelAnalyzerOrchestrator:
         if not self.state.content:
             return {"success": False, "error": "请先加载内容"}
         
-        # 使用传入的 style 或已分析的 style
-        use_style = style or self.state.derived_style or "写实"
+        # 使用传入的 style 或已分析的 style（使用完整的风格描述）
+        default_style = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+        use_style = style or self.state.derived_style or default_style
         
         result = self._run_entity_agent(style=use_style)
         self.state.entity_result = result

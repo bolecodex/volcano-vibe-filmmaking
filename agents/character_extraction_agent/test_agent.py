@@ -39,9 +39,8 @@ def main():
     print("🎭 CharacterExtractionAgent 测试")
     print("=" * 60)
     
-    # 初始化Agent
+    # 初始化Agent（使用默认风格描述）
     agent = CharacterExtractionAgent(
-        style="写实",
         verbose=True
     )
     

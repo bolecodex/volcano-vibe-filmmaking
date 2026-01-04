@@ -33,8 +33,8 @@ def main():
     parser.add_argument(
         "--style", "-s",
         type=str,
-        default="写实",
-        help="画风设定 (默认: 写实)"
+        default=None,
+        help="画风设定 (默认使用完整的风格描述)"
     )
     parser.add_argument(
         "--model", "-m",
