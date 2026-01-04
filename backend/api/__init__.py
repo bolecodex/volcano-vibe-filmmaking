@@ -18,6 +18,7 @@ from .image_gen import router as image_gen_router
 from .character_library import router as character_library_router
 from .llm_settings import router as llm_settings_router, init_llm_config
 from .assets import router as assets_router
+from .character_creator import router as character_creator_router
 
 # 创建主路由
 api_router = APIRouter()
@@ -38,6 +39,7 @@ api_router.include_router(image_gen_router, prefix="/image-gen", tags=["图像�
 api_router.include_router(character_library_router, prefix="/character-library", tags=["角色库"])
 api_router.include_router(llm_settings_router, prefix="/llm", tags=["LLM 设置"])
 api_router.include_router(assets_router, prefix="/assets", tags=["统一素材中心"])
+api_router.include_router(character_creator_router, prefix="/character-creator", tags=["角色创建助手"])
 
 # 初始化 LLM 配置
 init_llm_config()

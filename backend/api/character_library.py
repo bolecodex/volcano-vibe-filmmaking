@@ -143,8 +143,8 @@ async def get_character_library(
     - **has_image**: 是否有图片
     """
     try:
-        # 构建查询 - 添加 Synopsis 表获取项目标题
-        query = db.query(Character, NovelAnalysis, Synopsis).join(
+        # 构建查询 - 使用 outerjoin 以支持没有 analysis_id 的角色
+        query = db.query(Character, NovelAnalysis, Synopsis).outerjoin(
             NovelAnalysis, Character.analysis_id == NovelAnalysis.id
         ).outerjoin(
             Synopsis, NovelAnalysis.id == Synopsis.analysis_id
@@ -190,10 +190,10 @@ async def get_character_library(
         # 统计总数
         total = query.count()
         
-        # 分页
+        # 分页 - 使用 nullslast 将无项目的角色排在最后
         offset = (page - 1) * page_size
         results = query.order_by(
-            NovelAnalysis.created_at.desc(),
+            NovelAnalysis.created_at.desc().nullslast(),
             Character.id.asc()
         ).offset(offset).limit(page_size).all()
         
@@ -203,10 +203,19 @@ async def get_character_library(
             # 转换图片路径
             image_url = _convert_to_static_path(char.front_image_path) or char.front_image_url
             
-            # 获取项目名称 - 优先使用 Synopsis 标题
+            # 获取项目名称 - 优先使用 Synopsis 标题，处理 analysis 为 None 的情况
             project_name = _get_project_name(
                 synopsis.title if synopsis else None,
-                analysis.source_file
+                analysis.source_file if analysis else None
+            )
+            
+            # 构建项目信息，处理 analysis 为 None 的情况
+            project_info = ProjectBriefInfo(
+                id=analysis.id if analysis else 0,
+                uuid=analysis.analysis_id if analysis else None,
+                name=project_name,
+                source_file=analysis.source_file if analysis else None,
+                created_at=analysis.created_at.isoformat() if analysis and analysis.created_at else None
             )
             
             characters.append(CharacterLibraryItem(
@@ -219,13 +228,7 @@ async def get_character_library(
                 image_url=image_url,
                 image_path=char.front_image_path,
                 image_status=char.image_status,
-                project=ProjectBriefInfo(
-                    id=analysis.id,
-                    uuid=analysis.analysis_id,  # 项目UUID
-                    name=project_name,
-                    source_file=analysis.source_file,
-                    created_at=analysis.created_at.isoformat() if analysis.created_at else None
-                )
+                project=project_info
             ))
         
         return CharacterLibraryListResponse(

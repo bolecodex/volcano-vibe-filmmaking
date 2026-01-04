@@ -1269,3 +1269,49 @@ export interface AssetListResponse {
   assets: AssetInfo[];
 }
 
+// ========== 角色创建助手类型 ==========
+
+/**
+ * 创建角色创建会话响应
+ */
+export interface CharacterCreatorSessionResponse {
+  success: boolean;
+  message: string;
+  session_id: string;
+}
+
+/**
+ * 角色创建对话请求
+ */
+export interface CharacterCreatorChatRequest {
+  session_id: string;
+  message: string;
+}
+
+/**
+ * 角色创建对话响应（非流式）
+ */
+export interface CharacterCreatorChatResponse {
+  success: boolean;
+  message: string;
+  response: string;
+  session_id: string;
+}
+
+/**
+ * 活跃会话信息
+ */
+export interface CharacterCreatorSessionInfo {
+  session_id: string;
+  created_at: string;
+}
+
+/**
+ * 会话列表响应
+ */
+export interface CharacterCreatorSessionsListResponse {
+  success: boolean;
+  total: number;
+  sessions: CharacterCreatorSessionInfo[];
+}
+
