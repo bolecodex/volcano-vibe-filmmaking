@@ -24,7 +24,6 @@ import {
   Settings2,
   Sparkles,
   Wand2,
-  FileText,
   BookOpen,
   Users,
 } from 'lucide-react';
@@ -328,7 +327,6 @@ export default function HomePage() {
           <div className="flex items-center justify-between pb-5 flex-shrink-0">
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">
-                <FileText size={18} className="text-purple-400" />
                 <h2 className="text-base font-semibold text-white">我的草稿</h2>
               </div>
               <span className="text-sm text-gray-500 bg-white/5 px-2 py-0.5 rounded-full">
@@ -505,10 +503,7 @@ export default function HomePage() {
 
           {/* 记录滚动区域 */}
           <div className="flex-1 overflow-hidden relative">
-            {/* 顶部渐变遮罩 */}
-            <div className="absolute top-0 left-0 right-0 h-6 bg-gradient-to-b from-[#0a0a0c] to-transparent z-10 pointer-events-none" />
-
-            <div className="h-full overflow-y-auto custom-scrollbar pt-2 pb-4">
+            <div className="h-full overflow-y-auto custom-scrollbar pt-3 pb-4">
               {isLoading ? (
                 <div className="flex flex-col items-center justify-center py-24 gap-4">
                   <div className="relative">
@@ -788,22 +783,6 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
           <span className={`text-[10px] font-medium ${status.color}`}>{status.label}</span>
         </div>
 
-        {/* 悬浮操作层 */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent 
-                       opacity-0 group-hover:opacity-100 transition-all duration-300 flex items-end justify-center pb-4">
-          {!execution.is_completed && !execution.error && (
-            <motion.button
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={onResume}
-              className="p-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-full 
-                        shadow-lg shadow-purple-500/30 cursor-pointer"
-              title="继续执行"
-            >
-              <Play size={18} />
-            </motion.button>
-          )}
-        </div>
       </div>
 
       {/* 标题区域 */}

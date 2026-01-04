@@ -20,21 +20,8 @@ export default function TopBar({ onSettingsClick }: TopBarProps) {
         {/* 左侧 - macOS 窗口控制按钮区域 */}
         <div className="w-20" />
 
-        {/* 中间 - Logo 或品牌 */}
-        <div className="flex-1 flex items-center justify-center">
-          <motion.div 
-            className="flex items-center gap-2 opacity-60 hover:opacity-100 transition-opacity"
-            whileHover={{ scale: 1.02 }}
-          >
-            <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-purple-500 to-pink-500 
-                          flex items-center justify-center shadow-lg shadow-purple-500/20">
-              <Sparkles size={14} className="text-white" />
-            </div>
-            <span className="text-sm font-semibold text-gray-300 tracking-tight">
-              NovelStudio
-            </span>
-          </motion.div>
-        </div>
+        {/* 中间 - 留白 */}
+        <div className="flex-1" />
 
         {/* 右侧 - 功能按钮 */}
         <div className="flex items-center gap-1 window-no-drag">
