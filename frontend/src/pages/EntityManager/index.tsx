@@ -8,12 +8,12 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  ArrowLeft, 
-  User, 
-  MapPin, 
-  Loader2, 
-  Wand2, 
+import {
+  ArrowLeft,
+  User,
+  MapPin,
+  Loader2,
+  Wand2,
   Image as ImageIcon,
   RefreshCw,
   CheckCircle2,
@@ -47,8 +47,8 @@ import {
   Check
 } from 'lucide-react';
 import { api } from '@/services/api';
-import type { 
-  CharacterWithImages, 
+import type {
+  CharacterWithImages,
   SceneWithImages,
   EntityImage,
   StoryboardSceneDetail,
@@ -82,9 +82,9 @@ const containerVariants = {
 // 卡片动画变体
 const cardVariants = {
   hidden: { opacity: 0, y: 20, scale: 0.95 },
-  show: { 
-    opacity: 1, 
-    y: 0, 
+  show: {
+    opacity: 1,
+    y: 0,
     scale: 1,
     transition: {
       type: "spring",
@@ -109,19 +109,19 @@ export default function EntityManagerPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const analysisId = searchParams.get('id');
-  
+
   // 数据状态
   const [characters, setCharacters] = useState<CharacterWithImages[]>([]);
   const [scenes, setScenes] = useState<SceneWithImages[]>([]);
   const [storyboardScenes, setStoryboardScenes] = useState<StoryboardSceneDetail[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>('');
-  
+
   // UI 状态
   const [activeTab, setActiveTab] = useState<TabType>('characters');
   const [generatingState, setGeneratingState] = useState<GeneratingState>({});
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
-  
+
   // 侧边栏状态
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterWithImages | null>(null);
@@ -129,7 +129,7 @@ export default function EntityManagerPage() {
   const [editingPrompt, setEditingPrompt] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  
+
   // 创建角色弹窗状态
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newCharacterName, setNewCharacterName] = useState('');
@@ -137,17 +137,17 @@ export default function EntityManagerPage() {
   const [newCharacterAgeGroup, setNewCharacterAgeGroup] = useState('');
   const [newCharacterPrompt, setNewCharacterPrompt] = useState('');
   const [isCreating, setIsCreating] = useState(false);
-  
+
   // 删除角色确认状态
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  
+
   // 角色图片历史弹窗状态
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
-  
+
   // 复制角色状态
-  const [duplicatingState, setDuplicatingState] = useState<{[key: number]: boolean}>({});
-  
+  const [duplicatingState, setDuplicatingState] = useState<{ [key: number]: boolean }>({});
+
   // 导入角色弹窗状态
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importLibraryCharacters, setImportLibraryCharacters] = useState<CharacterLibraryItem[]>([]);
@@ -160,12 +160,12 @@ export default function EntityManagerPage() {
   const [importPage, setImportPage] = useState(1);
   const [importTotal, setImportTotal] = useState(0);
   const importPageSize = 20;
-  
+
   // 批量角色画图状态
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
   const [batchGenerateProgress, setBatchGenerateProgress] = useState(0);
   const [batchGenerateStep, setBatchGenerateStep] = useState('');
-  
+
   // 图像生成模型选项状态
   const [imageModels, setImageModels] = useState<ImageModelInfo[]>([]);
   // 从本地存储加载初始设置
@@ -175,7 +175,7 @@ export default function EntityManagerPage() {
   const [showGenOptions, setShowGenOptions] = useState(false);
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const [optionsPosition, setOptionsPosition] = useState({ top: 0, right: 0 });
-  
+
   // 加载主体数据
   const loadEntities = useCallback(async () => {
     if (!analysisId) {
@@ -183,23 +183,23 @@ export default function EntityManagerPage() {
       setIsLoading(false);
       return;
     }
-    
+
     try {
       setIsLoading(true);
-      
+
       // 并行加载实体列表和分镜头列表
       const [entitiesResponse, storyboardResponse] = await Promise.all([
         api.getEntitiesList(analysisId),
         api.getStoryboardList(analysisId).catch(() => ({ success: false, data: { scenes: [] } }))
       ]);
-      
+
       if (entitiesResponse.success && entitiesResponse.data) {
         setCharacters(entitiesResponse.data.characters || []);
         setScenes(entitiesResponse.data.scenes || []);
       } else {
         setError(entitiesResponse.message || '加载失败');
       }
-      
+
       // 加载分镜头数据（即使失败也不影响其他数据）
       if (storyboardResponse.success && storyboardResponse.data) {
         setStoryboardScenes(storyboardResponse.data.scenes || []);
@@ -215,7 +215,7 @@ export default function EntityManagerPage() {
   useEffect(() => {
     loadEntities();
   }, [loadEntities]);
-  
+
   // 加载可用图像模型列表
   useEffect(() => {
     const loadImageModels = async () => {
@@ -245,23 +245,23 @@ export default function EntityManagerPage() {
       size: selectedSize,
     });
   }, [selectedModel, selectedSize]);
-  
+
   // 点击外部关闭选项面板
   useEffect(() => {
     if (!showGenOptions) return;
-    
+
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (!target.closest('.gen-options-panel') && !target.closest('.gen-options-button')) {
         setShowGenOptions(false);
       }
     };
-    
+
     // 延迟添加监听器，避免捕获触发打开的那次点击
     const timer = setTimeout(() => {
       document.addEventListener('click', handleClickOutside);
     }, 10);
-    
+
     return () => {
       clearTimeout(timer);
       document.removeEventListener('click', handleClickOutside);
@@ -271,10 +271,10 @@ export default function EntityManagerPage() {
   // 生成角色图片
   const handleGenerateCharacterImage = async (characterId: number) => {
     if (!analysisId) return;
-    
+
     const key = `char-${characterId}`;
     setGeneratingState(prev => ({ ...prev, [key]: 'generating' }));
-    
+
     try {
       const response = await api.generateCharacterImage(analysisId, characterId, {
         size: selectedSize,
@@ -296,10 +296,10 @@ export default function EntityManagerPage() {
   // 生成场景图片
   const handleGenerateSceneImage = async (sceneId: number) => {
     if (!analysisId) return;
-    
+
     const key = `scene-${sceneId}`;
     setGeneratingState(prev => ({ ...prev, [key]: 'generating' }));
-    
+
     try {
       const response = await api.generateSceneImage(analysisId, sceneId, {
         size: selectedSize,
@@ -327,7 +327,7 @@ export default function EntityManagerPage() {
   // 批量生成角色图片
   const handleBatchGenerateCharacterImages = async () => {
     if (!analysisId || isBatchGenerating) return;
-    
+
     // 计算待处理的角色数量（有 prompt 但没有图片的角色）
     const pendingCharacters = characters.filter(char => {
       const ctx = char.elementCtx || char as any;
@@ -335,16 +335,16 @@ export default function EntityManagerPage() {
       const hasImage = char.images && char.images.length > 0;
       return hasPrompt && !hasImage;
     });
-    
+
     if (pendingCharacters.length === 0) {
       alert('没有需要生成图片的角色（所有角色都已有图片或缺少提示词）');
       return;
     }
-    
+
     setIsBatchGenerating(true);
     setBatchGenerateProgress(0);
     setBatchGenerateStep(`准备生成 ${pendingCharacters.length} 个角色图片...`);
-    
+
     try {
       // 调用批量生成接口
       const response = await api.batchGenerateCharacterImages(analysisId, {
@@ -353,7 +353,7 @@ export default function EntityManagerPage() {
         model: selectedModel,
         concurrency: 3
       });
-      
+
       if (!response.success || !response.task_id) {
         setBatchGenerateStep(response.message || '创建任务失败');
         setTimeout(() => {
@@ -362,7 +362,7 @@ export default function EntityManagerPage() {
         }, 2000);
         return;
       }
-      
+
       // 订阅 SSE 进度
       const eventSource = api.subscribeBatchCharacterImageProgress(response.task_id, {
         onProgress: (data) => {
@@ -394,7 +394,7 @@ export default function EntityManagerPage() {
           }, 3000);
         }
       });
-      
+
       // 组件卸载时关闭连接
       return () => {
         eventSource.close();
@@ -430,14 +430,14 @@ export default function EntityManagerPage() {
   // 保存角色信息
   const handleSaveCharacter = async () => {
     if (!selectedCharacter || !analysisId) return;
-    
+
     setIsSaving(true);
     try {
       const response = await api.updateCharacterInfo(analysisId, selectedCharacter.id, {
         name: editingName,
         prompt: editingPrompt,
       });
-      
+
       if (response.success) {
         // 更新本地状态
         setCharacters(prev => prev.map(c => {
@@ -473,25 +473,25 @@ export default function EntityManagerPage() {
   // 上传角色图片
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!selectedCharacter || !analysisId) return;
-    
+
     const file = e.target.files?.[0];
     if (!file) return;
-    
+
     // 验证文件类型
     const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
       alert('不支持的文件类型，请上传 PNG、JPG 或 WebP 格式的图片');
       return;
     }
-    
+
     setIsUploading(true);
     try {
       const response = await api.uploadCharacterImage(analysisId, selectedCharacter.id, file);
-      
+
       if (response.success && response.image_path) {
         // 刷新数据
         await loadEntities();
-        
+
         // 更新选中角色的图片
         setSelectedCharacter(prev => {
           if (!prev) return null;
@@ -528,7 +528,7 @@ export default function EntityManagerPage() {
   // 创建角色
   const handleCreateCharacter = async () => {
     if (!analysisId || !newCharacterName.trim()) return;
-    
+
     setIsCreating(true);
     try {
       const response = await api.createCharacter(analysisId, {
@@ -537,7 +537,7 @@ export default function EntityManagerPage() {
         age_group: newCharacterAgeGroup || undefined,
         prompt: newCharacterPrompt || undefined,
       });
-      
+
       if (response.success && response.character) {
         // 刷新数据
         await loadEntities();
@@ -567,11 +567,11 @@ export default function EntityManagerPage() {
   // 删除角色
   const handleDeleteCharacter = async () => {
     if (!analysisId || !selectedCharacter) return;
-    
+
     setIsDeleting(true);
     try {
       const response = await api.deleteCharacter(analysisId, selectedCharacter.id);
-      
+
       if (response.success) {
         // 关闭确认弹窗和侧边栏
         handleCloseDeleteConfirm();
@@ -593,13 +593,13 @@ export default function EntityManagerPage() {
   const handleDuplicateCharacter = async (character: CharacterWithImages, e: React.MouseEvent) => {
     e.stopPropagation(); // 阻止事件冒泡，避免触发卡片点击
     if (!analysisId) return;
-    
+
     const ctx = character.elementCtx || character as any;
     const originalName = ctx.name || '未知角色';
-    
+
     // 设置复制中状态
     setDuplicatingState(prev => ({ ...prev, [character.id]: true }));
-    
+
     try {
       const response = await api.createCharacter(analysisId, {
         name: `${originalName} (副本)`,
@@ -607,7 +607,7 @@ export default function EntityManagerPage() {
         age_group: ctx.ageGroup || ctx.age_group || undefined,
         prompt: ctx.prompt || ctx.description || undefined,
       });
-      
+
       if (response.success) {
         // 刷新数据
         await loadEntities();
@@ -690,7 +690,7 @@ export default function EntityManagerPage() {
   // 确认导入
   const handleConfirmImport = async () => {
     if (!analysisId || importSelectedIds.size === 0) return;
-    
+
     setIsImporting(true);
     try {
       // 直接使用 UUID（analysisId 就是 UUID）
@@ -698,7 +698,7 @@ export default function EntityManagerPage() {
         analysisId,
         Array.from(importSelectedIds)
       );
-      
+
       if (response.success) {
         // 关闭弹窗并刷新
         handleCloseImportModal();
@@ -730,8 +730,8 @@ export default function EntityManagerPage() {
           <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-violet-500/5 rounded-full blur-[120px]" />
           <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-cyan-500/5 rounded-full blur-[100px]" />
         </div>
-        
-        <motion.div 
+
+        <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           className="flex flex-col items-center gap-5 relative z-10"
@@ -759,8 +759,8 @@ export default function EntityManagerPage() {
         <div className="absolute inset-0 overflow-hidden">
           <div className="absolute top-1/3 left-1/3 w-[500px] h-[500px] bg-red-500/5 rounded-full blur-[100px]" />
         </div>
-        
-        <motion.div 
+
+        <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           className="text-center max-w-md px-6 relative z-10"
@@ -798,7 +798,7 @@ export default function EntityManagerPage() {
         <div className="absolute -bottom-40 -left-40 w-[500px] h-[500px] bg-cyan-500/[0.03] rounded-full blur-[80px]" />
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-gradient-radial from-white/[0.01] to-transparent rounded-full" />
       </div>
-      
+
       {/* 顶部导航 */}
       <header className="flex-shrink-0 border-b border-white/[0.06] bg-[#09090b]/80 backdrop-blur-2xl sticky top-0 z-50 window-drag-region">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-4">
@@ -807,7 +807,7 @@ export default function EntityManagerPage() {
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                onClick={() => navigate(-1)}
+                onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/')}
                 className="p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-white/40 hover:text-white/80 transition-all border border-white/[0.06] window-no-drag cursor-pointer"
               >
                 <ArrowLeft size={16} />
@@ -837,7 +837,7 @@ export default function EntityManagerPage() {
                 </p>
               </div>
             </div>
-            
+
             {/* 右侧操作 */}
             <div className="flex items-center gap-3">
               <motion.button
@@ -906,15 +906,15 @@ export default function EntityManagerPage() {
                       const ctx = c.elementCtx || c as any;
                       return ctx.prompt && ctx.prompt.trim() && (!c.images || c.images.length === 0);
                     }).length > 0 && (
-                      <span>
-                        {characters.filter(c => {
-                          const ctx = c.elementCtx || c as any;
-                          return ctx.prompt && ctx.prompt.trim() && (!c.images || c.images.length === 0);
-                        }).length} 个角色待生成图片
-                      </span>
-                    )}
+                        <span>
+                          {characters.filter(c => {
+                            const ctx = c.elementCtx || c as any;
+                            return ctx.prompt && ctx.prompt.trim() && (!c.images || c.images.length === 0);
+                          }).length} 个角色待生成图片
+                        </span>
+                      )}
                   </div>
-                  
+
                   <div className="flex items-center gap-2">
                     {/* 生成选项按钮 */}
                     <div className="relative">
@@ -940,7 +940,7 @@ export default function EntityManagerPage() {
                         <span className="hidden sm:inline">选项</span>
                         <ChevronDown size={14} className={`transition-transform ${showGenOptions ? 'rotate-180' : ''}`} />
                       </motion.button>
-                      
+
                       {/* 生成选项下拉面板 - 使用 Portal 渲染到 body 避免 overflow 裁剪 */}
                       {showGenOptions && createPortal(
                         <AnimatePresence>
@@ -966,11 +966,10 @@ export default function EntityManagerPage() {
                                         setSelectedModel(model.id);
                                         saveImageGenSettings({ model: model.id });
                                       }}
-                                      className={`w-full text-left px-3 py-2.5 rounded-xl transition-all ${
-                                        selectedModel === model.id
+                                      className={`w-full text-left px-3 py-2.5 rounded-xl transition-all ${selectedModel === model.id
                                           ? 'bg-cyan-500/20 border border-cyan-400/40 text-cyan-300'
                                           : 'bg-white/[0.03] border border-white/[0.05] text-white/70 hover:bg-white/[0.06] hover:text-white'
-                                      }`}
+                                        }`}
                                     >
                                       <div className="flex items-center justify-between">
                                         <span className="font-medium text-sm">{model.name}</span>
@@ -986,7 +985,7 @@ export default function EntityManagerPage() {
                                   )}
                                 </div>
                               </div>
-                              
+
                               {/* 尺寸选择 */}
                               <div>
                                 <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">图像分辨率</label>
@@ -1000,11 +999,10 @@ export default function EntityManagerPage() {
                                         setSelectedSize(size);
                                         saveImageGenSettings({ size });
                                       }}
-                                      className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-                                        selectedSize === size
+                                      className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${selectedSize === size
                                           ? 'bg-cyan-500/20 border border-cyan-400/40 text-cyan-300'
                                           : 'bg-white/[0.03] border border-white/[0.05] text-white/50 hover:bg-white/[0.06] hover:text-white'
-                                      }`}
+                                        }`}
                                     >
                                       {size}
                                     </motion.button>
@@ -1012,7 +1010,7 @@ export default function EntityManagerPage() {
                                 </div>
                               </div>
                             </div>
-                            
+
                             {/* 当前选择摘要 */}
                             <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-white/40">
                               当前: {imageModels.find(m => m.id === selectedModel)?.name || selectedModel} · {selectedSize}
@@ -1022,7 +1020,7 @@ export default function EntityManagerPage() {
                         document.body
                       )}
                     </div>
-                    
+
                     {/* 批量画图按钮 */}
                     <motion.button
                       whileHover={{ scale: 1.02 }}
@@ -1031,8 +1029,8 @@ export default function EntityManagerPage() {
                       disabled={isBatchGenerating}
                       className={`
                         flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all
-                        ${isBatchGenerating 
-                          ? 'bg-cyan-500/20 text-cyan-300 cursor-wait' 
+                        ${isBatchGenerating
+                          ? 'bg-cyan-500/20 text-cyan-300 cursor-wait'
                           : 'bg-gradient-to-r from-cyan-600/80 to-cyan-500/80 hover:from-cyan-500 hover:to-cyan-400 text-white cursor-pointer'
                         }
                         border border-cyan-400/30 backdrop-blur-md shadow-lg
@@ -1055,7 +1053,7 @@ export default function EntityManagerPage() {
                     </motion.button>
                   </div>
                 </div>
-                
+
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 lg:gap-4">
                   {characters.map((char) => (
                     <motion.div key={char.id} variants={cardVariants}>
@@ -1090,7 +1088,7 @@ export default function EntityManagerPage() {
                           从角色库导入
                         </span>
                       </motion.div>
-                      
+
                       {/* 创建角色按钮 */}
                       <motion.div
                         whileHover={{ backgroundColor: 'rgba(6, 182, 212, 0.08)' }}
@@ -1164,7 +1162,7 @@ export default function EntityManagerPage() {
                     打开分镜编辑器
                   </motion.button>
                 </div>
-                
+
                 {storyboardScenes.length === 0 ? (
                   <EmptyState type="storyboard" />
                 ) : (
@@ -1189,7 +1187,7 @@ export default function EntityManagerPage() {
               className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40"
               onClick={handleCloseSidebar}
             />
-            
+
             {/* 侧边栏 */}
             <motion.div
               initial={{ x: '100%' }}
@@ -1216,7 +1214,7 @@ export default function EntityManagerPage() {
                   <X size={18} />
                 </button>
               </div>
-              
+
               {/* 侧边栏内容 */}
               <div className="flex-1 overflow-y-auto p-5 space-y-6">
                 {/* 角色图片预览 */}
@@ -1230,10 +1228,10 @@ export default function EntityManagerPage() {
                       const currentImage = selectedCharacter.images?.find(img => img.is_current);
                       const localPath = currentImage?.path || (selectedCharacter as any).front_image_path;
                       const imageUrl = convertToStaticPath(localPath) || currentImage?.url || (selectedCharacter as any).front_image_url;
-                      
+
                       return imageUrl ? (
-                        <img 
-                          src={imageUrl} 
+                        <img
+                          src={imageUrl}
                           alt={editingName}
                           className="w-full h-full object-cover"
                         />
@@ -1246,7 +1244,7 @@ export default function EntityManagerPage() {
                         </div>
                       );
                     })()}
-                    
+
                     {/* 操作按钮 */}
                     <div className="absolute bottom-3 left-3 right-3 flex gap-2">
                       {/* 上传图片按钮 */}
@@ -1272,7 +1270,7 @@ export default function EntityManagerPage() {
                           </>
                         )}
                       </label>
-                      
+
                       {/* 生成图片按钮 */}
                       <button
                         onClick={() => handleGenerateCharacterImage(selectedCharacter.id)}
@@ -1293,7 +1291,7 @@ export default function EntityManagerPage() {
                       </button>
                     </div>
                   </div>
-                  
+
                   {/* 查看历史按钮 - 放在图片容器外面 */}
                   <button
                     onClick={() => setHistoryModalOpen(true)}
@@ -1363,7 +1361,7 @@ export default function EntityManagerPage() {
                   </div>
                 </div>
               </div>
-              
+
               {/* 侧边栏底部操作 */}
               <div className="p-5 border-t border-white/[0.06] space-y-3">
                 <div className="flex gap-3">
@@ -1418,7 +1416,7 @@ export default function EntityManagerPage() {
               className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50"
               onClick={handleCloseCreateModal}
             />
-            
+
             {/* 弹窗 */}
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -1446,7 +1444,7 @@ export default function EntityManagerPage() {
                     <X size={18} />
                   </button>
                 </div>
-                
+
                 {/* 弹窗内容 */}
                 <div className="p-5 space-y-4">
                   {/* 角色名字 */}
@@ -1512,7 +1510,7 @@ export default function EntityManagerPage() {
                     />
                   </div>
                 </div>
-                
+
                 {/* 弹窗底部操作 */}
                 <div className="p-5 border-t border-white/[0.06] flex gap-3">
                   <button
@@ -1558,7 +1556,7 @@ export default function EntityManagerPage() {
               className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60]"
               onClick={handleCloseDeleteConfirm}
             />
-            
+
             {/* 弹窗 */}
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -1578,7 +1576,7 @@ export default function EntityManagerPage() {
                     <p className="text-white/40 text-sm mt-0.5">此操作不可恢复</p>
                   </div>
                 </div>
-                
+
                 {/* 弹窗内容 */}
                 <div className="p-5">
                   <p className="text-white/70 text-sm leading-relaxed">
@@ -1588,7 +1586,7 @@ export default function EntityManagerPage() {
                     删除后，该角色的所有信息和图片将被永久移除。
                   </p>
                 </div>
-                
+
                 {/* 弹窗底部操作 */}
                 <div className="p-5 border-t border-white/[0.06] flex gap-3">
                   <button
@@ -1634,7 +1632,7 @@ export default function EntityManagerPage() {
               className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
               onClick={handleCloseImportModal}
             />
-            
+
             {/* 弹窗 */}
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -1704,7 +1702,7 @@ export default function EntityManagerPage() {
                     </div>
                   </div>
                 </div>
-                
+
                 {/* 角色网格 */}
                 <div className="flex-1 overflow-y-auto p-5">
                   {importIsLoading ? (
@@ -1734,7 +1732,7 @@ export default function EntityManagerPage() {
                     </div>
                   )}
                 </div>
-                
+
                 {/* 弹窗底部操作 */}
                 <div className="p-5 border-t border-white/[0.06] flex items-center justify-between flex-shrink-0">
                   <span className="text-sm text-white/40">
@@ -1771,7 +1769,7 @@ export default function EntityManagerPage() {
           </>
         )}
       </AnimatePresence>
-      
+
       {/* 角色图片历史弹窗 */}
       {selectedCharacter && analysisId && (
         <CharacterImageHistoryModal
@@ -1791,18 +1789,18 @@ export default function EntityManagerPage() {
 }
 
 // Tab 按钮组件
-function TabButton({ 
-  active, 
-  onClick, 
-  icon, 
-  label, 
-  count, 
-  color 
-}: { 
-  active: boolean; 
-  onClick: () => void; 
-  icon: React.ReactNode; 
-  label: string; 
+function TabButton({
+  active,
+  onClick,
+  icon,
+  label,
+  count,
+  color
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
   count: number;
   color: 'cyan' | 'violet' | 'amber';
 }) {
@@ -1830,20 +1828,18 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={`px-5 py-3.5 text-sm font-medium transition-all relative cursor-pointer ${
-        active
+      className={`px-5 py-3.5 text-sm font-medium transition-all relative cursor-pointer ${active
           ? colorClasses[color].active
           : 'text-white/40 hover:text-white/60'
-      }`}
+        }`}
     >
       <span className="flex items-center gap-2.5">
         {icon}
         {label}
-        <span className={`text-xs px-2 py-0.5 rounded-full ${
-          active 
+        <span className={`text-xs px-2 py-0.5 rounded-full ${active
             ? colorClasses[color].badge
             : 'bg-white/5 text-white/30'
-        }`}>
+          }`}>
           {count}
         </span>
       </span>
@@ -1879,7 +1875,7 @@ function EmptyState({ type }: { type: 'characters' | 'scenes' | 'storyboard' }) 
   };
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className="text-center py-24"
@@ -1901,16 +1897,16 @@ function EmptyState({ type }: { type: 'characters' | 'scenes' | 'storyboard' }) 
 }
 
 // 角色卡片组件
-function CharacterCard({ 
-  character, 
-  generateState, 
+function CharacterCard({
+  character,
+  generateState,
   onGenerate,
   isSelected,
   onSelect,
   isDuplicating,
   onDuplicate
-}: { 
-  character: CharacterWithImages; 
+}: {
+  character: CharacterWithImages;
   generateState: 'idle' | 'generating' | 'success' | 'error';
   onGenerate: () => void;
   isSelected: boolean;
@@ -1924,38 +1920,37 @@ function CharacterCard({
   const gender = ctx.gender || '';
   const ageGroup = ctx.ageGroup || ctx.age_group || '';
   const prompt = ctx.prompt || ctx.description || '';
-  
+
   // 支持两种图片格式：images 数组或直接的 front_image_path
   // 优先使用本地路径 (front_image_path)，转换为后端静态文件服务路径
   const currentImage = character.images?.find(img => img.is_current);
   const localPath = currentImage?.path || (character as any).front_image_path;
   const imageUrl = convertToStaticPath(localPath) || currentImage?.url || (character as any).front_image_url;
-  
+
   return (
     <motion.div
       layout
       whileHover={{ y: -4 }}
-      className={`group relative bg-gradient-to-b from-white/[0.04] to-white/[0.01] border rounded-2xl overflow-hidden transition-all duration-300 cursor-pointer ${
-        isSelected 
-          ? 'border-cyan-500/40 shadow-lg shadow-cyan-500/10' 
+      className={`group relative bg-gradient-to-b from-white/[0.04] to-white/[0.01] border rounded-2xl overflow-hidden transition-all duration-300 cursor-pointer ${isSelected
+          ? 'border-cyan-500/40 shadow-lg shadow-cyan-500/10'
           : 'border-white/[0.08] hover:border-white/[0.15]'
-      }`}
+        }`}
       onClick={onSelect}
     >
       {/* 图片区域 */}
       <div className="aspect-[3/4] relative overflow-hidden">
         {/* 背景渐变 */}
         <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/10 via-transparent to-violet-500/10" />
-        
+
         {imageUrl ? (
-          <img 
-            src={imageUrl} 
+          <img
+            src={imageUrl}
             alt={name}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <motion.div 
+            <motion.div
               whileHover={{ scale: 1.1, rotate: 5 }}
               className="w-14 h-14 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-3"
             >
@@ -1964,10 +1959,10 @@ function CharacterCard({
             <span className="text-white/20 text-xs">暂无图片</span>
           </div>
         )}
-        
+
         {/* 顶部装饰条 */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-cyan-500/50 via-violet-500/50 to-cyan-500/50 opacity-0 group-hover:opacity-100 transition-opacity" />
-        
+
         {/* 悬浮操作层 */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col justify-end p-3">
           <GenerateButton
@@ -1997,7 +1992,7 @@ function CharacterCard({
               <Copy size={12} />
             )}
           </motion.button>
-          
+
           {/* 图片数量角标 */}
           {character.images && character.images.length > 0 && (
             <div className="px-2 py-1 bg-black/60 backdrop-blur-sm rounded-lg text-[10px] text-white/70 flex items-center gap-1 border border-white/10">
@@ -2007,21 +2002,21 @@ function CharacterCard({
           )}
         </div>
       </div>
-      
+
       {/* 信息区域 */}
       <div className="p-3.5">
         <div className="flex items-start justify-between gap-2 mb-1.5">
           <h3 className="text-sm font-medium text-white truncate group-hover:text-cyan-300 transition-colors">
             {name}
           </h3>
-          <button 
+          <button
             className="p-1 rounded-md hover:bg-white/10 text-white/30 hover:text-white/60 transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
             onClick={(e) => e.stopPropagation()}
           >
             <MoreHorizontal size={14} />
           </button>
         </div>
-        
+
         {/* 标签 */}
         <div className="flex flex-wrap gap-1.5 mb-2">
           {gender && (
@@ -2035,7 +2030,7 @@ function CharacterCard({
             </span>
           )}
         </div>
-        
+
         {prompt && (
           <p className="text-white/30 text-xs leading-relaxed line-clamp-2">
             {prompt}
@@ -2047,14 +2042,14 @@ function CharacterCard({
 }
 
 // 场景卡片组件
-function SceneCard({ 
-  scene, 
-  generateState, 
+function SceneCard({
+  scene,
+  generateState,
   onGenerate,
   isSelected,
   onSelect
-}: { 
-  scene: SceneWithImages; 
+}: {
+  scene: SceneWithImages;
   generateState: 'idle' | 'generating' | 'success' | 'error';
   onGenerate: () => void;
   isSelected: boolean;
@@ -2065,38 +2060,37 @@ function SceneCard({
   const name = ctx.name || '未知场景';
   const style = ctx.style || '';
   const prompt = ctx.prompt || ctx.description || '';
-  
+
   // 支持两种图片格式：images 数组或直接的 image_path
   // 优先使用本地路径 (image_path)，转换为后端静态文件服务路径
   const currentImage = scene.images?.find(img => img.is_current);
   const localPath = currentImage?.path || (scene as any).image_path;
   const imageUrl = convertToStaticPath(localPath) || currentImage?.url || (scene as any).image_url;
-  
+
   return (
     <motion.div
       layout
       whileHover={{ y: -4 }}
-      className={`group relative bg-gradient-to-b from-white/[0.04] to-white/[0.01] border rounded-2xl overflow-hidden transition-all duration-300 cursor-pointer ${
-        isSelected 
-          ? 'border-violet-500/40 shadow-lg shadow-violet-500/10' 
+      className={`group relative bg-gradient-to-b from-white/[0.04] to-white/[0.01] border rounded-2xl overflow-hidden transition-all duration-300 cursor-pointer ${isSelected
+          ? 'border-violet-500/40 shadow-lg shadow-violet-500/10'
           : 'border-white/[0.08] hover:border-white/[0.15]'
-      }`}
+        }`}
       onClick={onSelect}
     >
       {/* 图片区域 - 场景用宽幅比例 */}
       <div className="aspect-video relative overflow-hidden">
         {/* 背景渐变 */}
         <div className="absolute inset-0 bg-gradient-to-br from-violet-500/10 via-transparent to-amber-500/10" />
-        
+
         {imageUrl ? (
-          <img 
-            src={imageUrl} 
+          <img
+            src={imageUrl}
             alt={name}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <motion.div 
+            <motion.div
               whileHover={{ scale: 1.1, rotate: -5 }}
               className="w-16 h-16 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-3"
             >
@@ -2105,10 +2099,10 @@ function SceneCard({
             <span className="text-white/20 text-xs">暂无图片</span>
           </div>
         )}
-        
+
         {/* 顶部装饰条 */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-violet-500/50 via-amber-500/50 to-violet-500/50 opacity-0 group-hover:opacity-100 transition-opacity" />
-        
+
         {/* 悬浮操作层 */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col justify-end p-4">
           <GenerateButton
@@ -2129,7 +2123,7 @@ function SceneCard({
           </div>
         )}
       </div>
-      
+
       {/* 信息区域 */}
       <div className="p-4">
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -2142,7 +2136,7 @@ function SceneCard({
                 {style}
               </span>
             )}
-            <button 
+            <button
               className="p-1 rounded-md hover:bg-white/10 text-white/30 hover:text-white/60 transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
               onClick={(e) => e.stopPropagation()}
             >
@@ -2150,7 +2144,7 @@ function SceneCard({
             </button>
           </div>
         </div>
-        
+
         {prompt && (
           <p className="text-white/30 text-sm leading-relaxed line-clamp-2">
             {prompt}
@@ -2162,17 +2156,17 @@ function SceneCard({
 }
 
 // 生成按钮组件
-function GenerateButton({ 
-  state, 
-  onClick, 
-  color 
-}: { 
-  state: 'idle' | 'generating' | 'success' | 'error'; 
+function GenerateButton({
+  state,
+  onClick,
+  color
+}: {
+  state: 'idle' | 'generating' | 'success' | 'error';
   onClick: (e: React.MouseEvent) => void;
   color: 'cyan' | 'violet';
 }) {
   const baseClasses = "w-full py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-all cursor-pointer";
-  
+
   const colorVariants = {
     cyan: {
       idle: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/30 hover:border-cyan-400/40',
@@ -2240,7 +2234,7 @@ function ImportCharacterCard({
   onToggle: () => void;
 }) {
   const API_BASE = 'http://127.0.0.1:8765';
-  
+
   // 获取图片URL
   const getImageUrl = (path: string | null | undefined): string | null => {
     if (!path) return null;
@@ -2252,19 +2246,18 @@ function ImportCharacterCard({
     }
     return null;
   };
-  
+
   const imageUrl = getImageUrl(character.image_url);
-  
+
   return (
     <motion.div
       whileHover={{ y: -2 }}
       whileTap={{ scale: 0.98 }}
       onClick={onToggle}
-      className={`group relative cursor-pointer rounded-xl overflow-hidden border-2 transition-all duration-200 ${
-        isSelected 
-          ? 'border-violet-500 shadow-lg shadow-violet-500/20' 
+      className={`group relative cursor-pointer rounded-xl overflow-hidden border-2 transition-all duration-200 ${isSelected
+          ? 'border-violet-500 shadow-lg shadow-violet-500/20'
           : 'border-transparent hover:border-white/20'
-      }`}
+        }`}
     >
       {/* 图片区域 */}
       <div className="aspect-[3/4] relative overflow-hidden bg-gradient-to-br from-violet-500/10 to-pink-500/10">
@@ -2282,20 +2275,19 @@ function ImportCharacterCard({
             <User size={32} className="text-white/15" />
           </div>
         )}
-        
+
         {/* 选中状态勾选 */}
-        <div className={`absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center transition-all ${
-          isSelected 
-            ? 'bg-violet-500 border-2 border-white' 
+        <div className={`absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center transition-all ${isSelected
+            ? 'bg-violet-500 border-2 border-white'
             : 'bg-black/40 border border-white/30 opacity-0 group-hover:opacity-100'
-        }`}>
+          }`}>
           {isSelected && <Check size={14} className="text-white" />}
         </div>
-        
+
         {/* 悬浮遮罩 */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
       </div>
-      
+
       {/* 信息区域 */}
       <div className="p-2 bg-[#0c0c0e]">
         <h4 className="text-xs text-white font-medium truncate">{character.name}</h4>
@@ -2308,13 +2300,13 @@ function ImportCharacterCard({
 // ============ 分镜头列表视图组件 ============
 
 // 分镜头列表视图
-function ShotListView({ 
-  scenes: initialScenes, 
+function ShotListView({
+  scenes: initialScenes,
   onRefresh,
   analysisId,
-  projectCharacters 
-}: { 
-  scenes: StoryboardSceneDetail[]; 
+  projectCharacters
+}: {
+  scenes: StoryboardSceneDetail[];
   onRefresh: () => void;
   analysisId: string;
   projectCharacters: CharacterWithImages[];
@@ -2329,20 +2321,20 @@ function ShotListView({
   const [creatingInScene, setCreatingInScene] = useState<number | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ shotId: number; shotNumber: number } | null>(null);
   const [insertingAt, setInsertingAt] = useState<{ sceneId: number; position: number } | null>(null);
-  
+
   // 当外部 scenes 更新时同步到本地状态
   useEffect(() => {
     setLocalScenes(initialScenes);
   }, [initialScenes]);
-  
+
   // 局部更新单个镜头数据
   const updateLocalShot = useCallback((sceneId: number, shotId: number, updates: Partial<StoryboardShotDetail>) => {
-    setLocalScenes(prevScenes => 
+    setLocalScenes(prevScenes =>
       prevScenes.map(scene => {
         if (scene.id === sceneId) {
           return {
             ...scene,
-            shots: scene.shots.map(shot => 
+            shots: scene.shots.map(shot =>
               shot.id === shotId ? { ...shot, ...updates } : shot
             )
           };
@@ -2351,10 +2343,10 @@ function ShotListView({
       })
     );
   }, []);
-  
+
   // 局部删除镜头
   const removeLocalShot = useCallback((sceneId: number, shotId: number) => {
-    setLocalScenes(prevScenes => 
+    setLocalScenes(prevScenes =>
       prevScenes.map(scene => {
         if (scene.id === sceneId) {
           return {
@@ -2366,10 +2358,10 @@ function ShotListView({
       })
     );
   }, []);
-  
+
   // 局部添加镜头（末尾追加）
   const addLocalShot = useCallback((sceneId: number, newShot: StoryboardShotDetail) => {
-    setLocalScenes(prevScenes => 
+    setLocalScenes(prevScenes =>
       prevScenes.map(scene => {
         if (scene.id === sceneId) {
           const updatedShots = [...scene.shots, newShot].sort((a, b) => a.shot_number - b.shot_number);
@@ -2382,10 +2374,10 @@ function ShotListView({
       })
     );
   }, []);
-  
+
   // 局部插入镜头（在指定位置插入，并更新后续镜头编号）
   const insertLocalShot = useCallback((sceneId: number, newShot: StoryboardShotDetail, position: number) => {
-    setLocalScenes(prevScenes => 
+    setLocalScenes(prevScenes =>
       prevScenes.map(scene => {
         if (scene.id === sceneId) {
           // 更新后续镜头的 shot_number
@@ -2406,7 +2398,7 @@ function ShotListView({
       })
     );
   }, []);
-  
+
   // 切换场景展开状态
   const toggleScene = useCallback((sceneId: number) => {
     setExpandedScenes(prev => {
@@ -2419,11 +2411,11 @@ function ShotListView({
       return newSet;
     });
   }, []);
-  
+
   // 展开/折叠所有
   const expandAll = useCallback(() => setExpandedScenes(new Set(localScenes.map(s => s.id))), [localScenes]);
   const collapseAll = useCallback(() => setExpandedScenes(new Set()), []);
-  
+
   // 生成镜头图片 - 使用 useCallback 稳定引用
   const handleGenerateImage = useCallback(async (shotId: number) => {
     setGeneratingShots(prev => new Set(prev).add(shotId));
@@ -2453,20 +2445,20 @@ function ShotListView({
       });
     }
   }, [analysisId, localScenes, updateLocalShot]);
-  
+
   // 请求删除镜头（打开确认弹窗）
   const requestDeleteShot = useCallback((shotId: number, shotNumber: number) => {
     setDeleteConfirm({ shotId, shotNumber });
   }, []);
-  
+
   // 确认删除镜头
   const confirmDeleteShot = useCallback(async () => {
     if (!deleteConfirm) return;
-    
+
     const { shotId } = deleteConfirm;
     setDeleteConfirm(null);
     setDeletingShots(prev => new Set(prev).add(shotId));
-    
+
     try {
       const response = await api.deleteShot(analysisId, shotId);
       if (response.success) {
@@ -2489,7 +2481,7 @@ function ShotListView({
       });
     }
   }, [analysisId, deleteConfirm, localScenes, removeLocalShot]);
-  
+
   // 添加镜头
   const handleCreateShot = useCallback(async (sceneId: number) => {
     setCreatingInScene(sceneId);
@@ -2517,7 +2509,7 @@ function ShotListView({
       setCreatingInScene(null);
     }
   }, [analysisId, addLocalShot]);
-  
+
   // 在指定位置插入镜头
   const handleInsertShot = useCallback(async (sceneId: number, position: number) => {
     setInsertingAt({ sceneId, position });
@@ -2546,14 +2538,14 @@ function ShotListView({
       setInsertingAt(null);
     }
   }, [analysisId, insertLocalShot]);
-  
+
   // 处理编辑保存后的回调 - 局部更新
   const handleShotSaved = useCallback((updatedShot: StoryboardShotDetail, sceneId: number) => {
     updateLocalShot(sceneId, updatedShot.id, updatedShot);
     setEditingShot(null);
     setEditingShotSceneId(null);
   }, [updateLocalShot]);
-  
+
   return (
     <div className="space-y-4">
       {/* 操作栏 */}
@@ -2573,7 +2565,7 @@ function ShotListView({
           </button>
         </div>
       </div>
-      
+
       {/* 场景列表 */}
       <div className="space-y-3">
         {localScenes.map((scene) => (
@@ -2598,7 +2590,7 @@ function ShotListView({
           />
         ))}
       </div>
-      
+
       {/* 编辑分镜头侧边栏 */}
       <AnimatePresence>
         {editingShot && editingShotSceneId && (
@@ -2623,7 +2615,7 @@ function ShotListView({
           />
         )}
       </AnimatePresence>
-      
+
       {/* 删除确认弹窗 */}
       <AnimatePresence>
         {deleteConfirm && (
@@ -2636,7 +2628,7 @@ function ShotListView({
               className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
               onClick={() => setDeleteConfirm(null)}
             />
-            
+
             {/* 弹窗 */}
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
@@ -2648,7 +2640,7 @@ function ShotListView({
               <div className="bg-gradient-to-b from-[#1a1a1c] to-[#0f0f11] rounded-2xl border border-white/[0.08] shadow-2xl shadow-black/50 overflow-hidden">
                 {/* 头部装饰 */}
                 <div className="h-1 bg-gradient-to-r from-red-500/50 via-orange-500/50 to-red-500/50" />
-                
+
                 {/* 内容 */}
                 <div className="p-6">
                   {/* 图标 */}
@@ -2662,18 +2654,18 @@ function ShotListView({
                       <Trash2 size={28} className="text-red-400" />
                     </motion.div>
                   </div>
-                  
+
                   {/* 标题 */}
                   <h3 className="text-lg font-medium text-white text-center mb-2">
                     确认删除镜头
                   </h3>
-                  
+
                   {/* 描述 */}
                   <p className="text-white/50 text-sm text-center leading-relaxed mb-6">
                     即将删除 <span className="text-amber-400 font-medium">镜头 {deleteConfirm.shotNumber}</span>，
                     此操作将同时删除关联的图片和历史记录，且<span className="text-red-400">无法恢复</span>。
                   </p>
-                  
+
                   {/* 按钮 */}
                   <div className="flex gap-3">
                     <motion.button
@@ -2780,7 +2772,7 @@ const ShotListSceneGroup = React.memo(function ShotListSceneGroup({
           </motion.div>
         </div>
       </div>
-      
+
       {/* 场景描述 */}
       {scene.description && (
         <div className="px-4 pb-3 border-b border-white/[0.04]">
@@ -2789,7 +2781,7 @@ const ShotListSceneGroup = React.memo(function ShotListSceneGroup({
           </p>
         </div>
       )}
-      
+
       {/* 镜头列表 */}
       <AnimatePresence>
         {isExpanded && (
@@ -2809,19 +2801,19 @@ const ShotListSceneGroup = React.memo(function ShotListSceneGroup({
               <div>运动</div>
               <div className="text-center">操作</div>
             </div>
-            
+
             {/* 镜头行 */}
             <div>
               {scene.shots.map((shot, idx) => (
                 <div key={shot.id}>
                   {/* 插入按钮 - 在第一个镜头之前 */}
                   {idx === 0 && (
-                    <ShotInsertButton 
+                    <ShotInsertButton
                       onClick={() => onInsertShot(shot.shot_number)}
                       isInserting={insertingAtPosition === shot.shot_number}
                     />
                   )}
-                  
+
                   {/* 镜头行 */}
                   <div className="border-b border-white/[0.04]">
                     <ShotListRow
@@ -2834,10 +2826,10 @@ const ShotListSceneGroup = React.memo(function ShotListSceneGroup({
                       isDeleting={deletingShots.has(shot.id)}
                     />
                   </div>
-                  
+
                   {/* 插入按钮 - 在镜头之间（不在最后一个后面，因为底部有添加按钮） */}
                   {idx < scene.shots.length - 1 && (
-                    <ShotInsertButton 
+                    <ShotInsertButton
                       onClick={() => onInsertShot(shot.shot_number + 1)}
                       isInserting={insertingAtPosition === shot.shot_number + 1}
                     />
@@ -2845,10 +2837,10 @@ const ShotListSceneGroup = React.memo(function ShotListSceneGroup({
                 </div>
               ))}
             </div>
-            
+
             {/* 添加镜头按钮 */}
             <div className="p-3 border-t border-white/[0.04]">
-              <button 
+              <button
                 onClick={onCreateShot}
                 disabled={isCreating}
                 className="w-full py-2.5 text-sm text-white/40 hover:text-amber-300 bg-white/[0.02] hover:bg-amber-500/10 rounded-lg border border-dashed border-white/[0.08] hover:border-amber-500/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-wait"
@@ -2874,11 +2866,11 @@ const ShotListSceneGroup = React.memo(function ShotListSceneGroup({
 });
 
 // 插入镜头按钮组件
-const ShotInsertButton = React.memo(function ShotInsertButton({ 
-  onClick, 
-  isInserting 
-}: { 
-  onClick: () => void; 
+const ShotInsertButton = React.memo(function ShotInsertButton({
+  onClick,
+  isInserting
+}: {
+  onClick: () => void;
   isInserting: boolean;
 }) {
   return (
@@ -2932,7 +2924,7 @@ const ShotListRow = React.memo(function ShotListRow({
 }) {
   const hasImage = shot.image_url || shot.image_path;
   const imageUrl = convertToStaticPath(shot.image_path) || shot.image_url;
-  
+
   return (
     <div className="group grid grid-cols-[80px_160px_1fr_100px_100px_120px_80px] gap-4 px-4 py-3 hover:bg-white/[0.02] transition-colors items-center">
       {/* 编号 */}
@@ -2940,14 +2932,13 @@ const ShotListRow = React.memo(function ShotListRow({
         <span className="text-sm font-mono text-amber-400/80">
           {sceneId}-{shot.shot_number}
         </span>
-        <div className={`w-2 h-2 rounded-full ${
-          shot.image_status === 'completed' ? 'bg-emerald-400' :
-          shot.image_status === 'generating' ? 'bg-amber-400 animate-pulse' :
-          shot.image_status === 'error' ? 'bg-red-400' :
-          'bg-white/20'
-        }`} title={shot.image_status} />
+        <div className={`w-2 h-2 rounded-full ${shot.image_status === 'completed' ? 'bg-emerald-400' :
+            shot.image_status === 'generating' ? 'bg-amber-400 animate-pulse' :
+              shot.image_status === 'error' ? 'bg-red-400' :
+                'bg-white/20'
+          }`} title={shot.image_status} />
       </div>
-      
+
       {/* 图片缩略图 */}
       <div className="relative">
         <div className="w-28 h-16 rounded-lg overflow-hidden bg-gradient-to-br from-amber-500/5 to-orange-500/5 border border-white/[0.06]">
@@ -2970,7 +2961,7 @@ const ShotListRow = React.memo(function ShotListRow({
           </div>
         )}
       </div>
-      
+
       {/* 画面描述 */}
       <div className="min-w-0">
         <p className="text-sm text-white/70 line-clamp-2 leading-relaxed">
@@ -3007,28 +2998,28 @@ const ShotListRow = React.memo(function ShotListRow({
           </div>
         )}
       </div>
-      
+
       {/* 景别 */}
       <div>
         <span className="text-xs px-2 py-1 bg-amber-500/10 text-amber-300/80 rounded border border-amber-500/20">
           {shot.shot_type}
         </span>
       </div>
-      
+
       {/* 角度 */}
       <div>
         <span className="text-xs text-white/50">
           {shot.camera_angle}
         </span>
       </div>
-      
+
       {/* 运动 */}
       <div>
         <span className={`text-xs ${shot.camera_movement !== '静止镜头' ? 'text-cyan-300/70' : 'text-white/30'}`}>
           {shot.camera_movement}
         </span>
       </div>
-      
+
       {/* 操作 */}
       <div className="flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
         <button
@@ -3078,24 +3069,24 @@ function ShotEditSidebar({
   const [editedShot, setEditedShot] = useState(shot);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  
+
   // 添加角色状态
   const [isAddingCharacter, setIsAddingCharacter] = useState(false);
-  
+
   // 可选择的角色列表（排除已添加的）
   const availableCharacters = projectCharacters.filter(
     char => !editedShot.characters.includes(char.name)
   );
-  
+
   // 添加对白状态
   const [isAddingDialogue, setIsAddingDialogue] = useState(false);
   const [newDialogue, setNewDialogue] = useState({ type: 'dialogue', speaker: '', text: '' });
-  
+
   // 编辑对白状态
   const [editingDialogueIdx, setEditingDialogueIdx] = useState<number | null>(null);
-  
+
   const imageUrl = convertToStaticPath(shot.image_path) || shot.image_url;
-  
+
   // 添加角色
   const handleAddCharacter = (characterName: string) => {
     if (!characterName) return;
@@ -3105,7 +3096,7 @@ function ShotEditSidebar({
     }));
     setIsAddingCharacter(false);
   };
-  
+
   // 删除角色
   const handleRemoveCharacter = (idx: number) => {
     setEditedShot(prev => ({
@@ -3113,7 +3104,7 @@ function ShotEditSidebar({
       characters: prev.characters.filter((_, i) => i !== idx)
     }));
   };
-  
+
   // 添加对白
   const handleAddDialogue = () => {
     if (!newDialogue.text.trim()) return;
@@ -3128,7 +3119,7 @@ function ShotEditSidebar({
     setNewDialogue({ type: 'dialogue', speaker: '', text: '' });
     setIsAddingDialogue(false);
   };
-  
+
   // 删除对白
   const handleRemoveDialogue = (idx: number) => {
     setEditedShot(prev => ({
@@ -3136,21 +3127,21 @@ function ShotEditSidebar({
       dialogues: prev.dialogues.filter((_, i) => i !== idx)
     }));
   };
-  
+
   // 更新对白
   const handleUpdateDialogue = (idx: number, field: string, value: string) => {
     setEditedShot(prev => ({
       ...prev,
-      dialogues: prev.dialogues.map((d, i) => 
+      dialogues: prev.dialogues.map((d, i) =>
         i === idx ? { ...d, [field]: value } : d
       )
     }));
   };
-  
+
   const handleSave = async () => {
     setIsSaving(true);
     setSaveError(null);
-    
+
     try {
       const response = await api.updateShot(analysisId, shot.id, {
         shot_type: editedShot.shot_type,
@@ -3166,7 +3157,7 @@ function ShotEditSidebar({
           text: d.text,
         })),
       });
-      
+
       if (response.success) {
         // 传递更新后的数据进行局部刷新
         onSave(editedShot);
@@ -3180,7 +3171,7 @@ function ShotEditSidebar({
       setIsSaving(false);
     }
   };
-  
+
   return (
     <>
       {/* 遮罩层 */}
@@ -3191,7 +3182,7 @@ function ShotEditSidebar({
         className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40"
         onClick={onClose}
       />
-      
+
       {/* 侧边栏 */}
       <motion.div
         initial={{ x: '100%' }}
@@ -3218,7 +3209,7 @@ function ShotEditSidebar({
             <X size={18} />
           </button>
         </div>
-        
+
         {/* 内容区 */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* 图片预览 */}
@@ -3242,7 +3233,7 @@ function ShotEditSidebar({
               )}
             </div>
           </div>
-          
+
           {/* 景别和角度 */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -3275,7 +3266,7 @@ function ShotEditSidebar({
               </select>
             </div>
           </div>
-          
+
           {/* 镜头运动 */}
           <div className="space-y-2">
             <label className="text-xs text-white/50 uppercase tracking-wider">镜头运动</label>
@@ -3293,7 +3284,7 @@ function ShotEditSidebar({
               <option value="升降镜头" className="bg-[#1a1a1e]">升降镜头</option>
             </select>
           </div>
-          
+
           {/* 画面描述 */}
           <div className="space-y-2">
             <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
@@ -3308,7 +3299,7 @@ function ShotEditSidebar({
               placeholder="描述画面内容..."
             />
           </div>
-          
+
           {/* 图片提示词 */}
           <div className="space-y-2">
             <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
@@ -3323,7 +3314,7 @@ function ShotEditSidebar({
               placeholder="用于AI生成图片的提示词..."
             />
           </div>
-          
+
           {/* 出镜角色 */}
           <div className="space-y-2">
             <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
@@ -3337,7 +3328,7 @@ function ShotEditSidebar({
                   className="text-xs px-2.5 py-1.5 bg-cyan-500/10 text-cyan-300/80 rounded-lg border border-cyan-500/20 flex items-center gap-1.5 group"
                 >
                   {char}
-                  <button 
+                  <button
                     onClick={() => handleRemoveCharacter(idx)}
                     className="hover:text-red-400 transition-colors cursor-pointer opacity-60 group-hover:opacity-100"
                   >
@@ -3345,7 +3336,7 @@ function ShotEditSidebar({
                   </button>
                 </span>
               ))}
-              
+
               {isAddingCharacter ? (
                 <div className="flex items-center gap-1.5">
                   {availableCharacters.length > 0 ? (
@@ -3378,7 +3369,7 @@ function ShotEditSidebar({
                   </button>
                 </div>
               ) : (
-                <button 
+                <button
                   onClick={() => setIsAddingCharacter(true)}
                   disabled={availableCharacters.length === 0}
                   className="text-xs px-2.5 py-1.5 text-white/40 hover:text-cyan-300 bg-white/[0.03] hover:bg-cyan-500/10 rounded-lg border border-dashed border-white/[0.1] hover:border-cyan-500/30 flex items-center gap-1 cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-white/40 disabled:hover:bg-white/[0.03] disabled:hover:border-white/[0.1]"
@@ -3390,7 +3381,7 @@ function ShotEditSidebar({
               )}
             </div>
           </div>
-          
+
           {/* 对白列表 */}
           <div className="space-y-2">
             <label className="text-xs text-white/50 uppercase tracking-wider flex items-center gap-2">
@@ -3454,30 +3445,30 @@ function ShotEditSidebar({
                   ) : (
                     // 显示模式
                     <div className="flex items-start gap-2">
-                      <div 
+                      <div
                         className="flex-1 cursor-pointer"
                         onClick={() => setEditingDialogueIdx(idx)}
                       >
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-xs text-violet-300/80 font-medium">{dialogue.speaker || '未知'}</span>
                           <span className="text-[10px] px-1.5 py-0.5 bg-violet-500/10 text-violet-300/50 rounded border border-violet-500/20">
-                            {dialogue.type === 'dialogue' ? '对话' : 
-                             dialogue.type === 'narration' ? '旁白' : 
-                             dialogue.type === 'inner' ? '内心' : 
-                             dialogue.type === 'off_screen' ? '画外音' : dialogue.type}
+                            {dialogue.type === 'dialogue' ? '对话' :
+                              dialogue.type === 'narration' ? '旁白' :
+                                dialogue.type === 'inner' ? '内心' :
+                                  dialogue.type === 'off_screen' ? '画外音' : dialogue.type}
                           </span>
                         </div>
                         <p className="text-sm text-white/60 leading-relaxed">{dialogue.text}</p>
                       </div>
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button 
+                        <button
                           onClick={() => setEditingDialogueIdx(idx)}
                           className="p-1.5 hover:bg-white/10 rounded-lg text-white/30 hover:text-white cursor-pointer"
                           title="编辑"
                         >
                           <Edit3 size={12} />
                         </button>
-                        <button 
+                        <button
                           onClick={() => handleRemoveDialogue(idx)}
                           className="p-1.5 hover:bg-red-500/10 rounded-lg text-white/30 hover:text-red-400 cursor-pointer"
                           title="删除"
@@ -3489,7 +3480,7 @@ function ShotEditSidebar({
                   )}
                 </div>
               ))}
-              
+
               {/* 添加对白表单 */}
               {isAddingDialogue ? (
                 <div className="p-3 bg-violet-500/5 rounded-lg border border-violet-500/20 space-y-3">
@@ -3555,7 +3546,7 @@ function ShotEditSidebar({
                   </div>
                 </div>
               ) : (
-                <button 
+                <button
                   onClick={() => setIsAddingDialogue(true)}
                   className="w-full py-2.5 text-xs text-white/40 hover:text-violet-300 bg-white/[0.02] hover:bg-violet-500/10 rounded-lg border border-dashed border-white/[0.08] hover:border-violet-500/30 flex items-center justify-center gap-1 cursor-pointer transition-all"
                 >
@@ -3566,7 +3557,7 @@ function ShotEditSidebar({
             </div>
           </div>
         </div>
-        
+
         {/* 底部操作 */}
         <div className="p-5 border-t border-white/[0.06] flex gap-3">
           <button

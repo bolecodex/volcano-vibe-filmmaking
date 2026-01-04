@@ -12,9 +12,9 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Play, Loader2, Clapperboard, MapPin, Clock, Cloud, Camera, MessageSquare, User, Eye, MonitorPlay, Terminal, ChevronDown, ChevronUp, Trash2, List, AlignLeft, Sparkles, Palette, Users, Film, Tag } from 'lucide-react';
 import { api } from '@/services/api';
-import type { 
-  ExecutionRecordDetail, 
-  NovelAnalysisResult 
+import type {
+  ExecutionRecordDetail,
+  NovelAnalysisResult
 } from '@/types/novelAnalyzer';
 
 // ========== 流式内容项类型 ==========
@@ -72,16 +72,16 @@ export default function ExecutionDetailPage() {
   const { executionId } = useParams<{ executionId: string }>();
   const [searchParams] = useSearchParams();
   const taskIdFromUrl = searchParams.get('taskId');
-  
+
   // 状态
   const [detail, setDetail] = useState<ExecutionRecordDetail | null>(null);
   const [liveResult, setLiveResult] = useState<NovelAnalysisResult | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>('');
-  
+
   // 错误状态
   const [importError, setImportError] = useState<string>('');
-  
+
   // 流式输出状态
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(taskIdFromUrl);
@@ -90,30 +90,36 @@ export default function ExecutionDetailPage() {
   const [progress, setProgress] = useState(0);
   const [isCompleted, setIsCompleted] = useState(false);
   const [storyTitle, setStoryTitle] = useState<string>('');
-  
+
   // 日志面板状态
   const [logs, setLogs] = useState<LogItem[]>([]);
   const [isLogPanelExpanded, setIsLogPanelExpanded] = useState(true);
   const [logDisplayMode, setLogDisplayMode] = useState<'concat' | 'list'>('concat');
   const logIdCounter = useRef(0);
   const logScrollRef = useRef<HTMLDivElement>(null);
-  
+
   // 拼接后的日志文本
   const concatenatedLogText = logs.map(log => log.message).join('');
-  
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
-  
+
   // 已添加的内容追踪
   const addedItems = useRef<Set<string>>(new Set());
+
+  // 跟踪最后一次成功加载的 ID，避免返回时重复初始化
+  const lastLoadedIdRef = useRef<string | null>(null);
+
+  // 追踪 Live Mode 是否已完成（用于返回页面时保留数据）
+  const liveCompletedRef = useRef<boolean>(false);
 
   // 添加流式内容项
   const addStreamItem = useCallback((item: StreamItem) => {
     if (addedItems.current.has(item.id)) return;
     addedItems.current.add(item.id);
-    
+
     setStreamItems(prev => [...prev, item]);
-    
+
     // 自动滚动
     setTimeout(() => {
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -148,7 +154,7 @@ export default function ExecutionDetailPage() {
       timestamp: new Date()
     };
     setLogs(prev => [...prev, newLog]);
-    
+
     // 自动滚动到底部
     setTimeout(() => {
       logScrollRef.current?.scrollTo({ top: logScrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -166,12 +172,12 @@ export default function ExecutionDetailPage() {
     // 获取 analysis_id：优先使用 liveResult.task_id（UUID 格式），然后是 executionId
     // 注意：liveResult.task_id 是 NovelAnalyzerOrchestrator 生成的 UUID，而不是任务管理器的 task_id
     const analysisId = liveResult?.task_id || executionId;
-    
+
     if (!analysisId) {
       setImportError('无法获取分析ID，请等待分析完成后重试');
       return;
     }
-    
+
     // 直接跳转到主体列表页面
     navigate(`/entities?id=${analysisId}`);
   }, [liveResult?.task_id, executionId, navigate]);
@@ -183,12 +189,12 @@ export default function ExecutionDetailPage() {
       if (existingIndex >= 0) {
         const updated = [...prev];
         updated[existingIndex] = { ...updated[existingIndex], ...updates };
-        
+
         // Deep merge data if both exist
         if (prev[existingIndex].data && updates.data) {
-           updated[existingIndex].data = { ...prev[existingIndex].data, ...updates.data };
+          updated[existingIndex].data = { ...prev[existingIndex].data, ...updates.data };
         }
-        
+
         return updated;
       }
       return prev;
@@ -199,44 +205,44 @@ export default function ExecutionDetailPage() {
   const buildStreamItemsFromCheckpoint = useCallback((checkpointData: ExecutionRecordDetail) => {
     const items: StreamItem[] = [];
     const phaseResults = checkpointData.phase_results as Record<string, any> || {};
-    
+
     console.log('[DEBUG] Building from checkpoint:', phaseResults);
-    
+
     // Phase 1: 风格和梗概 (Merged into style-overview)
     const phase1 = phaseResults.phase1 || {};
     const highlightData = phase1.phase1_highlight || {};
     const styleData = phase1.phase1_style || {};
-    
+
     // 梗概数据
     const synopsis = highlightData.analysis?.synopsis || highlightData.synopsis;
     // 风格数据
     const styleResult = styleData.result || styleData.style_prompt || {};
-    
+
     if (synopsis || styleResult.base_style) {
-       items.push({ id: 'style-title', type: 'section-title', content: '美术风格' });
-       
-       items.push({
-         id: 'style-overview-card',
-         type: 'style-overview',
-         content: '风格概览',
-         data: {
-           synopsis: synopsis,
-           style: styleResult,
-           analysis: styleData.analysis || styleResult.analysis_data || {}
-         }
-       });
+      items.push({ id: 'style-title', type: 'section-title', content: '美术风格' });
+
+      items.push({
+        id: 'style-overview-card',
+        type: 'style-overview',
+        content: '风格概览',
+        data: {
+          synopsis: synopsis,
+          style: styleResult,
+          analysis: styleData.analysis || styleResult.analysis_data || {}
+        }
+      });
     }
-    
+
     // Phase 2: 实体 (Merged into entity-grid)
     const phase2 = phaseResults.phase2 || {};
     const entityData = phase2.phase2_entity || {};
-    
+
     const characters = entityData.characters || entityData.characters_json?.data || [];
     const scenes = entityData.scenes || entityData.scenes_json?.data || [];
-    
+
     if (characters.length > 0 || scenes.length > 0) {
       items.push({ id: 'entity-title', type: 'section-title', content: '主体列表' });
-      
+
       items.push({
         id: 'entity-grid-card',
         type: 'entity-grid',
@@ -247,18 +253,18 @@ export default function ExecutionDetailPage() {
         }
       });
     }
-    
+
     // Phase 4: 分镜
     const phase4 = phaseResults.phase4 || {};
     const storyboardData = phase4.phase4_storyboard || {};
     if (storyboardData.success && storyboardData.storyboard) {
       items.push({ id: 'storyboard-title', type: 'section-title', content: '分镜剧本' });
-      
+
       // 获取场景列表
       const storyboardScenes = storyboardData.storyboard.storyboard?.scenes || storyboardData.storyboard.scenes || [];
       const sceneCount = storyboardScenes.length;
       items.push({ id: 'storyboard-info', type: 'list-item', content: `已生成 ${sceneCount} 个场景的分镜` });
-      
+
       // 使用新的场景卡片类型
       storyboardScenes.forEach((scene: any, sceneIdx: number) => {
         const sceneName = scene.sceneName || scene.name || `场景${scene.sceneId || sceneIdx + 1}`;
@@ -270,7 +276,7 @@ export default function ExecutionDetailPage() {
         });
       });
     }
-    
+
     return items;
   }, []);
 
@@ -279,31 +285,31 @@ export default function ExecutionDetailPage() {
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
     }
-    
+
     console.log('[SSE] Subscribing to task:', taskId);
     setIsLiveMode(true);
     setActiveTaskId(taskId);
-    
+
     const eventSource = api.subscribeNovelAnalysisProgress(taskId, {
       onProgress: (data) => {
         setProgress(data.progress);
         setCurrentStep(data.current_step);
-        
+
         const step = data.current_step.toLowerCase();
-        
+
         // Phase 1 开始
         if ((step.includes('phase1') || step.includes('风格') || step.includes('梗概')) && !addedItems.current.has('style-title')) {
           addStreamItem({ id: 'style-title', type: 'section-title', content: '美术风格' });
           addStreamItem({ id: 'style-progress', type: 'progress', content: '正在分析风格和梗概...' });
         }
-        
+
         // Phase 2 开始
         if ((step.includes('phase2') || step.includes('实体') || step.includes('角色')) && !addedItems.current.has('entity-title')) {
           removeProgressItem('style-progress');
           addStreamItem({ id: 'entity-title', type: 'section-title', content: '主体列表' });
           addStreamItem({ id: 'entity-progress', type: 'progress', content: '正在提取角色和场景...' });
         }
-        
+
         // Phase 4 开始
         if (step.includes('phase4') || step.includes('分镜')) {
           removeProgressItem('entity-progress');
@@ -313,13 +319,13 @@ export default function ExecutionDetailPage() {
           }
         }
       },
-      
+
       onLog: (message, level) => {
         console.log(`[LOG:${level}]`, message);
-        
+
         // 添加到日志列表
         addLog(message, level || 'info');
-        
+
         // 解析日志中的有用信息
         if (message.includes('📤 推送 synopsis:')) {
           const match = message.match(/推送 synopsis: (.+)/);
@@ -328,91 +334,91 @@ export default function ExecutionDetailPage() {
           }
         }
       },
-      
+
       onPhaseStart: (phase, message) => {
         console.log('[PHASE_START]', phase, message);
-        
+
         if (phase === 'phase1' && !addedItems.current.has('style-title')) {
           addStreamItem({ id: 'style-title', type: 'section-title', content: '美术风格' });
           addStreamItem({ id: 'style-progress', type: 'progress', content: message || '正在分析风格和梗概...' });
         }
-        
+
         if (phase === 'phase2' && !addedItems.current.has('entity-title')) {
           removeProgressItem('style-progress');
           addStreamItem({ id: 'entity-title', type: 'section-title', content: '主体列表' });
           addStreamItem({ id: 'entity-progress', type: 'progress', content: message || '正在提取角色和场景...' });
         }
-        
+
         if (phase === 'phase4' && !addedItems.current.has('storyboard-title')) {
           removeProgressItem('entity-progress');
           addStreamItem({ id: 'storyboard-title', type: 'section-title', content: '分镜剧本' });
           addStreamItem({ id: 'storyboard-progress', type: 'progress', content: message || '正在生成分镜...' });
         }
       },
-      
+
       onPhaseResult: (phase, result) => {
         console.log('[PHASE_RESULT]', phase, result);
-        
+
         // 处理梗概结果
         if (phase === 'synopsis') {
           // 确保标题存在
           if (!addedItems.current.has('style-title')) {
-             addStreamItem({ id: 'style-title', type: 'section-title', content: '美术风格' });
+            addStreamItem({ id: 'style-title', type: 'section-title', content: '美术风格' });
           }
 
           removeProgressItem('style-progress');
-          
+
           if (result.title) {
             setStoryTitle(result.title);
           }
-          
+
           // 更新或创建风格概览卡片
           const cardId = 'style-overview-card';
           if (!addedItems.current.has(cardId)) {
-             addStreamItem({ 
-                id: cardId, 
-                type: 'style-overview', 
-                content: '风格概览',
-                data: { synopsis: result }
-             });
+            addStreamItem({
+              id: cardId,
+              type: 'style-overview',
+              content: '风格概览',
+              data: { synopsis: result }
+            });
           } else {
-             updateStreamItem(cardId, { 
-                data: { synopsis: result } 
-             });
+            updateStreamItem(cardId, {
+              data: { synopsis: result }
+            });
           }
         }
-        
+
         // 处理风格结果
         if (phase === 'style') {
           removeProgressItem('style-progress');
-          
+
           // 更新或创建风格概览卡片
           const cardId = 'style-overview-card';
           if (!addedItems.current.has(cardId)) {
-             // 如果没有梗概，先创建标题
-             if (!addedItems.current.has('style-title')) {
-                 addStreamItem({ id: 'style-title', type: 'section-title', content: '美术风格' });
-             }
-             addStreamItem({ 
-                id: cardId, 
-                type: 'style-overview', 
-                content: '风格概览',
-                data: { style: result }
-             });
+            // 如果没有梗概，先创建标题
+            if (!addedItems.current.has('style-title')) {
+              addStreamItem({ id: 'style-title', type: 'section-title', content: '美术风格' });
+            }
+            addStreamItem({
+              id: cardId,
+              type: 'style-overview',
+              content: '风格概览',
+              data: { style: result }
+            });
           } else {
-             updateStreamItem(cardId, { 
-                data: { style: result } 
-             });
+            updateStreamItem(cardId, {
+              data: { style: result }
+            });
           }
         }
-        
+
         // 处理实体结果
         if (phase === 'entities') {
           removeProgressItem('entity-progress');
-          
+
           // 确保标题存在
           if (!addedItems.current.has('entity-title')) {
-              addStreamItem({ id: 'entity-title', type: 'section-title', content: '主体列表' });
+            addStreamItem({ id: 'entity-title', type: 'section-title', content: '主体列表' });
           }
 
           const cardId = 'entity-grid-card';
@@ -427,15 +433,15 @@ export default function ExecutionDetailPage() {
               }
             });
           } else {
-             updateStreamItem(cardId, {
-               data: {
-                 characters: result.characters || [],
-                 scenes: result.scenes || []
-               }
-             });
+            updateStreamItem(cardId, {
+              data: {
+                characters: result.characters || [],
+                scenes: result.scenes || []
+              }
+            });
           }
         }
-        
+
         // 处理分镜结果
         if (phase === 'storyboard') {
           removeProgressItem('storyboard-progress');
@@ -443,12 +449,12 @@ export default function ExecutionDetailPage() {
             // 获取场景列表
             const storyboardScenes = result.storyboard.storyboard?.scenes || result.storyboard.scenes || [];
             const sceneCount = storyboardScenes.length;
-            
+
             // 添加场景数量信息
             if (!addedItems.current.has('storyboard-info')) {
               addStreamItem({ id: 'storyboard-info', type: 'list-item', content: `已生成 ${sceneCount} 个场景的分镜` });
             }
-            
+
             // 添加每个场景卡片
             storyboardScenes.forEach((scene: any, sceneIdx: number) => {
               const cardId = `storyboard-scene-card-${sceneIdx}`;
@@ -465,42 +471,64 @@ export default function ExecutionDetailPage() {
           }
         }
       },
-      
+
       onComplete: (result) => {
         console.log('[COMPLETE]', result);
         removeProgressItem('style-progress');
         removeProgressItem('entity-progress');
         removeProgressItem('storyboard-progress');
-        
+
         setLiveResult(result);
         setIsLiveMode(false);
         setIsCompleted(true);
-        
+        liveCompletedRef.current = true;
+
         if (result.synopsis?.title) {
           setStoryTitle(result.synopsis.title);
         }
+
+        // Live Mode 完成后，将 URL 替换为带有 task_id 的路径
+        // 这样从其他页面返回时可以通过 executionId 正确加载数据
+        if (result.task_id) {
+          navigate(`/execution/${result.task_id}`, { replace: true });
+          lastLoadedIdRef.current = result.task_id;
+        }
       },
-      
+
       onError: (err) => {
         console.error('[ERROR]', err);
         setError(err);
         setIsLiveMode(false);
       }
     });
-    
+
     eventSourceRef.current = eventSource;
   }, [addStreamItem, removeProgressItem, addLog]);
 
   // 初始化：检查任务状态并决定模式
   useEffect(() => {
     const initialize = async () => {
+      // 如果 ID 没有变化且已经成功加载过数据，则跳过初始化
+      // 这样在从其他页面返回时可以保留已有的数据
+      if (executionId && lastLoadedIdRef.current === executionId && addedItems.current.size > 0) {
+        console.log('[INIT] Skipping initialization, data already loaded for:', executionId);
+        return;
+      }
+
+      // 针对 Live Mode 完成后返回的场景：
+      // 如果任务已完成且有已展示的数据，跳过初始化以保留数据
+      if (!executionId && !taskIdFromUrl && liveCompletedRef.current && addedItems.current.size > 0) {
+        console.log('[INIT] Skipping initialization, live mode data preserved');
+        return;
+      }
+
       setIsLoading(true);
       setError('');
       addedItems.current.clear();
       setStreamItems([]);
       setLogs([]);
       logIdCounter.current = 0;
-      
+
       try {
         // 如果有 taskId 参数，直接进入 live mode
         if (taskIdFromUrl) {
@@ -509,16 +537,16 @@ export default function ExecutionDetailPage() {
           subscribeToTask(taskIdFromUrl);
           return;
         }
-        
+
         // 如果有 executionId，先加载检查点详情
         if (executionId) {
           console.log('[INIT] Loading checkpoint:', executionId);
           const response = await api.getCheckpointDetail(executionId);
-          
+
           if (response.success && response.data) {
             const checkpointData = response.data;
             setDetail(checkpointData);
-            
+
             // 设置故事标题
             const synopsis = (checkpointData.phase_results as any)?.phase1?.phase1_highlight?.analysis?.synopsis;
             if (synopsis?.title) {
@@ -526,12 +554,12 @@ export default function ExecutionDetailPage() {
             } else if (checkpointData.story_title) {
               setStoryTitle(checkpointData.story_title);
             }
-            
+
             // 检查任务是否仍在运行（通过 current_phase 判断）
-            const isRunning = checkpointData.current_phase && 
-                             checkpointData.current_phase !== 'completed' && 
-                             checkpointData.current_phase !== 'failed';
-            
+            const isRunning = checkpointData.current_phase &&
+              checkpointData.current_phase !== 'completed' &&
+              checkpointData.current_phase !== 'failed';
+
             if (isRunning) {
               console.log('[INIT] Task still running, checking for active task...');
               // 尝试获取运行中的任务
@@ -554,7 +582,7 @@ export default function ExecutionDetailPage() {
                 console.log('[INIT] No running task found');
               }
             }
-            
+
             // 任务已完成，直接显示结果
             setIsCompleted(checkpointData.is_completed);
             const items = buildStreamItemsFromCheckpoint(checkpointData);
@@ -562,6 +590,8 @@ export default function ExecutionDetailPage() {
             items.forEach(item => {
               addedItems.current.add(item.id);
             });
+            // 标记为已成功加载
+            lastLoadedIdRef.current = executionId;
           } else {
             setError(response.message || '加载失败');
           }
@@ -573,9 +603,9 @@ export default function ExecutionDetailPage() {
         setIsLoading(false);
       }
     };
-    
+
     initialize();
-    
+
     return () => {
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
@@ -682,7 +712,7 @@ export default function ExecutionDetailPage() {
                   )}
                 </div>
                 <p className="text-white/40 text-xs mt-1 flex items-center gap-2">
-                  {isLiveMode 
+                  {isLiveMode
                     ? (
                       <>
                         <Sparkles size={12} className="text-violet-400" />
@@ -722,31 +752,31 @@ export default function ExecutionDetailPage() {
                     <div className="flex-1 h-px bg-gradient-to-r from-violet-500/20 via-fuchsia-500/10 to-transparent" />
                   </div>
                 )}
-                
+
                 {item.type === 'list-item' && (
                   <div className="flex items-start gap-3 mb-4 text-white/70 text-[15px] leading-relaxed pl-4">
                     <span className="w-1.5 h-1.5 rounded-full bg-violet-400/60 mt-2 flex-shrink-0" />
                     <span>{item.content}</span>
                   </div>
                 )}
-                
+
                 {item.type === 'text' && (
                   <p className="text-white/60 text-[15px] leading-[1.85] mb-5 pl-6">
                     {item.content}
                   </p>
                 )}
-                
+
                 {item.type === 'image' && item.imageUrl && (
                   <div className="mb-5 pl-6">
                     <p className="text-white/40 text-sm mb-3">{item.content}</p>
-                    <img 
-                      src={item.imageUrl} 
+                    <img
+                      src={item.imageUrl}
                       alt={item.content}
                       className="w-32 h-32 object-cover rounded-xl border border-white/10"
                     />
                   </div>
                 )}
-                
+
                 {item.type === 'progress' && (
                   <div className="flex items-center gap-3 mb-4 pl-6">
                     <motion.div
@@ -766,7 +796,7 @@ export default function ExecutionDetailPage() {
                       <div className="lg:col-span-2 space-y-5">
                         {/* 故事梗概部分 */}
                         {item.data.synopsis && (
-                          <motion.div 
+                          <motion.div
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             className="relative group"
@@ -794,7 +824,7 @@ export default function ExecutionDetailPage() {
                                   </div>
                                 </div>
                               </div>
-                              
+
                               {item.data.synopsis.summary && (
                                 <p className="text-white/60 text-sm leading-relaxed">
                                   {item.data.synopsis.summary}
@@ -806,7 +836,7 @@ export default function ExecutionDetailPage() {
 
                         {/* 风格描述部分 */}
                         {item.data.style && (
-                          <motion.div 
+                          <motion.div
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.1 }}
@@ -825,7 +855,7 @@ export default function ExecutionDetailPage() {
                                   </div>
                                 </div>
                               </div>
-                              
+
                               {item.data.style.style_keywords && item.data.style.style_keywords.length > 0 && (
                                 <div className="flex flex-wrap gap-2 mb-4">
                                   {item.data.style.style_keywords.map((kw: string, idx: number) => (
@@ -835,7 +865,7 @@ export default function ExecutionDetailPage() {
                                   ))}
                                 </div>
                               )}
-                              
+
                               {(item.data.style.detailed_prompt || item.data.style.detailed_description || item.data.style.matched_style_description) && (
                                 <div className="text-white/50 text-xs leading-relaxed p-4 bg-black/20 rounded-xl border border-white/[0.04] font-mono">
                                   {item.data.style.detailed_prompt || item.data.style.detailed_description || item.data.style.matched_style_description}
@@ -849,7 +879,7 @@ export default function ExecutionDetailPage() {
                       {/* 右侧：参考图 */}
                       <div className="lg:col-span-1">
                         {item.data.style?.matched_style_image ? (
-                          <motion.div 
+                          <motion.div
                             initial={{ opacity: 0, scale: 0.95 }}
                             animate={{ opacity: 1, scale: 1 }}
                             transition={{ delay: 0.2 }}
@@ -858,8 +888,8 @@ export default function ExecutionDetailPage() {
                             <div className="relative group rounded-2xl overflow-hidden">
                               <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-violet-500/30 to-fuchsia-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                               <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-black/20">
-                                <img 
-                                  src={item.data.style.matched_style_image} 
+                                <img
+                                  src={item.data.style.matched_style_image}
                                   alt="风格参考"
                                   className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-105"
                                 />
@@ -900,9 +930,9 @@ export default function ExecutionDetailPage() {
                             const desc = char.elementCtx?.prompt || char.prompt || char.description || char.elementCtx?.tone || char.tone || '';
                             const gender = char.elementCtx?.gender || char.gender;
                             const age = char.elementCtx?.ageGroup || char.age_group;
-                            
+
                             return (
-                              <motion.div 
+                              <motion.div
                                 key={idx}
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
@@ -956,9 +986,9 @@ export default function ExecutionDetailPage() {
                             const name = scene.elementCtx?.name || scene.name || '未知场景';
                             const desc = scene.elementCtx?.prompt || scene.prompt || scene.description || '';
                             const style = scene.elementCtx?.style || scene.style;
-                            
+
                             return (
-                              <motion.div 
+                              <motion.div
                                 key={idx}
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
@@ -990,7 +1020,7 @@ export default function ExecutionDetailPage() {
 
                 {/* 分镜场景卡片 */}
                 {item.type === 'storyboard-scene' && item.sceneData && (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="mt-6 mb-8 group relative"
@@ -1009,7 +1039,7 @@ export default function ExecutionDetailPage() {
                                 {item.content}
                               </h3>
                             </div>
-                            
+
                             <div className="flex flex-wrap items-center gap-3 text-xs text-white/50 mt-3">
                               {item.sceneData.timeOfDay && (
                                 <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/[0.03] border border-white/[0.04]">
@@ -1032,7 +1062,7 @@ export default function ExecutionDetailPage() {
                             </div>
                           </div>
                         </div>
-                        
+
                         {item.sceneData.description && (
                           <p className="mt-4 text-sm text-white/60 leading-relaxed">
                             {item.sceneData.description}
@@ -1043,7 +1073,7 @@ export default function ExecutionDetailPage() {
                       {/* 镜头列表 */}
                       <div className="p-5 space-y-5 bg-black/20">
                         {item.sceneData.shots?.map((shot: any, shotIdx: number) => (
-                          <motion.div 
+                          <motion.div
                             key={shotIdx}
                             initial={{ opacity: 0, x: -10 }}
                             animate={{ opacity: 1, x: 0 }}
@@ -1155,7 +1185,7 @@ export default function ExecutionDetailPage() {
             className="flex-shrink-0 border-t border-white/[0.06] bg-black/40 backdrop-blur-xl overflow-hidden relative z-10"
           >
             {/* 日志面板头部 */}
-            <div 
+            <div
               className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
               onClick={() => setIsLogPanelExpanded(!isLogPanelExpanded)}
             >
@@ -1214,7 +1244,7 @@ export default function ExecutionDetailPage() {
 
             {/* 日志内容区 */}
             {isLogPanelExpanded && (
-              <div 
+              <div
                 ref={logScrollRef}
                 className="h-36 overflow-y-auto px-5 pb-4 font-mono text-xs custom-scrollbar"
               >
@@ -1226,33 +1256,32 @@ export default function ExecutionDetailPage() {
                   /* 拼接模式 - 所有日志合并展示 */
                   <div className="text-white/60 leading-relaxed whitespace-pre-wrap break-all">
                     {concatenatedLogText}
-                    <motion.span 
+                    <motion.span
                       animate={{ opacity: [1, 0] }}
                       transition={{ duration: 0.8, repeat: Infinity }}
-                      className="inline-block w-2 h-4 bg-emerald-400/80 ml-0.5 align-middle rounded-sm" 
+                      className="inline-block w-2 h-4 bg-emerald-400/80 ml-0.5 align-middle rounded-sm"
                     />
                   </div>
                 ) : (
                   /* 列表模式 - 每条日志单独展示 */
                   <div className="space-y-1">
                     {logs.map((log) => (
-                      <div 
-                        key={log.id} 
+                      <div
+                        key={log.id}
                         className="flex items-start gap-3 py-1 hover:bg-white/[0.02] px-2 -mx-2 rounded-md transition-colors"
                       >
                         <span className="text-white/20 flex-shrink-0 w-14 text-right">
-                          {log.timestamp.toLocaleTimeString('zh-CN', { 
-                            hour: '2-digit', 
-                            minute: '2-digit', 
-                            second: '2-digit' 
+                          {log.timestamp.toLocaleTimeString('zh-CN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit'
                           })}
                         </span>
-                        <span className={`flex-shrink-0 w-10 font-medium ${
-                          log.level === 'error' ? 'text-red-400' :
+                        <span className={`flex-shrink-0 w-10 font-medium ${log.level === 'error' ? 'text-red-400' :
                           log.level === 'warning' || log.level === 'warn' ? 'text-amber-400' :
-                          log.level === 'success' ? 'text-emerald-400' :
-                          'text-violet-400/70'
-                        }`}>
+                            log.level === 'success' ? 'text-emerald-400' :
+                              'text-violet-400/70'
+                          }`}>
                           [{log.level.toUpperCase().slice(0, 4)}]
                         </span>
                         <span className="text-white/60 break-all leading-relaxed">
@@ -1278,7 +1307,7 @@ export default function ExecutionDetailPage() {
               <div className="flex items-center gap-8 text-xs">
                 <div className="flex items-center gap-2.5">
                   <span className="text-white/30 font-medium">模型</span>
-                  <select 
+                  <select
                     disabled={isLiveMode}
                     className="bg-white/[0.03] text-white/70 outline-none cursor-pointer disabled:opacity-40 px-3 py-1.5 rounded-lg border border-white/[0.06] hover:border-white/[0.12] transition-colors appearance-none pr-8"
                     style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23ffffff40'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 0.5rem center", backgroundSize: "1rem" }}
@@ -1288,7 +1317,7 @@ export default function ExecutionDetailPage() {
                 </div>
                 <div className="flex items-center gap-2.5">
                   <span className="text-white/30 font-medium">画面比例</span>
-                  <select 
+                  <select
                     disabled={isLiveMode}
                     className="bg-white/[0.03] text-white/70 outline-none cursor-pointer disabled:opacity-40 px-3 py-1.5 rounded-lg border border-white/[0.06] hover:border-white/[0.12] transition-colors appearance-none pr-8"
                     style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23ffffff40'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 0.5rem center", backgroundSize: "1rem" }}
