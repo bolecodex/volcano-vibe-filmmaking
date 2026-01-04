@@ -851,7 +851,7 @@ export default function ExecutionDetailPage() {
                                 <div>
                                   <div className="text-xs text-white/40 mb-0.5">基础画风</div>
                                   <div className="text-base font-semibold text-white">
-                                    {item.data.style.base_style || item.data.style.matched_style_name || '未指定'}
+                                    {item.data.style.matched_style_name || '未指定'}
                                   </div>
                                 </div>
                               </div>

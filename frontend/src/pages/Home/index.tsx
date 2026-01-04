@@ -164,18 +164,18 @@ export default function HomePage() {
       return sortOrder === 'asc' ? -comparison : comparison;
     });
 
-  // 打开执行记录详情
+  // 打开执行记录详情（跳转到新的统一工作台页面）
   const handleOpenExecution = (execution: ExecutionRecordSummary) => {
-    navigate(`/execution/${execution.execution_id}`);
+    navigate(`/project/${execution.execution_id}`);
   };
 
-  // 恢复执行
+  // 恢复执行（跳转到新的统一工作台页面）
   const handleResumeExecution = async (e: React.MouseEvent, execution: ExecutionRecordSummary) => {
     e.stopPropagation();
     try {
       const response = await api.resumeCheckpoint({ execution_id: execution.execution_id });
       if (response.success && response.task_id) {
-        navigate(`/novel-analyzer?task_id=${response.task_id}`);
+        navigate(`/project/live?taskId=${response.task_id}`);
       } else {
         alert(response.message || '恢复失败');
       }
