@@ -137,15 +137,20 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
                                 }}
                                 placeholder="在此输入或粘贴小说内容..."
                                 disabled={isCreating}
-                                className="w-full h-64 px-4 py-4 pb-12 bg-[#242428] rounded-xl resize-none
+                                className="w-full h-64 px-4 py-4 pb-14 bg-[#242428] rounded-xl resize-none
                           text-gray-200 text-sm leading-relaxed placeholder:text-gray-600
                           border border-white/[0.06] focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/20
                           transition-all outline-none custom-scrollbar
                           disabled:opacity-50 disabled:cursor-not-allowed"
                             />
 
-                            {/* 左下角上传按钮 */}
-                            <div className="absolute left-3 bottom-3">
+                            {/* 底部渐变遮罩 - 让文案滑动到底部时隐藏 */}
+                            <div className="absolute left-[1px] right-[1px] bottom-[1px] h-14 rounded-b-xl pointer-events-none
+                                bg-gradient-to-t from-[#242428] via-[#242428]/95 to-transparent" />
+
+                            {/* 底部工具栏容器 */}
+                            <div className="absolute left-0 right-0 bottom-0 h-12 flex items-center justify-between px-3">
+                                {/* 左下角上传按钮 */}
                                 <div className="relative group/upload">
                                     <button
                                         onClick={handleUploadClick}
@@ -166,25 +171,25 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
                                     border-4 border-transparent border-t-[#2a2a30]" />
                                     </div>
                                 </div>
-                            </div>
 
-                            {/* 已选择文件提示 */}
-                            {fileName && (
-                                <div className="absolute right-3 bottom-3 flex items-center gap-2 px-3 py-1.5
+                                {/* 已选择文件提示 */}
+                                {fileName && (
+                                    <div className="flex items-center gap-2 px-3 py-1.5
                               bg-purple-500/10 rounded-lg border border-purple-500/20">
-                                    <FileText size={14} className="text-purple-400" />
-                                    <span className="text-xs text-purple-300 max-w-32 truncate">{fileName}</span>
-                                    <button
-                                        onClick={() => {
-                                            setFileName(null);
-                                            setNovelContent('');
-                                        }}
-                                        className="text-purple-400 hover:text-purple-300 transition-colors"
-                                    >
-                                        <X size={12} />
-                                    </button>
-                                </div>
-                            )}
+                                        <FileText size={14} className="text-purple-400" />
+                                        <span className="text-xs text-purple-300 max-w-32 truncate">{fileName}</span>
+                                        <button
+                                            onClick={() => {
+                                                setFileName(null);
+                                                setNovelContent('');
+                                            }}
+                                            className="text-purple-400 hover:text-purple-300 transition-colors"
+                                        >
+                                            <X size={12} />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
 
                             {/* 隐藏的文件输入 */}
                             <input
