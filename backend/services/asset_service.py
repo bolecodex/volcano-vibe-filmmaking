@@ -1264,6 +1264,7 @@ class AssetService:
         prompt_override: Optional[str] = None,
         reference_image_urls: Optional[List[str]] = None,
         model: str = "seedream-4.5",
+        use_character_reference: bool = True,
     ) -> Tuple[Optional[Asset], Optional[str]]:
         """
         生成分镜图片
@@ -1276,6 +1277,7 @@ class AssetService:
             prompt_override: 覆盖提示词
             reference_image_urls: 参考图片URL列表（用于图生图）
             model: 绘图模型 (seedream-4.5/seedream-4.0)
+            use_character_reference: 是否自动获取角色参考图（默认True）
             
         Returns:
             (Asset对象, 错误信息)
@@ -1301,6 +1303,56 @@ class AssetService:
         prompt = prompt_override or shot.image_prompt
         if not prompt:
             return None, f"镜头没有绘画提示词(image_prompt)"
+        
+        # ========== 新增：自动查找角色参考图片 ==========
+        character_ref_urls = []
+        found_characters = []
+        
+        if use_character_reference and not reference_image_urls:
+            # 查询镜头包含的角色
+            shot_chars = self.session.query(ShotCharacter).filter(
+                ShotCharacter.shot_id == shot_id
+            ).all()
+            
+            for sc in shot_chars:
+                char_id = sc.character_id
+                char_name = sc.character_name
+                
+                # 如果 character_id 为空，根据 character_name 查找角色
+                if not char_id and char_name:
+                    character = self.session.query(Character).filter(
+                        Character.analysis_id == analysis_db_id,
+                        Character.name == char_name
+                    ).first()
+                    if character:
+                        char_id = character.id
+                        # 更新 ShotCharacter 的 character_id
+                        sc.character_id = char_id
+                
+                if char_id:
+                    # 获取角色的参考图片
+                    character = self.session.query(Character).filter(
+                        Character.id == char_id
+                    ).first()
+                    
+                    if character:
+                        # 优先使用本地路径（更稳定），其次使用 URL
+                        ref_image = character.front_image_path or character.front_image_url
+                        if ref_image and character.image_status == 'completed':
+                            character_ref_urls.append(ref_image)
+                            found_characters.append(character.name)
+            
+            # 提交 character_id 的更新
+            if shot_chars:
+                self.session.commit()
+            
+            # 如果找到角色参考图，使用它们
+            if character_ref_urls:
+                reference_image_urls = character_ref_urls
+                print(f"🎭 镜头 {shot_id} 找到 {len(character_ref_urls)} 个角色参考图: {', '.join(found_characters)}")
+            else:
+                print(f"📷 镜头 {shot_id} 未找到角色参考图，将使用文生图模式")
+        # ========== 结束：自动查找角色参考图片 ==========
         
         # 判断生成模式
         generation_mode = GenerationMode.TXT2IMG.value
@@ -1505,11 +1557,12 @@ class AssetService:
         prompt_override: Optional[str] = None,
         reference_image_urls: Optional[List[str]] = None,
         model: str = "seedream-4.5",
+        use_character_reference: bool = True,
     ) -> Tuple[Optional[Asset], Optional[str]]:
         """异步版本的镜头图片生成"""
         return await asyncio.to_thread(
             self.generate_shot_image,
-            shot_id, analysis_uuid, size, aspect_ratio, prompt_override, reference_image_urls, model
+            shot_id, analysis_uuid, size, aspect_ratio, prompt_override, reference_image_urls, model, use_character_reference
         )
 
 
