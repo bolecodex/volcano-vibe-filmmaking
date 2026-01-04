@@ -69,6 +69,10 @@ import type {
   CharacterCreatorSessionResponse,
   CharacterCreatorChatRequest,
   CharacterCreatorChatResponse,
+  NovelProjectSessionRequest,
+  NovelProjectSessionResponse,
+  NovelProjectChatRequest,
+  NovelProjectChatResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -1442,6 +1446,179 @@ class ApiService {
    */
   async deleteCharacterCreatorSession(sessionId: string): Promise<{ success: boolean; message: string }> {
     const { data } = await this.client.delete(`/character-creator/sessions/${sessionId}`);
+    return data;
+  }
+
+  // ========== 小说项目助手 ==========
+
+  /**
+   * 创建小说项目助手会话
+   * 
+   * @param analysisId 项目 UUID
+   * @returns 会话信息，包含 session_id
+   */
+  async createNovelProjectSession(analysisId: string): Promise<NovelProjectSessionResponse> {
+    const request: NovelProjectSessionRequest = { analysis_id: analysisId };
+    const { data } = await this.client.post<NovelProjectSessionResponse>(
+      '/novel-project/sessions',
+      request
+    );
+    return data;
+  }
+
+  /**
+   * 与小说项目助手对话（非流式）
+   * 
+   * @param sessionId 会话 ID
+   * @param message 用户消息
+   * @returns 完整的 Agent 回复
+   */
+  async chatWithNovelProject(sessionId: string, message: string): Promise<NovelProjectChatResponse> {
+    const request: NovelProjectChatRequest = {
+      session_id: sessionId,
+      message,
+    };
+    const { data } = await this.client.post<NovelProjectChatResponse>(
+      '/novel-project/chat',
+      request,
+      { timeout: 120000 }  // 2分钟超时
+    );
+    return data;
+  }
+
+  /**
+   * 与小说项目助手流式对话（SSE）
+   * 
+   * @param sessionId 会话 ID
+   * @param message 用户消息
+   * @param callbacks 回调函数
+   * @returns 用于取消请求的 AbortController
+   */
+  streamChatWithNovelProject(
+    sessionId: string,
+    message: string,
+    callbacks: {
+      onChunk: (content: string) => void;
+      onDone: () => void;
+      onError: (error: string) => void;
+    }
+  ): AbortController {
+    const abortController = new AbortController();
+
+    fetch(`${API_BASE}/api/novel-project/chat/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        session_id: sessionId,
+        message,
+      }),
+      signal: abortController.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const reader = response.body?.getReader();
+        if (!reader) {
+          throw new Error('No response body');
+        }
+
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let receivedDone = false;
+
+        // 解析单个 SSE 事件
+        const parseEvent = (eventText: string): void => {
+          // SSE 事件格式: data: 内容\n\n
+          // 内容可能包含多行，每行都以 data: 开头
+          const lines = eventText.split('\n');
+          const contentLines: string[] = [];
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              contentLines.push(line.slice(6));
+            } else if (line.startsWith('data:')) {
+              contentLines.push(line.slice(5));
+            }
+          }
+
+          // 用换行符连接多行内容，保持原始格式
+          const content = contentLines.join('\n');
+
+          if (!content) return;
+
+          if (content === '[DONE]') {
+            receivedDone = true;
+            callbacks.onDone();
+          } else if (content.startsWith('[ERROR]')) {
+            callbacks.onError(content.slice(8));
+          } else {
+            callbacks.onChunk(content);
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+
+          if (value) {
+            buffer += decoder.decode(value, { stream: true });
+          }
+
+          // SSE 事件以 \n\n 分隔
+          let eventEnd = buffer.indexOf('\n\n');
+          while (eventEnd !== -1) {
+            const eventText = buffer.slice(0, eventEnd);
+            buffer = buffer.slice(eventEnd + 2);
+
+            if (eventText.trim()) {
+              parseEvent(eventText);
+            }
+
+            eventEnd = buffer.indexOf('\n\n');
+          }
+
+          if (done) {
+            // 流结束，处理 buffer 中剩余的内容
+            if (buffer.trim()) {
+              parseEvent(buffer);
+            }
+            // 如果没有收到 [DONE]，也要触发完成回调
+            if (!receivedDone) {
+              callbacks.onDone();
+            }
+            break;
+          }
+        }
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          callbacks.onError(error.message || '请求失败');
+        }
+      });
+
+    return abortController;
+  }
+
+  /**
+   * 结束小说项目助手会话
+   * 
+   * @param sessionId 会话 ID
+   */
+  async deleteNovelProjectSession(sessionId: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/novel-project/sessions/${sessionId}`);
+    return data;
+  }
+
+  /**
+   * 开启新对话（清空对话历史）
+   * 
+   * @param sessionId 会话 ID
+   */
+  async newNovelProjectConversation(sessionId: string): Promise<{ success: boolean; message: string; thread_id: string }> {
+    const { data } = await this.client.post(`/novel-project/sessions/${sessionId}/new`);
     return data;
   }
 }
