@@ -66,6 +66,9 @@ export interface NovelAnalysisResult {
   formatted_output?: string;
   saved_files?: SavedFiles;
   errors?: string[];
+  // 任务标识（UUID 格式，用于导入和后续操作）
+  task_id?: string;
+  task_output_dir?: string;
 }
 
 /**
@@ -743,6 +746,7 @@ export interface BatchShotImageGenerateRequest {
   size?: '2K' | '4K';            // 图像分辨率
   aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';  // 宽高比
   use_character_reference?: boolean;  // 是否使用角色图片参考
+  model?: string;                // 绘图模型
   concurrency?: number;          // 并发数 (1-10)
 }
 
@@ -778,6 +782,42 @@ export interface BatchShotImageGenerateResponse {
  * 批量生成分镜头图片任务响应（异步任务模式）
  */
 export interface BatchShotImageTaskResponse {
+  success: boolean;
+  message: string;
+  task_id?: string;
+  total: number;
+  analysis_id?: string;
+}
+
+// ========== 批量角色图片生成类型 ==========
+
+/**
+ * 批量生成角色图片请求
+ */
+export interface BatchCharacterImageGenerateRequest {
+  character_ids?: number[];      // 指定要生成的角色ID列表
+  pending_only?: boolean;        // 是否只处理 pending 状态的角色（默认 true）
+  size?: '2K' | '4K';            // 图像分辨率
+  model?: string;                // 绘图模型
+  concurrency?: number;          // 并发数（1-10，默认 3）
+}
+
+/**
+ * 单个角色批量生成结果
+ */
+export interface BatchCharacterImageResult {
+  character_id: number;
+  character_name?: string;
+  success: boolean;
+  image_url?: string;
+  image_path?: string;
+  error?: string;
+}
+
+/**
+ * 批量生成角色图片任务响应（异步任务模式）
+ */
+export interface BatchCharacterImageTaskResponse {
   success: boolean;
   message: string;
   task_id?: string;
@@ -978,6 +1018,7 @@ export interface ShotImageGenerateRequest {
   size?: '2K' | '4K';
   aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
   use_character_reference?: boolean;
+  model?: string;
 }
 
 /**
@@ -995,5 +1036,282 @@ export interface ShotImageGenerateResponse {
   generation_type?: 'txt2img' | 'img2img';
   version?: number;
   error?: string;
+}
+
+// ========== LLM 设置类型 ==========
+
+/**
+ * LLM 设置响应
+ */
+export interface LLMSettingsResponse {
+  success: boolean;
+  base_url: string;
+  api_key: string;
+  current_model: string;
+  available_models: string[];
+}
+
+/**
+ * LLM 设置更新请求
+ */
+export interface LLMSettingsUpdateRequest {
+  base_url?: string;
+  api_key?: string;
+  current_model?: string;
+}
+
+/**
+ * LLM 设置更新响应
+ */
+export interface LLMSettingsUpdateResponse {
+  success: boolean;
+  message: string;
+  base_url: string;
+  api_key: string;
+  current_model: string;
+  available_models: string[];
+}
+
+/**
+ * 模型测试请求
+ */
+export interface ModelTestRequest {
+  model?: string;
+  base_url?: string;
+  api_key?: string;
+}
+
+/**
+ * 模型测试响应
+ */
+export interface ModelTestResponse {
+  success: boolean;
+  message: string;
+  model: string;
+  response?: string;
+}
+
+// ========== 图像生成模型类型 ==========
+
+/**
+ * 图像生成模型信息
+ */
+export interface ImageModelInfo {
+  id: string;
+  name: string;
+  name_en: string;
+  description: string;
+  description_en: string;
+  provider: string;
+  is_default: boolean;
+  supports: string[];
+  max_resolution: string;
+  speed: 'fast' | 'medium' | 'slow';
+}
+
+/**
+ * 图像模型列表响应
+ */
+export interface ImageModelsListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  default_model: string;
+  models: ImageModelInfo[];
+}
+
+/**
+ * 角色图片生成请求
+ */
+export interface CharacterImageGenerateRequest {
+  size?: '2K' | '4K';
+  model?: string;
+}
+
+/**
+ * 场景图片生成请求
+ */
+export interface SceneImageGenerateRequest {
+  size?: '2K' | '4K';
+  aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
+  model?: string;
+}
+
+// ========== 角色图片历史类型 ==========
+
+/**
+ * 角色图片版本（Asset 格式）
+ */
+export interface CharacterImageVersion {
+  id: string;
+  asset_type: string;
+  asset_subtype: string;
+  asset_category: string;
+  owner_type: string;
+  owner_id: number;
+  analysis_id: string | null;
+  file_path: string | null;
+  file_url: string | null;
+  file_format: string | null;
+  file_size: number | null;
+  thumbnail_path: string | null;
+  width: number | null;
+  height: number | null;
+  aspect_ratio: string | null;
+  generation_mode: string | null;
+  model_id: string | null;
+  prompt_cn: string | null;
+  prompt_en: string | null;
+  status: 'pending' | 'generating' | 'completed' | 'failed';
+  version: number;
+  is_current: boolean;
+  parent_id: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+/**
+ * 角色图片历史响应
+ */
+export interface CharacterImageHistoryResponse {
+  success: boolean;
+  message: string;
+  character_id: number;
+  character_name: string;
+  current_version: number | null;
+  total_versions: number;
+  history: CharacterImageVersion[];
+}
+
+/**
+ * 设置版本为当前的响应
+ */
+export interface SetCurrentVersionResponse {
+  success: boolean;
+  message: string;
+  asset_id?: string;
+  version?: number;
+  image_url?: string;
+  image_path?: string;
+}
+
+/**
+ * 删除版本响应
+ */
+export interface DeleteVersionResponse {
+  success: boolean;
+  message: string;
+}
+
+// ========== 角色素材类型 ==========
+
+/**
+ * 素材信息
+ */
+export interface AssetInfo {
+  id: string;
+  asset_type: string;
+  asset_subtype: string;
+  asset_category: string;
+  owner_type: string;
+  owner_id: number;
+  project_id?: string;
+  analysis_id?: string;
+  file_path?: string;
+  file_url?: string;
+  file_format?: string;
+  file_size?: number;
+  thumbnail_path?: string;
+  width?: number;
+  height?: number;
+  aspect_ratio?: string;
+  duration_ms?: number;
+  generation_mode?: string;
+  model_id?: string;
+  prompt_cn?: string;
+  prompt_en?: string;
+  version: number;
+  is_current: boolean;
+  status: string;
+  error_message?: string;
+  tags: string[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+/**
+ * 角色素材视图
+ */
+export interface CharacterAssetView {
+  character_id: number;
+  character_name: string;
+  own_assets: Record<string, AssetInfo[]>;  // 按类别分组的直属素材
+  appearances: AssetInfo[];  // 出镜素材
+  statistics: Record<string, number>;
+}
+
+/**
+ * 角色素材响应
+ */
+export interface CharacterAssetsResponse {
+  success: boolean;
+  message: string;
+  data?: CharacterAssetView;
+}
+
+/**
+ * 素材列表响应
+ */
+export interface AssetListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  assets: AssetInfo[];
+}
+
+// ========== 角色创建助手类型 ==========
+
+/**
+ * 创建角色创建会话响应
+ */
+export interface CharacterCreatorSessionResponse {
+  success: boolean;
+  message: string;
+  session_id: string;
+}
+
+/**
+ * 角色创建对话请求
+ */
+export interface CharacterCreatorChatRequest {
+  session_id: string;
+  message: string;
+}
+
+/**
+ * 角色创建对话响应（非流式）
+ */
+export interface CharacterCreatorChatResponse {
+  success: boolean;
+  message: string;
+  response: string;
+  session_id: string;
+}
+
+/**
+ * 活跃会话信息
+ */
+export interface CharacterCreatorSessionInfo {
+  session_id: string;
+  created_at: string;
+}
+
+/**
+ * 会话列表响应
+ */
+export interface CharacterCreatorSessionsListResponse {
+  success: boolean;
+  total: number;
+  sessions: CharacterCreatorSessionInfo[];
 }
 

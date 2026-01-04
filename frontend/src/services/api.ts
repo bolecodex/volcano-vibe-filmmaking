@@ -31,6 +31,8 @@ import type {
   BatchShotImageGenerateRequest,
   BatchShotImageGenerateResponse,
   BatchShotImageTaskResponse,
+  BatchCharacterImageGenerateRequest,
+  BatchCharacterImageTaskResponse,
   CharacterInfoUpdateRequest,
   CharacterInfoUpdateResponse,
   CharacterImageUploadResponse,
@@ -49,6 +51,22 @@ import type {
   ShotDeleteResponse,
   ShotImageGenerateRequest,
   ShotImageGenerateResponse,
+  LLMSettingsResponse,
+  LLMSettingsUpdateRequest,
+  LLMSettingsUpdateResponse,
+  ModelTestRequest,
+  ModelTestResponse,
+  ImageModelsListResponse,
+  CharacterImageGenerateRequest,
+  SceneImageGenerateRequest,
+  CharacterImageHistoryResponse,
+  SetCurrentVersionResponse,
+  DeleteVersionResponse,
+  CharacterAssetsResponse,
+  AssetListResponse,
+  CharacterCreatorSessionResponse,
+  CharacterCreatorChatRequest,
+  CharacterCreatorChatResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -380,27 +398,84 @@ class ApiService {
   }
 
   /**
-   * 生成角色图片
-   * 
-   * @param analysisId 分析任务 ID
-   * @param characterId 角色 ID
-   * @returns 生成响应
+   * 获取可用的图像生成模型列表
    */
-  async generateCharacterImage(analysisId: string, characterId: number): Promise<{ success: boolean; message: string; task_id?: string }> {
-    const { data } = await this.client.post(`/analysis/${analysisId}/characters/${characterId}/generate-image`);
+  async getImageModels(): Promise<ImageModelsListResponse> {
+    const { data } = await this.client.get<ImageModelsListResponse>('/analysis/image-models');
     return data;
   }
 
   /**
-   * 生成场景图片
+   * 生成角色图片（统一素材中心接口）
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param request 生成请求参数（size, model）
+   * @returns 生成响应
+   */
+  async generateCharacterImage(
+    analysisId: string, 
+    characterId: number,
+    request: CharacterImageGenerateRequest = {}
+  ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
+    const { data } = await this.client.post(
+      `/assets/images/character`,
+      null,
+      { 
+        timeout: 180000,  // 3 分钟超时
+        params: {
+          character_id: characterId,
+          analysis_id: analysisId,
+          model: request.model || 'seedream-4.5',
+          size: request.size || '2K',
+          category: 'portrait',
+          aspect_ratio: '3:4',
+        }
+      }
+    );
+    return {
+      success: data.success,
+      message: data.message,
+      asset_id: data.asset_id,
+      image_url: data.asset?.file_url,
+      image_path: data.asset?.file_path,
+    };
+  }
+
+  /**
+   * 生成场景图片（统一素材中心接口）
    * 
    * @param analysisId 分析任务 ID
    * @param sceneId 场景 ID
+   * @param request 生成请求参数（size, aspect_ratio, model）
    * @returns 生成响应
    */
-  async generateSceneImage(analysisId: string, sceneId: number): Promise<{ success: boolean; message: string; task_id?: string }> {
-    const { data } = await this.client.post(`/analysis/${analysisId}/scenes/${sceneId}/generate-image`);
-    return data;
+  async generateSceneImage(
+    analysisId: string, 
+    sceneId: number,
+    request: SceneImageGenerateRequest = {}
+  ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
+    const { data } = await this.client.post(
+      `/assets/images/scene`,
+      null,
+      { 
+        timeout: 180000,  // 3 分钟超时
+        params: {
+          scene_id: sceneId,
+          analysis_id: analysisId,
+          model: request.model || 'seedream-4.5',
+          size: request.size || '2K',
+          aspect_ratio: request.aspect_ratio || '16:9',
+        }
+      }
+    );
+    return {
+      success: data.success,
+      message: data.message,
+      asset_id: data.asset_id,
+      image_url: data.asset?.file_url,
+      image_path: data.asset?.file_path,
+    };
   }
 
   /**
@@ -465,6 +540,70 @@ class ApiService {
     return data;
   }
 
+  // ========== 角色图片历史 ==========
+
+  /**
+   * 获取角色图片历史版本列表
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param category 可选的图片类别过滤（portrait/full_body等）
+   * @returns 图片历史响应
+   */
+  async getCharacterImageHistory(
+    analysisId: string, 
+    characterId: number, 
+    category?: string
+  ): Promise<CharacterImageHistoryResponse> {
+    const params = category ? { category } : {};
+    const { data } = await this.client.get<CharacterImageHistoryResponse>(
+      `/analysis/${analysisId}/characters/${characterId}/image-history`,
+      { params }
+    );
+    return data;
+  }
+
+  /**
+   * 设置角色图片版本为当前
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param assetId 素材 ID
+   * @returns 设置响应
+   */
+  async setCharacterImageVersion(
+    analysisId: string, 
+    characterId: number, 
+    assetId: string
+  ): Promise<SetCurrentVersionResponse> {
+    const { data } = await this.client.post<SetCurrentVersionResponse>(
+      `/analysis/${analysisId}/characters/${characterId}/image-history/${assetId}/set-current`
+    );
+    return data;
+  }
+
+  /**
+   * 删除角色图片版本
+   * 
+   * @param analysisId 分析任务 ID
+   * @param characterId 角色 ID
+   * @param assetId 素材 ID
+   * @param deleteFile 是否同时删除文件
+   * @returns 删除响应
+   */
+  async deleteCharacterImageVersion(
+    analysisId: string, 
+    characterId: number, 
+    assetId: string,
+    deleteFile: boolean = false
+  ): Promise<DeleteVersionResponse> {
+    const { data } = await this.client.delete<DeleteVersionResponse>(
+      `/analysis/${analysisId}/characters/${characterId}/image-history/${assetId}`,
+      { params: { delete_file: deleteFile } }
+    );
+    return data;
+  }
+
   // ========== 分镜头管理 ==========
 
   /**
@@ -525,7 +664,7 @@ class ApiService {
   }
 
   /**
-   * 生成单个分镜头图片
+   * 生成单个分镜头图片（统一素材中心接口）
    * 
    * @param analysisId 分析任务 ID
    * @param shotId 镜头 ID
@@ -537,12 +676,28 @@ class ApiService {
     shotId: number, 
     request: ShotImageGenerateRequest = {}
   ): Promise<ShotImageGenerateResponse> {
-    const { data } = await this.client.post<ShotImageGenerateResponse>(
-      `/analysis/${analysisId}/shots/${shotId}/generate-image`,
-      request,
-      { timeout: 180000 }  // 3 分钟超时
+    const { data } = await this.client.post(
+      `/assets/images/shot`,
+      null,
+      { 
+        timeout: 180000,  // 3 分钟超时
+        params: {
+          shot_id: shotId,
+          analysis_id: analysisId,
+          model: request.model || 'seedream-4.5',
+          size: request.size || '2K',
+          aspect_ratio: request.aspect_ratio || '16:9',
+        }
+      }
     );
-    return data;
+    return {
+      success: data.success,
+      message: data.message,
+      shot_id: shotId,
+      image_url: data.asset?.file_url,
+      image_path: data.asset?.file_path,
+      error: data.success ? undefined : data.message,
+    };
   }
 
   // ========== 图片生成会话 ==========
@@ -622,7 +777,7 @@ class ApiService {
   // ========== 批量分镜头图片生成 ==========
 
   /**
-   * 批量生成分镜头图片（异步任务模式）
+   * 批量生成分镜头图片（统一素材中心接口，异步任务模式）
    * 
    * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
    * 
@@ -635,8 +790,19 @@ class ApiService {
     request: BatchShotImageGenerateRequest = {}
   ): Promise<BatchShotImageTaskResponse> {
     const { data } = await this.client.post<BatchShotImageTaskResponse>(
-      `/analysis/${analysisId}/shots/batch-generate`,
-      request
+      `/assets/images/shots/batch`,
+      {
+        shot_ids: request.shot_ids,
+        scene_ids: request.scene_ids,
+        pending_only: request.pending_only ?? true,
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: request.aspect_ratio || '16:9',
+        concurrency: request.concurrency || 3,
+      },
+      {
+        params: { analysis_id: analysisId }
+      }
     );
     return data;
   }
@@ -732,6 +898,127 @@ class ApiService {
     return eventSource;
   }
 
+  // ========== 批量角色图片生成 ==========
+
+  /**
+   * 批量生成角色图片（统一素材中心接口，异步任务模式）
+   * 
+   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 
+   * @param analysisId 分析任务 ID
+   * @param request 批量生成请求参数
+   * @returns 任务创建响应，包含 task_id
+   */
+  async batchGenerateCharacterImages(
+    analysisId: string,
+    request: BatchCharacterImageGenerateRequest = {}
+  ): Promise<BatchCharacterImageTaskResponse> {
+    const { data } = await this.client.post<BatchCharacterImageTaskResponse>(
+      `/assets/images/characters/batch`,
+      {
+        character_ids: request.character_ids,
+        pending_only: request.pending_only ?? true,
+        category: 'portrait',
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: '3:4',
+      },
+      {
+        params: { analysis_id: analysisId }
+      }
+    );
+    return data;
+  }
+
+  /**
+   * 订阅批量角色图片生成进度（SSE）
+   * 
+   * @param taskId 任务 ID
+   * @param callbacks 回调函数
+   * @returns EventSource 实例，用于关闭订阅
+   */
+  subscribeBatchCharacterImageProgress(
+    taskId: string,
+    callbacks: {
+      onProgress: (data: { progress: number; current_step: string }) => void;
+      onCharacterCompleted: (data: { 
+        character_id: number; 
+        character_name?: string;
+        image_url?: string; 
+        image_path?: string;
+        success: boolean;
+      }) => void;
+      onComplete: (result: { total: number; success_count: number; failed_count: number }) => void;
+      onError: (error: string) => void;
+    }
+  ): EventSource {
+    const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
+    
+    eventSource.addEventListener('status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch {}
+    });
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch {}
+    });
+
+    // 单个角色完成事件
+    eventSource.addEventListener('character_completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onCharacterCompleted({
+          character_id: data.character_id,
+          character_name: data.character_name,
+          image_url: data.image_url,
+          image_path: data.image_path,
+          success: data.success,
+        });
+      } catch {}
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        const result = data.result || {};
+        callbacks.onComplete({
+          total: result.total || 0,
+          success_count: result.success_count || 0,
+          failed_count: result.failed_count || 0,
+        });
+      } catch {}
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('failed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onError(data.error || '批量生成失败');
+      } catch {
+        callbacks.onError('批量生成失败');
+      }
+      eventSource.close();
+    });
+
+    eventSource.onerror = () => {
+      callbacks.onError('连接中断');
+      eventSource.close();
+    };
+
+    return eventSource;
+  }
+
   // ========== 角色库 ==========
 
   /**
@@ -787,6 +1074,254 @@ class ApiService {
       '/character-library/batch-import',
       request
     );
+    return data;
+  }
+
+  // ========== LLM 设置 ==========
+
+  /**
+   * 获取 LLM 设置
+   */
+  async getLLMSettings(): Promise<LLMSettingsResponse> {
+    const { data } = await this.client.get<LLMSettingsResponse>('/llm/settings');
+    return data;
+  }
+
+  /**
+   * 更新 LLM 设置
+   */
+  async updateLLMSettings(request: LLMSettingsUpdateRequest): Promise<LLMSettingsUpdateResponse> {
+    const { data } = await this.client.put<LLMSettingsUpdateResponse>('/llm/settings', request);
+    return data;
+  }
+
+  /**
+   * 测试 LLM 模型连接
+   */
+  async testLLMModel(request: ModelTestRequest = {}): Promise<ModelTestResponse> {
+    const { data } = await this.client.post<ModelTestResponse>('/llm/settings/test', request, {
+      timeout: 60000, // 60秒超时
+    });
+    return data;
+  }
+
+  /**
+   * 添加新模型
+   */
+  async addLLMModel(modelName: string): Promise<{ success: boolean; message: string; available_models: string[] }> {
+    const { data } = await this.client.post(`/llm/settings/add-model?model_name=${encodeURIComponent(modelName)}`);
+    return data;
+  }
+
+  /**
+   * 移除模型
+   */
+  async removeLLMModel(modelName: string): Promise<{ success: boolean; message: string; available_models: string[] }> {
+    const { data } = await this.client.delete(`/llm/settings/remove-model/${encodeURIComponent(modelName)}`);
+    return data;
+  }
+
+  // ========== 角色素材 ==========
+
+  /**
+   * 获取角色所有素材（直属 + 出镜）
+   * 
+   * @param characterId 角色 ID
+   * @returns 角色素材视图，包含直属素材和出镜素材
+   */
+  async getCharacterAllAssets(characterId: number): Promise<CharacterAssetsResponse> {
+    const { data } = await this.client.get<CharacterAssetsResponse>(
+      `/assets/characters/${characterId}/all`
+    );
+    return data;
+  }
+
+  /**
+   * 获取角色直属素材
+   * 
+   * @param characterId 角色 ID
+   * @param category 可选的类别过滤（portrait/full_body等）
+   * @returns 素材列表
+   */
+  async getCharacterOwnAssets(characterId: number, category?: string): Promise<AssetListResponse> {
+    const params = category ? { category } : {};
+    const { data } = await this.client.get<AssetListResponse>(
+      `/assets/characters/${characterId}/own`,
+      { params }
+    );
+    return data;
+  }
+
+  /**
+   * 获取角色出镜素材
+   * 
+   * @param characterId 角色 ID
+   * @returns 出镜素材列表
+   */
+  async getCharacterAppearances(characterId: number): Promise<AssetListResponse> {
+    const { data } = await this.client.get<AssetListResponse>(
+      `/assets/characters/${characterId}/appearances`
+    );
+    return data;
+  }
+
+  // ========== 角色创建助手 ==========
+
+  /**
+   * 创建角色创建会话
+   * 
+   * @returns 会话信息，包含 session_id
+   */
+  async createCharacterCreatorSession(): Promise<CharacterCreatorSessionResponse> {
+    const { data } = await this.client.post<CharacterCreatorSessionResponse>(
+      '/character-creator/sessions'
+    );
+    return data;
+  }
+
+  /**
+   * 与角色创建助手对话（非流式）
+   * 
+   * @param sessionId 会话 ID
+   * @param message 用户消息
+   * @returns 完整的 Agent 回复
+   */
+  async chatWithCharacterCreator(sessionId: string, message: string): Promise<CharacterCreatorChatResponse> {
+    const request: CharacterCreatorChatRequest = {
+      session_id: sessionId,
+      message,
+    };
+    const { data } = await this.client.post<CharacterCreatorChatResponse>(
+      '/character-creator/chat',
+      request,
+      { timeout: 120000 }  // 2分钟超时
+    );
+    return data;
+  }
+
+  /**
+   * 与角色创建助手流式对话（SSE）
+   * 
+   * @param sessionId 会话 ID
+   * @param message 用户消息
+   * @param callbacks 回调函数
+   * @returns 用于取消请求的 AbortController
+   */
+  streamChatWithCharacterCreator(
+    sessionId: string,
+    message: string,
+    callbacks: {
+      onChunk: (content: string) => void;
+      onDone: () => void;
+      onError: (error: string) => void;
+    }
+  ): AbortController {
+    const abortController = new AbortController();
+    
+    fetch(`${API_BASE}/api/character-creator/chat/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        session_id: sessionId,
+        message,
+      }),
+      signal: abortController.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        const reader = response.body?.getReader();
+        if (!reader) {
+          throw new Error('No response body');
+        }
+        
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let receivedDone = false;
+        
+        // 解析单个 SSE 事件
+        const parseEvent = (eventText: string): void => {
+          // SSE 事件格式: data: 内容\n\n
+          // 内容可能包含多行，每行都以 data: 开头
+          const lines = eventText.split('\n');
+          const contentLines: string[] = [];
+          
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              contentLines.push(line.slice(6));
+            } else if (line.startsWith('data:')) {
+              contentLines.push(line.slice(5));
+            }
+          }
+          
+          // 用换行符连接多行内容，保持原始格式
+          const content = contentLines.join('\n');
+          
+          if (!content) return;
+          
+          if (content === '[DONE]') {
+            receivedDone = true;
+            callbacks.onDone();
+          } else if (content.startsWith('[ERROR]')) {
+            callbacks.onError(content.slice(8));
+          } else {
+            callbacks.onChunk(content);
+          }
+        };
+        
+        while (true) {
+          const { done, value } = await reader.read();
+          
+          if (value) {
+            buffer += decoder.decode(value, { stream: true });
+          }
+          
+          // SSE 事件以 \n\n 分隔
+          let eventEnd = buffer.indexOf('\n\n');
+          while (eventEnd !== -1) {
+            const eventText = buffer.slice(0, eventEnd);
+            buffer = buffer.slice(eventEnd + 2);
+            
+            if (eventText.trim()) {
+              parseEvent(eventText);
+            }
+            
+            eventEnd = buffer.indexOf('\n\n');
+          }
+          
+          if (done) {
+            // 流结束，处理 buffer 中剩余的内容
+            if (buffer.trim()) {
+              parseEvent(buffer);
+            }
+            // 如果没有收到 [DONE]，也要触发完成回调
+            if (!receivedDone) {
+              callbacks.onDone();
+            }
+            break;
+          }
+        }
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          callbacks.onError(error.message || '请求失败');
+        }
+      });
+    
+    return abortController;
+  }
+
+  /**
+   * 结束角色创建会话
+   * 
+   * @param sessionId 会话 ID
+   */
+  async deleteCharacterCreatorSession(sessionId: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/character-creator/sessions/${sessionId}`);
     return data;
   }
 }

@@ -49,14 +49,106 @@ FAL_API_URL = os.environ.get(
 )
 FAL_API_KEY = os.environ.get("FAL_API_KEY", "")
 
-# 模型ID
+# 模型ID - Seedream 4.5 (默认)
 SEEDREAM_MODEL = "fal-ai/bytedance/seedream/v4.5/text-to-image"
 SEEDREAM_EDIT_MODEL = "fal-ai/bytedance/seedream/v4.5/edit"
+
+# 模型ID - Seedream 4.0
+SEEDREAM_4_0_MODEL = "va.fal-ai/bytedance/seedream/v4/text-to-image"
+SEEDREAM_4_0_EDIT_MODEL = "va.fal-ai/bytedance/seedream/v4/edit"
 
 
 # ============================================================================
 # 枚举定义
 # ============================================================================
+
+class ImageModel(str, Enum):
+    """可用的图像生成模型"""
+    SEEDREAM_4_5 = "seedream-4.5"      # 即梦 4.5（默认，风格一致性强，质量更高）
+    SEEDREAM_4_0 = "seedream-4.0"      # 即梦 4.0（速度更快，真实感强）
+
+
+# 模型ID映射表
+MODEL_TEXT_TO_IMAGE_MAP = {
+    "seedream-4.5": "fal-ai/bytedance/seedream/v4.5/text-to-image",
+    "seedream-4.0": "va.fal-ai/bytedance/seedream/v4/text-to-image",
+}
+
+MODEL_EDIT_MAP = {
+    "seedream-4.5": "fal-ai/bytedance/seedream/v4.5/edit",
+    "seedream-4.0": "va.fal-ai/bytedance/seedream/v4/edit",
+}
+
+# 模型版本映射（用于记录）
+MODEL_VERSION_MAP = {
+    "seedream-4.5": "4.5",
+    "seedream-4.0": "4.0",
+}
+
+# 默认模型
+DEFAULT_MODEL = "seedream-4.5"
+
+# 模型详细信息（用于前端展示）
+IMAGE_MODELS_INFO = [
+    {
+        "id": "seedream-4.5",
+        "name": "即梦 4.5",
+        "name_en": "Seedream 4.5",
+        "description": "风格一致性强，质量更高，适合动漫和艺术风格",
+        "description_en": "Strong style consistency, higher quality, suitable for anime and artistic styles",
+        "provider": "ByteDance",
+        "is_default": True,
+        "supports": ["text-to-image", "image-to-image"],
+        "max_resolution": "4K",
+        "speed": "medium",
+    },
+    {
+        "id": "seedream-4.0",
+        "name": "即梦 4.0",
+        "name_en": "Seedream 4.0",
+        "description": "速度更快，真实感强，适合写实风格",
+        "description_en": "Faster speed, strong realism, suitable for realistic styles",
+        "provider": "ByteDance",
+        "is_default": False,
+        "supports": ["text-to-image", "image-to-image"],
+        "max_resolution": "4K",
+        "speed": "fast",
+    },
+]
+
+
+def get_available_image_models() -> list:
+    """
+    获取可用的图像生成模型列表
+    
+    Returns:
+        模型信息列表
+    """
+    return IMAGE_MODELS_INFO
+
+
+def get_model_id(model: str, mode: str = "text-to-image") -> str:
+    """
+    根据模型名称和模式获取实际的模型 ID
+    
+    Args:
+        model: 模型名称 (seedream-4.5, seedream-4.0)
+        mode: 模式 (text-to-image, edit)
+    
+    Returns:
+        FAL 模型 ID
+    """
+    model = model or DEFAULT_MODEL
+    if mode == "edit":
+        return MODEL_EDIT_MAP.get(model, SEEDREAM_EDIT_MODEL)
+    return MODEL_TEXT_TO_IMAGE_MAP.get(model, SEEDREAM_MODEL)
+
+
+def get_model_version(model: str) -> str:
+    """获取模型版本号"""
+    model = model or DEFAULT_MODEL
+    return MODEL_VERSION_MAP.get(model, "4.5")
+
 
 class ImageSize(str, Enum):
     """图像分辨率"""
@@ -257,6 +349,7 @@ def _generate_image_core(
     filename_prefix: str = "seedream",
     api_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     文生图核心实现 (内部使用)
@@ -274,6 +367,7 @@ def _generate_image_core(
         filename_prefix: 文件名前缀
         api_url: 自定义 API 地址
         api_key: 自定义 API Key
+        model: 模型名称 (seedream-4.5, seedream-4.0)，默认 seedream-4.5
     
     Returns:
         生成结果字典
@@ -306,9 +400,12 @@ def _generate_image_core(
     if seed is not None:
         input_params["seed"] = seed
     
+    # 获取模型 ID
+    model_id = get_model_id(model, mode="text-to-image")
+    
     # 构建请求体
     request_body = {
-        "model": SEEDREAM_MODEL,
+        "model": model_id,
         "input": input_params,
     }
     
@@ -343,6 +440,9 @@ def _generate_image_core(
             "urls": urls,
             "count": len(urls),
             "seed": returned_seed,
+            "model": model or DEFAULT_MODEL,
+            "model_id": model_id,
+            "model_version": get_model_version(model),
         }
         
         # 保存到本地
@@ -388,6 +488,7 @@ def _generate_image_edit_core(
     image_size: str = "auto_2K",
     width: Optional[int] = None,
     height: Optional[int] = None,
+    aspect_ratio: Optional[str] = None,
     num_images: int = 1,
     max_images: int = 1,
     seed: Optional[int] = None,
@@ -396,6 +497,7 @@ def _generate_image_edit_core(
     filename_prefix: str = "seedream_edit",
     api_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     图生图核心实现 (内部使用)
@@ -405,6 +507,7 @@ def _generate_image_edit_core(
         image_urls: 输入图片 URL 或本地路径列表
         image_size: 分辨率 "auto_2K"/"auto_4K"/"custom"
         width/height: 自定义尺寸 (image_size="custom"时)
+        aspect_ratio: 宽高比 (会追加到 prompt)，如 "16:9", "9:16" 等
         num_images: 独立生成次数 (1-6)
         max_images: 每次生成最大图像数 (1-6)
         seed: 随机种子
@@ -413,6 +516,7 @@ def _generate_image_edit_core(
         filename_prefix: 文件名前缀
         api_url: 自定义 API 地址
         api_key: 自定义 API Key
+        model: 模型名称 (seedream-4.5, seedream-4.0)，默认 seedream-4.5
     
     Returns:
         生成结果字典
@@ -433,9 +537,14 @@ def _generate_image_edit_core(
     except Exception as e:
         return {"success": False, "error": f"处理图片失败: {str(e)}"}
     
+    # 处理 prompt (添加宽高比)
+    final_prompt = prompt
+    if aspect_ratio and aspect_ratio not in ("1:1", "match_input_image"):
+        final_prompt = f"{prompt}, {aspect_ratio} aspect ratio"
+    
     # 构建输入参数
     input_params: Dict[str, Any] = {
-        "prompt": prompt,
+        "prompt": final_prompt,
         "image_urls": processed_urls,
         "num_images": max(1, min(6, num_images)),
         "max_images": max(1, min(6, max_images)),
@@ -449,9 +558,12 @@ def _generate_image_edit_core(
     if seed is not None:
         input_params["seed"] = seed
     
+    # 获取模型 ID
+    model_id = get_model_id(model, mode="edit")
+    
     # 构建请求体
     request_body = {
-        "model": SEEDREAM_EDIT_MODEL,
+        "model": model_id,
         "input": input_params,
     }
     
@@ -485,6 +597,9 @@ def _generate_image_edit_core(
             "urls": urls,
             "count": len(urls),
             "seed": returned_seed,
+            "model": model or DEFAULT_MODEL,
+            "model_id": model_id,
+            "model_version": get_model_version(model),
         }
         
         # 保存到本地
@@ -535,9 +650,10 @@ def seedream_text_to_image(
     aspect_ratio: str = "1:1",
     save_path: str = "",
     filename_prefix: str = "seedream",
+    model: str = "seedream-4.5",
 ) -> str:
     """
-    即梦4.5 文生图 - 根据文字描述生成图像
+    即梦 文生图 - 根据文字描述生成图像
     
     Args:
         prompt: 图像描述提示词，建议使用详细的英文描述
@@ -545,9 +661,10 @@ def seedream_text_to_image(
         aspect_ratio: 宽高比 - "1:1"(正方形), "16:9"(横屏), "9:16"(竖屏), "4:3", "3:4"
         save_path: 本地保存路径 (可选，留空则只返回URL)
         filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.png
+        model: 模型选择 - "seedream-4.5"(默认,风格一致性强), "seedream-4.0"(速度快,真实感强)
         
     Returns:
-        JSON格式结果: {"success": true, "urls": [...], "files": [...]}
+        JSON格式结果: {"success": true, "urls": [...], "files": [...], "model": "...", "model_version": "..."}
     """
     result = _generate_image_core(
         prompt=prompt,
@@ -555,6 +672,7 @@ def seedream_text_to_image(
         aspect_ratio=aspect_ratio,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
+        model=model,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -567,9 +685,10 @@ def seedream_image_to_image(
     aspect_ratio: str = "match_input_image",
     save_path: str = "",
     filename_prefix: str = "seedream",
+    model: str = "seedream-4.5",
 ) -> str:
     """
-    即梦4.5 图生图 - 基于参考图像生成新图像
+    即梦 图生图 - 基于参考图像生成新图像
     
     支持 HTTP URL、Base64 Data URL 或本地文件路径。
     
@@ -580,18 +699,20 @@ def seedream_image_to_image(
         aspect_ratio: 宽高比，默认 "match_input_image" 保持原图比例
         save_path: 本地保存路径 (可选)
         filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.png
+        model: 模型选择 - "seedream-4.5"(默认,风格一致性强), "seedream-4.0"(速度快,真实感强)
         
     Returns:
-        JSON格式结果: {"success": true, "urls": [...], "files": [...]}
+        JSON格式结果: {"success": true, "urls": [...], "files": [...], "model": "...", "model_version": "..."}
     """
     # 解析图像列表
     images = []
     ref_str = reference_images.strip()
     
-    if ref_str.startswith("data:"):
-        images = [ref_str]
-    elif "|" in ref_str:
+    # 优先检查 "|" 分隔符（支持多个 base64 或 URL 混合）
+    if "|" in ref_str:
         images = [img.strip() for img in ref_str.split("|") if img.strip()]
+    elif ref_str.startswith("data:"):
+        images = [ref_str]
     elif ref_str.startswith("http://") or ref_str.startswith("https://"):
         images = [img.strip() for img in ref_str.split(",") if img.strip()]
     else:
@@ -601,8 +722,10 @@ def seedream_image_to_image(
         prompt=prompt,
         image_urls=images,
         image_size=_normalize_size(size),
+        aspect_ratio=aspect_ratio if aspect_ratio != "match_input_image" else None,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
+        model=model,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -615,9 +738,10 @@ def seedream_generate_sequence(
     aspect_ratio: str = "16:9",
     save_path: str = "",
     filename_prefix: str = "seedream",
+    model: str = "seedream-4.5",
 ) -> str:
     """
-    即梦4.5 序列生成 - 生成多张相关联的图像
+    即梦 序列生成 - 生成多张相关联的图像
     
     适用于故事场景序列、角色表情变化、动作分解等场景。
     
@@ -628,9 +752,10 @@ def seedream_generate_sequence(
         aspect_ratio: 宽高比
         save_path: 本地保存路径 (可选)
         filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.png
+        model: 模型选择 - "seedream-4.5"(默认,风格一致性强), "seedream-4.0"(速度快,真实感强)
         
     Returns:
-        JSON格式结果: {"success": true, "urls": [...], "count": N}
+        JSON格式结果: {"success": true, "urls": [...], "count": N, "model": "...", "model_version": "..."}
     """
     result = _generate_image_core(
         prompt=prompt,
@@ -640,6 +765,7 @@ def seedream_generate_sequence(
         max_images=1,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
+        model=model,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -656,11 +782,12 @@ def text_to_image(
     num_images: int = 1,
     save_path: str = "",
     filename_prefix: str = "seedream",
+    model: str = "seedream-4.5",
 ) -> str:
     """
     文生图 - 根据文字描述生成图像
     
-    使用 ByteDance Seedream 4.5 模型，支持高质量图像生成。
+    使用 ByteDance Seedream 模型，支持高质量图像生成。
     
     Args:
         prompt: 图像描述提示词，建议使用详细的描述
@@ -670,9 +797,10 @@ def text_to_image(
         num_images: 生成图像数量 (1-6)
         save_path: 本地保存路径 (可选，留空则只返回URL)
         filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.png
+        model: 模型选择 - "seedream-4.5"(默认,风格一致性强), "seedream-4.0"(速度快,真实感强)
         
     Returns:
-        JSON格式结果: {"success": true, "urls": [...], "files": [...], "seed": 42}
+        JSON格式结果: {"success": true, "urls": [...], "files": [...], "seed": 42, "model": "...", "model_version": "..."}
     """
     result = _generate_image_core(
         prompt=prompt,
@@ -681,6 +809,7 @@ def text_to_image(
         num_images=num_images,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
+        model=model,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -693,6 +822,7 @@ def text_to_image_custom_size(
     num_images: int = 1,
     save_path: str = "",
     filename_prefix: str = "seedream",
+    model: str = "seedream-4.5",
 ) -> str:
     """
     自定义尺寸文生图 - 指定宽高生成图像
@@ -707,9 +837,10 @@ def text_to_image_custom_size(
         num_images: 生成图像数量 (1-6)
         save_path: 本地保存路径 (可选)
         filename_prefix: 文件名前缀
+        model: 模型选择 - "seedream-4.5"(默认,风格一致性强), "seedream-4.0"(速度快,真实感强)
         
     Returns:
-        JSON格式结果: {"success": true, "urls": [...], "files": [...]}
+        JSON格式结果: {"success": true, "urls": [...], "files": [...], "model": "...", "model_version": "..."}
     """
     result = _generate_image_core(
         prompt=prompt,
@@ -719,6 +850,7 @@ def text_to_image_custom_size(
         num_images=num_images,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
+        model=model,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -733,6 +865,7 @@ def generate_multiple_images(
     seed: int = -1,
     save_path: str = "",
     filename_prefix: str = "seedream",
+    model: str = "seedream-4.5",
 ) -> str:
     """
     批量生成 - 生成多张图像
@@ -748,9 +881,10 @@ def generate_multiple_images(
         seed: 随机种子 (-1 表示随机)
         save_path: 本地保存路径 (可选)
         filename_prefix: 文件名前缀
+        model: 模型选择 - "seedream-4.5"(默认,风格一致性强), "seedream-4.0"(速度快,真实感强)
         
     Returns:
-        JSON格式结果: {"success": true, "urls": [...], "count": N, "seed": 42}
+        JSON格式结果: {"success": true, "urls": [...], "count": N, "seed": 42, "model": "...", "model_version": "..."}
     """
     result = _generate_image_core(
         prompt=prompt,
@@ -761,6 +895,7 @@ def generate_multiple_images(
         seed=seed if seed >= 0 else None,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
+        model=model,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -773,11 +908,12 @@ def image_to_image(
     num_images: int = 1,
     save_path: str = "",
     filename_prefix: str = "seedream_edit",
+    model: str = "seedream-4.5",
 ) -> str:
     """
     图生图/图像编辑 - 根据输入图片和提示词生成新图像
     
-    使用 ByteDance Seedream 4.5 Edit 模型，支持基于多张图片的编辑操作。
+    使用 ByteDance Seedream Edit 模型，支持基于多张图片的编辑操作。
     可用于：产品替换、风格迁移、图像合成、文字添加等。
     
     Args:
@@ -790,9 +926,10 @@ def image_to_image(
         num_images: 生成图像数量 (1-6)
         save_path: 本地保存路径 (可选，留空则只返回URL)
         filename_prefix: 文件名前缀，生成的文件命名为 {prefix}_{index}.png
+        model: 模型选择 - "seedream-4.5"(默认,风格一致性强), "seedream-4.0"(速度快,真实感强)
         
     Returns:
-        JSON格式结果: {"success": true, "urls": [...], "files": [...], "seed": 42}
+        JSON格式结果: {"success": true, "urls": [...], "files": [...], "seed": 42, "model": "...", "model_version": "..."}
     """
     result = _generate_image_edit_core(
         prompt=prompt,
@@ -801,6 +938,7 @@ def image_to_image(
         num_images=num_images,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
+        model=model,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -815,6 +953,7 @@ def image_to_image_advanced(
     seed: int = -1,
     save_path: str = "",
     filename_prefix: str = "seedream_edit",
+    model: str = "seedream-4.5",
 ) -> str:
     """
     图生图高级版 - 更多参数控制的图像编辑
@@ -830,9 +969,10 @@ def image_to_image_advanced(
         seed: 随机种子 (-1 表示随机)，用于复现结果
         save_path: 本地保存路径 (可选)
         filename_prefix: 文件名前缀
+        model: 模型选择 - "seedream-4.5"(默认,风格一致性强), "seedream-4.0"(速度快,真实感强)
         
     Returns:
-        JSON格式结果: {"success": true, "urls": [...], "count": N, "seed": 42}
+        JSON格式结果: {"success": true, "urls": [...], "count": N, "seed": 42, "model": "...", "model_version": "..."}
     """
     result = _generate_image_edit_core(
         prompt=prompt,
@@ -843,6 +983,7 @@ def image_to_image_advanced(
         seed=seed if seed >= 0 else None,
         save_to_path=save_path if save_path else None,
         filename_prefix=filename_prefix,
+        model=model,
     )
     return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -865,6 +1006,7 @@ def generate_image(
     filename_prefix: str = "seedream",
     api_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     直接调用图像生成 (非 LangChain Tool 版本)
@@ -884,6 +1026,7 @@ def generate_image(
         filename_prefix: 文件名前缀
         api_url: 自定义 API 地址
         api_key: 自定义 API Key
+        model: 模型名称 (seedream-4.5, seedream-4.0)，默认 seedream-4.5
     
     Returns:
         生成结果字典
@@ -902,6 +1045,7 @@ def generate_image(
         filename_prefix=filename_prefix,
         api_url=api_url,
         api_key=api_key,
+        model=model,
     )
 
 
@@ -919,6 +1063,7 @@ def edit_image(
     filename_prefix: str = "seedream_edit",
     api_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     直接调用图生图/图像编辑 (非 LangChain Tool 版本)
@@ -938,6 +1083,7 @@ def edit_image(
         filename_prefix: 文件名前缀
         api_url: 自定义 API 地址
         api_key: 自定义 API Key
+        model: 模型名称 (seedream-4.5, seedream-4.0)，默认 seedream-4.5
     
     Returns:
         生成结果字典
@@ -956,6 +1102,7 @@ def edit_image(
         filename_prefix=filename_prefix,
         api_url=api_url,
         api_key=api_key,
+        model=model,
     )
 
 
@@ -1017,4 +1164,7 @@ __all__ = [
     "FAL_API_KEY",
     "SEEDREAM_MODEL",
     "SEEDREAM_EDIT_MODEL",
+    # 模型信息
+    "IMAGE_MODELS_INFO",
+    "get_available_image_models",
 ]

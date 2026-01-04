@@ -6,6 +6,8 @@ Backend 数据模型模块
 - requests.py: API 请求模型
 - responses.py: API 响应模型
 - schemas.py: 兼容性重新导出（建议新代码直接从子模块导入）
+- asset_models.py: 统一素材中心 Pydantic 模型
+- asset_db.py: 统一素材中心 SQLAlchemy 模型
 """
 
 # 从子模块导入所有模型

@@ -42,6 +42,7 @@ from .prompts import (
 )
 from .tools import create_orchestrator_tools
 from .checkpoint import CheckpointManager, ExecutionCheckpoint
+from .db_writer import AnalysisDBWriter
 
 
 class NovelAnalyzerOrchestrator:
@@ -99,6 +100,8 @@ class NovelAnalyzerOrchestrator:
         enable_checkpoint: bool = True,
         auto_resume: bool = True,
         checkpoint_dir: Optional[str] = None,
+        # 数据库直接写入参数
+        enable_db_write: bool = True,
     ):
         """
         初始化编排器
@@ -119,6 +122,7 @@ class NovelAnalyzerOrchestrator:
             enable_checkpoint: 是否启用检查点存储（默认 True）
             auto_resume: 是否自动恢复未完成的任务（默认 True）
             checkpoint_dir: 检查点存储目录（可选，默认 {output_dir}/.checkpoints）
+            enable_db_write: 是否启用数据库直接写入（默认 True，分析结果直接写入 SQLite）
         """
         self.verbose = verbose
         self.output_dir = output_dir or "./output/novel_analysis"
@@ -137,6 +141,11 @@ class NovelAnalyzerOrchestrator:
         self._checkpoint_manager: Optional[CheckpointManager] = None
         self._current_execution_id: Optional[str] = None
         
+        # 数据库直接写入配置
+        self.enable_db_write = enable_db_write
+        self._db_writer: Optional[AnalysisDBWriter] = None
+        self._db_analysis_id: Optional[int] = None  # 数据库记录 ID
+        
         # 当前任务的输出目录（UUID 目录）
         self._task_output_dir: Optional[str] = None
         
@@ -144,6 +153,10 @@ class NovelAnalyzerOrchestrator:
         if enable_checkpoint:
             checkpoint_path = checkpoint_dir or f"{self.output_dir}/.checkpoints"
             self._checkpoint_manager = CheckpointManager(checkpoint_path)
+        
+        # 初始化数据库写入器
+        if enable_db_write:
+            self._db_writer = AnalysisDBWriter()
         
         # 创建 LLM（启用流式输出时设置 streaming=True）
         if llm_config:
@@ -362,6 +375,19 @@ class NovelAnalyzerOrchestrator:
             )
             self._log(f"💾 创建检查点")
         
+        # 创建数据库分析记录
+        if self.enable_db_write and self._db_writer:
+            try:
+                self._db_analysis_id = self._db_writer.create_analysis(
+                    analysis_id=self._current_execution_id,
+                    source_file=self.state.source_file,
+                    content=content,
+                )
+                self._log(f"💾 创建数据库记录: {self._db_analysis_id}")
+            except Exception as e:
+                self._log(f"⚠️ 创建数据库记录失败: {str(e)}")
+                self._db_analysis_id = None
+        
         # 执行分析流程
         return self._process_direct()
     
@@ -455,12 +481,21 @@ class NovelAnalyzerOrchestrator:
                 
             if self.state.art_style:
                 self._log(f"   📤 推送 style: {self.state.art_style.base_style}")
+                # 从原始结果中获取 matched_style_image
+                style_prompt = {}
+                if style_result and style_result.get('success'):
+                    style_prompt = style_result.get('style_prompt', {}) or style_result.get('result', {})
+                
                 self._emit_phase_result("style", {
                     "base_style": self.state.art_style.base_style,
                     "style_keywords": self.state.art_style.style_keywords,
                     "detailed_prompt": self.state.art_style.detailed_prompt,
                     "mood": self.state.art_style.mood,
                     "genre": self.state.art_style.genre,
+                    # 包含风格参考图
+                    "matched_style_image": style_prompt.get('matched_style_image', ''),
+                    "matched_style_name": style_prompt.get('matched_style_name', ''),
+                    "matched_style_description": style_prompt.get('matched_style_description', ''),
                 })
             else:
                 self._log("   ⚠️ art_style 为空，跳过推送")
@@ -473,6 +508,9 @@ class NovelAnalyzerOrchestrator:
             
             # 保存故事标题和概要到检查点（用于项目列表展示）
             self._save_story_info_to_checkpoint()
+            
+            # 写入 Phase 1 结果到数据库
+            self._write_phase1_to_db()
             
             # ============================================================
             # Phase 2: 串行执行 EntityAgent
@@ -536,6 +574,9 @@ class NovelAnalyzerOrchestrator:
                 "phase2_entity": entity_result,
             }, next_phase=AnalysisPhase.PHASE3_AGGREGATE.value)
             
+            # 写入 Phase 2 结果到数据库
+            self._write_phase2_to_db()
+            
             # ============================================================
             # Phase 3: 聚合结果
             # ============================================================
@@ -590,6 +631,9 @@ class NovelAnalyzerOrchestrator:
                 "phase4_storyboard": storyboard_result,
             }, next_phase=AnalysisPhase.COMPLETED.value)
             
+            # 写入 Phase 4 结果到数据库
+            self._write_phase4_to_db()
+            
             self.state.current_phase = AnalysisPhase.COMPLETED
             
             # ============================================================
@@ -608,6 +652,9 @@ class NovelAnalyzerOrchestrator:
             # 标记检查点完成
             self._mark_checkpoint_completed()
             
+            # 标记数据库记录完成
+            self._mark_db_completed()
+            
             return final_result
             
         except Exception as e:
@@ -617,6 +664,9 @@ class NovelAnalyzerOrchestrator:
             
             # 标记检查点失败
             self._mark_checkpoint_failed(str(e))
+            
+            # 标记数据库记录失败
+            self._mark_db_failed(str(e))
             
             return {
                 "success": False,
@@ -821,6 +871,125 @@ class NovelAnalyzerOrchestrator:
             self._log(f"💾 执行记录已标记失败: {self._current_execution_id[:8]}...")
         except Exception as e:
             self._log(f"⚠️ 标记失败失败: {str(e)}")
+    
+    # ========================================================================
+    # 数据库直接写入方法
+    # ========================================================================
+    
+    def _write_phase1_to_db(self):
+        """写入 Phase 1 结果到数据库"""
+        if not self.enable_db_write or not self._db_writer or not self._db_analysis_id:
+            return
+        
+        try:
+            # 准备 synopsis 数据
+            synopsis_data = None
+            if self.state.synopsis:
+                synopsis_data = self.state.synopsis.to_dict()
+            
+            # 准备 style 数据
+            style_data = None
+            if self.state.art_style:
+                style_data = self.state.art_style.to_dict()
+                # 从原始结果中获取更多字段
+                if self.state.style_result and self.state.style_result.get('success'):
+                    style_prompt = self.state.style_result.get('style_prompt', {}) or self.state.style_result.get('result', {})
+                    style_data['matched_style_image'] = style_prompt.get('matched_style_image', '')
+                    style_data['matched_style_name'] = style_prompt.get('matched_style_name', '')
+                    style_data['matched_style_description'] = style_prompt.get('matched_style_description', '')
+            
+            # 准备 highlights 数据
+            highlights = [h.to_dict() for h in self.state.highlights] if self.state.highlights else []
+            
+            self._db_writer.write_phase1_results(
+                db_id=self._db_analysis_id,
+                synopsis_data=synopsis_data,
+                style_data=style_data,
+                highlights=highlights,
+            )
+            self._log(f"   💾 Phase 1 结果已写入数据库")
+            
+        except Exception as e:
+            self._log(f"   ⚠️ Phase 1 写入数据库失败: {str(e)}")
+    
+    def _write_phase2_to_db(self):
+        """写入 Phase 2 结果到数据库"""
+        if not self.enable_db_write or not self._db_writer or not self._db_analysis_id:
+            return
+        
+        try:
+            # 准备 characters 数据
+            characters = []
+            if self.state.entities and self.state.entities.characters:
+                characters = self.state.entities.characters
+            
+            # 准备 scenes 数据
+            scenes = []
+            if self.state.entities and self.state.entities.scenes:
+                scenes = self.state.entities.scenes
+            
+            self._db_writer.write_phase2_results(
+                db_id=self._db_analysis_id,
+                characters=characters,
+                scenes=scenes,
+            )
+            self._log(f"   💾 Phase 2 结果已写入数据库")
+            
+        except Exception as e:
+            self._log(f"   ⚠️ Phase 2 写入数据库失败: {str(e)}")
+    
+    def _write_phase4_to_db(self):
+        """写入 Phase 4 分镜结果到数据库"""
+        if not self.enable_db_write or not self._db_writer or not self._db_analysis_id:
+            return
+        
+        try:
+            # 准备 storyboard 数据
+            storyboard_data = None
+            if self.state.storyboard_result and self.state.storyboard_result.get('success'):
+                storyboard_data = self.state.storyboard_result.get('storyboard')
+            
+            if storyboard_data:
+                self._db_writer.write_phase4_results(
+                    db_id=self._db_analysis_id,
+                    storyboard_data=storyboard_data,
+                )
+                self._log(f"   💾 Phase 4 结果已写入数据库")
+            
+        except Exception as e:
+            self._log(f"   ⚠️ Phase 4 写入数据库失败: {str(e)}")
+    
+    def _mark_db_completed(self):
+        """标记数据库记录完成"""
+        if not self.enable_db_write or not self._db_writer or not self._db_analysis_id:
+            return
+        
+        try:
+            self._db_writer.mark_completed(self._db_analysis_id)
+            self._log(f"💾 数据库记录已标记完成: {self._db_analysis_id}")
+        except Exception as e:
+            self._log(f"⚠️ 数据库标记完成失败: {str(e)}")
+    
+    def _mark_db_failed(self, error_message: str):
+        """标记数据库记录失败"""
+        if not self.enable_db_write or not self._db_writer or not self._db_analysis_id:
+            return
+        
+        try:
+            self._db_writer.mark_failed(self._db_analysis_id, error_message)
+            self._log(f"💾 数据库记录已标记失败: {self._db_analysis_id}")
+        except Exception as e:
+            self._log(f"⚠️ 数据库标记失败失败: {str(e)}")
+    
+    def get_db_analysis_id(self) -> Optional[int]:
+        """获取当前分析的数据库记录 ID"""
+        return self._db_analysis_id
+    
+    def get_db_summary(self) -> Optional[Dict[str, Any]]:
+        """获取当前分析的数据库摘要"""
+        if not self._db_writer or not self._db_analysis_id:
+            return None
+        return self._db_writer.get_analysis_summary(self._db_analysis_id)
     
     def _resume_from_checkpoint(
         self,

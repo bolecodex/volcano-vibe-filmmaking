@@ -46,6 +46,7 @@ class TaskType(str, Enum):
     ANALYSIS_PHASE = "analysis_phase"  # 完整分析阶段
     NOVEL_ANALYSIS = "novel_analysis"  # 小说综合分析（NovelAnalyzerOrchestrator）
     BATCH_SHOT_IMAGE = "batch_shot_image"  # 批量分镜图片生成
+    BATCH_CHARACTER_IMAGE = "batch_character_image"  # 批量角色图片生成
 
 
 @dataclass
@@ -410,6 +411,30 @@ class TaskManager:
             }
         })
     
+    def publish_event(
+        self,
+        task_id: str,
+        event_type: str,
+        data: Dict
+    ):
+        """
+        发送自定义事件到 SSE 订阅者
+        
+        用于发送任意类型的事件，如单个镜头完成等
+        
+        Args:
+            task_id: 任务ID
+            event_type: 事件类型（如 shot_completed）
+            data: 事件数据
+        """
+        self._notify_subscribers(task_id, {
+            "event": event_type,
+            "data": {
+                "task_id": task_id,
+                **data
+            }
+        })
+    
     def send_phase_start(
         self,
         task_id: str,
@@ -481,6 +506,29 @@ class TaskManager:
             "data": {
                 "task_id": task_id,
                 **shot_data,
+                "timestamp": datetime.now().isoformat()
+            }
+        })
+    
+    def send_character_completed(
+        self,
+        task_id: str,
+        character_data: Dict[str, Any]
+    ):
+        """
+        发送单个角色完成事件到 SSE 订阅者
+        
+        用于批量角色图片生成时，每完成一个角色就推送更新
+        
+        Args:
+            task_id: 任务ID
+            character_data: 角色数据，包含 character_id, character_name, image_url, image_path 等
+        """
+        self._notify_subscribers(task_id, {
+            "event": "character_completed",
+            "data": {
+                "task_id": task_id,
+                **character_data,
                 "timestamp": datetime.now().isoformat()
             }
         })

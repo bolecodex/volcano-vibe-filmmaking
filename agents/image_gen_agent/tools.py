@@ -395,6 +395,7 @@ def text_to_image(
             prompt=prompt,
             image_urls=reference_images,
             image_size=_normalize_size(size),
+            aspect_ratio=aspect_ratio,
         )
     else:
         # 无参考图片时使用文生图模式
@@ -511,6 +512,7 @@ def image_to_image(
         prompt=prompt,
         image_urls=[ref_image],
         image_size=_normalize_size(size),
+        aspect_ratio=aspect_ratio if aspect_ratio != "match_input_image" else None,
     )
     
     if not result.get("success"):
