@@ -907,18 +907,18 @@ export default function StoryboardEditorPage() {
             </div>
 
             {selectedShot && (
-              <div className="p-3 bg-white/[0.02] rounded-xl border border-white/[0.06]">
-                <div className="flex items-center gap-2 text-xs text-white/50 mb-2">
+              <div className="p-3.5 bg-white/[0.03] rounded-xl border border-white/[0.08]">
+                <div className="flex items-center gap-2 text-xs text-white/60 mb-2.5">
                   <Camera size={12} />
-                  <span>当前镜头信息</span>
+                  <span className="font-medium">当前镜头信息</span>
                 </div>
-                <p className="text-xs text-white/70 leading-relaxed line-clamp-3">
+                <p className="text-[13px] text-white/80 leading-[1.7] line-clamp-3">
                   {selectedShot.shot.composition || selectedShot.shot.image_prompt}
                 </p>
                 {selectedShot.shot.characters && selectedShot.shot.characters.length > 0 && (
-                  <div className="flex items-center gap-1 mt-2">
-                    <User size={10} className="text-white/30" />
-                    <span className="text-[10px] text-white/40">
+                  <div className="flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-white/[0.06]">
+                    <User size={11} className="text-amber-400/60" />
+                    <span className="text-xs text-white/60">
                       {selectedShot.shot.characters.join('、')}
                     </span>
                   </div>
@@ -934,12 +934,12 @@ export default function StoryboardEditorPage() {
           >
             {/* 会话错误提示 */}
             {sessionError && (
-              <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl">
-                <div className="flex items-start gap-2">
-                  <XCircle size={14} className="text-red-400 mt-0.5 flex-shrink-0" />
+              <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl">
+                <div className="flex items-start gap-3">
+                  <XCircle size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
                   <div>
-                    <p className="text-red-300/80 text-xs">{sessionError}</p>
-                    <p className="text-red-300/50 text-[10px] mt-1">
+                    <p className="text-red-300 text-[13px] leading-relaxed">{sessionError}</p>
+                    <p className="text-red-300/60 text-xs mt-2">
                       请确保已在首页打开项目后再使用对话功能
                     </p>
                   </div>
@@ -949,11 +949,11 @@ export default function StoryboardEditorPage() {
 
             {conversationHistory.length === 0 && !isStartingSession && !sessionError && (
               <div className="text-center py-12">
-                <div className="w-16 h-16 rounded-2xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-center mx-auto mb-4">
-                  <MessageCircle size={24} className="text-white/15" />
+                <div className="w-16 h-16 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mx-auto mb-4">
+                  <MessageCircle size={24} className="text-white/20" />
                 </div>
-                <p className="text-white/30 text-sm mb-2">开始与 AI 对话</p>
-                <p className="text-white/20 text-xs">
+                <p className="text-white/50 text-sm font-medium mb-2">开始与 AI 对话</p>
+                <p className="text-white/30 text-[13px]">
                   输入描述来生成或修改图片
                 </p>
               </div>
@@ -965,7 +965,7 @@ export default function StoryboardEditorPage() {
                 // 获取消息中的图片 URL（优先本地路径，然后远程 URL）
                 const msgImageUrl = getDisplayImageUrl(msg.image_path, msg.image_url);
                 
-                return (
+                  return (
                   <motion.div
                     key={idx}
                     initial={{ opacity: 0, y: 10 }}
@@ -973,14 +973,16 @@ export default function StoryboardEditorPage() {
                     className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                   >
                     <div
-                      className={`max-w-[85%] rounded-2xl text-sm leading-relaxed ${
+                      className={`max-w-[90%] rounded-2xl ${
                         msg.role === 'user'
-                          ? 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-white/90 border border-amber-500/20'
-                          : 'bg-white/[0.04] text-white/70 border border-white/[0.06]'
+                          ? 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/25'
+                          : 'bg-white/[0.05] border border-white/[0.08]'
                       }`}
                     >
                       {/* 文本内容 */}
-                      <div className="px-3.5 py-2.5">
+                      <div className={`px-4 py-3 text-[13px] leading-[1.8] ${
+                        msg.role === 'user' ? 'text-white/95' : 'text-white/85'
+                      }`}>
                         {msg.content}
                       </div>
                       
@@ -1020,22 +1022,22 @@ export default function StoryboardEditorPage() {
                 animate={{ opacity: 1 }}
                 className="flex justify-start"
               >
-                <div className="px-4 py-3 bg-white/[0.04] rounded-2xl border border-white/[0.06] flex items-center gap-2">
+                <div className="px-4 py-3 bg-white/[0.05] rounded-2xl border border-white/[0.08] flex items-center gap-2.5">
                   <Loader2 size={14} className="text-amber-400 animate-spin" />
-                  <span className="text-white/50 text-sm">AI 正在思考...</span>
+                  <span className="text-white/70 text-[13px]">AI 正在思考...</span>
                 </div>
               </motion.div>
             )}
           </div>
 
           {/* 快捷操作 */}
-          <div className="px-4 py-2 border-t border-white/[0.04]">
+          <div className="px-4 py-3 border-t border-white/[0.06]">
             <div className="flex gap-2 overflow-x-auto hide-scrollbar">
               {['生成图片', '调亮一点', '换个角度', '增加细节'].map((prompt) => (
                 <button
                   key={prompt}
                   onClick={() => setChatInput(prompt)}
-                  className="px-3 py-1.5 bg-white/[0.03] hover:bg-white/[0.08] text-white/50 hover:text-white/80 text-xs rounded-lg border border-white/[0.06] transition-all whitespace-nowrap cursor-pointer"
+                  className="px-3.5 py-2 bg-white/[0.04] hover:bg-white/[0.10] text-white/60 hover:text-white text-[13px] rounded-lg border border-white/[0.08] transition-all whitespace-nowrap cursor-pointer"
                 >
                   {prompt}
                 </button>
@@ -1053,7 +1055,7 @@ export default function StoryboardEditorPage() {
                 onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
                 placeholder="描述你想要的修改..."
                 disabled={!sessionId || isSending}
-                className="flex-1 px-4 py-3 bg-white/[0.03] border border-white/[0.08] rounded-xl text-sm text-white placeholder-white/30 focus:outline-none focus:border-amber-500/30 transition-colors disabled:opacity-50"
+                className="flex-1 px-4 py-3 bg-white/[0.04] border border-white/[0.10] rounded-xl text-[13px] text-white placeholder-white/40 focus:outline-none focus:border-amber-500/40 focus:bg-white/[0.06] transition-colors disabled:opacity-50"
               />
               <motion.button
                 whileHover={{ scale: 1.05 }}
@@ -1106,11 +1108,11 @@ export default function StoryboardEditorPage() {
                   </motion.div>
                 ) : (
                   <div className="flex flex-col items-center justify-center p-12">
-                    <div className="w-24 h-24 rounded-3xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-center mb-6">
-                      <ImageIcon size={36} className="text-white/10" />
+                    <div className="w-24 h-24 rounded-3xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-6">
+                      <ImageIcon size={36} className="text-white/15" />
                     </div>
-                    <p className="text-white/30 text-sm mb-2">暂无图片</p>
-                    <p className="text-white/20 text-xs">在左侧输入描述生成图片</p>
+                    <p className="text-white/50 text-sm font-medium mb-2">暂无图片</p>
+                    <p className="text-white/30 text-[13px]">在左侧输入描述生成图片</p>
                   </div>
                 )}
 
@@ -1162,8 +1164,8 @@ export default function StoryboardEditorPage() {
           <div className="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-2">
             {imageHistory.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center px-2">
-                <ImageIcon size={24} className="text-white/10 mb-2" />
-                <p className="text-white/20 text-[10px]">暂无版本</p>
+                <ImageIcon size={24} className="text-white/15 mb-2" />
+                <p className="text-white/30 text-xs">暂无版本</p>
               </div>
             ) : (
               imageHistory.map((version) => (
@@ -1291,12 +1293,12 @@ export default function StoryboardEditorPage() {
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-white/[0.03] to-white/[0.01] flex flex-col items-center justify-center">
+                          <div className="w-full h-full bg-gradient-to-br from-white/[0.04] to-white/[0.02] flex flex-col items-center justify-center">
                             <Camera
                               size={20}
-                              className="text-white/10 mb-1"
+                              className="text-white/15 mb-1"
                             />
-                            <span className="text-[9px] text-white/20">待生成</span>
+                            <span className="text-[10px] text-white/30">待生成</span>
                           </div>
                         )}
 
