@@ -739,6 +739,23 @@ export interface VersionOperationResponse {
 /**
  * 批量生成分镜头图片请求
  */
+
+export interface BatchSceneImageGenerateRequest {
+  scene_ids?: number[];
+  pending_only?: boolean;
+  model?: string;
+  size?: string;
+  aspect_ratio?: string;
+}
+
+export interface BatchSceneImageTaskResponse {
+  success: boolean;
+  message: string;
+  task_id?: string;
+  total: number;
+  analysis_id?: string;
+}
+
 export interface BatchShotImageGenerateRequest {
   shot_ids?: number[];           // 指定要生成的镜头ID列表
   scene_ids?: number[];          // 指定场景ID，生成该场景所有镜头

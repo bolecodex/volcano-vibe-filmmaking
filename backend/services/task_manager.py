@@ -47,6 +47,7 @@ class TaskType(str, Enum):
     NOVEL_ANALYSIS = "novel_analysis"  # 小说综合分析（NovelAnalyzerOrchestrator）
     BATCH_SHOT_IMAGE = "batch_shot_image"  # 批量分镜图片生成
     BATCH_CHARACTER_IMAGE = "batch_character_image"  # 批量角色图片生成
+    BATCH_SCENE_IMAGE = "batch_scene_image"  # 批量场景图片生成
 
 
 @dataclass

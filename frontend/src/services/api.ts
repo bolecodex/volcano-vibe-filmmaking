@@ -33,6 +33,8 @@ import type {
   BatchShotImageTaskResponse,
   BatchCharacterImageGenerateRequest,
   BatchCharacterImageTaskResponse,
+  BatchSceneImageGenerateRequest,
+  BatchSceneImageTaskResponse,
   CharacterInfoUpdateRequest,
   CharacterInfoUpdateResponse,
   CharacterImageUploadResponse,
@@ -133,7 +135,7 @@ class ApiService {
     onError: (error: string) => void;
   }): EventSource {
     const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
-    
+
     // 任务结束标志，用于区分正常关闭和异常错误
     let isTaskFinished = false;
 
@@ -141,14 +143,14 @@ class ApiService {
       try {
         const data = JSON.parse(e.data);
         callbacks.onProgress(data);
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('progress', (e) => {
       try {
         const data = JSON.parse(e.data);
         callbacks.onProgress(data);
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('completed', (e) => {
@@ -161,7 +163,7 @@ class ApiService {
         callbacks.onComplete({});
       }
     });
-    
+
     eventSource.addEventListener('cancelled', () => {
       isTaskFinished = true;
       eventSource.close(); // 关闭连接，防止自动重连
@@ -174,7 +176,7 @@ class ApiService {
       if (isTaskFinished) {
         return;
       }
-      
+
       if (e.data) {
         isTaskFinished = true;
         eventSource.close(); // 关闭连接，防止自动重连
@@ -240,7 +242,7 @@ class ApiService {
     }
   ): EventSource {
     const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
-    
+
     let isTaskFinished = false;
 
     eventSource.addEventListener('status', (e) => {
@@ -250,7 +252,7 @@ class ApiService {
           progress: data.progress,
           current_step: data.current_step,
         });
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('progress', (e) => {
@@ -261,14 +263,14 @@ class ApiService {
           current_step: data.current_step,
           phase: data.phase,
         });
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('log', (e) => {
       try {
         const data = JSON.parse(e.data);
         callbacks.onLog(data.message, data.level);
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('phase_start', (e) => {
@@ -277,7 +279,7 @@ class ApiService {
         if (callbacks.onPhaseStart) {
           callbacks.onPhaseStart(data.phase, data.message);
         }
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('phase_result', (e) => {
@@ -286,7 +288,7 @@ class ApiService {
         if (callbacks.onPhaseResult) {
           callbacks.onPhaseResult(data.phase, data.result);
         }
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('completed', (e) => {
@@ -308,7 +310,7 @@ class ApiService {
 
     eventSource.addEventListener('error', (e: any) => {
       if (isTaskFinished) return;
-      
+
       if (e.data) {
         isTaskFinished = true;
         eventSource.close();
@@ -414,14 +416,14 @@ class ApiService {
    * @returns 生成响应
    */
   async generateCharacterImage(
-    analysisId: string, 
+    analysisId: string,
     characterId: number,
     request: CharacterImageGenerateRequest = {}
   ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
     const { data } = await this.client.post(
       `/assets/images/character`,
       null,
-      { 
+      {
         timeout: 180000,  // 3 分钟超时
         params: {
           character_id: characterId,
@@ -451,14 +453,14 @@ class ApiService {
    * @returns 生成响应
    */
   async generateSceneImage(
-    analysisId: string, 
+    analysisId: string,
     sceneId: number,
     request: SceneImageGenerateRequest = {}
   ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
     const { data } = await this.client.post(
       `/assets/images/scene`,
       null,
-      { 
+      {
         timeout: 180000,  // 3 分钟超时
         params: {
           scene_id: sceneId,
@@ -502,7 +504,7 @@ class ApiService {
   async uploadCharacterImage(analysisId: string, characterId: number, file: File): Promise<CharacterImageUploadResponse> {
     const formData = new FormData();
     formData.append('file', file);
-    
+
     const { data } = await this.client.post<CharacterImageUploadResponse>(
       `/analysis/${analysisId}/characters/${characterId}/upload-image`,
       formData,
@@ -551,8 +553,8 @@ class ApiService {
    * @returns 图片历史响应
    */
   async getCharacterImageHistory(
-    analysisId: string, 
-    characterId: number, 
+    analysisId: string,
+    characterId: number,
     category?: string
   ): Promise<CharacterImageHistoryResponse> {
     const params = category ? { category } : {};
@@ -572,8 +574,8 @@ class ApiService {
    * @returns 设置响应
    */
   async setCharacterImageVersion(
-    analysisId: string, 
-    characterId: number, 
+    analysisId: string,
+    characterId: number,
     assetId: string
   ): Promise<SetCurrentVersionResponse> {
     const { data } = await this.client.post<SetCurrentVersionResponse>(
@@ -592,8 +594,8 @@ class ApiService {
    * @returns 删除响应
    */
   async deleteCharacterImageVersion(
-    analysisId: string, 
-    characterId: number, 
+    analysisId: string,
+    characterId: number,
     assetId: string,
     deleteFile: boolean = false
   ): Promise<DeleteVersionResponse> {
@@ -672,14 +674,14 @@ class ApiService {
    * @returns 生成响应
    */
   async generateShotImage(
-    analysisId: string, 
-    shotId: number, 
+    analysisId: string,
+    shotId: number,
     request: ShotImageGenerateRequest = {}
   ): Promise<ShotImageGenerateResponse> {
     const { data } = await this.client.post(
       `/assets/images/shot`,
       null,
-      { 
+      {
         timeout: 180000,  // 3 分钟超时
         params: {
           shot_id: shotId,
@@ -818,11 +820,11 @@ class ApiService {
     taskId: string,
     callbacks: {
       onProgress: (data: { progress: number; current_step: string; completed?: number; total?: number }) => void;
-      onShotCompleted: (data: { 
-        shot_id: number; 
-        scene_id?: number; 
+      onShotCompleted: (data: {
+        shot_id: number;
+        scene_id?: number;
         shot_number?: number;
-        image_url?: string; 
+        image_url?: string;
         image_path?: string;
         success: boolean;
       }) => void;
@@ -831,7 +833,7 @@ class ApiService {
     }
   ): EventSource {
     const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
-    
+
     eventSource.addEventListener('status', (e) => {
       try {
         const data = JSON.parse(e.data);
@@ -839,7 +841,7 @@ class ApiService {
           progress: data.progress,
           current_step: data.current_step,
         });
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('progress', (e) => {
@@ -849,7 +851,7 @@ class ApiService {
           progress: data.progress,
           current_step: data.current_step,
         });
-      } catch {}
+      } catch { }
     });
 
     // 单个镜头完成事件
@@ -864,7 +866,7 @@ class ApiService {
           image_path: data.image_path,
           success: data.success,
         });
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('completed', (e) => {
@@ -876,7 +878,7 @@ class ApiService {
           success_count: result.success_count || 0,
           failed_count: result.failed_count || 0,
         });
-      } catch {}
+      } catch { }
       eventSource.close();
     });
 
@@ -941,10 +943,10 @@ class ApiService {
     taskId: string,
     callbacks: {
       onProgress: (data: { progress: number; current_step: string }) => void;
-      onCharacterCompleted: (data: { 
-        character_id: number; 
+      onCharacterCompleted: (data: {
+        character_id: number;
         character_name?: string;
-        image_url?: string; 
+        image_url?: string;
         image_path?: string;
         success: boolean;
       }) => void;
@@ -953,7 +955,7 @@ class ApiService {
     }
   ): EventSource {
     const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
-    
+
     eventSource.addEventListener('status', (e) => {
       try {
         const data = JSON.parse(e.data);
@@ -961,7 +963,7 @@ class ApiService {
           progress: data.progress,
           current_step: data.current_step,
         });
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('progress', (e) => {
@@ -971,7 +973,7 @@ class ApiService {
           progress: data.progress,
           current_step: data.current_step,
         });
-      } catch {}
+      } catch { }
     });
 
     // 单个角色完成事件
@@ -985,7 +987,7 @@ class ApiService {
           image_path: data.image_path,
           success: data.success,
         });
-      } catch {}
+      } catch { }
     });
 
     eventSource.addEventListener('completed', (e) => {
@@ -997,7 +999,125 @@ class ApiService {
           success_count: result.success_count || 0,
           failed_count: result.failed_count || 0,
         });
-      } catch {}
+      } catch { }
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('failed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onError(data.error || '批量生成失败');
+      } catch {
+        callbacks.onError('批量生成失败');
+      }
+      eventSource.close();
+    });
+
+    eventSource.onerror = () => {
+      callbacks.onError('连接中断');
+      eventSource.close();
+    };
+
+    return eventSource;
+  }
+
+  // ========== 批量场景图片生成 ==========
+
+  /**
+   * 批量生成场景图片（统一素材中心接口，异步任务模式）
+   * 
+   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 
+   * @param analysisId 分析任务 ID
+   * @param request 批量生成请求参数
+   * @returns 任务创建响应，包含 task_id
+   */
+  async batchGenerateSceneImages(
+    analysisId: string,
+    request: BatchSceneImageGenerateRequest = {}
+  ): Promise<BatchSceneImageTaskResponse> {
+    const { data } = await this.client.post<BatchSceneImageTaskResponse>(
+      `/assets/images/scenes/batch`,
+      {
+        scene_ids: request.scene_ids,
+        pending_only: request.pending_only ?? true,
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: request.aspect_ratio || '16:9',
+      },
+      {
+        params: { analysis_id: analysisId }
+      }
+    );
+    return data;
+  }
+
+  /**
+   * 订阅批量场景图片生成进度（SSE）
+   * 
+   * @param taskId 任务 ID
+   * @param callbacks 回调函数
+   * @returns EventSource 实例，用于关闭订阅
+   */
+  subscribeBatchSceneImageProgress(
+    taskId: string,
+    callbacks: {
+      onProgress: (data: { progress: number; current_step: string }) => void;
+      onSceneCompleted: (data: {
+        scene_id: number;
+        image_url?: string;
+        image_path?: string;
+        success: boolean;
+      }) => void;
+      onComplete: (result: { total: number; success_count: number; failed_count: number }) => void;
+      onError: (error: string) => void;
+    }
+  ): EventSource {
+    const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
+
+    eventSource.addEventListener('status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch { }
+    });
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch { }
+    });
+
+    // 单个场景完成事件
+    eventSource.addEventListener('scene_completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onSceneCompleted({
+          scene_id: data.scene_id,
+          image_url: data.image_url,
+          image_path: data.image_path,
+          success: data.success,
+        });
+      } catch { }
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        const result = data.result || {};
+        callbacks.onComplete({
+          total: result.total || 0,
+          success_count: result.success_count || 0,
+          failed_count: result.failed_count || 0,
+        });
+      } catch { }
       eventSource.close();
     });
 
@@ -1217,7 +1337,7 @@ class ApiService {
     }
   ): AbortController {
     const abortController = new AbortController();
-    
+
     fetch(`${API_BASE}/api/character-creator/chat/stream`, {
       method: 'POST',
       headers: {
@@ -1233,23 +1353,23 @@ class ApiService {
         if (!response.ok) {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
-        
+
         const reader = response.body?.getReader();
         if (!reader) {
           throw new Error('No response body');
         }
-        
+
         const decoder = new TextDecoder();
         let buffer = '';
         let receivedDone = false;
-        
+
         // 解析单个 SSE 事件
         const parseEvent = (eventText: string): void => {
           // SSE 事件格式: data: 内容\n\n
           // 内容可能包含多行，每行都以 data: 开头
           const lines = eventText.split('\n');
           const contentLines: string[] = [];
-          
+
           for (const line of lines) {
             if (line.startsWith('data: ')) {
               contentLines.push(line.slice(6));
@@ -1257,12 +1377,12 @@ class ApiService {
               contentLines.push(line.slice(5));
             }
           }
-          
+
           // 用换行符连接多行内容，保持原始格式
           const content = contentLines.join('\n');
-          
+
           if (!content) return;
-          
+
           if (content === '[DONE]') {
             receivedDone = true;
             callbacks.onDone();
@@ -1272,27 +1392,27 @@ class ApiService {
             callbacks.onChunk(content);
           }
         };
-        
+
         while (true) {
           const { done, value } = await reader.read();
-          
+
           if (value) {
             buffer += decoder.decode(value, { stream: true });
           }
-          
+
           // SSE 事件以 \n\n 分隔
           let eventEnd = buffer.indexOf('\n\n');
           while (eventEnd !== -1) {
             const eventText = buffer.slice(0, eventEnd);
             buffer = buffer.slice(eventEnd + 2);
-            
+
             if (eventText.trim()) {
               parseEvent(eventText);
             }
-            
+
             eventEnd = buffer.indexOf('\n\n');
           }
-          
+
           if (done) {
             // 流结束，处理 buffer 中剩余的内容
             if (buffer.trim()) {
@@ -1311,7 +1431,7 @@ class ApiService {
           callbacks.onError(error.message || '请求失败');
         }
       });
-    
+
     return abortController;
   }
 
