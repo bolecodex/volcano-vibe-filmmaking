@@ -589,7 +589,17 @@ def delete_character(character_id: int, confirm: bool = False) -> str:
 # 工具列表
 # ============================================================================
 
-# 所有角色工具
+# 导入绘图工具
+from .image_tools import (
+    generate_character_portrait,
+    generate_character_full_body,
+    regenerate_character_image,
+    get_character_image_status,
+    preview_character_prompt,
+    CHARACTER_IMAGE_TOOLS,
+)
+
+# 所有角色工具（包含绘图工具）
 CHARACTER_TOOLS = [
     # 查询工具
     query_characters,
@@ -605,5 +615,11 @@ CHARACTER_TOOLS = [
     save_character,
     update_character,
     delete_character,
+    # 绘图工具
+    generate_character_portrait,
+    generate_character_full_body,
+    regenerate_character_image,
+    get_character_image_status,
+    preview_character_prompt,
 ]
 

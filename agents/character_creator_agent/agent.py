@@ -53,9 +53,20 @@ class CharacterCreatorAgent:
         self.verbose = verbose
         self.model_name = model
         
-        # 创建 LLM
-        from agents.llm_config import create_llm
-        self.llm = create_llm(model) if model else create_llm()
+        # 创建 LLM（启用流式输出）
+        from core.config import LLMConfig, get_llm_config
+        base_config = get_llm_config()
+        streaming_config = LLMConfig(
+            provider=base_config.provider,
+            model=model or base_config.model,
+            api_key=base_config.api_key,
+            base_url=base_config.base_url,
+            temperature=base_config.temperature,
+            max_tokens=base_config.max_tokens,
+            streaming=True,  # 🔑 关键：启用流式输出
+            extra_params=base_config.extra_params,
+        )
+        self.llm = streaming_config.create_llm()
         
         # Checkpointer（用于对话记忆）
         if checkpointer is None:
@@ -213,10 +224,22 @@ def create_character_creator_agent(checkpointer=None):
     Returns:
         (agent, checkpointer) 元组
     """
-    from agents.llm_config import create_llm
+    from core.config import LLMConfig, get_llm_config
     from deepagents import create_deep_agent
     
-    model = create_llm()
+    # 获取当前配置并启用 streaming
+    base_config = get_llm_config()
+    streaming_config = LLMConfig(
+        provider=base_config.provider,
+        model=base_config.model,
+        api_key=base_config.api_key,
+        base_url=base_config.base_url,
+        temperature=base_config.temperature,
+        max_tokens=base_config.max_tokens,
+        streaming=True,  # 🔑 关键：启用流式输出
+        extra_params=base_config.extra_params,
+    )
+    model = streaming_config.create_llm()
     
     if checkpointer is None:
         checkpointer = InMemorySaver()
@@ -227,7 +250,7 @@ def create_character_creator_agent(checkpointer=None):
         system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer,
     )
-    print("🚀 角色创建 Agent 已启动（带记忆功能）")
+    print("🚀 角色创建 Agent 已启动（带记忆功能，流式输出已启用）")
     return agent, checkpointer
 
 

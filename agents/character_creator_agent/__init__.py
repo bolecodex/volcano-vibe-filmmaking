@@ -9,6 +9,7 @@
 - 生成模板供用户选择
 - 生成完整角色描述
 - 保存角色到数据库
+- 🆕 生成角色形象图片（头像、全身照）
 
 输入:
 - 用户自然语言指令（如"帮我创建一个女剑客"）
@@ -17,6 +18,7 @@
 - 角色信息
 - 绘画提示词
 - 保存到数据库
+- 🆕 角色图片（头像/全身照）
 
 使用示例:
     from agents.character_creator_agent import CharacterCreatorAgent
@@ -33,6 +35,9 @@
     # 方式3: 使用便捷函数
     from agents.character_creator_agent import run_agent, run_agent_stream
     response = run_agent("查看角色库")
+    
+    # 方式4: 生成角色图片
+    response = agent.chat("给ID为42的角色生成头像")
 """
 
 from .agent import (
@@ -55,7 +60,15 @@ from .tools import (
     save_character,
     update_character,
     delete_character,
+    # 绘图工具
+    generate_character_portrait,
+    generate_character_full_body,
+    regenerate_character_image,
+    get_character_image_status,
+    preview_character_prompt,
 )
+
+from .image_tools import CHARACTER_IMAGE_TOOLS
 
 from .templates import (
     STYLE_TEMPLATES,
@@ -93,6 +106,13 @@ __all__ = [
     "save_character",
     "update_character",
     "delete_character",
+    # Image Tools
+    "CHARACTER_IMAGE_TOOLS",
+    "generate_character_portrait",
+    "generate_character_full_body",
+    "regenerate_character_image",
+    "get_character_image_status",
+    "preview_character_prompt",
     # Templates
     "STYLE_TEMPLATES",
     "OCCUPATION_TEMPLATES",
