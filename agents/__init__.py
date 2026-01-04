@@ -24,13 +24,6 @@ from core.config import (
 # 为了向后兼容，也从本地 llm_config 重新导出（将在未来版本移除）
 # 注意：新代码应该使用 from core.config import ...
 
-# Chapter Splitter Agent (DeepAgent 实现)
-from .splitter_agent import (
-    ChapterSplitterAgent,
-    ChapterSplitter,
-    organize_novel,
-)
-
 # 领域模型从 core.domain 导入
 from core.domain import (
     # Chapter
@@ -44,44 +37,12 @@ from core.domain import (
     Character,
     Relationship,
     CharacterState,
-    # Narrative
-    ActType,
-    Act,
-    ConflictType,
-    Conflict,
-    PlotPointType,
-    PlotPoint,
-    StorylineType,
-    Storyline,
-    ArcType,
-    CharacterArc,
-    TimelineEvent,
-    POVStructure,
-    ChapterAnalysis,
-    BatchNarrativeAnalysis,
-    NarrativeStructure,
-    NarrativeState,
-    # Summary
-    ChapterSummary,
-    OverallSummary,
-    SummaryState,
 )
 
 # Character Agent (人物提取)
 from .character_agent import (
     CharacterAgent,
     CharacterExtractor,
-)
-
-# Narrative Agent (叙事结构分析)
-from .narrative_agent import (
-    NarrativeAgent,
-    NarrativeExtractor,
-)
-
-# Summary Agent (章节概要)
-from .summary_agent import (
-    SummaryAgent,
 )
 
 # Scene Agent (场景提取)
@@ -101,17 +62,6 @@ from .image_tools import (
     # 枚举
     ImageSize,
     AspectRatio,
-)
-
-# Character Visual Agent (人物视觉设计)
-from .character_visual_agent import (
-    CharacterVisualAgent,
-    CharacterVisualGenerator,
-    CharacterVisualRequest,
-    CharacterVisualResult,
-    ImageResult,
-    SeedreamConfig,
-    ConcurrencyConfig,
 )
 
 # Highlight Agent (亮点分析)
@@ -158,38 +108,6 @@ from core.domain.entity import (
     EntityState,
 )
 
-# Viral Detector Agent (爆点识别)
-from .viral_detector import (
-    ViralDetectorAgent,
-    ViralMomentDetector,
-)
-
-# Short Drama Adapter Agent (短剧适配)
-from .short_drama_adapter import (
-    ShortDramaAdapterAgent,
-    ShortDramaAdapter,
-)
-
-# Anime Enhancer Agent (动漫特效增强)
-from .anime_enhancer import (
-    AnimeEnhancerAgent,
-    AnimeEffectEnhancer,
-)
-
-# Prop Agent (道具提取)
-from .prop_agent import (
-    PropAgent,
-    PropExtractor,
-    Prop,
-    PropExtractionResult,
-    PropState,
-)
-
-# Character Extraction Agent (角色信息提取与绘画提示词生成)
-from .character_extraction_agent import (
-    CharacterExtractionAgent,
-)
-
 # Image Gen Agent (图像生成 - 多轮对话)
 from .image_gen_agent import (
     ImageGenAgent,
@@ -220,10 +138,7 @@ __all__ = [
     'MODEL_PRESETS',
     'register_model_preset',
     'list_model_presets',
-    # Chapter Splitter Agent
-    'ChapterSplitterAgent',
-    'ChapterSplitter',
-    'organize_novel',
+    # Chapter 领域模型
     'InputType',
     'ChapterStatus',
     'ChapterInfo',
@@ -236,30 +151,6 @@ __all__ = [
     'CharacterType',
     'RelationType',
     'CharacterState',
-    # Narrative Agent
-    'NarrativeAgent',
-    'NarrativeExtractor',
-    'NarrativeState',
-    'NarrativeStructure',
-    'ChapterAnalysis',
-    'BatchNarrativeAnalysis',
-    'ActType',
-    'Act',
-    'ConflictType',
-    'Conflict',
-    'PlotPointType',
-    'PlotPoint',
-    'StorylineType',
-    'Storyline',
-    'ArcType',
-    'CharacterArc',
-    'TimelineEvent',
-    'POVStructure',
-    # Summary Agent
-    'SummaryAgent',
-    'ChapterSummary',
-    'OverallSummary',
-    'SummaryState',
     # Scene Agent
     'SceneAgent',
     'SceneExtractor',
@@ -270,14 +161,6 @@ __all__ = [
     'SEEDREAM_TOOLS',
     'ImageSize',
     'AspectRatio',
-    # Character Visual Agent (人物视觉设计)
-    'CharacterVisualAgent',
-    'CharacterVisualGenerator',
-    'CharacterVisualRequest',
-    'CharacterVisualResult',
-    'ImageResult',
-    'SeedreamConfig',
-    'ConcurrencyConfig',
     # Highlight Agent (亮点分析)
     'HighlightAgent',
     'HighlightExtractor',
@@ -305,23 +188,6 @@ __all__ = [
     'SceneEntity',
     'EntityExtractionResult',
     'EntityState',
-    # Viral Detector Agent (爆点识别)
-    'ViralDetectorAgent',
-    'ViralMomentDetector',
-    # Short Drama Adapter Agent (短剧适配)
-    'ShortDramaAdapterAgent',
-    'ShortDramaAdapter',
-    # Anime Enhancer Agent (动漫特效增强)
-    'AnimeEnhancerAgent',
-    'AnimeEffectEnhancer',
-    # Prop Agent (道具提取)
-    'PropAgent',
-    'PropExtractor',
-    'Prop',
-    'PropExtractionResult',
-    'PropState',
-    # Character Extraction Agent (角色信息提取与绘画提示词生成)
-    'CharacterExtractionAgent',
     # Image Gen Agent (图像生成 - 多轮对话)
     'ImageGenAgent',
     'create_image_gen_agent',
