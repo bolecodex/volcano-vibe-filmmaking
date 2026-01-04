@@ -442,13 +442,83 @@ def _find_cover_image(execution_id: str) -> Optional[str]:
         return None
 
 
+def _get_analysis_phases(analysis) -> tuple:
+    """
+    根据数据库中的关联数据判断分析的阶段状态
+    
+    Returns:
+        (current_phase, completed_phases) 元组
+    """
+    completed_phases = []
+    
+    # Phase 1: 检查 synopsis 和 art_style
+    has_synopsis = analysis.synopsis is not None
+    has_art_style = analysis.art_style is not None
+    if has_synopsis or has_art_style:
+        completed_phases.append("phase1")
+    
+    # Phase 2: 检查 characters 和 scenes
+    has_characters = len(analysis.characters) > 0 if analysis.characters else False
+    has_scenes = len(analysis.scenes) > 0 if analysis.scenes else False
+    if has_characters or has_scenes:
+        completed_phases.append("phase2")
+    
+    # Phase 4: 检查 storyboard_scenes
+    has_storyboard = len(analysis.storyboard_scenes) > 0 if analysis.storyboard_scenes else False
+    if has_storyboard:
+        completed_phases.append("phase4")
+    
+    # 判断 current_phase
+    if analysis.import_status == "completed":
+        current_phase = "completed"
+    elif analysis.import_status == "failed":
+        current_phase = "failed"
+    elif has_storyboard:
+        current_phase = "completed"
+    elif has_characters or has_scenes:
+        current_phase = "phase4"
+    elif has_synopsis or has_art_style:
+        current_phase = "phase2"
+    else:
+        current_phase = "phase1"
+    
+    return current_phase, completed_phases
+
+
+def _analysis_to_checkpoint_dict(analysis) -> Dict[str, Any]:
+    """
+    将数据库分析记录转换为检查点字典格式（兼容旧 JSON 格式）
+    """
+    current_phase, completed_phases = _get_analysis_phases(analysis)
+    
+    # 获取故事标题和摘要
+    story_title = None
+    story_summary = None
+    if analysis.synopsis:
+        story_title = analysis.synopsis.title
+        story_summary = analysis.synopsis.summary
+    
+    return {
+        "execution_id": analysis.analysis_id,
+        "source_file": analysis.source_file,
+        "current_phase": current_phase,
+        "completed_phases": completed_phases,
+        "is_completed": analysis.import_status == "completed",
+        "created_at": analysis.created_at.isoformat() + "Z" if analysis.created_at else None,
+        "updated_at": analysis.updated_at.isoformat() + "Z" if analysis.updated_at else None,
+        "story_title": story_title,
+        "story_summary": story_summary,
+        "task_output_dir": f"./output/novel_analysis/{analysis.analysis_id}",
+    }
+
+
 @router.get("/checkpoints/list", response_model=CheckpointListResponse, summary="列出所有执行记录")
 async def list_checkpoints(
     include_completed: bool = Query(False, description="是否包含已完成的记录"),
-    checkpoint_dir: Optional[str] = Query(None, description="检查点目录（可选）"),
+    checkpoint_dir: Optional[str] = Query(None, description="检查点目录（可选，已废弃）"),
 ):
     """
-    列出所有执行记录（检查点）
+    列出所有执行记录（从数据库读取）
     
     返回执行记录列表，包含：
     - execution_id: 执行ID
@@ -458,34 +528,57 @@ async def list_checkpoints(
     - is_completed: 是否已完成
     - created_at: 创建时间
     - updated_at: 更新时间
+    - story_title: 故事标题
+    - story_summary: 故事摘要
     - cover_image: 封面图片（本地路径，最新生成的图片）
     
     **参数：**
     - include_completed: 是否包含已完成的记录（默认 False，只返回未完成的）
     """
     try:
-        orchestrator = _get_checkpoint_orchestrator(checkpoint_dir)
+        from backend.models.analysis_db import get_database, NovelAnalysis
         
-        if include_completed:
-            tasks = orchestrator.list_all_tasks()
-        else:
-            tasks = orchestrator.list_incomplete_tasks()
+        db = get_database()
+        session = db.get_session()
         
-        # 为每个任务添加封面图片
-        for task in tasks:
-            execution_id = task.get("execution_id")
-            if execution_id:
-                cover_image = _find_cover_image(execution_id)
-                task["cover_image"] = cover_image
-            else:
-                task["cover_image"] = None
-        
-        return CheckpointListResponse(
-            success=True,
-            message="获取执行记录成功",
-            data=tasks,
-            total=len(tasks)
-        )
+        try:
+            # 构建查询
+            query = session.query(NovelAnalysis)
+            
+            if not include_completed:
+                # 只返回未完成的（analyzing 状态）
+                query = query.filter(NovelAnalysis.import_status != "completed")
+            
+            # 按创建时间倒序排列
+            query = query.order_by(NovelAnalysis.created_at.desc())
+            
+            # 执行查询
+            analyses = query.all()
+            
+            # 转换为检查点格式
+            tasks = []
+            for analysis in analyses:
+                task = _analysis_to_checkpoint_dict(analysis)
+                
+                # 添加封面图片
+                execution_id = task.get("execution_id")
+                if execution_id:
+                    cover_image = _find_cover_image(execution_id)
+                    task["cover_image"] = cover_image
+                else:
+                    task["cover_image"] = None
+                
+                tasks.append(task)
+            
+            return CheckpointListResponse(
+                success=True,
+                message="获取执行记录成功",
+                data=tasks,
+                total=len(tasks)
+            )
+        finally:
+            session.close()
+            
     except Exception as e:
         logger.error(f"获取执行记录失败: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -620,26 +713,72 @@ async def resume_checkpoint(
 
 @router.delete("/checkpoints/{execution_id}", summary="删除执行记录")
 async def delete_checkpoint(
-    execution_id: str = PathParam(..., description="执行ID"),
+    execution_id: str = PathParam(..., description="执行ID（analysis_id）"),
     checkpoint_dir: Optional[str] = Query(None, description="检查点目录（可选）"),
+    delete_files: bool = Query(False, description="是否同时删除输出文件"),
 ):
     """
     删除指定的执行记录
+    
+    注意：execution_id 实际上是数据库中的 analysis_id
     """
+    import shutil
+    
     try:
-        orchestrator = _get_checkpoint_orchestrator(checkpoint_dir)
+        from backend.models.analysis_db import get_database, NovelAnalysis
         
-        success = orchestrator.delete_task(execution_id)
-        if not success:
-            raise HTTPException(
-                status_code=404,
-                detail=f"执行记录不存在或删除失败: {execution_id}"
-            )
+        db = get_database()
+        session = db.get_session()
         
-        return {
-            "success": True,
-            "message": f"执行记录已删除: {execution_id}"
-        }
+        try:
+            # 根据 analysis_id 查找记录
+            analysis = session.query(NovelAnalysis).filter(
+                NovelAnalysis.analysis_id == execution_id
+            ).first()
+            
+            if not analysis:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"执行记录不存在: {execution_id}"
+                )
+            
+            analysis_db_id = analysis.id
+            output_dir = Path(f"./output/novel_analysis/{execution_id}")
+            
+            # 删除数据库记录（会级联删除关联数据）
+            session.delete(analysis)
+            session.commit()
+            
+            # 可选：删除输出文件
+            files_deleted = False
+            if delete_files and output_dir.exists():
+                try:
+                    shutil.rmtree(output_dir)
+                    files_deleted = True
+                except Exception as e:
+                    logger.warning(f"删除输出目录失败: {e}")
+            
+            # 尝试删除检查点文件（如果存在）
+            checkpoint_deleted = False
+            try:
+                orchestrator = _get_checkpoint_orchestrator(checkpoint_dir)
+                # 尝试用 analysis_id 删除（虽然可能不存在）
+                orchestrator.delete_task(execution_id)
+                checkpoint_deleted = True
+            except Exception:
+                pass  # 检查点文件可能不存在，忽略错误
+            
+            message = f"执行记录已删除: {execution_id}"
+            if files_deleted:
+                message += " (包含输出文件)"
+            
+            return {
+                "success": True,
+                "message": message
+            }
+        finally:
+            session.close()
+            
     except HTTPException:
         raise
     except Exception as e:

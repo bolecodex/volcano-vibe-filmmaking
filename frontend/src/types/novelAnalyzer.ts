@@ -1203,3 +1203,69 @@ export interface DeleteVersionResponse {
   message: string;
 }
 
+// ========== 角色素材类型 ==========
+
+/**
+ * 素材信息
+ */
+export interface AssetInfo {
+  id: string;
+  asset_type: string;
+  asset_subtype: string;
+  asset_category: string;
+  owner_type: string;
+  owner_id: number;
+  project_id?: string;
+  analysis_id?: string;
+  file_path?: string;
+  file_url?: string;
+  file_format?: string;
+  file_size?: number;
+  thumbnail_path?: string;
+  width?: number;
+  height?: number;
+  aspect_ratio?: string;
+  duration_ms?: number;
+  generation_mode?: string;
+  model_id?: string;
+  prompt_cn?: string;
+  prompt_en?: string;
+  version: number;
+  is_current: boolean;
+  status: string;
+  error_message?: string;
+  tags: string[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+/**
+ * 角色素材视图
+ */
+export interface CharacterAssetView {
+  character_id: number;
+  character_name: string;
+  own_assets: Record<string, AssetInfo[]>;  // 按类别分组的直属素材
+  appearances: AssetInfo[];  // 出镜素材
+  statistics: Record<string, number>;
+}
+
+/**
+ * 角色素材响应
+ */
+export interface CharacterAssetsResponse {
+  success: boolean;
+  message: string;
+  data?: CharacterAssetView;
+}
+
+/**
+ * 素材列表响应
+ */
+export interface AssetListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  assets: AssetInfo[];
+}
+

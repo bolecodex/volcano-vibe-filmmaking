@@ -62,6 +62,8 @@ import type {
   CharacterImageHistoryResponse,
   SetCurrentVersionResponse,
   DeleteVersionResponse,
+  CharacterAssetsResponse,
+  AssetListResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -401,7 +403,7 @@ class ApiService {
   }
 
   /**
-   * 生成角色图片
+   * 生成角色图片（统一素材中心接口）
    * 
    * @param analysisId 分析任务 ID
    * @param characterId 角色 ID
@@ -412,17 +414,33 @@ class ApiService {
     analysisId: string, 
     characterId: number,
     request: CharacterImageGenerateRequest = {}
-  ): Promise<{ success: boolean; message: string; task_id?: string; image_url?: string; image_path?: string }> {
+  ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
     const { data } = await this.client.post(
-      `/analysis/${analysisId}/characters/${characterId}/generate-image`,
-      request,
-      { timeout: 180000 }  // 3 分钟超时
+      `/assets/images/character`,
+      null,
+      { 
+        timeout: 180000,  // 3 分钟超时
+        params: {
+          character_id: characterId,
+          analysis_id: analysisId,
+          model: request.model || 'seedream-4.5',
+          size: request.size || '2K',
+          category: 'portrait',
+          aspect_ratio: '3:4',
+        }
+      }
     );
-    return data;
+    return {
+      success: data.success,
+      message: data.message,
+      asset_id: data.asset_id,
+      image_url: data.asset?.file_url,
+      image_path: data.asset?.file_path,
+    };
   }
 
   /**
-   * 生成场景图片
+   * 生成场景图片（统一素材中心接口）
    * 
    * @param analysisId 分析任务 ID
    * @param sceneId 场景 ID
@@ -433,13 +451,28 @@ class ApiService {
     analysisId: string, 
     sceneId: number,
     request: SceneImageGenerateRequest = {}
-  ): Promise<{ success: boolean; message: string; task_id?: string; image_url?: string; image_path?: string }> {
+  ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
     const { data } = await this.client.post(
-      `/analysis/${analysisId}/scenes/${sceneId}/generate-image`,
-      request,
-      { timeout: 180000 }  // 3 分钟超时
+      `/assets/images/scene`,
+      null,
+      { 
+        timeout: 180000,  // 3 分钟超时
+        params: {
+          scene_id: sceneId,
+          analysis_id: analysisId,
+          model: request.model || 'seedream-4.5',
+          size: request.size || '2K',
+          aspect_ratio: request.aspect_ratio || '16:9',
+        }
+      }
     );
-    return data;
+    return {
+      success: data.success,
+      message: data.message,
+      asset_id: data.asset_id,
+      image_url: data.asset?.file_url,
+      image_path: data.asset?.file_path,
+    };
   }
 
   /**
@@ -628,7 +661,7 @@ class ApiService {
   }
 
   /**
-   * 生成单个分镜头图片
+   * 生成单个分镜头图片（统一素材中心接口）
    * 
    * @param analysisId 分析任务 ID
    * @param shotId 镜头 ID
@@ -640,12 +673,28 @@ class ApiService {
     shotId: number, 
     request: ShotImageGenerateRequest = {}
   ): Promise<ShotImageGenerateResponse> {
-    const { data } = await this.client.post<ShotImageGenerateResponse>(
-      `/analysis/${analysisId}/shots/${shotId}/generate-image`,
-      request,
-      { timeout: 180000 }  // 3 分钟超时
+    const { data } = await this.client.post(
+      `/assets/images/shot`,
+      null,
+      { 
+        timeout: 180000,  // 3 分钟超时
+        params: {
+          shot_id: shotId,
+          analysis_id: analysisId,
+          model: request.model || 'seedream-4.5',
+          size: request.size || '2K',
+          aspect_ratio: request.aspect_ratio || '16:9',
+        }
+      }
     );
-    return data;
+    return {
+      success: data.success,
+      message: data.message,
+      shot_id: shotId,
+      image_url: data.asset?.file_url,
+      image_path: data.asset?.file_path,
+      error: data.success ? undefined : data.message,
+    };
   }
 
   // ========== 图片生成会话 ==========
@@ -725,7 +774,7 @@ class ApiService {
   // ========== 批量分镜头图片生成 ==========
 
   /**
-   * 批量生成分镜头图片（异步任务模式）
+   * 批量生成分镜头图片（统一素材中心接口，异步任务模式）
    * 
    * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
    * 
@@ -738,8 +787,19 @@ class ApiService {
     request: BatchShotImageGenerateRequest = {}
   ): Promise<BatchShotImageTaskResponse> {
     const { data } = await this.client.post<BatchShotImageTaskResponse>(
-      `/analysis/${analysisId}/shots/batch-generate`,
-      request
+      `/assets/images/shots/batch`,
+      {
+        shot_ids: request.shot_ids,
+        scene_ids: request.scene_ids,
+        pending_only: request.pending_only ?? true,
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: request.aspect_ratio || '16:9',
+        concurrency: request.concurrency || 3,
+      },
+      {
+        params: { analysis_id: analysisId }
+      }
     );
     return data;
   }
@@ -838,7 +898,7 @@ class ApiService {
   // ========== 批量角色图片生成 ==========
 
   /**
-   * 批量生成角色图片（异步任务模式）
+   * 批量生成角色图片（统一素材中心接口，异步任务模式）
    * 
    * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
    * 
@@ -851,8 +911,18 @@ class ApiService {
     request: BatchCharacterImageGenerateRequest = {}
   ): Promise<BatchCharacterImageTaskResponse> {
     const { data } = await this.client.post<BatchCharacterImageTaskResponse>(
-      `/analysis/${analysisId}/characters/batch-generate`,
-      request
+      `/assets/images/characters/batch`,
+      {
+        character_ids: request.character_ids,
+        pending_only: request.pending_only ?? true,
+        category: 'portrait',
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: '3:4',
+      },
+      {
+        params: { analysis_id: analysisId }
+      }
     );
     return data;
   }
@@ -1045,6 +1115,50 @@ class ApiService {
    */
   async removeLLMModel(modelName: string): Promise<{ success: boolean; message: string; available_models: string[] }> {
     const { data } = await this.client.delete(`/llm/settings/remove-model/${encodeURIComponent(modelName)}`);
+    return data;
+  }
+
+  // ========== 角色素材 ==========
+
+  /**
+   * 获取角色所有素材（直属 + 出镜）
+   * 
+   * @param characterId 角色 ID
+   * @returns 角色素材视图，包含直属素材和出镜素材
+   */
+  async getCharacterAllAssets(characterId: number): Promise<CharacterAssetsResponse> {
+    const { data } = await this.client.get<CharacterAssetsResponse>(
+      `/assets/characters/${characterId}/all`
+    );
+    return data;
+  }
+
+  /**
+   * 获取角色直属素材
+   * 
+   * @param characterId 角色 ID
+   * @param category 可选的类别过滤（portrait/full_body等）
+   * @returns 素材列表
+   */
+  async getCharacterOwnAssets(characterId: number, category?: string): Promise<AssetListResponse> {
+    const params = category ? { category } : {};
+    const { data } = await this.client.get<AssetListResponse>(
+      `/assets/characters/${characterId}/own`,
+      { params }
+    );
+    return data;
+  }
+
+  /**
+   * 获取角色出镜素材
+   * 
+   * @param characterId 角色 ID
+   * @returns 出镜素材列表
+   */
+  async getCharacterAppearances(characterId: number): Promise<AssetListResponse> {
+    const { data } = await this.client.get<AssetListResponse>(
+      `/assets/characters/${characterId}/appearances`
+    );
     return data;
   }
 }

@@ -79,8 +79,7 @@ export default function ExecutionDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>('');
   
-  // 导入状态
-  const [isImporting, setIsImporting] = useState(false);
+  // 错误状态
   const [importError, setImportError] = useState<string>('');
   
   // 流式输出状态
@@ -162,8 +161,8 @@ export default function ExecutionDetailPage() {
     logIdCounter.current = 0;
   }, []);
 
-  // 导入分析结果并跳转到主体列表页面
-  const handleImportAndNavigate = useCallback(async () => {
+  // 跳转到主体列表页面（小说分析已直接写入数据库，无需再调用 import 接口）
+  const handleImportAndNavigate = useCallback(() => {
     // 获取 analysis_id：优先使用 liveResult.task_id（UUID 格式），然后是 executionId
     // 注意：liveResult.task_id 是 NovelAnalyzerOrchestrator 生成的 UUID，而不是任务管理器的 task_id
     const analysisId = liveResult?.task_id || executionId;
@@ -173,49 +172,8 @@ export default function ExecutionDetailPage() {
       return;
     }
     
-    setIsImporting(true);
-    setImportError('');
-    
-    try {
-      const response = await api.importAnalysisResult({ analysis_id: analysisId });
-      
-      if (response.success) {
-        // 导入成功，跳转到主体列表页面
-        navigate(`/entities?id=${analysisId}`);
-      } else {
-        // 检查是否是"已导入"的错误
-        const errorMsg = response.message || response.error || '';
-        if (errorMsg.includes('已导入') || errorMsg.includes('already imported') || errorMsg.includes('duplicate')) {
-          // 已经导入过，直接跳转
-          navigate(`/entities?id=${analysisId}`);
-        } else {
-          setImportError(errorMsg || '导入失败');
-        }
-      }
-    } catch (err: any) {
-      console.error('Import failed:', err);
-      
-      // 检查是否是 409 冲突（已导入）
-      if (err.response?.status === 409) {
-        // 已经导入过，直接跳转到下一页
-        console.log('Analysis already imported, navigating to entities page...');
-        navigate(`/entities?id=${analysisId}`);
-        return;
-      }
-      
-      // 获取错误信息（后端返回的是 detail 字段）
-      const errorMsg = err.response?.data?.detail || err.response?.data?.message || err.message || '导入失败';
-      
-      // 检查是否是"已导入"的错误（备用检查）
-      if (errorMsg.includes('已存在') || errorMsg.includes('已导入') || errorMsg.includes('already imported') || errorMsg.includes('duplicate')) {
-        // 已经导入过，直接跳转
-        navigate(`/entities?id=${analysisId}`);
-      } else {
-        setImportError(errorMsg);
-      }
-    } finally {
-      setIsImporting(false);
-    }
+    // 直接跳转到主体列表页面
+    navigate(`/entities?id=${analysisId}`);
   }, [liveResult?.task_id, executionId, navigate]);
 
   // 更新流式内容项数据
@@ -1349,31 +1307,22 @@ export default function ExecutionDetailPage() {
                 )}
                 <motion.button
                   onClick={handleImportAndNavigate}
-                  disabled={!isCompleted || isLiveMode || isImporting}
+                  disabled={!isCompleted || isLiveMode}
                   whileHover={{ scale: isCompleted && !isLiveMode ? 1.02 : 1 }}
                   whileTap={{ scale: isCompleted && !isLiveMode ? 0.98 : 1 }}
                   className={`
                     relative px-6 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 flex items-center gap-2.5 overflow-hidden
-                    ${isCompleted && !isLiveMode && !isImporting
+                    ${isCompleted && !isLiveMode
                       ? 'bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 cursor-pointer'
                       : 'bg-white/[0.04] text-white/30 cursor-not-allowed border border-white/[0.06]'
                     }
                   `}
                 >
-                  {isCompleted && !isLiveMode && !isImporting && (
+                  {isCompleted && !isLiveMode && (
                     <div className="absolute inset-0 bg-gradient-to-r from-violet-400/0 via-white/20 to-violet-400/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
                   )}
-                  {isImporting ? (
-                    <>
-                      <Loader2 size={15} className="animate-spin" />
-                      <span>导入中...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play size={15} className={isCompleted && !isLiveMode ? 'fill-current' : ''} />
-                      <span>查看视频</span>
-                    </>
-                  )}
+                  <Play size={15} className={isCompleted && !isLiveMode ? 'fill-current' : ''} />
+                  <span>查看视频</span>
                 </motion.button>
               </div>
             </div>

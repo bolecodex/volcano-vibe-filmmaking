@@ -1433,18 +1433,34 @@ class AssetService:
             ShotCharacter.shot_id == shot_id
         ).all()
         
+        links_created = False
         for sc in shot_chars:
-            if sc.character_id:
+            char_id = sc.character_id
+            
+            # 如果 character_id 为空，尝试根据 character_name 查找角色
+            if not char_id and sc.character_name:
+                character = self.session.query(Character).filter(
+                    Character.analysis_id == analysis_db_id,
+                    Character.name == sc.character_name
+                ).first()
+                
+                if character:
+                    char_id = character.id
+                    # 同时更新 ShotCharacter 的 character_id 以便后续使用
+                    sc.character_id = char_id
+            
+            if char_id:
                 link = AssetEntityLink(
                     asset_id=asset.id,
                     entity_type="character",
-                    entity_id=sc.character_id,
+                    entity_id=char_id,
                     relation_type=RelationType.APPEARS_IN.value,
                 )
                 link.extra_metadata = {"character_name": sc.character_name}
                 self.session.add(link)
+                links_created = True
         
-        if shot_chars:
+        if links_created or shot_chars:
             self.session.commit()
         
         return asset, None

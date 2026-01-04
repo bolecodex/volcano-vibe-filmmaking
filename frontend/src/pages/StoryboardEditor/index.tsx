@@ -155,6 +155,11 @@ export default function StoryboardEditorPage() {
     total: number;
     success_count: number;
     failed_count: number;
+    results?: Array<{
+      shot_id: string;
+      success: boolean;
+      error?: string;
+    }>;
   } | null>(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const batchEventSourceRef = useRef<EventSource | null>(null);
@@ -602,10 +607,10 @@ export default function StoryboardEditorPage() {
     setShowBatchModal(true);
     setBatchResult(null);
     
-    // 计算待生成的镜头数量（仅用于初始显示）
+    // 计算待生成的镜头数量（仅用于初始显示，与后端逻辑一致）
     const pendingShots = sceneId
-      ? scenes.find(s => s.scene_id === sceneId)?.shots.filter(s => s.image_status === 'pending').length || 0
-      : scenes.reduce((acc, scene) => acc + scene.shots.filter(s => s.image_status === 'pending').length, 0);
+      ? scenes.find(s => s.scene_id === sceneId)?.shots.filter(s => isPendingStatus(s.image_status)).length || 0
+      : scenes.reduce((acc, scene) => acc + scene.shots.filter(s => isPendingStatus(s.image_status)).length, 0);
     
     setBatchProgress({
       total: pendingShots,
@@ -781,9 +786,12 @@ export default function StoryboardEditorPage() {
     };
   }, []);
 
-  // 获取待生成镜头数量
+  // 获取待生成镜头数量（与后端逻辑一致：pending, null, undefined, '' 都视为待处理）
+  const isPendingStatus = (status: string | null | undefined) => 
+    status === 'pending' || status === null || status === undefined || status === '';
+  
   const pendingShotsCount = scenes.reduce(
-    (acc, scene) => acc + scene.shots.filter(s => s.image_status === 'pending').length,
+    (acc, scene) => acc + scene.shots.filter(s => isPendingStatus(s.image_status)).length,
     0
   );
 
@@ -1576,6 +1584,26 @@ export default function StoryboardEditorPage() {
                     </div>
                   </div>
 
+                  {/* 关联角色 */}
+                  {selectedShot.shot.characters && selectedShot.shot.characters.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[10px] text-white/40 uppercase tracking-wider">
+                        <User size={10} />
+                        <span>关联角色 ({selectedShot.shot.characters.length})</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedShot.shot.characters.map((char, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2 py-1 bg-gradient-to-r from-amber-500/10 to-orange-500/10 text-amber-300/90 text-[10px] rounded-lg border border-amber-500/20 font-medium"
+                          >
+                            {char}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* 构图说明 */}
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-1.5 text-[10px] text-white/40 uppercase tracking-wider">
@@ -2054,7 +2082,7 @@ export default function StoryboardEditorPage() {
                     </div>
 
                     {/* 失败详情（如果有） */}
-                    {batchResult.results.filter(r => !r.success).length > 0 && (
+                    {batchResult.results?.filter(r => !r.success).length ? (
                       <div className="max-h-[150px] overflow-y-auto custom-scrollbar space-y-2">
                         <p className="text-white/50 text-xs">失败的镜头:</p>
                         {batchResult.results.filter(r => !r.success).map((result, idx) => (
@@ -2065,7 +2093,7 @@ export default function StoryboardEditorPage() {
                           </div>
                         ))}
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 ) : (
                   <div className="text-center py-4">

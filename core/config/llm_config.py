@@ -109,7 +109,9 @@ class LLMConfig:
         """
         从环境变量创建配置
         
-        环境变量（可选，会覆盖默认值）:
+        优先使用统一配置（UNIFIED_*），环境变量仅在明确设置 USE_ENV_LLM_CONFIG=true 时生效。
+        
+        环境变量（需要 USE_ENV_LLM_CONFIG=true 才生效）:
             LLM_MODEL: 模型名称
             LLM_BASE_URL: API 地址
             LLM_API_KEY: API 密钥
@@ -120,10 +122,19 @@ class LLMConfig:
         Returns:
             LLMConfig 实例
         """
-        # 从环境变量获取配置，如果没有则使用默认值
-        model = os.getenv("LLM_MODEL") or DEFAULT_MODEL
-        base_url = os.getenv("LLM_BASE_URL") or UNIFIED_BASE_URL
-        api_key = os.getenv("LLM_API_KEY") or UNIFIED_API_KEY
+        # 检查是否明确要求使用环境变量配置
+        use_env = os.getenv("USE_ENV_LLM_CONFIG", "").lower() == "true"
+        
+        if use_env:
+            # 使用环境变量配置
+            model = os.getenv("LLM_MODEL") or DEFAULT_MODEL
+            base_url = os.getenv("LLM_BASE_URL") or UNIFIED_BASE_URL
+            api_key = os.getenv("LLM_API_KEY") or UNIFIED_API_KEY
+        else:
+            # 优先使用统一配置
+            model = DEFAULT_MODEL
+            base_url = UNIFIED_BASE_URL
+            api_key = UNIFIED_API_KEY
         
         return cls(
             provider="custom",

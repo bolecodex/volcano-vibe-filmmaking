@@ -1411,13 +1411,15 @@ async def upload_character_image(
         )
 
 
-@router.post("/{analysis_id}/characters/{char_id}/generate-image", response_model=CharacterImageGenerateResponse, summary="生成角色图片")
+@router.post("/{analysis_id}/characters/{char_id}/generate-image", response_model=CharacterImageGenerateResponse, summary="[已过期] 生成角色图片", deprecated=True)
 async def generate_character_image(
     analysis_id: str,
     char_id: int,
     request: CharacterImageGenerateRequest = None
 ):
     """
+    ⚠️ **已过期** - 请使用新接口: `POST /api/assets/images/character`
+    
     为角色生成图片（统一素材中心版本）
     
     使用角色的 prompt 提示词调用 seedream 即梦4.5 进行图像生成。
@@ -1629,13 +1631,15 @@ async def delete_character_image_version(
         raise HTTPException(status_code=500, detail=f"删除版本失败: {str(e)}")
 
 
-@router.post("/{analysis_id}/scenes/{scene_id}/generate-image", response_model=SceneImageGenerateResponse, summary="生成场景图片")
+@router.post("/{analysis_id}/scenes/{scene_id}/generate-image", response_model=SceneImageGenerateResponse, summary="[已过期] 生成场景图片", deprecated=True)
 async def generate_scene_image(
     analysis_id: str,
     scene_id: int,
     request: SceneImageGenerateRequest = None
 ):
     """
+    ⚠️ **已过期** - 请使用新接口: `POST /api/assets/images/scene`
+    
     为场景生成图片（统一素材中心版本）
     
     使用场景的 prompt 提示词调用 seedream 即梦4.5 进行图像生成。
@@ -1956,6 +1960,77 @@ async def _generate_single_shot_image_core(
             set_as_current=True
         )
         
+        # ========== 创建 Asset 记录和角色关联 ==========
+        asset_id = None
+        try:
+            from backend.models.asset_db import Asset, AssetEntityLink
+            from backend.models.asset_models import RelationType
+            
+            asset_service = get_asset_service()
+            
+            # 创建 Asset 记录
+            asset = Asset(
+                asset_type='image',
+                asset_subtype='shot',
+                asset_category='keyframe',
+                owner_type='shot',
+                owner_id=shot_id,
+                analysis_id=str(analysis_db_id),
+                file_path=image_path,
+                file_url=image_url,
+                file_format='png',
+                file_size=file_size,
+                width=image_width,
+                height=image_height,
+                aspect_ratio=aspect_ratio,
+                generation_mode=generation_type,
+                model_id=model,
+                prompt_cn=shot_image_prompt,
+                generation_params=json.dumps(gen_params, ensure_ascii=False),
+                status='completed',
+                is_current=True,
+                created_by='api'
+            )
+            asset_service.session.add(asset)
+            asset_service.session.commit()
+            asset_service.session.refresh(asset)
+            asset_id = asset.id
+            
+            # 为镜头中的角色创建关联（如果有）
+            # 使用之前提取的 character_names 列表（避免 session 关闭后访问 ORM 对象）
+            if character_names:
+                db = get_database()
+                session = db.get_session()
+                try:
+                    for char_name in character_names:
+                        # 查找角色的数据库 ID
+                        character = session.query(Character).filter(
+                            Character.analysis_id == analysis_db_id,
+                            Character.name == char_name
+                        ).first()
+                        
+                        if character:
+                            # 创建 appears_in 关联
+                            link = AssetEntityLink(
+                                asset_id=asset.id,
+                                entity_type='character',
+                                entity_id=character.id,
+                                relation_type=RelationType.APPEARS_IN.value,
+                            )
+                            link.extra_metadata = {"character_name": char_name}
+                            asset_service.session.add(link)
+                    
+                    asset_service.session.commit()
+                finally:
+                    session.close()
+                    
+        except Exception as asset_error:
+            # Asset 创建失败不影响主流程，只记录日志
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"创建 Asset 记录或角色关联失败: {asset_error}")
+        # ========== Asset 创建结束 ==========
+        
         return {
             "success": True,
             "shot_id": shot_id,
@@ -1965,7 +2040,8 @@ async def _generate_single_shot_image_core(
             "image_path": image_path,
             "generation_type": generation_type,
             "reference_characters": matched_characters if matched_characters else None,
-            "version": history_result.get("version") if history_result else None
+            "version": history_result.get("version") if history_result else None,
+            "asset_id": asset_id
         }
         
     except Exception as e:
@@ -1988,13 +2064,15 @@ async def _generate_single_shot_image_core(
         return {"success": False, "shot_id": shot_id, "error": str(e)}
 
 
-@router.post("/{analysis_id}/shots/{shot_id}/generate-image", response_model=ShotImageGenerateResponse, summary="生成分镜头图片")
+@router.post("/{analysis_id}/shots/{shot_id}/generate-image", response_model=ShotImageGenerateResponse, summary="[已过期] 生成分镜头图片", deprecated=True)
 async def generate_shot_image(
     analysis_id: str,
     shot_id: int,
     request: ShotImageGenerateRequest = None
 ):
     """
+    ⚠️ **已过期** - 请使用新接口: `POST /api/assets/images/shot`
+    
     为分镜头生成图片（统一素材中心版本）
     
     此接口会根据镜头中的角色信息，自动查找对应角色的已生成图片作为参考，
@@ -2314,12 +2392,14 @@ async def _run_batch_shot_image_task(
         manager.fail_task(task_id, str(e))
 
 
-@router.post("/{analysis_id}/shots/batch-generate", response_model=BatchShotImageTaskResponse, summary="批量生成分镜头图片（异步任务）")
+@router.post("/{analysis_id}/shots/batch-generate", response_model=BatchShotImageTaskResponse, summary="[已过期] 批量生成分镜头图片", deprecated=True)
 async def batch_generate_shot_images(
     analysis_id: str,
     request: BatchShotImageGenerateRequest
 ):
     """
+    ⚠️ **已过期** - 请使用新接口: `POST /api/assets/images/shots/batch`
+    
     批量生成分镜头图片（异步任务模式）
     
     创建一个后台任务来批量生成分镜图片，立即返回任务 ID。
@@ -2704,12 +2784,14 @@ async def _run_batch_character_image_task(
         manager.fail_task(task_id, str(e))
 
 
-@router.post("/{analysis_id}/characters/batch-generate", response_model=BatchCharacterImageTaskResponse, summary="批量生成角色图片（异步任务）")
+@router.post("/{analysis_id}/characters/batch-generate", response_model=BatchCharacterImageTaskResponse, summary="[已过期] 批量生成角色图片", deprecated=True)
 async def batch_generate_character_images(
     analysis_id: str,
     request: BatchCharacterImageGenerateRequest = None
 ):
     """
+    ⚠️ **已过期** - 请使用新接口: `POST /api/assets/images/characters/batch`
+    
     批量生成角色图片（异步任务模式）
     
     创建一个后台任务来批量生成角色图片，立即返回任务 ID。

@@ -411,6 +411,30 @@ class TaskManager:
             }
         })
     
+    def publish_event(
+        self,
+        task_id: str,
+        event_type: str,
+        data: Dict
+    ):
+        """
+        发送自定义事件到 SSE 订阅者
+        
+        用于发送任意类型的事件，如单个镜头完成等
+        
+        Args:
+            task_id: 任务ID
+            event_type: 事件类型（如 shot_completed）
+            data: 事件数据
+        """
+        self._notify_subscribers(task_id, {
+            "event": event_type,
+            "data": {
+                "task_id": task_id,
+                **data
+            }
+        })
+    
     def send_phase_start(
         self,
         task_id: str,

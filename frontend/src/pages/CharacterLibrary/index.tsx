@@ -14,12 +14,17 @@ import {
   BookOpen,
   RefreshCw,
   ChevronRight,
+  Layers,
+  Camera,
+  Film,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
   CharacterLibraryItem,
   CharacterLibraryProjectInfo,
   CharacterLibraryStatsResponse,
+  CharacterAssetView,
+  AssetInfo,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -628,6 +633,18 @@ function CharacterCard({
   );
 }
 
+// 素材类别标签配置
+const categoryLabels: Record<string, string> = {
+  portrait: '头像',
+  full_body: '全身',
+  half_body: '半身',
+  expression: '表情',
+  pose: '姿态',
+  costume: '服装',
+  accessory: '配饰',
+  keyframe: '关键帧',
+};
+
 // 角色详情弹窗
 function CharacterDetailModal({
   character,
@@ -640,6 +657,53 @@ function CharacterDetailModal({
 }) {
   const imageUrl = getImageUrl(character.image_url);
   const typeInfo = typeConfig[character.character_type || ''] || typeConfig.minor;
+  
+  // 素材相关状态
+  const [activeTab, setActiveTab] = useState<'info' | 'assets'>('info');
+  const [assetsData, setAssetsData] = useState<CharacterAssetView | null>(null);
+  const [isLoadingAssets, setIsLoadingAssets] = useState(false);
+  const [assetsError, setAssetsError] = useState<string>('');
+  
+  // 加载素材数据
+  const loadAssets = useCallback(async () => {
+    if (!character.id) return;
+    
+    setIsLoadingAssets(true);
+    setAssetsError('');
+    
+    try {
+      const response = await api.getCharacterAllAssets(character.id);
+      if (response.success && response.data) {
+        setAssetsData(response.data);
+      } else {
+        setAssetsError(response.message || '加载素材失败');
+      }
+    } catch (err) {
+      console.error('Failed to load character assets:', err);
+      setAssetsError('加载素材失败');
+    } finally {
+      setIsLoadingAssets(false);
+    }
+  }, [character.id]);
+  
+  // 切换到素材标签时加载
+  useEffect(() => {
+    if (activeTab === 'assets' && !assetsData && !isLoadingAssets) {
+      loadAssets();
+    }
+  }, [activeTab, assetsData, isLoadingAssets, loadAssets]);
+
+  // 获取素材的图片 URL
+  const getAssetImageUrl = (asset: AssetInfo): string | null => {
+    if (asset.file_url) return asset.file_url;
+    if (asset.file_path) {
+      const outputMatch = asset.file_path.match(/output[/\\](.+)$/);
+      if (outputMatch) {
+        return `${API_BASE}/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
+      }
+    }
+    return null;
+  };
 
   return (
     <motion.div
@@ -654,13 +718,13 @@ function CharacterDetailModal({
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.9, opacity: 0, y: 20 }}
         transition={{ type: "spring", duration: 0.3 }}
-        className="bg-[#1a1a20] rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden 
+        className="bg-[#1a1a20] rounded-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden 
                   border border-white/10 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-col md:flex-row">
+        <div className="flex flex-col md:flex-row h-full">
           {/* 图片区域 */}
-          <div className="w-full md:w-1/2 aspect-[3/4] md:aspect-auto relative bg-gradient-to-br from-indigo-500/10 to-purple-500/10">
+          <div className="w-full md:w-2/5 aspect-[3/4] md:aspect-auto relative bg-gradient-to-br from-indigo-500/10 to-purple-500/10 flex-shrink-0">
             {imageUrl ? (
               <img 
                 src={imageUrl} 
@@ -684,9 +748,9 @@ function CharacterDetailModal({
           </div>
 
           {/* 信息区域 */}
-          <div className="w-full md:w-1/2 p-6 overflow-y-auto max-h-[50vh] md:max-h-[80vh]">
-            {/* 标题 */}
-            <div className="mb-4">
+          <div className="w-full md:w-3/5 flex flex-col overflow-hidden">
+            {/* 标题区 */}
+            <div className="p-6 pb-0">
               <div className="flex items-center gap-2 mb-2">
                 <h2 className="text-2xl font-bold text-white">{character.name}</h2>
                 <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${typeInfo.bgColor} ${typeInfo.color}`}>
@@ -698,34 +762,214 @@ function CharacterDetailModal({
                 {character.age_group && ` · ${character.age_group}`}
               </p>
             </div>
-
-            {/* 项目信息 */}
-            <div className="mb-6 p-4 bg-white/5 rounded-xl border border-white/5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-gray-500 mb-1">所属项目</p>
-                  <p className="text-sm text-gray-200">{character.project.name}</p>
-                </div>
-                <button
-                  onClick={() => onNavigateToProject(character.project.id)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs text-indigo-400 
-                            hover:bg-indigo-500/10 rounded-lg transition-colors cursor-pointer"
-                >
-                  查看项目
-                  <ChevronRight size={14} />
-                </button>
-              </div>
+            
+            {/* Tab 切换 */}
+            <div className="flex items-center gap-1 px-6 pt-4 border-b border-white/5">
+              <button
+                onClick={() => setActiveTab('info')}
+                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors cursor-pointer
+                  ${activeTab === 'info' 
+                    ? 'text-indigo-400 bg-indigo-500/10 border-b-2 border-indigo-500' 
+                    : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
+              >
+                <User size={16} />
+                基本信息
+              </button>
+              <button
+                onClick={() => setActiveTab('assets')}
+                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors cursor-pointer
+                  ${activeTab === 'assets' 
+                    ? 'text-indigo-400 bg-indigo-500/10 border-b-2 border-indigo-500' 
+                    : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
+              >
+                <Layers size={16} />
+                所有素材
+                {assetsData && (
+                  <span className="ml-1 px-1.5 py-0.5 text-xs bg-indigo-500/20 rounded-full">
+                    {assetsData.statistics.total_own || 0}
+                  </span>
+                )}
+              </button>
             </div>
 
-            {/* 提示词 */}
-            {character.prompt && (
-              <div className="mb-4">
-                <p className="text-xs text-gray-500 mb-2">角色描述</p>
-                <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">
-                  {character.prompt}
-                </p>
-              </div>
-            )}
+            {/* 内容区 */}
+            <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+              {activeTab === 'info' ? (
+                <>
+                  {/* 项目信息 */}
+                  <div className="mb-6 p-4 bg-white/5 rounded-xl border border-white/5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-gray-500 mb-1">所属项目</p>
+                        <p className="text-sm text-gray-200">{character.project.name}</p>
+                      </div>
+                      <button
+                        onClick={() => onNavigateToProject(character.project.id)}
+                        className="flex items-center gap-1 px-3 py-1.5 text-xs text-indigo-400 
+                                  hover:bg-indigo-500/10 rounded-lg transition-colors cursor-pointer"
+                      >
+                        查看项目
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 提示词 */}
+                  {character.prompt && (
+                    <div className="mb-4">
+                      <p className="text-xs text-gray-500 mb-2">角色描述</p>
+                      <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">
+                        {character.prompt}
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-6">
+                  {isLoadingAssets ? (
+                    <div className="flex flex-col items-center justify-center py-12">
+                      <Loader2 className="w-8 h-8 text-indigo-400 animate-spin mb-3" />
+                      <span className="text-sm text-gray-400">加载素材中...</span>
+                    </div>
+                  ) : assetsError ? (
+                    <div className="flex flex-col items-center justify-center py-12">
+                      <p className="text-sm text-red-400 mb-3">{assetsError}</p>
+                      <button
+                        onClick={loadAssets}
+                        className="flex items-center gap-2 px-4 py-2 text-sm text-indigo-400 
+                                  hover:bg-indigo-500/10 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <RefreshCw size={14} />
+                        重试
+                      </button>
+                    </div>
+                  ) : assetsData ? (
+                    <>
+                      {/* 统计信息 */}
+                      <div className="flex items-center gap-4 flex-wrap">
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-lg border border-white/5">
+                          <Camera size={14} className="text-indigo-400" />
+                          <span className="text-xs text-gray-300">
+                            {assetsData.statistics.total_own || 0} 张直属素材
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-lg border border-white/5">
+                          <Film size={14} className="text-purple-400" />
+                          <span className="text-xs text-gray-300">
+                            {assetsData.appearances.length} 张出镜素材
+                          </span>
+                        </div>
+                      </div>
+                      
+                      {/* 直属素材 - 按类别分组 */}
+                      {Object.keys(assetsData.own_assets).length > 0 && (
+                        <div>
+                          <h4 className="text-sm font-medium text-gray-200 mb-3 flex items-center gap-2">
+                            <Camera size={14} className="text-indigo-400" />
+                            直属素材
+                          </h4>
+                          <div className="space-y-4">
+                            {Object.entries(assetsData.own_assets).map(([category, assets]) => (
+                              <div key={category}>
+                                <p className="text-xs text-gray-500 mb-2">
+                                  {categoryLabels[category] || category} ({assets.length})
+                                </p>
+                                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                                  {assets.map((asset) => {
+                                    const assetUrl = getAssetImageUrl(asset);
+                                    return (
+                                      <motion.div
+                                        key={asset.id}
+                                        className={`aspect-square rounded-lg overflow-hidden border-2 transition-all
+                                          ${asset.is_current 
+                                            ? 'border-indigo-500/60 ring-2 ring-indigo-500/20' 
+                                            : 'border-white/10 hover:border-white/20'}`}
+                                        whileHover={{ scale: 1.03 }}
+                                      >
+                                        {assetUrl ? (
+                                          <img
+                                            src={assetUrl}
+                                            alt={`${category} v${asset.version}`}
+                                            className="w-full h-full object-cover"
+                                            onError={(e) => {
+                                              (e.target as HTMLImageElement).style.display = 'none';
+                                            }}
+                                          />
+                                        ) : (
+                                          <div className="w-full h-full flex items-center justify-center bg-white/5">
+                                            <ImageIcon size={20} className="text-gray-600" />
+                                          </div>
+                                        )}
+                                        {asset.is_current && (
+                                          <div className="absolute top-1 left-1 px-1.5 py-0.5 bg-indigo-500 
+                                                        rounded text-[10px] text-white font-medium">
+                                            当前
+                                          </div>
+                                        )}
+                                      </motion.div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      
+                      {/* 出镜素材 */}
+                      {assetsData.appearances.length > 0 && (
+                        <div>
+                          <h4 className="text-sm font-medium text-gray-200 mb-3 flex items-center gap-2">
+                            <Film size={14} className="text-purple-400" />
+                            出镜素材
+                            <span className="text-xs text-gray-500">（该角色出现的镜头）</span>
+                          </h4>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                            {assetsData.appearances.map((asset) => {
+                              const assetUrl = getAssetImageUrl(asset);
+                              return (
+                                <motion.div
+                                  key={asset.id}
+                                  className="aspect-video rounded-lg overflow-hidden border border-white/10 
+                                            hover:border-purple-500/30 transition-all"
+                                  whileHover={{ scale: 1.03 }}
+                                >
+                                  {assetUrl ? (
+                                    <img
+                                      src={assetUrl}
+                                      alt={`出镜 ${asset.id}`}
+                                      className="w-full h-full object-cover"
+                                      onError={(e) => {
+                                        (e.target as HTMLImageElement).style.display = 'none';
+                                      }}
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center bg-white/5">
+                                      <ImageIcon size={20} className="text-gray-600" />
+                                    </div>
+                                  )}
+                                </motion.div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      
+                      {/* 无素材提示 */}
+                      {Object.keys(assetsData.own_assets).length === 0 && assetsData.appearances.length === 0 && (
+                        <div className="flex flex-col items-center justify-center py-12">
+                          <div className="w-16 h-16 rounded-2xl bg-white/5 flex items-center justify-center mb-4">
+                            <Layers size={28} className="text-gray-600" />
+                          </div>
+                          <p className="text-sm text-gray-400">暂无素材</p>
+                          <p className="text-xs text-gray-600 mt-1">生成图片后将显示在这里</p>
+                        </div>
+                      )}
+                    </>
+                  ) : null}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </motion.div>
