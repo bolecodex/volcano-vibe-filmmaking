@@ -625,15 +625,15 @@ export default function ProjectWorkbenchPage() {
       <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
         isChatCollapsed ? 'mr-0' : 'mr-[420px]'
       }`}>
-      {/* 顶部导航栏 - 精简版，顶部留出空间避开 macOS 窗口控制按钮 */}
-      <header className="flex-shrink-0 relative z-10 pt-8 pb-1 px-4">
+      {/* 顶部导航栏 - 精简版，顶部留出空间避开 macOS 窗口控制按钮，支持拖动 */}
+      <header className="flex-shrink-0 relative z-10 pt-8 pb-1 px-4 window-drag-region">
         <div className="flex items-center gap-2">
           {/* 返回按钮 */}
           <motion.button
             onClick={() => navigate('/')}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            className="p-1 rounded text-white/40 hover:text-white transition-colors duration-200 cursor-pointer"
+            className="p-1 rounded text-white/40 hover:text-white transition-colors duration-200 cursor-pointer window-no-drag"
           >
             <ArrowLeft size={16} />
           </motion.button>

@@ -235,7 +235,7 @@ export default function CharactersTab({
           {isBatchGenerating ? (
             <span className="flex items-center gap-1.5">
               <Loader2 size={12} className="animate-spin" />
-              生成中...
+              正在急速生成...
             </span>
           ) : (
             <span>
@@ -302,7 +302,7 @@ export default function CharactersTab({
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
                           className="w-10 h-10 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
                         />
-                        <span className="text-white/80 text-xs font-medium">图片生成中</span>
+                        <span className="text-white/80 text-xs font-medium">正在急速生成...</span>
                         <div className="flex items-center gap-1 mt-1.5">
                           {[0, 1, 2].map((i) => (
                             <motion.div

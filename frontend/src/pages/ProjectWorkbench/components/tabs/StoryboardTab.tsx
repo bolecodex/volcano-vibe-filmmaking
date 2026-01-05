@@ -28,6 +28,7 @@ import {
   RefreshCcw,
   Wand2,
   Layers,
+  FolderOpen,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -295,13 +296,47 @@ export default function StoryboardTab({
     }
   };
 
-  // 下载当前图片
+  // 获取当前图片的原始路径（用于判断是否为本地文件）
+  const getCurrentImagePath = (): string | null => {
+    if (!selectedShot) return null;
+
+    // 如果选中了特定版本，返回该版本的路径
+    if (selectedVersion !== null && imageHistory.length > 0) {
+      const version = imageHistory.find((v) => v.version === selectedVersion);
+      if (version?.image_path) return version.image_path;
+    }
+
+    return selectedShot.shot.image_path || null;
+  };
+
+  // 判断当前图片是否为本地文件
+  const isLocalImage = (): boolean => {
+    const imagePath = getCurrentImagePath();
+    if (!imagePath) return false;
+    // 如果不是 http 开头，就是本地路径
+    return !imagePath.startsWith('http://') && !imagePath.startsWith('https://');
+  };
+
+  // 打开图片所在文件夹（仅本地图片）
+  const handleOpenFolder = async () => {
+    const imagePath = getCurrentImagePath();
+    if (!imagePath) return;
+
+    try {
+      // 调用 Electron API 打开文件所在文件夹
+      await window.electron?.shell?.showItemInFolder?.(imagePath);
+    } catch (error) {
+      console.error('打开文件夹失败:', error);
+    }
+  };
+
+  // 下载远程图片到本地
   const handleDownloadImage = async () => {
     const imageUrl = getCurrentImage();
     if (!imageUrl || !selectedShot) return;
 
     try {
-      // 使用 fetch 获取图片 blob，确保可以正确下载
+      // 使用 fetch 获取图片 blob
       const response = await fetch(imageUrl);
       const blob = await response.blob();
       const blobUrl = URL.createObjectURL(blob);
@@ -402,7 +437,7 @@ export default function StoryboardTab({
           {isBatchGenerating ? (
             <span className="flex items-center gap-1.5">
               <Loader2 size={12} className="animate-spin" />
-              生成中...
+              正在急速生成...
             </span>
           ) : (
             <span>
@@ -441,6 +476,18 @@ export default function StoryboardTab({
                       />
                       <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
 
+                      {/* 生成中状态覆盖层 */}
+                      {isGeneratingSingle && (
+                        <motion.div
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          className="absolute inset-0 bg-black/60 backdrop-blur-sm rounded-xl flex flex-col items-center justify-center"
+                        >
+                          <Loader2 size={32} className="text-violet-400 animate-spin mb-3" />
+                          <span className="text-white/90 text-sm font-medium">正在急速生成...</span>
+                        </motion.div>
+                      )}
+
                       {/* 图片操作按钮 - 悬浮显示 */}
                       <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 via-black/60 to-transparent rounded-b-xl opacity-0 group-hover:opacity-100 transition-all duration-300">
                         <div className="flex items-center justify-between">
@@ -471,11 +518,20 @@ export default function StoryboardTab({
                             <motion.button
                               whileHover={{ scale: 1.1 }}
                               whileTap={{ scale: 0.95 }}
-                              onClick={handleDownloadImage}
+                              onClick={isLocalImage() ? handleOpenFolder : handleDownloadImage}
                               className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg cursor-pointer backdrop-blur-sm transition-colors"
                             >
-                              <Download size={12} />
-                              <span>下载</span>
+                              {isLocalImage() ? (
+                                <>
+                                  <FolderOpen size={12} />
+                                  <span>打开所在位置</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Download size={12} />
+                                  <span>下载</span>
+                                </>
+                              )}
                             </motion.button>
                           </div>
                         </div>
@@ -502,7 +558,7 @@ export default function StoryboardTab({
                         {isGeneratingSingle ? (
                           <>
                             <Loader2 size={16} className="animate-spin" />
-                            <span>生成中...</span>
+                            <span>正在急速生成...</span>
                           </>
                         ) : (
                           <>
@@ -907,7 +963,7 @@ export default function StoryboardTab({
                                   transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
                                   className="w-6 h-6 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-1"
                                 />
-                                <span className="text-white/70 text-[7px]">生成中</span>
+                                <span className="text-white/70 text-[7px]">急速生成中</span>
                               </motion.div>
                             )}
                           </AnimatePresence>
