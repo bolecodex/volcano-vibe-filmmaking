@@ -17,7 +17,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
-  Play,
   Check,
   Info,
   History,
@@ -36,6 +35,7 @@ import type {
   StoryboardShotDetail,
   ShotImageVersion,
 } from '@/types/novelAnalyzer';
+import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -86,13 +86,18 @@ export default function StoryboardTab({
   // 单个镜头生成状态
   const [isGeneratingSingle, setIsGeneratingSingle] = useState(false);
 
+  // 正在生成的镜头 ID 集合
+  const [generatingShotIds, setGeneratingShotIds] = useState<Set<number>>(new Set());
+
+  // 弹窗状态
+  const [showModal, setShowModal] = useState(false);
+  const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
+  const [modalMessage, setModalMessage] = useState('');
+
   // 图片历史
   const [imageHistory, setImageHistory] = useState<ShotImageVersion[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
-
-  // 场景折叠状态（用于推拉门效果）
-  const [collapsedScenes, setCollapsedScenes] = useState<Set<number>>(new Set());
 
   // 底部镜头列表滚动容器引用
   const shotsScrollContainerRef = useRef<HTMLDivElement>(null);
@@ -180,18 +185,6 @@ export default function StoryboardTab({
     }
   }, [selectedShot]);
 
-  // 切换场景折叠状态
-  const toggleSceneCollapse = useCallback((sceneId: number) => {
-    setCollapsedScenes((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(sceneId)) {
-        newSet.delete(sceneId);
-      } else {
-        newSet.add(sceneId);
-      }
-      return newSet;
-    });
-  }, []);
 
   // 导航镜头
   const navigateShot = (direction: 'prev' | 'next') => {
@@ -206,7 +199,21 @@ export default function StoryboardTab({
   const handleBatchGenerate = useCallback(async () => {
     if (!analysisId || isBatchGenerating) return;
 
+    // 显示提交中弹窗
+    setShowModal(true);
+    setModalStatus('submitting');
+    setModalMessage('正在提交生成任务...');
     setIsBatchGenerating(true);
+
+    // 标记所有待生成的镜头为生成中
+    const pendingIds = allShots
+      .filter(({ shot }) => {
+        const hasImage = shot.image_path || shot.image_url;
+        return !hasImage && shot.image_status !== 'completed';
+      })
+      .map(({ shot }) => shot.id);
+
+    setGeneratingShotIds(new Set(pendingIds));
 
     try {
       const response = await api.batchGenerateShotImages(analysisId, {
@@ -217,14 +224,24 @@ export default function StoryboardTab({
       });
 
       if (response.success) {
-        onRefresh();
+        setModalStatus('success');
+        setModalMessage(`已提交 ${pendingIds.length} 个分镜图片生成任务`);
+        // 刷新数据
+        setTimeout(() => onRefresh(), 1500);
+      } else {
+        setModalStatus('error');
+        setModalMessage('提交失败，请重试');
+        setGeneratingShotIds(new Set());
       }
     } catch (err) {
       console.error('批量生成失败:', err);
+      setModalStatus('error');
+      setModalMessage('提交失败，请重试');
+      setGeneratingShotIds(new Set());
     } finally {
       setIsBatchGenerating(false);
     }
-  }, [analysisId, isBatchGenerating, pendingShotsCount, onRefresh]);
+  }, [analysisId, isBatchGenerating, allShots, onRefresh]);
 
   // 设置当前版本
   const handleSetCurrentVersion = async (version: number) => {
@@ -279,16 +296,28 @@ export default function StoryboardTab({
   };
 
   // 下载当前图片
-  const handleDownloadImage = () => {
+  const handleDownloadImage = async () => {
     const imageUrl = getCurrentImage();
     if (!imageUrl || !selectedShot) return;
 
-    const link = document.createElement('a');
-    link.href = imageUrl;
-    link.download = `shot_${selectedShot.scene.scene_id}_${selectedShot.shot.shot_number}.png`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    try {
+      // 使用 fetch 获取图片 blob，确保可以正确下载
+      const response = await fetch(imageUrl);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `shot_${selectedShot.scene.scene_id}_${selectedShot.shot.shot_number}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      // 释放 blob URL
+      URL.revokeObjectURL(blobUrl);
+    } catch (error) {
+      console.error('下载图片失败:', error);
+    }
   };
 
   // 获取当前显示的图片
@@ -395,96 +424,99 @@ export default function StoryboardTab({
             </div>
 
             {selectedShot ? (
-              <div className="relative max-h-full flex flex-col items-center z-10">
-                {getCurrentImage() ? (
-                  <motion.div
-                    key={getCurrentImage()}
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="relative group"
-                  >
-                    <img
-                      src={getCurrentImage()!}
-                      alt={`镜头 ${selectedShot.shot.shot_number}`}
-                      className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40"
-                    />
-                    <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
+              <>
+                {/* 内容区域 */}
+                <div className="relative max-h-full flex flex-col items-center z-10">
+                  {getCurrentImage() ? (
+                    <motion.div
+                      key={getCurrentImage()}
+                      initial={{ opacity: 0, scale: 0.95 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="relative group"
+                    >
+                      <img
+                        src={getCurrentImage()!}
+                        alt={`镜头 ${selectedShot.shot.shot_number}`}
+                        className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40"
+                      />
+                      <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
 
-                    {/* 图片操作按钮 - 悬浮显示 */}
-                    <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 via-black/60 to-transparent rounded-b-xl opacity-0 group-hover:opacity-100 transition-all duration-300">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs text-white/60">
-                          <span>{selectedShot.shot.shot_type}</span>
-                          {selectedVersion !== null && (
-                            <>
-                              <span className="text-white/30">·</span>
-                              <span className="text-violet-300/80">v{selectedVersion}</span>
-                            </>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <motion.button
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={handleGenerateSingle}
-                            disabled={isGeneratingSingle}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-500/90 hover:bg-violet-500 text-white text-xs font-medium rounded-lg cursor-pointer disabled:opacity-50 transition-colors"
-                          >
-                            {isGeneratingSingle ? (
-                              <Loader2 size={12} className="animate-spin" />
-                            ) : (
-                              <RefreshCcw size={12} />
+                      {/* 图片操作按钮 - 悬浮显示 */}
+                      <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 via-black/60 to-transparent rounded-b-xl opacity-0 group-hover:opacity-100 transition-all duration-300">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-xs text-white/60">
+                            <span>{selectedShot.shot.shot_type}</span>
+                            {selectedVersion !== null && (
+                              <>
+                                <span className="text-white/30">·</span>
+                                <span className="text-violet-300/80">v{selectedVersion}</span>
+                              </>
                             )}
-                            <span>重新生成</span>
-                          </motion.button>
-                          <motion.button
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={handleDownloadImage}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg cursor-pointer backdrop-blur-sm transition-colors"
-                          >
-                            <Download size={12} />
-                            <span>下载</span>
-                          </motion.button>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <motion.button
+                              whileHover={{ scale: 1.1 }}
+                              whileTap={{ scale: 0.95 }}
+                              onClick={handleGenerateSingle}
+                              disabled={isGeneratingSingle}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-500/90 hover:bg-violet-500 text-white text-xs font-medium rounded-lg cursor-pointer disabled:opacity-50 transition-colors"
+                            >
+                              {isGeneratingSingle ? (
+                                <Loader2 size={12} className="animate-spin" />
+                              ) : (
+                                <RefreshCcw size={12} />
+                              )}
+                              <span>重新生成</span>
+                            </motion.button>
+                            <motion.button
+                              whileHover={{ scale: 1.1 }}
+                              whileTap={{ scale: 0.95 }}
+                              onClick={handleDownloadImage}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg cursor-pointer backdrop-blur-sm transition-colors"
+                            >
+                              <Download size={12} />
+                              <span>下载</span>
+                            </motion.button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </motion.div>
-                ) : (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex flex-col items-center justify-center p-10"
-                  >
-                    <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-violet-500/10 to-fuchsia-500/10 border border-violet-500/20 flex items-center justify-center mb-5">
-                      <ImageIcon size={36} className="text-violet-400/30" />
-                    </div>
-                    <p className="text-white/50 text-sm mb-1">暂无图片</p>
-                    <p className="text-white/25 text-xs mb-5">点击下方按钮生成分镜图片</p>
-                    <motion.button
-                      whileHover={{ scale: 1.03, y: -2 }}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={handleGenerateSingle}
-                      disabled={isGeneratingSingle}
-                      className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-sm font-medium rounded-xl cursor-pointer disabled:opacity-50 transition-all shadow-lg shadow-violet-500/25"
+                    </motion.div>
+                  ) : (
+                    <motion.div 
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="flex flex-col items-center justify-center p-10"
                     >
-                      {isGeneratingSingle ? (
-                        <>
-                          <Loader2 size={16} className="animate-spin" />
-                          <span>生成中...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Wand2 size={16} />
-                          <span>生成图片</span>
-                        </>
-                      )}
-                    </motion.button>
-                  </motion.div>
-                )}
+                      <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-violet-500/10 to-fuchsia-500/10 border border-violet-500/20 flex items-center justify-center mb-5">
+                        <ImageIcon size={36} className="text-violet-400/30" />
+                      </div>
+                      <p className="text-white/50 text-sm mb-1">暂无图片</p>
+                      <p className="text-white/25 text-xs mb-5">点击下方按钮生成分镜图片</p>
+                      <motion.button
+                        whileHover={{ scale: 1.03, y: -2 }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={handleGenerateSingle}
+                        disabled={isGeneratingSingle}
+                        className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-sm font-medium rounded-xl cursor-pointer disabled:opacity-50 transition-all shadow-lg shadow-violet-500/25"
+                      >
+                        {isGeneratingSingle ? (
+                          <>
+                            <Loader2 size={16} className="animate-spin" />
+                            <span>生成中...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Wand2 size={16} />
+                            <span>生成图片</span>
+                          </>
+                        )}
+                      </motion.button>
+                    </motion.div>
+                  )}
+                </div>
 
-                {/* 导航按钮 */}
-                <div className="absolute inset-y-0 left-0 right-0 flex items-center justify-between pointer-events-none px-2">
+                {/* 导航按钮 - 相对于整个预览区域定位 */}
+                <div className="absolute inset-y-0 left-6 right-6 flex items-center justify-between pointer-events-none z-20">
                   <motion.button
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
@@ -504,7 +536,7 @@ export default function StoryboardTab({
                     <ChevronRight size={18} />
                   </motion.button>
                 </div>
-              </div>
+              </>
             ) : (
               <div className="text-center">
                 <p className="text-white/20 text-sm">请从下方选择一个镜头</p>
@@ -787,226 +819,138 @@ export default function StoryboardTab({
         </div>
       </div>
 
-      {/* 底部：时间轴风格镜头列表 */}
-      <div className="h-[150px] border-t border-white/[0.04] bg-[#08080a] flex-shrink-0">
+      {/* 底部：分镜头列表 */}
+      <div className="h-[120px] border-t border-white/[0.06] bg-[#0a0a0c] flex-shrink-0">
         <div className="h-full flex flex-col">
-          {/* 时间轴指示条 */}
-          <div className="h-[3px] bg-gradient-to-r from-violet-500/0 via-violet-500/30 to-violet-500/0 relative">
-            {currentIndex >= 0 && allShots.length > 0 && (
-              <motion.div
-                className="absolute top-0 h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 rounded-full"
-                initial={false}
-                animate={{
-                  left: `${(currentIndex / allShots.length) * 100}%`,
-                  width: `${100 / allShots.length}%`,
-                }}
-                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              />
+          {/* 标题栏 */}
+          <div className="px-4 py-2 flex items-center justify-between border-b border-white/[0.04]">
+            <span className="text-xs text-white/50 font-medium">分镜头列表</span>
+            {currentIndex >= 0 && (
+              <span className="text-[10px] text-white/30">
+                {currentIndex + 1} / {allShots.length}
+              </span>
             )}
           </div>
 
           {/* 镜头滚动列表 */}
           <div ref={shotsScrollContainerRef} className="flex-1 overflow-x-auto hide-scrollbar">
-            <div className="h-full flex items-stretch gap-0 px-2 py-3">
+            <div className="h-full flex items-center gap-2 px-4 py-2">
               {scenes.map((scene, sceneIdx) => {
-                const isCollapsed = collapsedScenes.has(scene.scene_id);
                 const isCurrentScene = selectedShot?.scene.scene_id === scene.scene_id;
 
                 return (
                   <React.Fragment key={scene.id}>
-                    {/* 场景卡片 - 现代胶片风格 */}
-                    <motion.div
-                      layout
-                      onClick={() => toggleSceneCollapse(scene.scene_id)}
-                      className={`flex-shrink-0 h-full rounded-xl cursor-pointer relative overflow-hidden transition-all duration-300 ${
-                        isCurrentScene
-                          ? 'bg-gradient-to-b from-violet-500/20 via-violet-500/10 to-transparent'
-                          : 'bg-gradient-to-b from-white/[0.03] via-white/[0.02] to-transparent hover:from-violet-500/10'
-                      }`}
-                      style={{ width: isCollapsed ? '48px' : '100px' }}
-                      whileHover={{ y: -2 }}
-                      whileTap={{ scale: 0.98 }}
-                    >
-                      {/* 顶部连接线 */}
-                      <div className={`absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-2 rounded-b-full ${
-                        isCurrentScene ? 'bg-violet-500' : 'bg-white/10'
-                      }`} />
-
-                      <AnimatePresence mode="wait">
-                        {isCollapsed ? (
-                          /* 折叠态 - 极简风格 */
-                          <motion.div
-                            key="collapsed"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            className="h-full flex flex-col items-center justify-center pt-3"
-                          >
-                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center mb-1 ${
-                              isCurrentScene 
-                                ? 'bg-violet-500/30 border border-violet-500/40' 
-                                : 'bg-white/[0.04] border border-white/[0.08]'
-                            }`}>
-                              <span className={`text-sm font-bold ${
-                                isCurrentScene ? 'text-violet-300' : 'text-white/50'
-                              }`}>
-                                {scene.scene_id}
-                              </span>
-                            </div>
-                            <ChevronRight size={10} className={`${
-                              isCurrentScene ? 'text-violet-400' : 'text-white/25'
-                            }`} />
-                            <span className="text-[9px] text-white/30 mt-0.5">{scene.shots.length}</span>
-                          </motion.div>
-                        ) : (
-                          /* 展开态 - 信息卡片 */
-                          <motion.div
-                            key="expanded"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            className="h-full p-2.5 pt-4 flex flex-col"
-                          >
-                            <div className="flex items-start justify-between mb-1.5">
-                              <div className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                                isCurrentScene 
-                                  ? 'bg-violet-500/30 text-violet-300' 
-                                  : 'bg-white/[0.06] text-white/60'
-                              }`}>
-                                S{scene.scene_id}
-                              </div>
-                              <ChevronLeft size={10} className="text-white/25 mt-0.5" />
-                            </div>
-                            <p className="text-[9px] text-white/50 line-clamp-2 flex-1 leading-relaxed">
-                              {scene.scene_name || '未命名场景'}
-                            </p>
-                            <div className="flex items-center gap-1.5 mt-auto pt-1 border-t border-white/[0.04]">
-                              <Camera size={8} className="text-white/25" />
-                              <span className="text-[8px] text-white/35">{scene.shots.length}</span>
-                              {scene.time_of_day && (
-                                <span className="text-[8px] text-fuchsia-400/40 ml-auto">{scene.time_of_day}</span>
-                              )}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </motion.div>
-
-                    {/* 场景与镜头之间的连接器 */}
-                    {!isCollapsed && scene.shots.length > 0 && (
-                      <div className="flex-shrink-0 w-2 flex items-center justify-center">
-                        <div className={`w-px h-8 ${isCurrentScene ? 'bg-violet-500/30' : 'bg-white/[0.06]'}`} />
+                    {/* 场景标签 - 紧凑风格 */}
+                    <div className={`flex-shrink-0 px-2.5 py-1.5 rounded-lg transition-all ${
+                      isCurrentScene
+                        ? 'bg-violet-500/20 border border-violet-500/30'
+                        : 'bg-white/[0.03] border border-white/[0.06]'
+                    }`}>
+                      <div className="flex items-center gap-2">
+                        <span className={`text-xs font-medium ${
+                          isCurrentScene ? 'text-violet-400' : 'text-white/50'
+                        }`}>
+                          S{scene.scene_id}
+                        </span>
+                        <span className="text-[9px] text-white/25">·</span>
+                        <span className="text-[9px] text-white/30">{scene.shots.length}镜</span>
                       </div>
-                    )}
+                    </div>
 
-                    {/* 镜头卡片组 - 电影胶片风格 */}
-                    <AnimatePresence>
-                      {!isCollapsed && scene.shots.map((shot) => {
-                        const isSelected = selectedShot?.scene.id === scene.id && selectedShot?.shot.id === shot.id;
-                        const imageUrl = getDisplayImageUrl(shot.image_path, shot.image_url);
-                        const hasDialogues = shot.dialogues && shot.dialogues.length > 0;
+                    {/* 镜头卡片组 */}
+                    {scene.shots.map((shot) => {
+                      const isSelected = selectedShot?.scene.id === scene.id && selectedShot?.shot.id === shot.id;
+                      const imageUrl = getDisplayImageUrl(shot.image_path, shot.image_url);
+                      const hasDialogues = shot.dialogues && shot.dialogues.length > 0;
+                      const isGenerating = generatingShotIds.has(shot.id) || shot.image_status === 'generating';
 
-                        return (
-                          <motion.div
-                            key={shot.id}
-                            data-shot-id={shot.id}
-                            initial={{ width: 0, opacity: 0, scale: 0.8 }}
-                            animate={{ width: 100, opacity: 1, scale: 1 }}
-                            exit={{ width: 0, opacity: 0, scale: 0.8 }}
-                            transition={{ duration: 0.2, ease: 'easeOut' }}
-                            whileHover={{ y: -4, scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                            onClick={() => setSelectedShot({ scene, shot })}
-                            className={`relative flex-shrink-0 h-full rounded-lg overflow-hidden cursor-pointer transition-all duration-200 ${
-                              isSelected
-                                ? 'ring-2 ring-fuchsia-500 shadow-lg shadow-fuchsia-500/30'
-                                : 'ring-1 ring-white/[0.06] hover:ring-violet-400/40'
-                            }`}
-                          >
-                            {/* 镜头缩略图 */}
-                            <div className="absolute inset-0">
-                              {imageUrl ? (
-                                <img
-                                  src={imageUrl}
-                                  alt={`${scene.scene_id}-${shot.shot_number}`}
-                                  className="w-full h-full object-cover"
+                      return (
+                        <motion.div
+                          key={shot.id}
+                          data-shot-id={shot.id}
+                          whileHover={{ y: -2 }}
+                          whileTap={{ scale: 0.98 }}
+                          onClick={() => setSelectedShot({ scene, shot })}
+                          className={`relative flex-shrink-0 w-[88px] h-[72px] rounded-lg overflow-hidden cursor-pointer transition-all duration-200 ${
+                            isSelected
+                              ? 'ring-1 ring-violet-400/50'
+                              : 'ring-1 ring-white/[0.04] hover:ring-white/[0.1]'
+                          }`}
+                        >
+                          {/* 镜头缩略图 */}
+                          <div className="absolute inset-0">
+                            {imageUrl ? (
+                              <img
+                                src={imageUrl}
+                                alt={`${scene.scene_id}-${shot.shot_number}`}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-gradient-to-br from-[#14141a] to-[#0c0c10] flex flex-col items-center justify-center">
+                                <ImageIcon size={14} className="text-white/10 mb-0.5" />
+                                <span className="text-[7px] text-white/20">待生成</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 生成中覆盖层 - 居中显示 */}
+                          <AnimatePresence>
+                            {isGenerating && (
+                              <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center"
+                              >
+                                <motion.div
+                                  animate={{ rotate: 360 }}
+                                  transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                                  className="w-6 h-6 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-1"
                                 />
-                              ) : (
-                                <div className="w-full h-full bg-gradient-to-br from-[#12121a] to-[#0a0a0c] flex flex-col items-center justify-center">
-                                  <div className="w-8 h-8 rounded-lg bg-white/[0.03] flex items-center justify-center mb-1">
-                                    <ImageIcon size={14} className="text-white/15" />
-                                  </div>
-                                  <span className="text-[8px] text-white/20">待生成</span>
-                                </div>
-                              )}
+                                <span className="text-white/70 text-[7px]">生成中</span>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+
+                          {/* 镜头编号标签 */}
+                          <div className={`absolute top-1 left-1 px-1.5 py-0.5 rounded text-[8px] font-medium backdrop-blur-sm ${
+                            isSelected 
+                              ? 'bg-violet-500/80 text-white' 
+                              : 'bg-black/50 text-white/70'
+                          }`}>
+                            {shot.shot_number}
+                          </div>
+
+                          {/* 状态指示器 - 只在非生成中时显示 */}
+                          {!isGenerating && shot.image_status === 'completed' && (
+                            <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-emerald-500/80 flex items-center justify-center">
+                              <Check size={6} className="text-white" />
                             </div>
+                          )}
 
-                            {/* 顶部渐变遮罩 */}
-                            <div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-black/70 to-transparent" />
-
-                            {/* 镜头编号标签 */}
-                            <div className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[9px] font-semibold ${
-                              isSelected 
-                                ? 'bg-fuchsia-500/90 text-white' 
-                                : 'bg-black/60 backdrop-blur-sm text-white/80'
-                            }`}>
-                              {shot.shot_number}
-                            </div>
-
-                            {/* 状态指示器 */}
-                            <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
-                              {shot.image_status === 'completed' && (
-                                <div className="w-4 h-4 rounded-full bg-emerald-500/90 flex items-center justify-center">
-                                  <Check size={8} className="text-white" />
-                                </div>
-                              )}
-                              {shot.image_status === 'generating' && (
-                                <div className="w-4 h-4 rounded-full bg-violet-500/90 flex items-center justify-center">
-                                  <Loader2 size={8} className="text-white animate-spin" />
-                                </div>
-                              )}
-                            </div>
-
-                            {/* 底部信息栏 */}
-                            <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent">
+                          {/* 底部信息 */}
+                          {!isGenerating && (
+                            <div className="absolute inset-x-0 bottom-0 px-1 py-0.5 bg-gradient-to-t from-black/70 to-transparent">
                               <div className="flex items-center justify-between">
-                                <span className="text-[8px] text-white/50 truncate max-w-[50px]">
+                                <span className="text-[7px] text-white/40 truncate">
                                   {shot.shot_type?.replace('镜头', '')}
                                 </span>
-                                <div className="flex items-center gap-1">
-                                  {hasDialogues && (
-                                    <div className="flex items-center gap-0.5 px-1 py-0.5 bg-violet-500/60 rounded">
-                                      <MessageCircle size={6} className="text-white" />
-                                      <span className="text-[7px] text-white">{shot.dialogues.length}</span>
-                                    </div>
-                                  )}
-                                  {(shot.video_url || shot.video_path) && (
-                                    <div className="w-4 h-4 rounded bg-emerald-500/60 flex items-center justify-center">
-                                      <Play size={6} className="text-white" />
-                                    </div>
-                                  )}
-                                </div>
+                                {hasDialogues && (
+                                  <div className="flex items-center gap-0.5 text-violet-300/60">
+                                    <MessageCircle size={5} />
+                                    <span className="text-[6px]">{shot.dialogues.length}</span>
+                                  </div>
+                                )}
                               </div>
                             </div>
+                          )}
+                        </motion.div>
+                      );
+                    })}
 
-                            {/* 选中高亮效果 */}
-                            {isSelected && (
-                              <motion.div
-                                layoutId="shot-highlight"
-                                className="absolute inset-0 border-2 border-fuchsia-500/50 rounded-lg pointer-events-none"
-                                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                              />
-                            )}
-                          </motion.div>
-                        );
-                      })}
-                    </AnimatePresence>
-
-                    {/* 场景间分隔器 */}
-                    {sceneIdx < scenes.length - 1 && !isCollapsed && (
-                      <div className="flex-shrink-0 w-4 flex items-center justify-center mx-1">
-                        <div className="w-px h-full bg-gradient-to-b from-transparent via-white/[0.08] to-transparent" />
-                      </div>
+                    {/* 场景分隔 */}
+                    {sceneIdx < scenes.length - 1 && (
+                      <div className="flex-shrink-0 w-px h-10 bg-white/[0.04] mx-1" />
                     )}
                   </React.Fragment>
                 );
@@ -1015,6 +959,15 @@ export default function StoryboardTab({
           </div>
         </div>
       </div>
+
+      {/* 批量生成弹窗 */}
+      <BatchGenerateModal
+        isOpen={showModal}
+        status={modalStatus}
+        title={modalStatus === 'submitting' ? '提交任务' : modalStatus === 'success' ? '提交成功' : '提交失败'}
+        message={modalMessage}
+        onClose={() => setShowModal(false)}
+      />
     </div>
   );
 }
