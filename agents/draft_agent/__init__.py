@@ -8,6 +8,8 @@
 - 添加视频到草稿（支持遮罩、变速曲线、转场）
 - 添加音频到草稿（支持音效、音量调节）
 - 添加字幕到草稿（支持字体、颜色、描边、阴影、花字特效、动画）
+- 添加特效和滤镜
+- 添加关键帧动画
 
 使用示例:
     from agents.draft_agent import DraftAgent
@@ -28,26 +30,32 @@ from .agent import (
 )
 
 from .tools import (
-    DRAFT_TOOLS,
+    ALL_TOOLS,
+    # 草稿管理
     create_draft,
+    load_draft,
     save_draft_to_tos,
-    generate_timelines,
-    build_image_infos,
+    # 素材添加
     add_images_to_draft,
-    build_video_infos,
     add_videos_to_draft,
-    build_audio_infos,
     add_audios_to_draft,
-    get_audio_timelines,
-    build_caption_infos,
     add_captions_to_draft,
-    build_effect_infos,
     add_effects_to_draft,
-    build_keyframe_infos,
-    add_keyframes_to_draft,
+    add_filters_to_draft,
+    add_keyframes_to_segment,
+    # 辅助构建
+    build_image_infos,
+    build_video_infos,
+    build_audio_infos,
+    build_caption_infos,
+    build_effect_infos,
+    build_filter_infos,
 )
 
 from .prompts import SYSTEM_PROMPT
+
+# 兼容旧名称
+DRAFT_TOOLS = ALL_TOOLS
 
 __all__ = [
     # Agent
@@ -56,23 +64,24 @@ __all__ = [
     "run_agent",
     "run_agent_stream",
     # Tools
+    "ALL_TOOLS",
     "DRAFT_TOOLS",
     "create_draft",
+    "load_draft",
     "save_draft_to_tos",
-    "generate_timelines",
-    "build_image_infos",
     "add_images_to_draft",
-    "build_video_infos",
     "add_videos_to_draft",
-    "build_audio_infos",
     "add_audios_to_draft",
-    "get_audio_timelines",
-    "build_caption_infos",
     "add_captions_to_draft",
-    "build_effect_infos",
     "add_effects_to_draft",
-    "build_keyframe_infos",
-    "add_keyframes_to_draft",
+    "add_filters_to_draft",
+    "add_keyframes_to_segment",
+    "build_image_infos",
+    "build_video_infos",
+    "build_audio_infos",
+    "build_caption_infos",
+    "build_effect_infos",
+    "build_filter_infos",
     # Prompts
     "SYSTEM_PROMPT",
 ]

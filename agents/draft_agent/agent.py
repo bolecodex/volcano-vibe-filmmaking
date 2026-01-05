@@ -9,12 +9,80 @@
 """
 
 import uuid
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Annotated, Sequence
+from typing_extensions import TypedDict
 
-from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
+from langgraph.graph import StateGraph, END
+from langgraph.graph.message import add_messages
+from langgraph.checkpoint.memory import MemorySaver
 
-from .tools import DRAFT_TOOLS
+from .tools import ALL_TOOLS as DRAFT_TOOLS
 from .prompts import SYSTEM_PROMPT
+
+
+# 定义状态
+class AgentState(TypedDict):
+    messages: Annotated[Sequence[BaseMessage], add_messages]
+
+
+def create_agent_graph(llm, tools, system_prompt, checkpointer=None):
+    """创建 Agent 图"""
+    
+    # 绑定工具到 LLM
+    llm_with_tools = llm.bind_tools(tools)
+    
+    # 创建工具字典
+    tool_map = {tool.name: tool for tool in tools}
+    
+    def call_model(state: AgentState):
+        """调用模型"""
+        messages = state["messages"]
+        # 添加系统提示
+        if not any(isinstance(m, SystemMessage) for m in messages):
+            messages = [SystemMessage(content=system_prompt)] + list(messages)
+        response = llm_with_tools.invoke(messages)
+        return {"messages": [response]}
+    
+    def call_tools(state: AgentState):
+        """执行工具调用"""
+        last_message = state["messages"][-1]
+        tool_calls = last_message.tool_calls
+        
+        results = []
+        for tool_call in tool_calls:
+            tool_name = tool_call["name"]
+            tool_args = tool_call["args"]
+            
+            if tool_name in tool_map:
+                tool = tool_map[tool_name]
+                result = tool.invoke(tool_args)
+                from langchain_core.messages import ToolMessage
+                results.append(ToolMessage(
+                    content=str(result),
+                    tool_call_id=tool_call["id"],
+                    name=tool_name
+                ))
+        
+        return {"messages": results}
+    
+    def should_continue(state: AgentState):
+        """判断是否继续"""
+        last_message = state["messages"][-1]
+        if hasattr(last_message, "tool_calls") and last_message.tool_calls:
+            return "tools"
+        return END
+    
+    # 构建图
+    workflow = StateGraph(AgentState)
+    workflow.add_node("agent", call_model)
+    workflow.add_node("tools", call_tools)
+    
+    workflow.set_entry_point("agent")
+    workflow.add_conditional_edges("agent", should_continue, {"tools": "tools", END: END})
+    workflow.add_edge("tools", "agent")
+    
+    return workflow.compile(checkpointer=checkpointer)
 
 
 class DraftAgent:
@@ -22,11 +90,6 @@ class DraftAgent:
     剪映草稿编辑 Agent
     
     通过自然语言对话创建和编辑剪映草稿
-    
-    使用示例:
-        agent = DraftAgent()
-        response = agent.chat("创建一个 1080x1920 的草稿")
-        response = agent.chat("添加3张图片，每张3秒")
     """
     
     def __init__(
@@ -35,18 +98,10 @@ class DraftAgent:
         checkpointer=None,
         verbose: bool = True,
     ):
-        """
-        初始化草稿编辑 Agent
-        
-        Args:
-            model: 模型名称（可选）
-            checkpointer: LangGraph checkpointer 用于持久化对话状态（可选）
-            verbose: 是否输出详细日志
-        """
         self.verbose = verbose
         self.model_name = model
         
-        # 创建 LLM（启用流式输出）
+        # 创建 LLM
         from core.config import LLMConfig, get_llm_config
         base_config = get_llm_config()
         streaming_config = LLMConfig(
@@ -61,130 +116,67 @@ class DraftAgent:
         )
         self.llm = streaming_config.create_llm()
         
-        # Checkpointer（用于对话记忆）
+        # Checkpointer
         if checkpointer is None:
-            checkpointer = InMemorySaver()
+            checkpointer = MemorySaver()
         self.checkpointer = checkpointer
         
         # 创建 Agent
-        self._agent = None
-        self._create_agent()
+        self._agent = create_agent_graph(
+            self.llm, DRAFT_TOOLS, SYSTEM_PROMPT, self.checkpointer
+        )
+        self._log("🚀 剪映草稿编辑 Agent 已启动（带记忆功能）")
         
         # 当前线程 ID
         self._thread_id = f"draft_session_{uuid.uuid4().hex[:8]}"
     
     def _log(self, message: str):
-        """输出日志"""
         if self.verbose:
             print(message)
     
-    def _create_agent(self):
-        """创建 DeepAgent"""
-        try:
-            from deepagents import create_deep_agent
-            
-            self._agent = create_deep_agent(
-                model=self.llm,
-                tools=DRAFT_TOOLS,
-                system_prompt=SYSTEM_PROMPT,
-                checkpointer=self.checkpointer,
-            )
-            self._log("🚀 剪映草稿编辑 Agent 已启动（带记忆功能）")
-        except ImportError as e:
-            self._log(f"⚠️ 无法导入 deepagents: {e}")
-            self._agent = None
-    
-    @property
-    def agent(self):
-        """获取内部 agent 实例"""
-        return self._agent
-    
     @property
     def thread_id(self) -> str:
-        """获取当前线程 ID"""
         return self._thread_id
     
     @thread_id.setter
     def thread_id(self, value: str):
-        """设置线程 ID"""
         self._thread_id = value
     
     def new_session(self) -> str:
-        """开启新会话"""
         self._thread_id = f"draft_session_{uuid.uuid4().hex[:8]}"
         self._log(f"🗑️ 已开启新对话! 新对话 ID: {self._thread_id}")
         return self._thread_id
     
     def chat(self, message: str, thread_id: Optional[str] = None) -> str:
-        """
-        与 Agent 对话（非流式）
-        
-        Args:
-            message: 用户消息
-            thread_id: 对话线程 ID（可选）
-            
-        Returns:
-            Agent 回复
-        """
-        if self._agent is None:
-            return "❌ Agent 未初始化"
-        
         if thread_id:
             self._thread_id = thread_id
         
         config = {"configurable": {"thread_id": self._thread_id}}
         
         result = self._agent.invoke(
-            {"messages": [{"role": "user", "content": message}]},
+            {"messages": [HumanMessage(content=message)]},
             config=config
         )
         
-        if "messages" in result:
+        if "messages" in result and result["messages"]:
             return result["messages"][-1].content
         return str(result)
     
     def chat_stream(self, message: str, thread_id: Optional[str] = None):
-        """
-        与 Agent 流式对话
-        
-        Args:
-            message: 用户消息
-            thread_id: 对话线程 ID（可选）
-            
-        Yields:
-            流式输出的内容块
-        """
-        if self._agent is None:
-            yield "❌ Agent 未初始化"
-            return
-        
         if thread_id:
             self._thread_id = thread_id
         
         config = {"configurable": {"thread_id": self._thread_id}}
         
-        for chunk, metadata in self._agent.stream(
-            {"messages": [{"role": "user", "content": message}]},
+        for event in self._agent.stream(
+            {"messages": [HumanMessage(content=message)]},
             config=config,
-            stream_mode="messages",
+            stream_mode="values",
         ):
-            if hasattr(chunk, 'content') and chunk.content:
-                if metadata.get("langgraph_node") in ["agent", "model"]:
-                    yield chunk.content
-    
-    def get_state(self) -> Optional[Dict[str, Any]]:
-        """获取当前对话状态"""
-        if self._agent is None:
-            return None
-        
-        config = {"configurable": {"thread_id": self._thread_id}}
-        try:
-            state = self._agent.get_state(config)
-            if state and state.values:
-                return state.values
-        except Exception:
-            pass
-        return None
+            if "messages" in event and event["messages"]:
+                last_msg = event["messages"][-1]
+                if isinstance(last_msg, AIMessage) and last_msg.content:
+                    yield last_msg.content
 
 
 # ============================================================================
@@ -192,17 +184,8 @@ class DraftAgent:
 # ============================================================================
 
 def create_draft_agent(checkpointer=None):
-    """
-    创建剪映草稿编辑 Agent
-    
-    Args:
-        checkpointer: LangGraph checkpointer（可选）
-    
-    Returns:
-        (agent, checkpointer) 元组
-    """
+    """创建剪映草稿编辑 Agent"""
     from core.config import LLMConfig, get_llm_config
-    from deepagents import create_deep_agent
     
     base_config = get_llm_config()
     streaming_config = LLMConfig(
@@ -218,15 +201,10 @@ def create_draft_agent(checkpointer=None):
     model = streaming_config.create_llm()
     
     if checkpointer is None:
-        checkpointer = InMemorySaver()
+        checkpointer = MemorySaver()
     
-    agent = create_deep_agent(
-        model=model,
-        tools=DRAFT_TOOLS,
-        system_prompt=SYSTEM_PROMPT,
-        checkpointer=checkpointer,
-    )
-    print("🚀 剪映草稿编辑 Agent 已启动（带记忆功能，流式输出已启用）")
+    agent = create_agent_graph(model, DRAFT_TOOLS, SYSTEM_PROMPT, checkpointer)
+    print("🚀 剪映草稿编辑 Agent 已启动")
     return agent, checkpointer
 
 
@@ -245,11 +223,11 @@ def run_agent(query: str, agent=None, thread_id: str = None, config: dict = None
         config["configurable"] = {"thread_id": thread_id}
     
     result = agent.invoke(
-        {"messages": [{"role": "user", "content": query}]},
+        {"messages": [HumanMessage(content=query)]},
         config=config
     )
     
-    if "messages" in result:
+    if "messages" in result and result["messages"]:
         return result["messages"][-1].content
     return str(result)
 
@@ -264,11 +242,12 @@ def run_agent_stream(query: str, agent=None, thread_id: str = None, config: dict
     if thread_id and "configurable" not in config:
         config["configurable"] = {"thread_id": thread_id}
     
-    for chunk, metadata in agent.stream(
-        {"messages": [{"role": "user", "content": query}]},
+    for event in agent.stream(
+        {"messages": [HumanMessage(content=query)]},
         config=config,
-        stream_mode="messages",
+        stream_mode="values",
     ):
-        if hasattr(chunk, 'content') and chunk.content:
-            if metadata.get("langgraph_node") in ["agent", "model"]:
-                yield chunk.content
+        if "messages" in event and event["messages"]:
+            last_msg = event["messages"][-1]
+            if isinstance(last_msg, AIMessage) and last_msg.content:
+                yield last_msg.content

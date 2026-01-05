@@ -7,7 +7,7 @@
 import json
 from typing import TYPE_CHECKING
 
-from langchain.tools import tool
+from langchain_core.tools import tool
 
 if TYPE_CHECKING:
     from .agent import HighlightAgent

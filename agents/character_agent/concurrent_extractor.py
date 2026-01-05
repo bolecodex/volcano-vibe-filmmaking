@@ -367,7 +367,7 @@ def create_concurrent_extraction_tool(agent: "CharacterAgent"):
     Returns:
         LangChain tool
     """
-    from langchain.tools import tool
+    from langchain_core.tools import tool
     
     @tool
     def extract_chapters_concurrent(max_concurrency: int = 50) -> str:
