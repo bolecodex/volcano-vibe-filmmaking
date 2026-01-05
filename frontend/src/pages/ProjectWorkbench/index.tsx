@@ -21,8 +21,6 @@ import {
   Film,
   Check,
   AlertCircle,
-  Sparkles,
-  Settings2,
   Bot,
   Send,
   X,
@@ -123,8 +121,9 @@ const getFileName = (path?: string) => {
 export default function ProjectWorkbenchPage() {
   const navigate = useNavigate();
   const { projectId } = useParams<{ projectId: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const taskIdFromUrl = searchParams.get('taskId');
+  const tabFromUrl = searchParams.get('tab') as TabType | null;
 
   // ========== 基础状态 ==========
   const [isLoading, setIsLoading] = useState(true);
@@ -139,7 +138,20 @@ export default function ProjectWorkbenchPage() {
   const [isCompleted, setIsCompleted] = useState(false);
 
   // ========== Tab 状态 ==========
-  const [activeTab, setActiveTab] = useState<TabType>('style');
+  // 从 URL 参数初始化 tab，如果无效则默认为 'style'
+  const validTabs: TabType[] = ['style', 'characters', 'scenes', 'storyboard'];
+  const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'style';
+  const [activeTab, setActiveTab] = useState<TabType>(initialTab);
+
+  // Tab 切换时同步 URL
+  const handleTabChange = useCallback((tab: TabType) => {
+    setActiveTab(tab);
+    setSearchParams((prev) => {
+      const newParams = new URLSearchParams(prev);
+      newParams.set('tab', tab);
+      return newParams;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [tabStatus, setTabStatus] = useState<Record<TabType, TabStatus>>({
     style: 'pending',
     characters: 'pending',
@@ -226,13 +238,33 @@ export default function ProjectWorkbenchPage() {
   const buildDataFromCheckpoint = useCallback((checkpointData: ExecutionRecordDetail) => {
     const phaseResults = checkpointData.phase_results as Record<string, any> || {};
 
-    // Phase 1: 风格和梗概
+    // Phase 1: 风格和梗概 - 兼容两种数据结构
+    // 结构1: phase_results.phase1.phase1_highlight
+    // 结构2: phase_results.phase1_highlight (直接在 phase_results 下)
     const phase1 = phaseResults.phase1 || {};
-    const highlightData = phase1.phase1_highlight || {};
-    const styleDataFromCheckpoint = phase1.phase1_style || {};
+    const highlightData = phase1.phase1_highlight || phaseResults.phase1_highlight || {};
+    const styleDataFromCheckpoint = phase1.phase1_style || phaseResults.phase1_style || {};
 
-    const synopsis = highlightData.analysis?.synopsis || highlightData.synopsis;
-    const styleResult = styleDataFromCheckpoint.result || styleDataFromCheckpoint.style_prompt || {};
+    // 尝试从多个位置获取 synopsis
+    const synopsis = highlightData.analysis?.synopsis 
+      || highlightData.synopsis 
+      || phaseResults.synopsis
+      || (checkpointData as any).synopsis;
+    
+    const styleResult = styleDataFromCheckpoint.result 
+      || styleDataFromCheckpoint.style_prompt 
+      || styleDataFromCheckpoint
+      || {};
+
+    // 尝试从多个位置获取标题
+    const title = (checkpointData as any).story_title 
+      || synopsis?.title 
+      || highlightData.title
+      || (checkpointData as any).title;
+
+    if (title) {
+      setStoryTitle(title);
+    }
 
     if (synopsis || styleResult.base_style) {
       setStyleData({
@@ -240,15 +272,11 @@ export default function ProjectWorkbenchPage() {
         style: styleResult,
       });
       updateTabStatus('style', 'completed');
-      
-      if (synopsis?.title) {
-        setStoryTitle(synopsis.title);
-      }
     }
 
-    // Phase 2: 实体
+    // Phase 2: 实体 - 兼容两种数据结构
     const phase2 = phaseResults.phase2 || {};
-    const entityData = phase2.phase2_entity || {};
+    const entityData = phase2.phase2_entity || phaseResults.phase2_entity || phaseResults.phase2_entities || {};
     const chars = entityData.characters || entityData.characters_json?.data || [];
     const scns = entityData.scenes || entityData.scenes_json?.data || [];
 
@@ -510,7 +538,11 @@ export default function ProjectWorkbenchPage() {
 
   // ========== 获取显示标题 ==========
   const getDisplayTitle = () => {
+    // 优先使用 storyTitle 状态
     if (storyTitle) return storyTitle;
+    // 其次从 styleData 中获取
+    if (styleData?.synopsis?.title) return styleData.synopsis.title;
+    // 默认显示
     return '新项目';
   };
 
@@ -593,81 +625,37 @@ export default function ProjectWorkbenchPage() {
       <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
         isChatCollapsed ? 'mr-0' : 'mr-[420px]'
       }`}>
-      {/* 顶部导航栏 */}
-      <header className="flex-shrink-0 relative z-10 window-drag-region">
-        <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-transparent backdrop-blur-xl" />
-        <div className="relative border-b border-white/[0.06]">
-          <div className="px-6 py-4">
-            <div className="flex items-center gap-4">
-              {/* 返回按钮 */}
-              <motion.button
-                onClick={() => navigate('/')}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-white/40 hover:text-white/80 transition-all duration-200 window-no-drag border border-transparent hover:border-white/10 cursor-pointer"
-              >
-                <ArrowLeft size={18} />
-              </motion.button>
+      {/* 顶部导航栏 - 精简版，顶部留出空间避开 macOS 窗口控制按钮 */}
+      <header className="flex-shrink-0 relative z-10 pt-8 pb-1 px-4">
+        <div className="flex items-center gap-2">
+          {/* 返回按钮 */}
+          <motion.button
+            onClick={() => navigate('/')}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            className="p-1 rounded text-white/40 hover:text-white transition-colors duration-200 cursor-pointer"
+          >
+            <ArrowLeft size={16} />
+          </motion.button>
 
-              {/* 标题区域 */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-3">
-                  <h1 className="text-lg font-semibold text-white">
-                    {isLiveMode ? '正在分析...' : getDisplayTitle()}
-                  </h1>
-                  {isLiveMode && (
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-500/20 to-fuchsia-500/20 border border-violet-500/30"
-                    >
-                      <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
-                      <span className="text-[11px] font-medium text-violet-300">{progress}%</span>
-                    </motion.div>
-                  )}
-                </div>
-                <p className="text-white/40 text-xs mt-1 flex items-center gap-2">
-                  {isLiveMode ? (
-                    <>
-                      <Sparkles size={12} className="text-violet-400" />
-                      <span>{currentPhase || '初始化中...'}</span>
-                    </>
-                  ) : (
-                    '点击Tab查看详情'
-                  )}
-                </p>
-              </div>
+          {/* 项目名称 */}
+          <h1 className="text-sm font-medium text-white/80 truncate">
+            {isLiveMode ? '正在分析...' : getDisplayTitle()}
+          </h1>
 
-              {/* 右侧操作 */}
-              <div className="flex items-center gap-2 window-no-drag flex-shrink-0">
-                <motion.button
-                  whileHover={{ scale: 1.05, rotate: 180 }}
-                  whileTap={{ scale: 0.95 }}
-                  transition={{ rotate: { duration: 0.3 } }}
-                  onClick={handleRefresh}
-                  disabled={isLiveMode}
-                  className="p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-white/40 hover:text-white/80 transition-all border border-white/[0.06] disabled:opacity-40 cursor-pointer"
-                  title="刷新数据"
-                >
-                  <RefreshCw size={16} />
-                </motion.button>
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-white/40 hover:text-white/80 transition-all border border-white/[0.06] cursor-pointer"
-                  title="设置"
-                >
-                  <Settings2 size={16} />
-                </motion.button>
-              </div>
+          {/* 分析进度指示器 */}
+          {isLiveMode && (
+            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-violet-500/20">
+              <div className="w-1 h-1 rounded-full bg-violet-400 animate-pulse" />
+              <span className="text-[9px] font-medium text-violet-300">{progress}%</span>
             </div>
-          </div>
+          )}
         </div>
       </header>
 
       {/* Tab 栏 */}
       <div className="flex-shrink-0 relative z-10 border-b border-white/[0.06] bg-black/20 backdrop-blur-sm">
-        <div className="px-6">
+        <div className="px-4">
           <div className="flex gap-1">
             {TAB_CONFIG.map((tab) => {
               const status = tabStatus[tab.id];
@@ -676,7 +664,7 @@ export default function ProjectWorkbenchPage() {
               return (
                 <motion.button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleTabChange(tab.id)}
                   whileHover={{ y: -1 }}
                   whileTap={{ y: 0 }}
                   className={`

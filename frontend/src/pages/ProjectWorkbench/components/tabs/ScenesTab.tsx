@@ -8,15 +8,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
   MapPin,
-  Wand2,
-  RefreshCw,
-  Search,
   Plus,
   Image as ImageIcon,
   Sparkles,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { SceneWithImages } from '@/types/novelAnalyzer';
+import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -68,9 +66,14 @@ export default function ScenesTab({
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
 
-  // 过滤场景
+  // 弹窗状态
+  const [showModal, setShowModal] = useState(false);
+  const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
+  const [modalMessage, setModalMessage] = useState('');
+
+  // 过滤场景（兼容两种数据格式）
   const filteredScenes = scenes.filter((scene) => {
-    const name = scene.elementCtx?.name || '';
+    const name = (scene as any).name || scene.elementCtx?.name || '';
     return name.toLowerCase().includes(searchQuery.toLowerCase());
   });
 
@@ -130,7 +133,24 @@ export default function ScenesTab({
   const handleBatchGenerate = useCallback(async () => {
     if (!analysisId || isBatchGenerating) return;
 
+    // 显示提交中弹窗
+    setShowModal(true);
+    setModalStatus('submitting');
+    setModalMessage('正在提交生成任务...');
     setIsBatchGenerating(true);
+
+    // 标记所有待生成的场景为生成中
+    const pendingIds = scenes
+      .filter((s) => {
+        const imagePath = (s as any).image_path;
+        const imageUrlDirect = (s as any).image_url;
+        const currentImage = s.images?.find((img) => img.is_current);
+        const hasImage = imagePath || imageUrlDirect || currentImage?.path || currentImage?.url;
+        return !hasImage;
+      })
+      .map((s) => s.id);
+
+    setGeneratingIds(new Set(pendingIds));
 
     try {
       const response = await api.batchGenerateSceneImages(analysisId, {
@@ -140,15 +160,24 @@ export default function ScenesTab({
       });
 
       if (response.success) {
+        setModalStatus('success');
+        setModalMessage(`已提交 ${pendingIds.length} 个场景图片生成任务`);
         // 刷新数据
-        onRefresh();
+        setTimeout(() => onRefresh(), 1500);
+      } else {
+        setModalStatus('error');
+        setModalMessage('提交失败，请重试');
+        setGeneratingIds(new Set());
       }
     } catch (err) {
       console.error('批量生成失败:', err);
+      setModalStatus('error');
+      setModalMessage('提交失败，请重试');
+      setGeneratingIds(new Set());
     } finally {
       setIsBatchGenerating(false);
     }
-  }, [analysisId, isBatchGenerating, onRefresh]);
+  }, [analysisId, isBatchGenerating, scenes, onRefresh]);
 
   // 加载中状态
   if (isLoading && scenes.length === 0) {
@@ -191,75 +220,30 @@ export default function ScenesTab({
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* 工具栏 */}
-      <div className="flex-shrink-0 px-6 py-4 border-b border-white/[0.06] bg-black/20">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            {/* 搜索框 */}
-            <div className="relative">
-              <Search
-                size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30"
-              />
-              <input
-                type="text"
-                placeholder="搜索场景..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-48 pl-9 pr-3 py-2 bg-white/[0.03] border border-white/[0.06] rounded-lg text-sm text-white placeholder-white/30 focus:outline-none focus:border-white/[0.15] transition-colors"
-              />
-            </div>
+      {/* 精简工具栏 */}
+      <div className="flex-shrink-0 px-4 py-2.5 border-b border-white/[0.04] flex items-center justify-between">
+        <span className="text-white/50 text-sm">
+          共 <span className="text-white/70">{scenes.length}</span> 个场景
+        </span>
 
-            {/* 场景数量 */}
-            <span className="text-white/40 text-sm">
-              共 {scenes.length} 个场景
+        <motion.button
+          whileHover={{ scale: 1.02, y: -1 }}
+          whileTap={{ scale: 0.98 }}
+          onClick={handleBatchGenerate}
+          disabled={isBatchGenerating || pendingCount === 0}
+          className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
+        >
+          {isBatchGenerating ? (
+            <span className="flex items-center gap-1.5">
+              <Loader2 size={12} className="animate-spin" />
+              生成中...
             </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {/* 刷新按钮 */}
-            <motion.button
-              whileHover={{ scale: 1.05, rotate: 180 }}
-              whileTap={{ scale: 0.95 }}
-              transition={{ rotate: { duration: 0.3 } }}
-              onClick={onRefresh}
-              className="p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] text-white/40 hover:text-white/80 transition-all border border-white/[0.06] cursor-pointer"
-            >
-              <RefreshCw size={16} />
-            </motion.button>
-
-            {/* 批量生成按钮 */}
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={handleBatchGenerate}
-              disabled={isBatchGenerating || pendingCount === 0}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-500/20 to-pink-500/20 hover:from-purple-500/30 hover:to-pink-500/30 text-purple-300 text-sm rounded-lg border border-purple-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
-            >
-              {isBatchGenerating ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Wand2 size={14} />
-              )}
-              <span>批量生成</span>
-              {pendingCount > 0 && (
-                <span className="px-1.5 py-0.5 bg-purple-500/30 rounded text-[10px]">
-                  {pendingCount}
-                </span>
-              )}
-            </motion.button>
-
-            {/* 添加场景按钮 */}
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className="flex items-center gap-2 px-4 py-2 bg-white/[0.05] hover:bg-white/[0.08] text-white/70 text-sm rounded-lg border border-white/[0.06] transition-all cursor-pointer"
-            >
-              <Plus size={14} />
-              <span>添加场景</span>
-            </motion.button>
-          </div>
-        </div>
+          ) : (
+            <span>
+              批量生成 {pendingCount > 0 && `(${pendingCount})`}
+            </span>
+          )}
+        </motion.button>
       </div>
 
       {/* 场景网格 */}
@@ -271,11 +255,15 @@ export default function ScenesTab({
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-6"
         >
           {filteredScenes.map((scene) => {
-            const name = scene.elementCtx?.name || '未知场景';
-            const style = scene.elementCtx?.style || '';
-            const prompt = scene.elementCtx?.prompt || '';
+            // 优先使用直接字段，兼容 elementCtx
+            const name = (scene as any).name || scene.elementCtx?.name || '未知场景';
+            const style = (scene as any).style || scene.elementCtx?.style || '';
+            const prompt = (scene as any).prompt || scene.elementCtx?.prompt || '';
             const currentImage = scene.images?.find((img) => img.is_current);
-            const imageUrl = convertToStaticPath(currentImage?.path) || currentImage?.url;
+            // 尝试多种图片路径
+            const imagePath = (scene as any).image_path;
+            const imageUrlDirect = (scene as any).image_url;
+            const imageUrl = convertToStaticPath(imagePath) || imageUrlDirect || convertToStaticPath(currentImage?.path) || currentImage?.url;
             const isGenerating = generatingIds.has(scene.id);
 
             return (
@@ -300,18 +288,30 @@ export default function ScenesTab({
                     </div>
                   )}
 
-                  {/* 生成中覆盖层 */}
+                  {/* 生成中覆盖层 - 居中显示 */}
                   <AnimatePresence>
                     {isGenerating && (
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center"
+                        className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center"
                       >
-                        <div className="flex flex-col items-center gap-2">
-                          <Loader2 size={24} className="text-purple-400 animate-spin" />
-                          <span className="text-white/70 text-xs">生成中...</span>
+                        <motion.div
+                          animate={{ rotate: 360 }}
+                          transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                          className="w-10 h-10 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
+                        />
+                        <span className="text-white/80 text-xs font-medium">图片生成中</span>
+                        <div className="flex items-center gap-1 mt-1.5">
+                          {[0, 1, 2].map((i) => (
+                            <motion.div
+                              key={i}
+                              className="w-1 h-1 rounded-full bg-violet-400"
+                              animate={{ opacity: [0.3, 1, 0.3] }}
+                              transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
+                            />
+                          ))}
                         </div>
                       </motion.div>
                     )}
@@ -372,6 +372,15 @@ export default function ScenesTab({
           </motion.div>
         </motion.div>
       </div>
+
+      {/* 批量生成弹窗 */}
+      <BatchGenerateModal
+        isOpen={showModal}
+        status={modalStatus}
+        title={modalStatus === 'submitting' ? '提交任务' : modalStatus === 'success' ? '提交成功' : '提交失败'}
+        message={modalMessage}
+        onClose={() => setShowModal(false)}
+      />
     </div>
   );
 }
