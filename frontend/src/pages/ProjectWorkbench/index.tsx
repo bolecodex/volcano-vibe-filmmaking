@@ -13,8 +13,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
+  ArrowUp,
   Loader2,
-  RefreshCw,
   Palette,
   Users,
   MapPin,
@@ -22,10 +22,6 @@ import {
   Check,
   AlertCircle,
   Bot,
-  Send,
-  X,
-  Minimize2,
-  Maximize2,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -623,7 +619,7 @@ export default function ProjectWorkbenchPage() {
 
       {/* 左侧主内容区 */}
       <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
-        isChatCollapsed ? 'mr-0' : 'mr-[420px]'
+        isChatCollapsed ? 'mr-0' : 'mr-[400px]'
       }`}>
       {/* 顶部导航栏 - 精简版，顶部留出空间避开 macOS 窗口控制按钮，支持拖动 */}
       <header className="flex-shrink-0 relative z-10 pt-8 pb-1 px-4 window-drag-region">
@@ -778,6 +774,8 @@ export default function ProjectWorkbenchPage() {
                 analysisId={analysisId}
                 scenes={storyboardScenes}
                 setScenes={setStoryboardScenes}
+                characters={characters}
+                projectScenes={scenes}
                 isLoading={tabStatus.storyboard === 'running'}
                 onRefresh={handleRefresh}
               />
@@ -862,13 +860,13 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
     const flushList = () => {
       if (currentList.length > 0 && listType) {
         elements.push(
-          <div key={`list-${elements.length}`} className="my-2 space-y-1">
+          <div key={`list-${elements.length}`} className="my-1.5 space-y-0.5">
             {currentList.map((item, idx) => (
-              <div key={idx} className="flex items-start gap-2 text-sm">
-                <span className="text-violet-400/70 flex-shrink-0 w-5 text-right">
+              <div key={idx} className="flex items-start gap-1.5 text-[13px]">
+                <span className="text-white/30 flex-shrink-0 w-4 text-right">
                   {listType === 'number' ? `${idx + 1}.` : '•'}
                 </span>
-                <span className="flex-1">{parseInlineFormatting(item)}</span>
+                <span className="flex-1 text-white/70">{parseInlineFormatting(item)}</span>
               </div>
             ))}
           </div>
@@ -890,7 +888,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
             result.push(remaining.slice(0, boldMatch.index));
           }
           result.push(
-            <span key={`bold-${keyIndex++}`} className="font-semibold text-white">
+            <span key={`bold-${keyIndex++}`} className="font-medium text-white/90">
               {boldMatch[1]}
             </span>
           );
@@ -909,7 +907,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
       
       if (trimmedLine === '') {
         flushList();
-        elements.push(<div key={`empty-${idx}`} className="h-2" />);
+        elements.push(<div key={`empty-${idx}`} className="h-1.5" />);
         return;
       }
       
@@ -917,7 +915,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         flushList();
         const title = trimmedLine.slice(4);
         elements.push(
-          <div key={`h3-${idx}`} className="text-base font-semibold text-white mt-4 mb-2 pb-1 border-b border-white/10">
+          <div key={`h3-${idx}`} className="text-[13px] font-medium text-white/90 mt-3 mb-1.5 pb-1 border-b border-white/[0.06]">
             {parseInlineFormatting(title)}
           </div>
         );
@@ -928,7 +926,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         flushList();
         const title = trimmedLine.slice(5);
         elements.push(
-          <div key={`h4-${idx}`} className="text-sm font-medium text-violet-300 mt-3 mb-1.5">
+          <div key={`h4-${idx}`} className="text-[13px] font-medium text-white/70 mt-2 mb-1">
             {parseInlineFormatting(title)}
           </div>
         );
@@ -956,7 +954,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
       
       flushList();
       elements.push(
-        <div key={`p-${idx}`} className="text-sm leading-relaxed">
+        <div key={`p-${idx}`} className="text-[13px] leading-relaxed text-white/70">
           {parseInlineFormatting(trimmedLine)}
         </div>
       );
@@ -971,7 +969,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
     <div className="chat-markdown space-y-0.5">
       {renderContent()}
       {isStreaming && (
-        <span className="inline-block w-2 h-4 bg-violet-400 ml-1 animate-pulse align-middle" />
+        <span className="inline-block w-1.5 h-3.5 bg-white/40 ml-0.5 animate-pulse align-middle rounded-sm" />
       )}
     </div>
   );
@@ -1023,7 +1021,7 @@ function NovelProjectChatPanel({
         setMessages([{
           id: 'welcome',
           role: 'assistant',
-          content: `👋 你好！我是「${title}」的项目助手。\n\n我可以帮助你管理这个项目的所有数据，包括：\n- 🎨 风格管理（查询、创建、修改风格）\n- 🎭 角色管理（查看、创建、更新角色）\n- 🎬 场景管理（查看、创建场景）\n- 🎞️ 分镜管理（查看、创建、重排分镜）\n\n你可以问我：\n- "这个项目有多少角色？"\n- "列出所有场景"\n- "创建一个新角色"\n- "查看项目统计"\n\n有什么我可以帮你的吗？`,
+          content: `你好！我是「${title}」的项目助手。\n\n我可以帮助你管理这个项目的所有数据，包括：\n- 风格管理（查询、创建、修改风格）\n- 角色管理（查看、创建、更新角色）\n- 场景管理（查看、创建场景）\n- 分镜管理（查看、创建、重排分镜）\n\n你可以问我：\n- "这个项目有多少角色？"\n- "列出所有场景"\n- "创建一个新角色"\n- "查看项目统计"\n\n有什么我可以帮你的吗？`,
           timestamp: new Date(),
         }]);
       }
@@ -1098,7 +1096,7 @@ function NovelProjectChatPanel({
           setMessages(prev => [...prev, {
             id: `error-${Date.now()}`,
             role: 'assistant',
-            content: `❌ 发生错误: ${error}`,
+            content: `发生错误: ${error}`,
             timestamp: new Date(),
           }]);
           setCurrentResponse('');
@@ -1123,7 +1121,7 @@ function NovelProjectChatPanel({
     setMessages([{
       id: 'welcome-new',
       role: 'assistant',
-      content: `🔄 已开启新对话！\n\n我是「${title}」的项目助手，有什么我可以帮你的吗？`,
+      content: `已开启新对话。\n\n我是「${title}」的项目助手，有什么我可以帮你的吗？`,
       timestamp: new Date(),
     }]);
   };
@@ -1136,10 +1134,22 @@ function NovelProjectChatPanel({
     }
   };
 
-  // 面板样式 - 固定右侧或全屏
+  // 面板样式 - 固定右侧或全屏，顶部与主内容对齐，无间距
   const panelStyle = isMaximized 
     ? 'fixed inset-4 z-50 rounded-2xl' 
-    : 'fixed right-0 top-0 bottom-0 w-[420px] z-40';
+    : 'fixed right-0 top-[52px] bottom-0 w-[400px] z-40';
+
+  // 自动调整输入框高度
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInputValue(e.target.value);
+    // 重置高度后再设置为scrollHeight
+    e.target.style.height = 'auto';
+    const lineHeight = 20; // 每行约20px
+    const minHeight = lineHeight * 3; // 最小3行
+    const maxHeight = lineHeight * 8; // 最大8行
+    const newHeight = Math.min(Math.max(e.target.scrollHeight, minHeight), maxHeight);
+    e.target.style.height = `${newHeight}px`;
+  };
 
   return (
     <motion.div
@@ -1147,61 +1157,16 @@ function NovelProjectChatPanel({
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: 100, opacity: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-      className={`${panelStyle} bg-[#12121a] border-l border-white/[0.08] 
-                 shadow-2xl flex flex-col overflow-hidden`}
+      className={`${panelStyle} bg-[#0a0a0c] border-l border-white/[0.04] 
+                 flex flex-col overflow-hidden`}
     >
-      {/* 头部 */}
-      <div className="h-16 flex items-center justify-between px-4 border-b border-white/[0.06] flex-shrink-0 bg-gradient-to-b from-white/[0.02] to-transparent">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 
-                        flex items-center justify-center shadow-lg shadow-violet-500/20">
-            <Bot size={20} className="text-white" />
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-white">项目助手</h3>
-            <p className="text-xs text-gray-500 truncate max-w-[200px]">
-              {projectTitle || '斗破苍穹：陨落的天才'}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={startNewSession}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-            title="新会话"
-          >
-            <RefreshCw size={16} />
-          </motion.button>
-          <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={onMaximize}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-            title={isMaximized ? '缩小' : '放大'}
-          >
-            {isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </motion.button>
-          <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-            title="折叠"
-          >
-            <X size={16} />
-          </motion.button>
-        </div>
-      </div>
-
       {/* 消息区域 */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar bg-gradient-to-b from-transparent to-black/20">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 storyboard-scrollbar">
         {isCreatingSession ? (
           <div className="flex items-center justify-center h-full">
             <div className="flex flex-col items-center gap-3">
-              <Loader2 className="w-8 h-8 text-violet-400 animate-spin" />
-              <span className="text-sm text-gray-400">初始化会话中...</span>
+              <Loader2 className="w-6 h-6 text-white/30 animate-spin" />
+              <span className="text-sm text-white/40">初始化会话中...</span>
             </div>
           </div>
         ) : (
@@ -1209,17 +1174,18 @@ function NovelProjectChatPanel({
             {messages.map((msg) => (
               <motion.div
                 key={msg.id}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2 }}
                 className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
-                <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                <div className={`max-w-[88%] rounded-xl px-3.5 py-2.5 ${
                   msg.role === 'user'
-                    ? 'bg-violet-500 text-white'
-                    : 'bg-white/5 text-gray-200 border border-white/5'
+                    ? 'bg-violet-500/90 text-white'
+                    : 'bg-white/[0.03] text-white/80 border border-white/[0.04]'
                 }`}>
                   {msg.role === 'user' ? (
-                    <div className="text-sm whitespace-pre-wrap break-words leading-relaxed">
+                    <div className="text-[13px] whitespace-pre-wrap break-words leading-relaxed">
                       {msg.content}
                     </div>
                   ) : (
@@ -1232,11 +1198,11 @@ function NovelProjectChatPanel({
             {/* 流式响应显示 */}
             {currentResponse && (
               <motion.div
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="flex justify-start"
               >
-                <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-white/5 text-gray-200 border border-white/5">
+                <div className="max-w-[88%] rounded-xl px-3.5 py-2.5 bg-white/[0.03] text-white/80 border border-white/[0.04]">
                   <ChatMarkdownRenderer content={currentResponse} isStreaming={true} />
                 </div>
               </motion.div>
@@ -1245,10 +1211,14 @@ function NovelProjectChatPanel({
             {/* 加载指示器 */}
             {isLoading && !currentResponse && (
               <div className="flex justify-start">
-                <div className="bg-white/5 rounded-2xl px-4 py-3 border border-white/5">
+                <div className="rounded-xl px-3.5 py-2.5 bg-white/[0.03] border border-white/[0.04]">
                   <div className="flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 text-violet-400 animate-spin" />
-                    <span className="text-sm text-gray-400">思考中...</span>
+                    <div className="flex gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/30 animate-pulse" style={{ animationDelay: '0ms' }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/30 animate-pulse" style={{ animationDelay: '150ms' }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/30 animate-pulse" style={{ animationDelay: '300ms' }} />
+                    </div>
+                    <span className="text-[13px] text-white/40">思考中</span>
                   </div>
                 </div>
               </div>
@@ -1259,37 +1229,42 @@ function NovelProjectChatPanel({
         )}
       </div>
 
-      {/* 输入区域 */}
-      <div className="p-4 border-t border-white/[0.06] flex-shrink-0 bg-gradient-to-t from-white/[0.02] to-transparent">
-        <div className="flex items-end gap-2">
-          <div className="flex-1 relative">
-            <textarea
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="输入消息，按 Enter 发送..."
-              rows={1}
-              disabled={isLoading || !sessionId}
-              className="w-full px-4 py-3 bg-white/[0.04] rounded-xl text-sm text-gray-200 
-                       placeholder:text-gray-500 border border-white/[0.06] 
-                       focus:border-violet-500/40 focus:outline-none focus:ring-2 focus:ring-violet-500/20
-                       resize-none transition-all disabled:opacity-50"
-              style={{ minHeight: '44px', maxHeight: '120px' }}
-            />
+      {/* 输入区域 - 分离式设计 */}
+      <div className="p-3 border-t border-white/[0.04] flex-shrink-0">
+        <div className="bg-white/[0.03] rounded-2xl border border-white/[0.06] focus-within:border-white/[0.10] transition-colors overflow-hidden">
+          {/* 输入框区域 */}
+          <textarea
+            value={inputValue}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            placeholder="输入消息，Shift+Enter换行"
+            rows={3}
+            disabled={isLoading || !sessionId}
+            className="w-full px-4 py-3 bg-transparent text-[13px] text-white/90 leading-relaxed
+                     placeholder:text-white/25 
+                     focus:outline-none
+                     resize-none disabled:opacity-40 storyboard-scrollbar"
+            style={{ minHeight: '60px', maxHeight: '160px' }}
+          />
+          {/* 底部工具栏 - 固定分离区域 */}
+          <div className="flex items-center justify-between px-3 py-2 border-t border-white/[0.04] bg-white/[0.01]">
+            <div className="flex items-center gap-1">
+              {/* 可扩展的工具按钮区域 - 预留位置 */}
+            </div>
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={sendMessage}
+              disabled={!inputValue.trim() || isLoading || !sessionId}
+              className="p-2 bg-white/10 hover:bg-white/15 
+                       text-white/70 hover:text-white rounded-lg
+                       transition-all disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <ArrowUp size={16} />
+            </motion.button>
           </div>
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={sendMessage}
-            disabled={!inputValue.trim() || isLoading || !sessionId}
-            className="p-3 bg-gradient-to-r from-violet-500 to-violet-600 hover:from-violet-600 hover:to-violet-700 
-                     text-white rounded-xl shadow-lg shadow-violet-500/20
-                     transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <Send size={18} />
-          </motion.button>
         </div>
-        <p className="text-xs text-gray-600 mt-2 text-center">
+        <p className="text-[11px] text-white/20 mt-2 text-center">
           试试说 "查看项目统计" 或 "列出所有角色"
         </p>
       </div>

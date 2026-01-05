@@ -110,6 +110,24 @@ body {
   background: linear-gradient(180deg, rgba(168, 85, 247, 0.5), rgba(236, 72, 153, 0.5));
 }
 
+/* 分镜详情面板专用滚动条 - 纤细灰白风格 */
+.storyboard-scrollbar::-webkit-scrollbar {
+  width: 3px;
+}
+
+.storyboard-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.storyboard-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 1.5px;
+}
+
+.storyboard-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
 .hide-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

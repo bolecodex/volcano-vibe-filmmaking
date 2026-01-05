@@ -11,30 +11,26 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
   Film,
-  Camera,
-  MessageCircle,
-  User,
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
   Check,
-  Info,
-  History,
-  Sparkles,
-  Video,
   Star,
   Trash2,
   Download,
   RefreshCcw,
   Wand2,
-  Layers,
   FolderOpen,
+  Play,
+  MessageCircle,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
   StoryboardSceneDetail,
   StoryboardShotDetail,
   ShotImageVersion,
+  CharacterWithImages,
+  SceneWithImages,
 } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 
@@ -62,6 +58,8 @@ interface StoryboardTabProps {
   analysisId: string | null;
   scenes: StoryboardSceneDetail[];
   setScenes: React.Dispatch<React.SetStateAction<StoryboardSceneDetail[]>>;
+  characters: CharacterWithImages[];
+  projectScenes: SceneWithImages[];
   isLoading: boolean;
   onRefresh: () => void;
 }
@@ -69,6 +67,8 @@ interface StoryboardTabProps {
 export default function StoryboardTab({
   analysisId,
   scenes,
+  characters,
+  projectScenes,
   isLoading,
   onRefresh,
 }: StoryboardTabProps) {
@@ -613,10 +613,7 @@ export default function StoryboardTab({
                   : 'text-white/40 hover:text-white/60 hover:bg-white/[0.02]'
               }`}
             >
-              <div className="flex items-center justify-center gap-1.5">
-                <Info size={12} />
-                <span>镜头详情</span>
-              </div>
+              镜头详情
             </button>
             <button
               onClick={() => setRightPanelTab('history')}
@@ -626,27 +623,23 @@ export default function StoryboardTab({
                   : 'text-white/40 hover:text-white/60 hover:bg-white/[0.02]'
               }`}
             >
-              <div className="flex items-center justify-center gap-1.5">
-                <History size={12} />
-                <span>版本历史</span>
-                {imageHistory.length > 0 && (
-                  <span className="px-1.5 py-0.5 bg-violet-500/20 text-violet-300 rounded text-[10px]">
-                    {imageHistory.length}
-                  </span>
-                )}
-              </div>
+              <span>素材库</span>
+              {imageHistory.length > 0 && (
+                <span className="ml-1.5 px-1.5 py-0.5 bg-violet-500/20 text-violet-300 rounded text-[10px]">
+                  {imageHistory.length}
+                </span>
+              )}
             </button>
           </div>
 
           {/* 详情内容 */}
-          <div className="flex-1 overflow-y-auto custom-scrollbar p-3">
+          <div className="flex-1 overflow-y-auto storyboard-scrollbar p-3">
             {rightPanelTab === 'detail' && selectedShot ? (
               <div className="space-y-4">
                 {/* 镜头参数 */}
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[10px] text-white/40 uppercase tracking-wider">
-                    <Camera size={10} />
-                    <span>镜头参数</span>
+                  <div className="text-[10px] text-white/40 uppercase tracking-wider">
+                    镜头参数
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div className="p-2 bg-white/[0.02] rounded-lg border border-white/[0.06]">
@@ -664,44 +657,73 @@ export default function StoryboardTab({
                   </div>
                 </div>
 
-                {/* 关联角色 */}
-                {selectedShot.shot.characters && selectedShot.shot.characters.length > 0 && (
+                {/* 出场角色和场景 */}
+                {((selectedShot.shot.characters && selectedShot.shot.characters.length > 0) || selectedShot.scene) && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[10px] text-white/40 uppercase tracking-wider">
-                      <User size={10} />
-                      <span>出场角色</span>
+                    <div className="text-[10px] text-white/40 uppercase tracking-wider">
+                      出场角色和场景
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedShot.shot.characters.map((char, idx) => (
-                        <span
-                          key={idx}
-                          className="px-2 py-1 bg-gradient-to-r from-violet-500/10 to-fuchsia-500/10 text-violet-300 text-[10px] rounded-lg border border-violet-500/20 font-medium"
-                        >
-                          {char}
-                        </span>
-                      ))}
+                    <div className="flex flex-wrap gap-2">
+                      {/* 角色列表 - 显示小图或名字 */}
+                      {selectedShot.shot.characters?.map((charName, idx) => {
+                        const character = characters.find(c => c.elementCtx?.name === charName);
+                        const charImage = character?.images?.find(img => img.is_current);
+                        const imageUrl = charImage ? getDisplayImageUrl(charImage.path, charImage.url) : null;
+                        
+                        return (
+                          <div
+                            key={`char-${idx}`}
+                            className="flex items-center gap-1.5 px-2 py-1 bg-violet-500/10 rounded-lg border border-violet-500/20"
+                          >
+                            {imageUrl ? (
+                              <img
+                                src={imageUrl}
+                                alt={charName}
+                                className="w-5 h-5 rounded-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-5 h-5 rounded-full bg-violet-500/20 flex items-center justify-center">
+                                <span className="text-[8px] text-violet-300">{charName.charAt(0)}</span>
+                              </div>
+                            )}
+                            <span className="text-[10px] text-violet-300 font-medium">{charName}</span>
+                          </div>
+                        );
+                      })}
+                      
+                      {/* 场景 - 显示小图或名字 */}
+                      {selectedShot.scene && (() => {
+                        const sceneData = projectScenes.find(s => s.elementCtx?.name === selectedShot.scene.scene_name);
+                        const sceneImage = sceneData?.images?.find(img => img.is_current);
+                        const imageUrl = sceneImage ? getDisplayImageUrl(sceneImage.path, sceneImage.url) : null;
+                        
+                        return (
+                          <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/20">
+                            {imageUrl ? (
+                              <img
+                                src={imageUrl}
+                                alt={selectedShot.scene.scene_name}
+                                className="w-5 h-5 rounded object-cover"
+                              />
+                            ) : (
+                              <div className="w-5 h-5 rounded bg-emerald-500/20 flex items-center justify-center">
+                                <span className="text-[8px] text-emerald-300">{selectedShot.scene.scene_name?.charAt(0) || 'S'}</span>
+                              </div>
+                            )}
+                            <span className="text-[10px] text-emerald-300 font-medium">{selectedShot.scene.scene_name || `场景${selectedShot.scene.scene_id}`}</span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}
 
-                {/* 构图说明 */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[10px] text-white/40 uppercase tracking-wider">
-                    <Layers size={10} />
-                    <span>构图说明</span>
-                  </div>
-                  <p className="text-[11px] text-white/60 leading-relaxed p-2.5 bg-white/[0.02] rounded-lg border border-white/[0.06]">
-                    {selectedShot.shot.composition}
-                  </p>
-                </div>
-
                 {/* 图像提示词 */}
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[10px] text-white/40 uppercase tracking-wider">
-                    <Sparkles size={10} />
-                    <span>图像提示词</span>
+                  <div className="text-[10px] text-white/40 uppercase tracking-wider">
+                    图像提示词
                   </div>
-                  <p className="text-[11px] text-white/50 leading-relaxed italic p-2.5 bg-gradient-to-br from-violet-500/5 to-fuchsia-500/5 rounded-lg border border-violet-500/10">
+                  <p className="text-[11px] text-white/50 leading-relaxed p-2.5 bg-white/[0.02] rounded-lg border border-white/[0.06]">
                     {selectedShot.shot.image_prompt}
                   </p>
                 </div>
@@ -709,23 +731,21 @@ export default function StoryboardTab({
                 {/* 视频提示词 */}
                 {selectedShot.shot.video_prompt && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[10px] text-white/40 uppercase tracking-wider">
-                      <Video size={10} />
-                      <span>视频提示词</span>
+                    <div className="text-[10px] text-white/40 uppercase tracking-wider">
+                      视频提示词
                     </div>
-                    <p className="text-[11px] text-white/50 leading-relaxed italic p-2.5 bg-gradient-to-br from-violet-500/5 to-fuchsia-500/5 rounded-lg border border-violet-500/10">
+                    <p className="text-[11px] text-white/50 leading-relaxed p-2.5 bg-white/[0.02] rounded-lg border border-white/[0.06]">
                       {selectedShot.shot.video_prompt}
                     </p>
                   </div>
                 )}
 
-                {/* 对白列表 */}
+                {/* 对白 */}
                 {selectedShot.shot.dialogues && selectedShot.shot.dialogues.length > 0 && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[10px] text-white/40 uppercase tracking-wider">
-                      <MessageCircle size={10} />
-                      <span>镜头对白</span>
-                      <span className="ml-auto px-1.5 py-0.5 bg-violet-500/20 text-violet-300 rounded text-[9px]">
+                    <div className="flex items-center text-[10px] text-white/40 uppercase tracking-wider">
+                      <span>对白</span>
+                      <span className="ml-auto px-1.5 py-0.5 bg-white/[0.06] text-white/50 rounded text-[9px]">
                         {selectedShot.shot.dialogues.length}条
                       </span>
                     </div>
@@ -783,16 +803,16 @@ export default function StoryboardTab({
             ) : rightPanelTab === 'detail' ? (
               <div className="flex flex-col items-center justify-center h-full text-center">
                 <div className="w-14 h-14 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center mb-3">
-                  <Info size={22} className="text-white/15" />
+                  <ImageIcon size={22} className="text-white/15" />
                 </div>
                 <p className="text-white/30 text-sm">选择镜头查看详情</p>
               </div>
             ) : (
-              /* 版本历史 Tab */
-              <div className="space-y-2">
+              /* 素材库 Tab - 显示图片和视频素材 */
+              <div className="space-y-3">
                 {isLoadingHistory && (
                   <div className="flex items-center justify-center py-8">
-                    <Loader2 size={18} className="text-violet-400/50 animate-spin" />
+                    <Loader2 size={18} className="text-white/30 animate-spin" />
                   </div>
                 )}
                 {!isLoadingHistory && imageHistory.length === 0 ? (
@@ -800,74 +820,107 @@ export default function StoryboardTab({
                     <div className="w-12 h-12 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center mb-3">
                       <ImageIcon size={18} className="text-white/15" />
                     </div>
-                    <p className="text-white/30 text-sm">暂无版本历史</p>
+                    <p className="text-white/30 text-sm">暂无素材</p>
+                    <p className="text-white/20 text-xs mt-1">生成的图片和视频将显示在这里</p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    {imageHistory.map((version) => (
-                      <motion.div
-                        key={version.version}
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => setSelectedVersion(version.version)}
-                        className={`relative aspect-video rounded-lg overflow-hidden cursor-pointer group transition-all ${
-                          selectedVersion === version.version
-                            ? 'ring-2 ring-violet-500 ring-offset-2 ring-offset-[#0a0a0c]'
-                            : 'hover:ring-1 hover:ring-white/20'
-                        }`}
-                      >
-                        {getDisplayImageUrl(version.image_path, version.image_url) ? (
-                          <img
-                            src={getDisplayImageUrl(version.image_path, version.image_url)!}
-                            alt={`版本 ${version.version}`}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-white/[0.03] flex items-center justify-center">
-                            <ImageIcon size={16} className="text-white/10" />
-                          </div>
-                        )}
-
-                        {/* 版本号标签 */}
-                        <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/70 backdrop-blur-sm rounded-md text-[9px] text-white/80 font-medium">
-                          v{version.version}
+                  <>
+                    {/* 图片素材 */}
+                    {imageHistory.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-[10px] text-white/40 uppercase tracking-wider">
+                          图片素材
                         </div>
-
-                        {/* 当前版本标记 */}
-                        {version.is_current && (
-                          <div className="absolute top-1 right-1 p-0.5 bg-violet-500 rounded-md">
-                            <Star size={8} className="text-white" />
-                          </div>
-                        )}
-
-                        {/* 悬浮操作按钮 */}
-                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                          {!version.is_current && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleSetCurrentVersion(version.version);
-                              }}
-                              className="p-1.5 bg-violet-500/80 hover:bg-violet-500 rounded-lg text-white cursor-pointer"
-                              title="设为当前版本"
+                        <div className="grid grid-cols-2 gap-2">
+                          {imageHistory.map((version) => (
+                            <motion.div
+                              key={version.version}
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.98 }}
+                              onClick={() => setSelectedVersion(version.version)}
+                              className={`relative aspect-[4/3] rounded-lg overflow-hidden cursor-pointer group transition-all ${
+                                selectedVersion === version.version
+                                  ? 'ring-2 ring-violet-500 ring-offset-1 ring-offset-[#0a0a0c]'
+                                  : 'hover:ring-1 hover:ring-white/20'
+                              }`}
                             >
-                              <Check size={10} />
-                            </button>
-                          )}
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteVersion(version.version);
-                            }}
-                            className="p-1.5 bg-red-500/80 hover:bg-red-500 rounded-lg text-white cursor-pointer"
-                            title="删除版本"
-                          >
-                            <Trash2 size={10} />
-                          </button>
+                              {getDisplayImageUrl(version.image_path, version.image_url) ? (
+                                <img
+                                  src={getDisplayImageUrl(version.image_path, version.image_url)!}
+                                  alt={`图片 ${version.version}`}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full bg-white/[0.03] flex items-center justify-center">
+                                  <ImageIcon size={14} className="text-white/10" />
+                                </div>
+                              )}
+
+                              {/* 版本号标签 */}
+                              <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/70 backdrop-blur-sm rounded text-[8px] text-white/70 font-medium">
+                                v{version.version}
+                              </div>
+
+                              {/* 当前版本标记 */}
+                              {version.is_current && (
+                                <div className="absolute top-1 right-1 p-0.5 bg-violet-500 rounded">
+                                  <Star size={7} className="text-white" />
+                                </div>
+                              )}
+
+                              {/* 悬浮操作按钮 */}
+                              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
+                                {!version.is_current && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSetCurrentVersion(version.version);
+                                    }}
+                                    className="p-1 bg-violet-500/80 hover:bg-violet-500 rounded text-white cursor-pointer"
+                                    title="设为当前版本"
+                                  >
+                                    <Check size={9} />
+                                  </button>
+                                )}
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteVersion(version.version);
+                                  }}
+                                  className="p-1 bg-red-500/80 hover:bg-red-500 rounded text-white cursor-pointer"
+                                  title="删除素材"
+                                >
+                                  <Trash2 size={9} />
+                                </button>
+                              </div>
+                            </motion.div>
+                          ))}
                         </div>
-                      </motion.div>
-                    ))}
-                  </div>
+                      </div>
+                    )}
+
+                    {/* 视频素材 - 如果有的话 */}
+                    {selectedShot?.shot.video_path && (
+                      <div className="space-y-2">
+                        <div className="text-[10px] text-white/40 uppercase tracking-wider">
+                          视频素材
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <motion.div
+                            whileHover={{ scale: 1.02 }}
+                            className="relative aspect-[4/3] rounded-lg overflow-hidden cursor-pointer group bg-white/[0.02] border border-white/[0.06]"
+                          >
+                            <div className="w-full h-full flex items-center justify-center">
+                              <Play size={20} className="text-white/30" />
+                            </div>
+                            <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/70 backdrop-blur-sm rounded text-[8px] text-white/70 font-medium">
+                              视频
+                            </div>
+                          </motion.div>
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
