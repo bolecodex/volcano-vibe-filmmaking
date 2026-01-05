@@ -121,6 +121,31 @@ from .image_gen_agent import (
     IMAGE_GEN_TOOLS,
 )
 
+# Draft Agent (剪映草稿编辑)
+from .draft_agent import (
+    DraftAgent,
+    create_draft_agent,
+    run_agent as run_draft_agent,
+    run_agent_stream as run_draft_agent_stream,
+    DRAFT_TOOLS,
+    create_draft,
+    save_draft_to_tos,
+    generate_timelines,
+    build_image_infos,
+    add_images_to_draft,
+    build_video_infos,
+    add_videos_to_draft,
+    build_audio_infos,
+    add_audios_to_draft,
+    get_audio_timelines,
+    build_caption_infos,
+    add_captions_to_draft,
+    build_effect_infos,
+    add_effects_to_draft,
+    build_keyframe_infos,
+    add_keyframes_to_draft,
+)
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -198,4 +223,26 @@ __all__ = [
     'SessionManager',
     'ContextLoader',
     'IMAGE_GEN_TOOLS',
+    # Draft Agent (剪映草稿编辑)
+    'DraftAgent',
+    'create_draft_agent',
+    'run_draft_agent',
+    'run_draft_agent_stream',
+    'DRAFT_TOOLS',
+    'create_draft',
+    'save_draft_to_tos',
+    'generate_timelines',
+    'build_image_infos',
+    'add_images_to_draft',
+    'build_video_infos',
+    'add_videos_to_draft',
+    'build_audio_infos',
+    'add_audios_to_draft',
+    'get_audio_timelines',
+    'build_caption_infos',
+    'add_captions_to_draft',
+    'build_effect_infos',
+    'add_effects_to_draft',
+    'build_keyframe_infos',
+    'add_keyframes_to_draft',
 ]
