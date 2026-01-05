@@ -36,6 +36,9 @@ from .prompts import (
 class EntityExtractor:
     """实体提取器"""
     
+    # 默认风格描述（使用风格库的 description 格式）
+    DEFAULT_STYLE = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+    
     def __init__(
         self, 
         llm: Any = None,
@@ -149,20 +152,20 @@ class EntityExtractor:
     # 内容加载
     # ========================================================================
     
-    def load_content(self, content: str, style: str = "写实") -> Dict[str, Any]:
+    def load_content(self, content: str, style: str = None) -> Dict[str, Any]:
         """
         加载小说内容
         
         Args:
             content: 小说文本内容
-            style: 画风设定
+            style: 画风设定（使用完整的风格描述）
             
         Returns:
             加载结果
         """
         self.state.novel_content = content
         self.state.word_count = len(content)
-        self.state.style = style
+        self.state.style = style or self.DEFAULT_STYLE
         
         return {
             "success": True,
@@ -170,7 +173,7 @@ class EntityExtractor:
             "style": self.state.style,
         }
     
-    def load_file(self, file_path: str, style: str = "写实") -> Dict[str, Any]:
+    def load_file(self, file_path: str, style: str = None) -> Dict[str, Any]:
         """
         从文件加载内容
         

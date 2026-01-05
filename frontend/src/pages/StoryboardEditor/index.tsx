@@ -163,13 +163,13 @@ export default function StoryboardEditorPage() {
   } | null>(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const batchEventSourceRef = useRef<EventSource | null>(null);
-  
+
   // 场景信息展开面板状态
   const [showSceneInfo, setShowSceneInfo] = useState(false);
-  
+
   // 右侧面板Tab状态
   const [rightPanelTab, setRightPanelTab] = useState<'detail' | 'history'>('detail');
-  
+
   // 图像生成模型选项状态
   const [imageModels, setImageModels] = useState<ImageModelInfo[]>([]);
   // 从本地存储加载初始设置
@@ -218,7 +218,7 @@ export default function StoryboardEditorPage() {
   useEffect(() => {
     loadStoryboard();
   }, [loadStoryboard]);
-  
+
   // 加载可用图像模型列表
   useEffect(() => {
     const loadImageModels = async () => {
@@ -249,23 +249,23 @@ export default function StoryboardEditorPage() {
       aspectRatio: selectedAspectRatio,
     });
   }, [selectedModel, selectedSize, selectedAspectRatio]);
-  
+
   // 点击外部关闭选项面板
   useEffect(() => {
     if (!showGenOptions) return;
-    
+
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (!target.closest('.gen-options-panel') && !target.closest('.gen-options-button')) {
         setShowGenOptions(false);
       }
     };
-    
+
     // 延迟添加监听器，避免捕获触发打开的那次点击
     const timer = setTimeout(() => {
       document.addEventListener('click', handleClickOutside);
     }, 10);
-    
+
     return () => {
       clearTimeout(timer);
       document.removeEventListener('click', handleClickOutside);
@@ -330,7 +330,7 @@ export default function StoryboardEditorPage() {
               return scene;
             });
           });
-          
+
           setSelectedShot(prev => {
             if (prev && prev.shot.id === data.shot_id) {
               return {
@@ -350,8 +350,8 @@ export default function StoryboardEditorPage() {
       onComplete: (result) => {
         setBatchResult({
           success: result.failed_count === 0,
-          message: `批量生成完成: ${result.success_count}/${result.total} 成功` + 
-                   (result.failed_count > 0 ? `, ${result.failed_count} 失败` : ''),
+          message: `批量生成完成: ${result.success_count}/${result.total} 成功` +
+            (result.failed_count > 0 ? `, ${result.failed_count} 失败` : ''),
           total: result.total,
           success_count: result.success_count,
           failed_count: result.failed_count,
@@ -366,7 +366,7 @@ export default function StoryboardEditorPage() {
         setIsBatchGenerating(false);
         batchEventSourceRef.current = null;
         clearBatchTask(); // 清除持久化的任务
-        
+
         if (result.success_count > 0) {
           loadStoryboard();
         }
@@ -402,7 +402,7 @@ export default function StoryboardEditorPage() {
       try {
         // 查询后端任务状态
         const response = await api.getTaskStatus(storedTask.taskId);
-        
+
         if (response.success && response.task) {
           const status = response.task.status;
           console.log('[BatchTask] Task status:', status);
@@ -606,12 +606,12 @@ export default function StoryboardEditorPage() {
     setIsBatchGenerating(true);
     setShowBatchModal(true);
     setBatchResult(null);
-    
+
     // 计算待生成的镜头数量（仅用于初始显示，与后端逻辑一致）
     const pendingShots = sceneId
       ? scenes.find(s => s.scene_id === sceneId)?.shots.filter(s => isPendingStatus(s.image_status)).length || 0
       : scenes.reduce((acc, scene) => acc + scene.shots.filter(s => isPendingStatus(s.image_status)).length, 0);
-    
+
     setBatchProgress({
       total: pendingShots,
       completed: 0,
@@ -705,7 +705,7 @@ export default function StoryboardEditorPage() {
                 return scene;
               });
             });
-            
+
             // 如果当前选中的就是这个镜头，也更新选中状态
             setSelectedShot(prev => {
               if (prev && prev.shot.id === data.shot_id) {
@@ -726,8 +726,8 @@ export default function StoryboardEditorPage() {
         onComplete: (result) => {
           setBatchResult({
             success: result.failed_count === 0,
-            message: `批量生成完成: ${result.success_count}/${result.total} 成功` + 
-                     (result.failed_count > 0 ? `, ${result.failed_count} 失败` : ''),
+            message: `批量生成完成: ${result.success_count}/${result.total} 成功` +
+              (result.failed_count > 0 ? `, ${result.failed_count} 失败` : ''),
             total: result.total,
             success_count: result.success_count,
             failed_count: result.failed_count,
@@ -742,7 +742,7 @@ export default function StoryboardEditorPage() {
           setIsBatchGenerating(false);
           batchEventSourceRef.current = null;
           clearBatchTask(); // 清除持久化的任务
-          
+
           // 最终刷新一次完整数据，确保同步
           if (result.success_count > 0) {
             loadStoryboard();
@@ -787,9 +787,9 @@ export default function StoryboardEditorPage() {
   }, []);
 
   // 获取待生成镜头数量（与后端逻辑一致：pending, null, undefined, '' 都视为待处理）
-  const isPendingStatus = (status: string | null | undefined) => 
+  const isPendingStatus = (status: string | null | undefined) =>
     status === 'pending' || status === null || status === undefined || status === '';
-  
+
   const pendingShotsCount = scenes.reduce(
     (acc, scene) => acc + scene.shots.filter(s => isPendingStatus(s.image_status)).length,
     0
@@ -803,10 +803,10 @@ export default function StoryboardEditorPage() {
   // 获取当前镜头在列表中的索引
   const currentIndex = selectedShot
     ? allShots.findIndex(
-        (item) =>
-          item.scene.id === selectedShot.scene.id &&
-          item.shot.id === selectedShot.shot.id
-      )
+      (item) =>
+        item.scene.id === selectedShot.scene.id &&
+        item.shot.id === selectedShot.shot.id
+    )
     : -1;
 
   // 导航到上一个/下一个镜头
@@ -899,7 +899,7 @@ export default function StoryboardEditorPage() {
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          onClick={() => navigate(-1)}
+          onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/')}
           className="p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] text-white/40 hover:text-white/80 transition-all border border-white/[0.06] window-no-drag cursor-pointer"
         >
           <ArrowLeft size={16} />
@@ -956,7 +956,7 @@ export default function StoryboardEditorPage() {
             <Palette size={14} />
             <span className="hidden sm:inline">选项</span>
           </motion.button>
-          
+
           {/* 生成选项下拉面板 - 使用 Portal 渲染到 body 避免 overflow 裁剪 */}
           {showGenOptions && createPortal(
             <AnimatePresence>
@@ -982,11 +982,10 @@ export default function StoryboardEditorPage() {
                             setSelectedModel(model.id);
                             saveImageGenSettings({ model: model.id });
                           }}
-                          className={`w-full text-left px-3 py-2.5 rounded-xl transition-all ${
-                            selectedModel === model.id
+                          className={`w-full text-left px-3 py-2.5 rounded-xl transition-all ${selectedModel === model.id
                               ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
                               : 'bg-white/[0.03] border border-white/[0.05] text-white/70 hover:bg-white/[0.06] hover:text-white'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-medium text-sm">{model.name}</span>
@@ -1002,7 +1001,7 @@ export default function StoryboardEditorPage() {
                       )}
                     </div>
                   </div>
-                  
+
                   {/* 尺寸选择 */}
                   <div>
                     <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">图像分辨率</label>
@@ -1016,18 +1015,17 @@ export default function StoryboardEditorPage() {
                             setSelectedSize(size);
                             saveImageGenSettings({ size });
                           }}
-                          className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-                            selectedSize === size
+                          className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${selectedSize === size
                               ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
                               : 'bg-white/[0.03] border border-white/[0.05] text-white/50 hover:bg-white/[0.06] hover:text-white'
-                          }`}
+                            }`}
                         >
                           {size}
                         </motion.button>
                       ))}
                     </div>
                   </div>
-                  
+
                   {/* 宽高比选择 */}
                   <div>
                     <label className="text-xs text-white/50 uppercase tracking-wider mb-2 block">宽高比</label>
@@ -1041,11 +1039,10 @@ export default function StoryboardEditorPage() {
                             setSelectedAspectRatio(ratio);
                             saveImageGenSettings({ aspectRatio: ratio });
                           }}
-                          className={`py-1.5 rounded-lg text-xs font-medium transition-all ${
-                            selectedAspectRatio === ratio
+                          className={`py-1.5 rounded-lg text-xs font-medium transition-all ${selectedAspectRatio === ratio
                               ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
                               : 'bg-white/[0.03] border border-white/[0.05] text-white/50 hover:bg-white/[0.06] hover:text-white'
-                          }`}
+                            }`}
                         >
                           {ratio}
                         </motion.button>
@@ -1053,7 +1050,7 @@ export default function StoryboardEditorPage() {
                     </div>
                   </div>
                 </div>
-                
+
                 {/* 当前选择摘要 */}
                 <div className="mt-4 pt-3 border-t border-white/[0.08] text-xs text-white/40">
                   当前: {imageModels.find(m => m.id === selectedModel)?.name || selectedModel} · {selectedSize} · {selectedAspectRatio}
@@ -1078,11 +1075,10 @@ export default function StoryboardEditorPage() {
             }
           }}
           disabled={!isBatchGenerating && pendingShotsCount === 0}
-          className={`flex items-center gap-2 px-4 py-2 text-sm rounded-xl transition-all border window-no-drag cursor-pointer ${
-            isBatchGenerating
+          className={`flex items-center gap-2 px-4 py-2 text-sm rounded-xl transition-all border window-no-drag cursor-pointer ${isBatchGenerating
               ? 'bg-gradient-to-r from-emerald-500/30 to-teal-500/30 text-emerald-300 border-emerald-500/40 animate-pulse'
               : 'bg-gradient-to-r from-emerald-500/20 to-teal-500/20 hover:from-emerald-500/30 hover:to-teal-500/30 text-emerald-300 border-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed'
-          }`}
+            }`}
         >
           {isBatchGenerating ? (
             <Loader2 size={14} className="animate-spin" />
@@ -1150,7 +1146,7 @@ export default function StoryboardEditorPage() {
                       </div>
                     </div>
                   </div>
-                  
+
                   {/* 场景描述 */}
                   {selectedShot.scene.description && (
                     <div className="mb-3">
@@ -1159,7 +1155,7 @@ export default function StoryboardEditorPage() {
                       </p>
                     </div>
                   )}
-                  
+
                   {/* 氛围标签 */}
                   {selectedShot.scene.atmosphere && (
                     <div className="flex items-center gap-2">
@@ -1177,7 +1173,7 @@ export default function StoryboardEditorPage() {
                     </div>
                   )}
                 </div>
-                
+
                 {/* 右侧：统计信息和关闭按钮 */}
                 <div className="flex items-start gap-4 ml-6">
                   <div className="grid grid-cols-2 gap-3">
@@ -1261,31 +1257,29 @@ export default function StoryboardEditorPage() {
                       {selectedShot.shot.dialogues.map((dialogue, idx) => (
                         <div
                           key={idx}
-                          className={`text-xs p-2 rounded-lg ${
-                            dialogue.type === 'narration'
+                          className={`text-xs p-2 rounded-lg ${dialogue.type === 'narration'
                               ? 'bg-white/[0.03] border-l-2 border-gray-400/50'
                               : dialogue.type === 'inner'
-                              ? 'bg-purple-500/5 border-l-2 border-purple-400/50'
-                              : dialogue.type === 'off_screen'
-                              ? 'bg-amber-500/5 border-l-2 border-amber-400/50'
-                              : 'bg-blue-500/5 border-l-2 border-blue-400/50'
-                          }`}
+                                ? 'bg-purple-500/5 border-l-2 border-purple-400/50'
+                                : dialogue.type === 'off_screen'
+                                  ? 'bg-amber-500/5 border-l-2 border-amber-400/50'
+                                  : 'bg-blue-500/5 border-l-2 border-blue-400/50'
+                            }`}
                         >
                           <div className="flex items-center gap-1.5 mb-1">
                             <span
-                              className={`px-1 py-0.5 rounded text-[9px] font-medium ${
-                                dialogue.type === 'narration'
+                              className={`px-1 py-0.5 rounded text-[9px] font-medium ${dialogue.type === 'narration'
                                   ? 'bg-gray-500/20 text-gray-300/80'
                                   : dialogue.type === 'inner'
-                                  ? 'bg-purple-500/20 text-purple-300/80'
-                                  : dialogue.type === 'off_screen'
-                                  ? 'bg-amber-500/20 text-amber-300/80'
-                                  : 'bg-blue-500/20 text-blue-300/80'
-                              }`}
+                                    ? 'bg-purple-500/20 text-purple-300/80'
+                                    : dialogue.type === 'off_screen'
+                                      ? 'bg-amber-500/20 text-amber-300/80'
+                                      : 'bg-blue-500/20 text-blue-300/80'
+                                }`}
                             >
-                              {dialogue.type === 'narration' ? '旁白' : 
-                               dialogue.type === 'inner' ? '内心' : 
-                               dialogue.type === 'off_screen' ? '画外' : '对白'}
+                              {dialogue.type === 'narration' ? '旁白' :
+                                dialogue.type === 'inner' ? '内心' :
+                                  dialogue.type === 'off_screen' ? '画外' : '对白'}
                             </span>
                             {dialogue.speaker && dialogue.type !== 'narration' && (
                               <span className="text-white/60 font-medium">{dialogue.speaker}</span>
@@ -1340,8 +1334,8 @@ export default function StoryboardEditorPage() {
               .map((msg, idx) => {
                 // 获取消息中的图片 URL（优先本地路径，然后远程 URL）
                 const msgImageUrl = getDisplayImageUrl(msg.image_path, msg.image_url);
-                
-                  return (
+
+                return (
                   <motion.div
                     key={idx}
                     initial={{ opacity: 0, y: 10 }}
@@ -1349,19 +1343,17 @@ export default function StoryboardEditorPage() {
                     className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                   >
                     <div
-                      className={`max-w-[90%] rounded-2xl ${
-                        msg.role === 'user'
+                      className={`max-w-[90%] rounded-2xl ${msg.role === 'user'
                           ? 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/25'
                           : 'bg-white/[0.05] border border-white/[0.08]'
-                      }`}
+                        }`}
                     >
                       {/* 文本内容 */}
-                      <div className={`px-4 py-3 text-[13px] leading-[1.8] ${
-                        msg.role === 'user' ? 'text-white/95' : 'text-white/85'
-                      }`}>
+                      <div className={`px-4 py-3 text-[13px] leading-[1.8] ${msg.role === 'user' ? 'text-white/95' : 'text-white/85'
+                        }`}>
                         {msg.content}
                       </div>
-                      
+
                       {/* 图片展示（如果有） */}
                       {msgImageUrl && (
                         <div className="px-2 pb-2">
@@ -1372,8 +1364,8 @@ export default function StoryboardEditorPage() {
                               className="w-full max-w-[240px] rounded-xl border border-white/10 cursor-pointer hover:opacity-90 transition-opacity"
                               onClick={() => {
                                 // 点击图片可以在中间预览区域显示
-                                const version = imageHistory.find(v => 
-                                  v.image_url === msg.image_url || 
+                                const version = imageHistory.find(v =>
+                                  v.image_url === msg.image_url ||
                                   v.image_path === msg.image_path
                                 );
                                 if (version) {
@@ -1529,11 +1521,10 @@ export default function StoryboardEditorPage() {
           <div className="flex border-b border-white/[0.04]">
             <button
               onClick={() => setRightPanelTab('detail')}
-              className={`flex-1 px-2 py-2.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                rightPanelTab === 'detail'
+              className={`flex-1 px-2 py-2.5 text-[11px] font-medium transition-colors cursor-pointer ${rightPanelTab === 'detail'
                   ? 'text-amber-400 border-b-2 border-amber-400 bg-amber-500/5'
                   : 'text-white/40 hover:text-white/60 hover:bg-white/[0.02]'
-              }`}
+                }`}
             >
               <div className="flex items-center justify-center gap-1">
                 <Info size={11} />
@@ -1542,11 +1533,10 @@ export default function StoryboardEditorPage() {
             </button>
             <button
               onClick={() => setRightPanelTab('history')}
-              className={`flex-1 px-2 py-2.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                rightPanelTab === 'history'
+              className={`flex-1 px-2 py-2.5 text-[11px] font-medium transition-colors cursor-pointer ${rightPanelTab === 'history'
                   ? 'text-amber-400 border-b-2 border-amber-400 bg-amber-500/5'
                   : 'text-white/40 hover:text-white/60 hover:bg-white/[0.02]'
-              }`}
+                }`}
             >
               <div className="flex items-center justify-center gap-1">
                 <History size={11} />
@@ -1652,31 +1642,29 @@ export default function StoryboardEditorPage() {
                         {selectedShot.shot.dialogues.map((dialogue, idx) => (
                           <div
                             key={idx}
-                            className={`p-2 rounded-lg text-[10px] ${
-                              dialogue.type === 'narration'
+                            className={`p-2 rounded-lg text-[10px] ${dialogue.type === 'narration'
                                 ? 'bg-gray-500/10 border-l-2 border-gray-400/50'
                                 : dialogue.type === 'inner'
-                                ? 'bg-purple-500/10 border-l-2 border-purple-400/50'
-                                : dialogue.type === 'off_screen'
-                                ? 'bg-amber-500/10 border-l-2 border-amber-400/50'
-                                : 'bg-blue-500/10 border-l-2 border-blue-400/50'
-                            }`}
+                                  ? 'bg-purple-500/10 border-l-2 border-purple-400/50'
+                                  : dialogue.type === 'off_screen'
+                                    ? 'bg-amber-500/10 border-l-2 border-amber-400/50'
+                                    : 'bg-blue-500/10 border-l-2 border-blue-400/50'
+                              }`}
                           >
                             <div className="flex items-center gap-1 mb-0.5">
                               <span
-                                className={`px-1 py-0.5 rounded text-[8px] font-medium ${
-                                  dialogue.type === 'narration'
+                                className={`px-1 py-0.5 rounded text-[8px] font-medium ${dialogue.type === 'narration'
                                     ? 'bg-gray-500/20 text-gray-300/80'
                                     : dialogue.type === 'inner'
-                                    ? 'bg-purple-500/20 text-purple-300/80'
-                                    : dialogue.type === 'off_screen'
-                                    ? 'bg-amber-500/20 text-amber-300/80'
-                                    : 'bg-blue-500/20 text-blue-300/80'
-                                }`}
+                                      ? 'bg-purple-500/20 text-purple-300/80'
+                                      : dialogue.type === 'off_screen'
+                                        ? 'bg-amber-500/20 text-amber-300/80'
+                                        : 'bg-blue-500/20 text-blue-300/80'
+                                  }`}
                               >
-                                {dialogue.type === 'narration' ? '旁白' : 
-                                 dialogue.type === 'inner' ? '内心' : 
-                                 dialogue.type === 'off_screen' ? '画外' : '对白'}
+                                {dialogue.type === 'narration' ? '旁白' :
+                                  dialogue.type === 'inner' ? '内心' :
+                                    dialogue.type === 'off_screen' ? '画外' : '对白'}
                               </span>
                               {dialogue.speaker && dialogue.type !== 'narration' && (
                                 <span className="text-white/60 font-medium">{dialogue.speaker}</span>
@@ -1717,11 +1705,10 @@ export default function StoryboardEditorPage() {
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={() => setSelectedVersion(version.version)}
-                      className={`relative w-full aspect-video rounded-lg overflow-hidden cursor-pointer group transition-all ${
-                        selectedVersion === version.version
+                      className={`relative w-full aspect-video rounded-lg overflow-hidden cursor-pointer group transition-all ${selectedVersion === version.version
                           ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-[#0a0a0c]'
                           : 'hover:ring-1 hover:ring-white/20'
-                      }`}
+                        }`}
                     >
                       {getDisplayImageUrl(version.image_path, version.image_url) ? (
                         <img
@@ -1847,11 +1834,10 @@ export default function StoryboardEditorPage() {
                         whileHover={{ scale: 1.02, y: -2 }}
                         whileTap={{ scale: 0.98 }}
                         onClick={() => setSelectedShot({ scene, shot })}
-                        className={`relative flex-shrink-0 w-[110px] h-[110px] rounded-xl overflow-hidden cursor-pointer group transition-all ${
-                          isSelected
+                        className={`relative flex-shrink-0 w-[110px] h-[110px] rounded-xl overflow-hidden cursor-pointer group transition-all ${isSelected
                             ? 'ring-2 ring-amber-500 ring-offset-2 ring-offset-[#0c0c0e]'
                             : 'hover:ring-1 hover:ring-white/20'
-                        }`}
+                          }`}
                       >
                         {imageUrl ? (
                           <img
@@ -2013,7 +1999,7 @@ export default function StoryboardEditorPage() {
                         {batchProgress?.currentStep || '正在生成中...'}
                       </span>
                     </div>
-                    
+
                     {batchProgress && (
                       <>
                         <div className="h-2 bg-white/[0.05] rounded-full overflow-hidden">
@@ -2041,7 +2027,7 @@ export default function StoryboardEditorPage() {
                         </div>
                       </>
                     )}
-                    
+
                     <p className="text-white/30 text-xs">
                       💡 可以关闭此窗口，进度会在右下角显示
                     </p>

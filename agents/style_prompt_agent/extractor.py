@@ -106,7 +106,7 @@ class StylePromptResult:
     match_confidence: float = 0.0  # 匹配置信度
     
     # 保留原有字段（用于兼容）
-    base_style: str = ""  # 基础画风风格词（= matched_style_name）
+    base_style: str = ""  # 基础画风风格词（= matched_style_description，完整描述）
     detailed_description: str = ""  # 详细风格描述（= matched_style_description）
     color_scheme: Dict[str, Any] = field(default_factory=dict)
     lighting_guide: str = ""
@@ -131,8 +131,8 @@ class StylePromptResult:
             "matched_style_image": self.matched_style_image,
             "match_reason": self.match_reason,
             "match_confidence": self.match_confidence,
-            # 兼容字段
-            "base_style": self.base_style or self.matched_style_name,
+            # 兼容字段 - base_style 使用完整的 description
+            "base_style": self.base_style or self.matched_style_description,
             "detailed_description": self.detailed_description or self.matched_style_description,
             "color_scheme": self.color_scheme,
             "lighting_guide": self.lighting_guide,
@@ -482,8 +482,8 @@ class StylePromptExtractor:
                 matched_style_image=matched_style.get("image", ""),
                 match_reason=match_result.get("match_reason", ""),
                 match_confidence=float(match_result.get("confidence", 0.0)),
-                # 兼容字段
-                base_style=matched_style.get("name", ""),
+                # 兼容字段 - base_style 使用完整的 description 而非 name
+                base_style=matched_style.get("description", ""),
                 detailed_description=matched_style.get("description", ""),
                 # 分析数据
                 genre=analysis.get("genre", ""),
@@ -598,8 +598,9 @@ class StylePromptExtractor:
         try:
             response = self._call_llm(prompt, system_prompt=STYLE_PROMPT_SYSTEM)
             
-            # 解析输出
-            base_style = self.state.style_prompt.get("base_style", "写实")
+            # 解析输出 - 使用完整的风格描述作为默认值
+            default_style = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+            base_style = self.state.style_prompt.get("base_style", default_style)
             detailed_desc = self.state.style_prompt.get("detailed_description", "")
             
             # 如果 LLM 返回了更好的格式化输出，使用它

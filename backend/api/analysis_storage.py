@@ -2508,7 +2508,8 @@ def _get_character_ids_to_process(
                 Character.analysis_id == analysis_db_id
             )
             if request.pending_only:
-                query = query.filter(Character.image_status == 'pending')
+                # 同时处理 pending 和 failed 状态的角色（failed 状态表示之前生成失败，需要重试）
+                query = query.filter(Character.image_status.in_(['pending', 'failed']))
             
             # 只处理有 prompt 的角色
             query = query.filter(Character.prompt.isnot(None))

@@ -659,6 +659,16 @@ class BatchCharacterImageRequest(BaseModel):
     aspect_ratio: str = Field(default="3:4", description="宽高比")
 
 
+
+class BatchSceneImageRequest(BaseModel):
+    """批量场景图片生成请求"""
+    scene_ids: Optional[List[int]] = Field(default=None, description="指定要生成的场景ID列表")
+    pending_only: bool = Field(default=True, description="是否只处理未生成的场景")
+    model: str = Field(default="seedream-4.5", description="绘图模型")
+    size: str = Field(default="2K", description="图像分辨率")
+    aspect_ratio: str = Field(default="16:9", description="宽高比")
+
+
 class BatchShotImageRequest(BaseModel):
     """批量分镜图片生成请求"""
     shot_ids: Optional[List[int]] = Field(default=None, description="指定要生成的镜头ID列表")
@@ -712,7 +722,8 @@ async def batch_generate_character_images(
             else:
                 query = session.query(Character).filter(Character.analysis_id == analysis_db_id)
                 if request and request.pending_only:
-                    query = query.filter(Character.image_status.in_(['pending', None, '']))
+                    # 同时处理 pending 和 failed 状态（failed 表示之前生成失败，需要重试）
+                    query = query.filter(Character.image_status.in_(['pending', 'failed', None, '']))
                 chars = query.all()
                 char_ids = [c.id for c in chars]
             
@@ -757,6 +768,136 @@ async def batch_generate_character_images(
             message=f"批量生成任务已创建，共 {len(char_ids)} 个角色待处理",
             task_id=task_id,
             total=len(char_ids),
+            analysis_id=analysis_id
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"创建任务失败: {str(e)}")
+
+
+
+@router.post("/images/scenes/batch", response_model=BatchImageTaskResponse, summary="批量场景图片生成")
+async def batch_generate_scene_images_api(
+    analysis_id: str = Query(..., description="分析记录UUID"),
+    request: BatchSceneImageRequest = None,
+):
+    """
+    批量生成场景图片（异步任务）
+    
+    创建后台任务批量生成场景图片，返回任务ID用于进度查询。
+    """
+    import asyncio
+    from ..services.task_manager import get_task_manager, TaskType
+    from ..models.analysis_db import get_database, Scene, NovelAnalysis
+    
+    try:
+        db = get_database()
+        session = db.get_session()
+        
+        try:
+            # 获取 analysis_db_id
+            analysis = session.query(NovelAnalysis).filter(
+                NovelAnalysis.analysis_id == analysis_id
+            ).first()
+            if not analysis:
+                raise HTTPException(status_code=404, detail=f"分析记录不存在: {analysis_id}")
+            analysis_db_id = analysis.id
+            
+            # 获取要处理的场景列表
+            if request and request.scene_ids:
+                scene_ids = request.scene_ids
+            else:
+                query = session.query(Scene).filter(Scene.analysis_id == analysis_db_id)
+                if request and request.pending_only:
+                    # 同时处理 pending 和 failed 状态
+                    query = query.filter(Scene.image_status.in_(['pending', 'failed', None, '']))
+                scenes = query.all()
+                scene_ids = [s.id for s in scenes]
+            
+            if not scene_ids:
+                return BatchImageTaskResponse(
+                    success=True,
+                    message="没有需要处理的场景",
+                    total=0,
+                    analysis_id=analysis_id
+                )
+        finally:
+            session.close()
+        
+        # 创建任务
+        manager = get_task_manager()
+        task_id = manager.create_task(
+            task_type=TaskType.BATCH_SCENE_IMAGE,
+            project_path=analysis_id
+        )
+        
+        # 后台执行
+        async def run_batch():
+            service = get_service()
+            total = len(scene_ids)
+            success_count = 0
+            failed_count = 0
+            completed_count = 0
+
+            for scene_id in scene_ids:
+                try:
+                    asset, error = await service.generate_scene_image_async(
+                        scene_id=scene_id,
+                        analysis_uuid=analysis_id,
+                        size=request.size if request else "2K",
+                        aspect_ratio=request.aspect_ratio if request else "16:9",
+                        model=request.model if request else "seedream-4.5",
+                    )
+                    
+                    completed_count += 1
+                    if asset and not error:
+                        success_count += 1
+                        # 发送单个场景完成事件
+                        manager.publish_event(task_id, "scene_completed", {
+                           "scene_id": scene_id,
+                           "image_url": asset.file_url,
+                           "image_path": asset.file_path,
+                           "success": True,
+                        })
+                    else:
+                        failed_count += 1
+                        manager.publish_event(task_id, "scene_completed", {
+                            "scene_id": scene_id,
+                             "success": False,
+                             "error": error or "生成失败",
+                        })
+                except Exception as e:
+                    completed_count += 1
+                    failed_count += 1
+                    manager.publish_event(task_id, "scene_completed", {
+                        "scene_id": scene_id,
+                        "success": False,
+                         "error": str(e),
+                    })
+                
+                # 更新进度
+                progress = int(completed_count / total * 100) if total > 0 else 100
+                manager.update_progress(
+                    task_id, 
+                    progress, 
+                    f"已完成 {completed_count}/{total} (成功: {success_count}, 失败: {failed_count})"
+                )
+
+            manager.complete_task(task_id, {
+                "total": total,
+                "success_count": success_count,
+                "failed_count": failed_count,
+            })
+        
+        asyncio.create_task(run_batch())
+        
+        return BatchImageTaskResponse(
+            success=True,
+            message=f"批量生成任务已创建，共 {len(scene_ids)} 个场景待处理",
+            task_id=task_id,
+            total=len(scene_ids),
             analysis_id=analysis_id
         )
         
@@ -818,7 +959,8 @@ async def batch_generate_shot_images_api(
                     StoryboardShot.image_prompt != '',
                 )
                 if request.pending_only:
-                    query = query.filter(StoryboardShot.image_status.in_(['pending', None, '']))
+                    # 同时处理 pending 和 failed 状态（failed 表示之前生成失败，需要重试）
+                    query = query.filter(StoryboardShot.image_status.in_(['pending', 'failed', None, '']))
                 shots = query.all()
                 shot_ids = [s.id for s in shots]
             else:
@@ -835,7 +977,8 @@ async def batch_generate_shot_images_api(
                     StoryboardShot.image_prompt != '',
                 )
                 if request and request.pending_only:
-                    query = query.filter(StoryboardShot.image_status.in_(['pending', None, '']))
+                    # 同时处理 pending 和 failed 状态（failed 表示之前生成失败，需要重试）
+                    query = query.filter(StoryboardShot.image_status.in_(['pending', 'failed', None, '']))
                 shots = query.all()
                 shot_ids = [s.id for s in shots]
             

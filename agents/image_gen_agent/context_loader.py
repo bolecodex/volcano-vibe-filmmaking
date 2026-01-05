@@ -325,7 +325,9 @@ class ContextLoader:
                 return {}
             
             return {
-                "art_style": art_style.matched_style_name,
+                # 使用完整的风格描述而非风格名称
+                "art_style": art_style.matched_style_desc or art_style.base_style,
+                "art_style_name": art_style.matched_style_name,  # 保留名称供显示用
                 "base_style": art_style.base_style,
                 "genre": art_style.genre,
                 "mood": art_style.mood,

@@ -41,11 +41,14 @@ class EntityAgent:
         agent.save_results("./output")
     """
     
+    # 默认风格描述（使用风格库的 description 格式）
+    DEFAULT_STYLE = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+    
     def __init__(
         self,
         model: Optional[str] = None,
         llm_config: Optional[LLMConfig] = None,
-        style: str = "写实",
+        style: str = None,
         verbose: bool = True,
         streaming: bool = False,
         on_token: Optional[callable] = None,
@@ -56,13 +59,13 @@ class EntityAgent:
         Args:
             model: 模型名称（可选，优先使用 llm_config）
             llm_config: LLM 配置（可选，默认使用全局配置）
-            style: 画风设定（默认：写实）
+            style: 画风设定（默认使用完整的风格描述）
             verbose: 是否输出详细日志
             streaming: 是否启用流式输出
             on_token: 流式输出时的 token 回调函数
         """
         self.verbose = verbose
-        self.style = style
+        self.style = style or self.DEFAULT_STYLE
         self.streaming = streaming
         self.on_token = on_token
         
@@ -264,7 +267,7 @@ class EntityAgent:
 def extract_entities(
     content: str = None,
     file_path: str = None,
-    style: str = "写实",
+    style: str = None,
     model: str = None,
     verbose: bool = True,
 ) -> Dict[str, Any]:

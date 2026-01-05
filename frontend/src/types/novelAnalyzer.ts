@@ -739,6 +739,23 @@ export interface VersionOperationResponse {
 /**
  * 批量生成分镜头图片请求
  */
+
+export interface BatchSceneImageGenerateRequest {
+  scene_ids?: number[];
+  pending_only?: boolean;
+  model?: string;
+  size?: string;
+  aspect_ratio?: string;
+}
+
+export interface BatchSceneImageTaskResponse {
+  success: boolean;
+  message: string;
+  task_id?: string;
+  total: number;
+  analysis_id?: string;
+}
+
 export interface BatchShotImageGenerateRequest {
   shot_ids?: number[];           // 指定要生成的镜头ID列表
   scene_ids?: number[];          // 指定场景ID，生成该场景所有镜头
@@ -1313,5 +1330,84 @@ export interface CharacterCreatorSessionsListResponse {
   success: boolean;
   total: number;
   sessions: CharacterCreatorSessionInfo[];
+}
+
+// ========== 小说项目助手 ==========
+
+/**
+ * 创建小说项目会话请求
+ */
+export interface NovelProjectSessionRequest {
+  analysis_id: string;
+}
+
+/**
+ * 小说项目会话响应
+ */
+export interface NovelProjectSessionResponse {
+  success: boolean;
+  message: string;
+  session_id: string;
+  analysis_id: string;
+  project_title?: string;
+}
+
+/**
+ * 小说项目对话请求
+ */
+export interface NovelProjectChatRequest {
+  session_id: string;
+  message: string;
+}
+
+/**
+ * 小说项目对话响应（非流式）
+ */
+export interface NovelProjectChatResponse {
+  success: boolean;
+  message: string;
+  response: string;
+  session_id: string;
+}
+
+/**
+ * 小说项目会话信息
+ */
+export interface NovelProjectSessionInfo {
+  session_id: string;
+  analysis_id: string;
+  project_title?: string;
+  created_at: string;
+}
+
+/**
+ * 小说项目会话列表响应
+ */
+export interface NovelProjectSessionsListResponse {
+  success: boolean;
+  total: number;
+  sessions: NovelProjectSessionInfo[];
+}
+
+/**
+ * 小说项目会话详情响应
+ */
+export interface NovelProjectSessionDetailResponse {
+  success: boolean;
+  session_id: string;
+  analysis_id: string;
+  project_title?: string;
+  created_at: string;
+  project_info?: {
+    id: number;
+    analysis_id: string;
+    source_file?: string;
+    title?: string;
+    author?: string;
+    genre?: string;
+    import_status?: string;
+    created_at?: string;
+    updated_at?: string;
+  };
 }
 

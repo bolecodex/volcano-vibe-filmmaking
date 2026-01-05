@@ -54,12 +54,15 @@ class CharacterImages:
         return cls(frontPath=data.get("frontPath", ""))
 
 
+# 默认风格描述（使用风格库的 description 格式）
+DEFAULT_STYLE = "写实风格（逼真纹理，自然光照，细节丰富，高清画质）"
+
 @dataclass
 class CharacterContext:
     """角色上下文信息"""
     name: str
     tone: str = ""  # 语调/声线描述
-    style: str = "写实"  # 画风
+    style: str = DEFAULT_STYLE  # 画风（使用完整的风格描述）
     gender: str = "unknown"
     images: Optional[CharacterImages] = None
     prompt: str = ""  # 绘画提示词
@@ -103,7 +106,7 @@ class CharacterContext:
         return cls(
             name=data.get("name", ""),
             tone=data.get("tone", ""),
-            style=data.get("style", "写实"),
+            style=data.get("style", DEFAULT_STYLE),
             gender=data.get("gender", "unknown"),
             images=images,
             prompt=data.get("prompt", ""),
@@ -166,7 +169,7 @@ class SceneContext:
     """场景上下文信息"""
     name: str
     image: str = ""  # 图片路径
-    style: str = "写实"  # 画风
+    style: str = DEFAULT_STYLE  # 画风（使用完整的风格描述）
     prompt: str = ""  # 绘画提示词
     sourceId: int = 0
     sourceType: int = 0
@@ -196,7 +199,7 @@ class SceneContext:
         return cls(
             name=data.get("name", ""),
             image=data.get("image", ""),
-            style=data.get("style", "写实"),
+            style=data.get("style", DEFAULT_STYLE),
             prompt=data.get("prompt", ""),
             sourceId=data.get("sourceId", 0),
             sourceType=data.get("sourceType", 0),
@@ -290,7 +293,7 @@ class EntityState:
     """实体提取状态"""
     novel_content: str = ""
     word_count: int = 0
-    style: str = "写实"  # 默认画风
+    style: str = DEFAULT_STYLE  # 默认画风（使用完整的风格描述）
     
     characters: List[CharacterEntity] = field(default_factory=list)
     scenes: List[SceneEntity] = field(default_factory=list)
