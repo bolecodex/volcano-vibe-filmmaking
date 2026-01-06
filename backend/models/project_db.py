@@ -23,7 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship, Session
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import QueuePool
 from pathlib import Path
 
 # 创建新的 Base，与旧的分析数据库分开
@@ -1520,11 +1520,15 @@ class ProjectDatabase:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         
         # 创建数据库引擎
+        # 使用 QueuePool 支持多线程环境，避免 SQLite "bad parameter" 错误
         self.engine = create_engine(
             f"sqlite:///{self.db_path}",
             connect_args={"check_same_thread": False},
-            poolclass=StaticPool,
-            echo=False  # 设为 True 可以看到 SQL 语句
+            poolclass=QueuePool,
+            pool_size=5,           # 连接池大小
+            max_overflow=10,       # 最大溢出连接数
+            pool_pre_ping=True,    # 检查连接是否有效
+            echo=False
         )
         
         # 启用外键约束
