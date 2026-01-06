@@ -407,6 +407,7 @@ class Project(ProjectBase):
     source_type = Column(String(32), default='original', comment='novel/original/import')
     source_file = Column(String(512), nullable=True, comment='源文件路径')
     source_content = Column(Text, nullable=True, comment='原始内容')
+    screenplay = Column(Text, nullable=True, comment='剧本内容（由原文内容生成）')
     status = Column(String(32), default='draft', comment='draft/active/completed/archived')
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -430,6 +431,7 @@ class Project(ProjectBase):
             "cover_image_path": self.cover_image_path,
             "source_type": self.source_type,
             "source_file": self.source_file,
+            "screenplay": self.screenplay,
             "status": self.status,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
