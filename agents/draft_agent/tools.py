@@ -3,6 +3,10 @@
 🔧 剪映草稿工具
 
 基于 pyJianYingDraft 的 Agent 工具定义
+
+⚠️ 功能说明：
+- 创建模式：create_draft 后可以添加各种素材
+- 模板模式：load_draft 后只能替换素材和文本（pyJianYingDraft 的限制）
 """
 
 import os
@@ -36,7 +40,6 @@ def get_draft_service() -> PyJianYingDraftService:
     """获取草稿服务实例"""
     global _draft_service
     if _draft_service is None:
-        # 默认草稿文件夹路径，可通过环境变量配置
         draft_folder = os.environ.get(
             "JIANYING_DRAFT_FOLDER",
             os.path.expanduser("~/Movies/JianyingPro Drafts"),
@@ -61,20 +64,18 @@ def create_draft(
     name: str, width: int = 1920, height: int = 1080, fps: int = 30
 ) -> str:
     """
-    创建新的剪映草稿
+    创建新的剪映草稿（创建模式）
+
+    创建后可以添加视频、图片、音频、文本等素材。
 
     Args:
         name: 草稿名称
-        width: 画布宽度（像素），默认 1920
-        height: 画布高度（像素），默认 1080（横屏），竖屏用 1920
+        width: 画布宽度，默认 1920（横屏），竖屏用 1080
+        height: 画布高度，默认 1080（横屏），竖屏用 1920
         fps: 帧率，默认 30
 
     Returns:
-        创建结果，包含草稿名称
-
-    Examples:
-        - 创建横屏草稿: create_draft("我的视频", 1920, 1080)
-        - 创建竖屏草稿: create_draft("短视频", 1080, 1920)
+        创建结果
     """
     service = get_draft_service()
     draft_name = service.create_draft(name, width, height, fps)
@@ -82,38 +83,20 @@ def create_draft(
         {
             "success": True,
             "draft_name": draft_name,
-            "width": width,
-            "height": height,
-            "fps": fps,
-            "message": f"草稿 '{draft_name}' 创建成功",
+            "mode": "create",
+            "message": f"草稿 '{draft_name}' 创建成功，可以添加素材",
         },
         ensure_ascii=False,
     )
 
 
 @tool
-def save_draft() -> str:
-    """
-    保存当前草稿
-
-    Returns:
-        保存结果，包含保存路径
-    """
-    service = get_draft_service()
-    try:
-        path = service.save_draft()
-        return json.dumps(
-            {"success": True, "path": path, "message": "草稿保存成功"},
-            ensure_ascii=False,
-        )
-    except Exception as e:
-        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
-
-
-@tool
 def load_draft(name: str) -> str:
     """
-    加载现有草稿（作为模板编辑）
+    加载现有草稿（模板模式）
+
+    加载后只能替换素材和文本，不能添加新素材。
+    这是 pyJianYingDraft 的限制。
 
     Args:
         name: 草稿名称
@@ -128,46 +111,52 @@ def load_draft(name: str) -> str:
             {
                 "success": True,
                 "draft_name": name,
-                "message": f"草稿 '{name}' 加载成功",
+                "mode": "template",
+                "message": f"草稿 '{name}' 加载成功（模板模式），可以替换素材和文本",
             },
             ensure_ascii=False,
         )
     else:
         return json.dumps(
-            {"success": False, "error": f"草稿 '{name}' 不存在"}, ensure_ascii=False
+            {"success": False, "error": f"草稿 '{name}' 不存在"},
+            ensure_ascii=False,
         )
 
 
 @tool
-def list_drafts() -> str:
-    """
-    列出所有草稿
+def save_draft() -> str:
+    """保存当前草稿"""
+    service = get_draft_service()
+    try:
+        path = service.save_draft()
+        return json.dumps(
+            {"success": True, "path": path, "message": "草稿保存成功"},
+            ensure_ascii=False,
+        )
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
 
-    Returns:
-        草稿列表
-    """
+
+@tool
+def list_drafts() -> str:
+    """列出所有草稿"""
     service = get_draft_service()
     drafts = service.list_drafts()
     return json.dumps(
-        {"success": True, "drafts": drafts, "count": len(drafts)}, ensure_ascii=False
+        {"success": True, "drafts": drafts, "count": len(drafts)},
+        ensure_ascii=False,
     )
 
 
 @tool
 def get_draft_info() -> str:
-    """
-    获取当前草稿信息
-
-    Returns:
-        草稿信息，包含时长、轨道等
-    """
+    """获取当前草稿信息"""
     service = get_draft_service()
     duration = service.get_duration()
     tracks = service.list_tracks()
     return json.dumps(
         {
             "success": True,
-            "duration_us": duration,
             "duration_sec": duration / SEC,
             "tracks": tracks,
         },
@@ -175,8 +164,48 @@ def get_draft_info() -> str:
     )
 
 
+@tool
+def get_draft_content() -> str:
+    """
+    获取当前草稿的详细内容
+
+    返回所有轨道、片段信息，包括：
+    - 视频/图片片段及其路径
+    - 音频片段及其路径
+    - 文本片段及其内容
+    - 每个片段的时间信息和索引
+    """
+    service = get_draft_service()
+    try:
+        content = service.get_draft_content()
+        return json.dumps({"success": True, **content}, ensure_ascii=False)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+
+
+@tool
+def read_draft_raw(draft_name: str) -> str:
+    """
+    直接读取草稿的原始内容（无需加载）
+
+    用于查看草稿中有哪些素材，获取素材名称用于替换。
+
+    Args:
+        draft_name: 草稿名称
+
+    Returns:
+        草稿内容，包括所有文本、视频、音频的名称和路径
+    """
+    service = get_draft_service()
+    try:
+        content = service.read_draft_json(draft_name)
+        return json.dumps({"success": True, **content}, ensure_ascii=False)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+
+
 # ============================================================================
-# 视频/图片工具
+# 创建模式：添加素材（仅 create_draft 后可用）
 # ============================================================================
 
 
@@ -194,19 +223,19 @@ def add_video(
     track_name: Optional[str] = None,
 ) -> str:
     """
-    添加视频到草稿
+    添加视频到草稿（仅创建模式可用）
 
     Args:
         path: 视频文件路径
-        start_sec: 在时间轴上的开始时间（秒），默认 0
+        start_sec: 开始时间（秒），默认 0
         duration_sec: 持续时长（秒），默认 5
         volume: 音量 0-1，默认 1.0
-        speed: 播放速度，默认 1.0（正常速度）
+        speed: 播放速度，默认 1.0
         in_animation: 入场动画（渐显/向右滑动/向左滑动/向上滑动/向下滑动/斜切/放大/缩小）
         out_animation: 出场动画（渐隐/向右滑出/向左滑出/向上滑出/向下滑出）
         transition: 转场效果（叠化/闪白/闪黑/信号故障/运动模糊）
         mask: 蒙版形状（圆形/矩形/爱心/星形/线性/镜面）
-        track_name: 轨道名称，不指定则自动创建
+        track_name: 轨道名称
 
     Returns:
         添加结果，包含片段ID
@@ -250,19 +279,19 @@ def add_image(
     track_name: Optional[str] = None,
 ) -> str:
     """
-    添加图片到草稿
+    添加图片到草稿（仅创建模式可用）
 
     Args:
         path: 图片文件路径
-        start_sec: 在时间轴上的开始时间（秒），默认 0
+        start_sec: 开始时间（秒），默认 0
         duration_sec: 持续时长（秒），默认 3
-        in_animation: 入场动画（渐显/向右滑动/向左滑动/向上滑动/向下滑动/斜切/放大/缩小）
-        out_animation: 出场动画（渐隐/向右滑出/向左滑出/向上滑出/向下滑出）
-        transition: 转场效果（叠化/闪白/闪黑/信号故障/运动模糊）
-        track_name: 轨道名称，不指定则自动创建
+        in_animation: 入场动画
+        out_animation: 出场动画
+        transition: 转场效果
+        track_name: 轨道名称
 
     Returns:
-        添加结果，包含片段ID
+        添加结果
     """
     service = get_draft_service()
 
@@ -300,12 +329,12 @@ def add_images_batch(
     track_name: Optional[str] = None,
 ) -> str:
     """
-    批量添加图片到草稿（自动排列时间轴）
+    批量添加图片（仅创建模式可用）
 
     Args:
         paths: 图片文件路径列表
-        duration_per_image_sec: 每张图片持续时长（秒），默认 3
-        start_sec: 第一张图片的开始时间（秒），默认 0
+        duration_per_image_sec: 每张图片时长（秒），默认 3
+        start_sec: 第一张图片开始时间（秒），默认 0
         in_animation: 入场动画
         out_animation: 出场动画
         transition: 转场效果
@@ -326,7 +355,7 @@ def add_images_batch(
             duration=int(duration_per_image_sec * SEC),
             in_animation=in_animation,
             out_animation=out_animation,
-            transition=transition if i > 0 else None,  # 第一张不加转场
+            transition=transition if i > 0 else None,
         )
 
         try:
@@ -341,13 +370,7 @@ def add_images_batch(
                 }
             )
         except Exception as e:
-            results.append(
-                {
-                    "index": i,
-                    "path": path,
-                    "error": str(e),
-                }
-            )
+            results.append({"index": i, "path": path, "error": str(e)})
 
         current_start += duration_per_image_sec
 
@@ -362,11 +385,6 @@ def add_images_batch(
     )
 
 
-# ============================================================================
-# 音频工具
-# ============================================================================
-
-
 @tool
 def add_audio(
     path: str,
@@ -378,19 +396,19 @@ def add_audio(
     track_name: Optional[str] = None,
 ) -> str:
     """
-    添加音频到草稿
+    添加音频到草稿（仅创建模式可用）
 
     Args:
         path: 音频文件路径
-        start_sec: 在时间轴上的开始时间（秒），默认 0
+        start_sec: 开始时间（秒），默认 0
         duration_sec: 持续时长（秒），默认 10
         volume: 音量 0-1，默认 1.0
         fade_in_sec: 淡入时长（秒），默认 0
         fade_out_sec: 淡出时长（秒），默认 0
-        track_name: 轨道名称，不指定则自动创建
+        track_name: 轨道名称
 
     Returns:
-        添加结果，包含片段ID
+        添加结果
     """
     service = get_draft_service()
 
@@ -417,11 +435,6 @@ def add_audio(
         return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
 
 
-# ============================================================================
-# 文本/字幕工具
-# ============================================================================
-
-
 @tool
 def add_text(
     text: str,
@@ -438,28 +451,27 @@ def add_text(
     track_name: Optional[str] = None,
 ) -> str:
     """
-    添加文本/字幕到草稿
+    添加文本到草稿（仅创建模式可用）
 
     Args:
         text: 文本内容
-        start_sec: 在时间轴上的开始时间（秒），默认 0
+        start_sec: 开始时间（秒），默认 0
         duration_sec: 持续时长（秒），默认 3
         font_size: 字体大小，默认 8.0
-        color: 文字颜色（十六进制），默认 #ffffff（白色）
+        color: 文字颜色（十六进制），默认 #ffffff
         position_y: 垂直位置 -1到1，默认 -0.8（屏幕下方）
-        align: 对齐方式 0左/1中/2右，默认 1（居中）
+        align: 对齐方式 0左/1中/2右，默认 1
         in_animation: 入场动画（渐显/打字机/复古打字机/弹跳）
         out_animation: 出场动画（渐隐/弹簧/故障闪动）
-        border_color: 描边颜色（十六进制），不设置则无描边
-        shadow: 是否添加阴影，默认 False
-        track_name: 轨道名称，不指定则自动创建
+        border_color: 描边颜色
+        shadow: 是否添加阴影
+        track_name: 轨道名称
 
     Returns:
-        添加结果，包含片段ID
+        添加结果
     """
     service = get_draft_service()
 
-    # 解析颜色
     def hex_to_rgb(hex_color: str) -> tuple:
         hex_color = hex_color.lstrip("#")
         return tuple(int(hex_color[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
@@ -487,7 +499,7 @@ def add_text(
             {
                 "success": True,
                 "segment_id": segment_id,
-                "message": f"文本添加成功: '{text[:20]}...' 时间: {start_sec}s - {start_sec + duration_sec}s",
+                "message": f"文本添加成功: '{text[:20]}...'",
             },
             ensure_ascii=False,
         )
@@ -504,11 +516,10 @@ def add_subtitles_batch(
     track_name: Optional[str] = None,
 ) -> str:
     """
-    批量添加字幕
+    批量添加字幕（仅创建模式可用）
 
     Args:
         subtitles: 字幕列表，每项包含 text, start_sec, end_sec
-                   例如: [{"text": "你好", "start_sec": 0, "end_sec": 2}, ...]
         font_size: 字体大小，默认 5.0
         color: 文字颜色，默认 #ffffff
         position_y: 垂直位置，默认 -0.8
@@ -543,21 +554,9 @@ def add_subtitles_batch(
 
         try:
             segment_id = service.add_text(info, track_name)
-            results.append(
-                {
-                    "index": i,
-                    "text": text[:20],
-                    "segment_id": segment_id,
-                }
-            )
+            results.append({"index": i, "text": text[:20], "segment_id": segment_id})
         except Exception as e:
-            results.append(
-                {
-                    "index": i,
-                    "text": text[:20],
-                    "error": str(e),
-                }
-            )
+            results.append({"index": i, "text": text[:20], "error": str(e)})
 
     return json.dumps(
         {"success": True, "total": len(subtitles), "results": results},
@@ -570,7 +569,7 @@ def import_srt_subtitles(
     srt_path: str, track_name: str = "subtitles", time_offset_sec: float = 0
 ) -> str:
     """
-    导入 SRT 字幕文件
+    导入 SRT 字幕文件（仅创建模式可用）
 
     Args:
         srt_path: SRT 文件路径
@@ -592,11 +591,6 @@ def import_srt_subtitles(
         return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
 
 
-# ============================================================================
-# 特效/滤镜工具
-# ============================================================================
-
-
 @tool
 def add_effect(
     name: str,
@@ -605,10 +599,10 @@ def add_effect(
     track_name: Optional[str] = None,
 ) -> str:
     """
-    添加视频特效
+    添加视频特效（仅创建模式可用）
 
     Args:
-        name: 特效名称（如：全息扫描、胶片闪切、故障闪烁等）
+        name: 特效名称
         start_sec: 开始时间（秒）
         duration_sec: 持续时长（秒）
         track_name: 轨道名称
@@ -633,7 +627,8 @@ def add_effect(
             )
         else:
             return json.dumps(
-                {"success": False, "error": f"未找到特效: {name}"}, ensure_ascii=False
+                {"success": False, "error": f"未找到特效: {name}"},
+                ensure_ascii=False,
             )
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
@@ -648,10 +643,10 @@ def add_filter(
     track_name: Optional[str] = None,
 ) -> str:
     """
-    添加滤镜
+    添加滤镜（仅创建模式可用）
 
     Args:
-        name: 滤镜名称（如：哈苏蓝、原生肤、冰雪世界等）
+        name: 滤镜名称
         start_sec: 开始时间（秒）
         duration_sec: 持续时长（秒）
         intensity: 滤镜强度 0-100，默认 100
@@ -678,37 +673,24 @@ def add_filter(
             )
         else:
             return json.dumps(
-                {"success": False, "error": f"未找到滤镜: {name}"}, ensure_ascii=False
+                {"success": False, "error": f"未找到滤镜: {name}"},
+                ensure_ascii=False,
             )
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
 
 
-# ============================================================================
-# 关键帧工具
-# ============================================================================
-
-
 @tool
 def add_keyframes(segment_id: str, keyframes: List[Dict[str, Any]]) -> str:
     """
-    为片段添加关键帧动画
+    为片段添加关键帧动画（仅创建模式可用）
 
     Args:
-        segment_id: 片段ID（从 add_video/add_image/add_text 返回）
-        keyframes: 关键帧列表，每项包含:
-                   - property: 属性名（alpha/scale_x/scale_y/transform_x/transform_y/rotation）
-                   - time_offset_sec: 相对片段开始的时间偏移（秒）
-                   - value: 属性值
+        segment_id: 片段ID
+        keyframes: 关键帧列表，每项包含 property, time_offset_sec, value
 
     Returns:
         添加结果
-
-    Example:
-        淡入效果: [
-            {"property": "alpha", "time_offset_sec": 0, "value": 0},
-            {"property": "alpha", "time_offset_sec": 1, "value": 1}
-        ]
     """
     service = get_draft_service()
 
@@ -737,29 +719,243 @@ def add_keyframes(segment_id: str, keyframes: List[Dict[str, Any]]) -> str:
 
 
 # ============================================================================
+# 模板模式：替换素材和文本（仅 load_draft 后可用）
+# ============================================================================
+
+
+@tool
+def replace_video_by_name(material_name: str, new_path: str) -> str:
+    """
+    根据素材名称替换视频/图片（仅模板模式可用）
+
+    素材名称通常是原文件名，如 "video.mp4"、"image.jpg"。
+    可以通过 read_draft_raw 查看草稿中的素材名称。
+
+    Args:
+        material_name: 原素材名称（文件名）
+        new_path: 新素材的文件路径
+
+    Returns:
+        替换结果
+    """
+    service = get_draft_service()
+
+    try:
+        success = service.replace_material_by_name(material_name, new_path, is_video=True)
+        if success:
+            return json.dumps(
+                {
+                    "success": True,
+                    "message": f"视频/图片 '{material_name}' 已替换为 '{new_path}'",
+                },
+                ensure_ascii=False,
+            )
+        else:
+            return json.dumps(
+                {"success": False, "error": f"未找到素材: {material_name}"},
+                ensure_ascii=False,
+            )
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+
+
+@tool
+def replace_audio_by_name(material_name: str, new_path: str) -> str:
+    """
+    根据素材名称替换音频（仅模板模式可用）
+
+    Args:
+        material_name: 原素材名称（文件名，如 "audio.mp3"）
+        new_path: 新素材的文件路径
+
+    Returns:
+        替换结果
+    """
+    service = get_draft_service()
+
+    try:
+        success = service.replace_material_by_name(material_name, new_path, is_video=False)
+        if success:
+            return json.dumps(
+                {
+                    "success": True,
+                    "message": f"音频 '{material_name}' 已替换为 '{new_path}'",
+                },
+                ensure_ascii=False,
+            )
+        else:
+            return json.dumps(
+                {"success": False, "error": f"未找到素材: {material_name}"},
+                ensure_ascii=False,
+            )
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+
+
+@tool
+def replace_video_by_index(
+    track_index: int,
+    segment_index: int,
+    new_path: str,
+    source_start_sec: Optional[float] = None,
+    source_duration_sec: Optional[float] = None,
+) -> str:
+    """
+    根据轨道和片段索引替换视频/图片（仅模板模式可用）
+
+    可以同时调整截取的素材范围。
+
+    Args:
+        track_index: 视频轨道索引（0 表示最底层）
+        segment_index: 片段索引（0 表示第一个片段）
+        new_path: 新素材的文件路径
+        source_start_sec: 截取素材的开始时间（秒），None 表示从头
+        source_duration_sec: 截取素材的时长（秒），None 表示整个素材
+
+    Returns:
+        替换结果
+    """
+    service = get_draft_service()
+
+    try:
+        success = service.replace_material_by_segment(
+            "video",
+            track_index,
+            segment_index,
+            new_path,
+            source_start_sec,
+            source_duration_sec,
+        )
+        if success:
+            return json.dumps(
+                {
+                    "success": True,
+                    "message": f"视频轨道{track_index}的第{segment_index}个片段已替换",
+                },
+                ensure_ascii=False,
+            )
+        else:
+            return json.dumps(
+                {"success": False, "error": "替换失败，请检查索引是否正确"},
+                ensure_ascii=False,
+            )
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+
+
+@tool
+def replace_audio_by_index(
+    track_index: int,
+    segment_index: int,
+    new_path: str,
+    source_start_sec: Optional[float] = None,
+    source_duration_sec: Optional[float] = None,
+) -> str:
+    """
+    根据轨道和片段索引替换音频（仅模板模式可用）
+
+    Args:
+        track_index: 音频轨道索引（0 表示最底层）
+        segment_index: 片段索引（0 表示第一个片段）
+        new_path: 新素材的文件路径
+        source_start_sec: 截取素材的开始时间（秒）
+        source_duration_sec: 截取素材的时长（秒）
+
+    Returns:
+        替换结果
+    """
+    service = get_draft_service()
+
+    try:
+        success = service.replace_material_by_segment(
+            "audio",
+            track_index,
+            segment_index,
+            new_path,
+            source_start_sec,
+            source_duration_sec,
+        )
+        if success:
+            return json.dumps(
+                {
+                    "success": True,
+                    "message": f"音频轨道{track_index}的第{segment_index}个片段已替换",
+                },
+                ensure_ascii=False,
+            )
+        else:
+            return json.dumps(
+                {"success": False, "error": "替换失败，请检查索引是否正确"},
+                ensure_ascii=False,
+            )
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+
+
+@tool
+def replace_text(track_index: int, segment_index: int, new_text: str) -> str:
+    """
+    替换文本内容（仅模板模式可用）
+
+    保留原有的所有格式（字体、颜色、动画等），只替换文本内容。
+
+    Args:
+        track_index: 文本轨道索引（0 表示最底层）
+        segment_index: 片段索引（0 表示第一个片段）
+        new_text: 新的文本内容
+
+    Returns:
+        替换结果
+    """
+    service = get_draft_service()
+
+    try:
+        success = service.replace_text(track_index, segment_index, new_text)
+        if success:
+            return json.dumps(
+                {
+                    "success": True,
+                    "message": f"文本已替换为: '{new_text[:30]}...'",
+                },
+                ensure_ascii=False,
+            )
+        else:
+            return json.dumps(
+                {"success": False, "error": "替换失败，请检查索引是否正确"},
+                ensure_ascii=False,
+            )
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+
+
+# ============================================================================
 # 导出工具列表
 # ============================================================================
 
 ALL_TOOLS = [
     # 草稿管理
     create_draft,
-    save_draft,
     load_draft,
+    save_draft,
     list_drafts,
     get_draft_info,
-    # 视频/图片
+    get_draft_content,
+    read_draft_raw,
+    # 创建模式：添加素材
     add_video,
     add_image,
     add_images_batch,
-    # 音频
     add_audio,
-    # 文本/字幕
     add_text,
     add_subtitles_batch,
     import_srt_subtitles,
-    # 特效/滤镜
     add_effect,
     add_filter,
-    # 关键帧
     add_keyframes,
+    # 模板模式：替换素材和文本
+    replace_video_by_name,
+    replace_audio_by_name,
+    replace_video_by_index,
+    replace_audio_by_index,
+    replace_text,
 ]
