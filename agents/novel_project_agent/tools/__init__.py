@@ -24,6 +24,7 @@ from backend.db_tools import (
     ASSET_TOOLS,
     STYLE_TOOLS,
     PUBLIC_LIBRARY_TOOLS,
+    IMAGE_GENERATION_TOOLS,
     
     # 工厂函数
     create_all_tools,
@@ -45,7 +46,8 @@ ALL_TOOLS = (
     RELATION_TOOLS +
     ASSET_TOOLS +
     STYLE_TOOLS +
-    PUBLIC_LIBRARY_TOOLS
+    PUBLIC_LIBRARY_TOOLS +
+    IMAGE_GENERATION_TOOLS
 )
 
 
@@ -75,4 +77,5 @@ __all__ = [
     "RELATION_TOOLS",
     "ASSET_TOOLS",
     "PUBLIC_LIBRARY_TOOLS",
+    "IMAGE_GENERATION_TOOLS",
 ]

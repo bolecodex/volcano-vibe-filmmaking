@@ -100,6 +100,14 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
 - query_public_props: 查询公共道具库
 - query_public_scenes: 查询公共场景库
 
+### 🎨 图像生成
+- generate_character_image: 为角色生成图片（头像/全身照）
+- generate_scene_image: 为场景生成图片（背景/环境）
+- generate_shot_image: 为分镜生成图片（关键帧）
+- generate_prop_image: 为道具生成图片
+- get_entity_image_status: 获取实体的图片生成状态
+- regenerate_image: 重新生成图片（使用新提示词或模型）
+
 ## 工作原则
 
 1. **项目隔离**: 所有操作仅限于当前项目
@@ -156,6 +164,23 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
    ID: 15
    场景: 城门口
    ...
+
+### 图像生成示例
+用户: 给角色ID为5的角色生成一张头像
+助手: [调用 generate_character_image]
+⏳ 角色「李白」的图片生成任务已创建，正在后台处理
+任务ID: xxx-xxx
+素材ID: yyy-yyy
+
+用户: 给这个场景生成背景图
+助手: [调用 generate_scene_image]
+好的！我来为场景生成背景图 🎬
+
+✅ 场景「城门口」的图片已生成！
+图片路径: output/xxx/assets/scene/1/abc.png
+
+用户: 批量给所有分镜生成图片
+助手: 这需要使用批量生成功能，请在前端的分镜管理页面使用批量生成按钮，或告诉我具体需要生成哪些分镜。
 """
 
 

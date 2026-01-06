@@ -92,6 +92,8 @@ import type {
   AssetTaskStatusResponse,
   BatchProgressResponse,
   AssetWorkerStatusResponse,
+  EntityImageHistoryResponse,
+  SetCurrentAssetResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -1698,6 +1700,66 @@ class ApiService {
    */
   async getAssetWorkerStatus(): Promise<AssetWorkerStatusResponse> {
     const { data } = await this.client.get<AssetWorkerStatusResponse>(`/assets/worker/status`);
+    return data;
+  }
+
+  // ========== 实体历史图片（通用接口） ==========
+
+  /**
+   * 获取实体的历史图片列表（通用方法）
+   * 
+   * 支持角色、场景、道具、分镜四种实体类型
+   * 
+   * @param analysisId 项目 UUID
+   * @param entityType 实体类型: character/scene/prop/shot
+   * @param entityId 实体 ID
+   * @param options 可选参数
+   * @returns 历史图片列表
+   */
+  async getEntityImageHistory(
+    analysisId: string,
+    entityType: 'character' | 'scene' | 'prop' | 'shot',
+    entityId: number,
+    options?: {
+      view_type?: string;
+      status?: 'pending' | 'generating' | 'completed' | 'failed';
+      limit?: number;
+    }
+  ): Promise<EntityImageHistoryResponse> {
+    const { data } = await this.client.get<EntityImageHistoryResponse>(
+      `/assets/images/${entityType}/${entityId}/history`,
+      {
+        params: {
+          analysis_id: analysisId,
+          ...options,
+        },
+      }
+    );
+    return data;
+  }
+
+  /**
+   * 设置某个历史图片为当前版本
+   * 
+   * @param analysisId 项目 UUID
+   * @param entityType 实体类型: character/scene/prop/shot
+   * @param entityId 实体 ID
+   * @param assetId 要设为当前版本的素材 ID
+   * @returns 设置结果
+   */
+  async setEntityImageCurrent(
+    analysisId: string,
+    entityType: 'character' | 'scene' | 'prop' | 'shot',
+    entityId: number,
+    assetId: string
+  ): Promise<SetCurrentAssetResponse> {
+    const { data } = await this.client.post<SetCurrentAssetResponse>(
+      `/assets/images/${entityType}/${entityId}/set-current`,
+      { asset_id: assetId },
+      {
+        params: { analysis_id: analysisId },
+      }
+    );
     return data;
   }
 

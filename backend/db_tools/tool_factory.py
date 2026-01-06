@@ -19,6 +19,7 @@ from .relation_tools import RELATION_TOOLS
 from .asset_tools import ASSET_TOOLS
 from .style_tools import STYLE_TOOLS
 from .public_library_tools import PUBLIC_LIBRARY_TOOLS
+from .image_generation_tools import IMAGE_GENERATION_TOOLS
 
 
 def create_all_tools(project_id: str) -> List[BaseTool]:
@@ -45,7 +46,8 @@ def create_all_tools(project_id: str) -> List[BaseTool]:
         RELATION_TOOLS +
         ASSET_TOOLS +
         STYLE_TOOLS +
-        PUBLIC_LIBRARY_TOOLS
+        PUBLIC_LIBRARY_TOOLS +
+        IMAGE_GENERATION_TOOLS
     )
     
     return all_tools
@@ -160,7 +162,8 @@ def create_all_tools_with_sql(
         RELATION_TOOLS +
         ASSET_TOOLS +
         STYLE_TOOLS +
-        PUBLIC_LIBRARY_TOOLS
+        PUBLIC_LIBRARY_TOOLS +
+        IMAGE_GENERATION_TOOLS
     )
     
     # SQL 兜底工具
@@ -220,6 +223,7 @@ def create_tools_by_category(
         "asset": ASSET_TOOLS,
         "style": STYLE_TOOLS,
         "public": PUBLIC_LIBRARY_TOOLS,
+        "image": IMAGE_GENERATION_TOOLS,
     }
     
     tools = []
@@ -247,6 +251,7 @@ def get_all_tool_names() -> dict:
         "asset": [t.name for t in ASSET_TOOLS],
         "style": [t.name for t in STYLE_TOOLS],
         "public": [t.name for t in PUBLIC_LIBRARY_TOOLS],
+        "image": [t.name for t in IMAGE_GENERATION_TOOLS],
     }
 
 
@@ -267,6 +272,7 @@ def get_tool_count() -> dict:
         "asset": len(ASSET_TOOLS),
         "style": len(STYLE_TOOLS),
         "public": len(PUBLIC_LIBRARY_TOOLS),
+        "image": len(IMAGE_GENERATION_TOOLS),
         "total": (
             len(PROJECT_TOOLS) +
             len(CHARACTER_TOOLS) +
@@ -276,7 +282,8 @@ def get_tool_count() -> dict:
             len(RELATION_TOOLS) +
             len(ASSET_TOOLS) +
             len(STYLE_TOOLS) +
-            len(PUBLIC_LIBRARY_TOOLS)
+            len(PUBLIC_LIBRARY_TOOLS) +
+            len(IMAGE_GENERATION_TOOLS)
         )
     }
 
@@ -302,5 +309,6 @@ __all__ = [
     'ASSET_TOOLS',
     'STYLE_TOOLS',
     'PUBLIC_LIBRARY_TOOLS',
+    'IMAGE_GENERATION_TOOLS',
 ]
 
