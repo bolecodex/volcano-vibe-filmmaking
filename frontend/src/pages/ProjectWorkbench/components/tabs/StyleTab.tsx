@@ -90,13 +90,19 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
     }
   }, []);
 
-  // 初始化加载
+  // 初始化加载风格模版（不再自动加载 projectDetail，等待 Agent 完成后由父组件传入 styleData）
   useEffect(() => {
     if (projectId) {
-      loadProjectDetail();
       loadStyleTemplates();
     }
-  }, [projectId, loadProjectDetail, loadStyleTemplates]);
+  }, [projectId, loadStyleTemplates]);
+
+  // 当 styleData 有数据时，才加载项目详情获取统计信息
+  useEffect(() => {
+    if (projectId && (styleData?.synopsis || styleData?.style)) {
+      loadProjectDetail();
+    }
+  }, [projectId, styleData?.synopsis, styleData?.style, loadProjectDetail]);
 
   // 开始编辑
   const handleStartEdit = () => {
@@ -149,8 +155,11 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
     setEditingStyle({});
   };
 
-  // 加载中状态
-  if ((isLoading || isLoadingDetail) && !styleData && !projectDetail) {
+  // 判断是否有有效的 styleData（Agent 分析结果）
+  const hasValidStyleData = !!(styleData?.synopsis || styleData?.style);
+
+  // 加载中状态：当 isLoading 为 true 且没有有效的 styleData 时显示
+  if (isLoading && !hasValidStyleData) {
     return (
       <div className="h-full flex items-center justify-center">
         <motion.div
@@ -170,8 +179,8 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
     );
   }
 
-  // 空状态
-  if (!styleData && !projectDetail) {
+  // 空状态：没有有效的 styleData 且不在加载中
+  if (!hasValidStyleData) {
     return (
       <div className="h-full flex items-center justify-center">
         <motion.div
@@ -183,16 +192,16 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
             <Palette size={32} className="text-white/15" />
           </div>
           <p className="text-white/30 text-sm">暂无美术风格数据</p>
-          <p className="text-white/20 text-xs mt-2">请先添加小说内容进行分析</p>
+          <p className="text-white/20 text-xs mt-2">请点击"开始分析"进行小说分析</p>
         </motion.div>
       </div>
     );
   }
 
-  // 合并数据源
-  const synopsis = styleData?.synopsis || projectDetail?.meta;
-  const style = projectDetail?.style_anchor || styleData?.style;
-  // 统计信息优先使用新版 API 直接返回的字段
+  // 数据源：优先使用 styleData（Agent 分析结果），projectDetail 仅用于获取统计信息和编辑功能
+  const synopsis = styleData?.synopsis;
+  const style = styleData?.style || projectDetail?.style_anchor;
+  // 统计信息从 projectDetail 获取
   const stats = projectDetail?.stats || (projectDetail ? {
     character_count: projectDetail.character_count || 0,
     prop_count: projectDetail.prop_count || 0,
@@ -574,3 +583,4 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
     </div>
   );
 }
+

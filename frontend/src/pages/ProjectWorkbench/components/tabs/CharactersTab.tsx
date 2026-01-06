@@ -261,8 +261,11 @@ export default function CharactersTab({
             // 优先使用直接字段，兼容 elementCtx
             const name = (character as any).name || character.elementCtx?.name || '未知角色';
             const gender = (character as any).gender || character.elementCtx?.gender || '';
-            const ageGroup = (character as any).age_group || character.elementCtx?.ageGroup || '';
-            const prompt = (character as any).prompt || character.elementCtx?.prompt || '';
+            const ageGroup = (character as any).age || (character as any).age_group || character.elementCtx?.ageGroup || '';
+            // 优先使用中文描述（外貌/性格），如果没有则使用 prompt
+            const appearance = (character as any).appearance || '';
+            const personality = (character as any).personality || '';
+            const description = appearance || personality || (character as any).prompt || character.elementCtx?.prompt || '';
             const currentImage = character.images?.find((img) => img.is_current);
             // 尝试多种图片路径
             const frontImagePath = (character as any).front_image_path;
@@ -277,7 +280,7 @@ export default function CharactersTab({
                 whileHover={{ y: -4 }}
                 className="group cursor-pointer"
               >
-                <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-cyan-500/30 transition-all">
+                <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all">
                   {/* 图片 */}
                   {imageUrl ? (
                     <img
@@ -325,14 +328,14 @@ export default function CharactersTab({
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3">
                     <div className="flex gap-2 w-full">
                       <motion.button
-                        whileHover={{ scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleGenerateImage(character.id);
                         }}
                         disabled={isGenerating}
-                        className="flex-1 py-1.5 bg-cyan-500/80 hover:bg-cyan-500 text-white text-xs rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="flex-1 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-lg shadow-violet-500/20"
                       >
                         <Sparkles size={12} />
                         生成
@@ -359,10 +362,10 @@ export default function CharactersTab({
 
                 {/* 角色信息 */}
                 <div className="mt-3">
-                  <h3 className="text-sm font-medium text-white truncate group-hover:text-cyan-300 transition-colors">
+                  <h3 className="text-sm font-medium text-white truncate group-hover:text-violet-300 transition-colors">
                     {name}
                   </h3>
-                  <p className="text-xs text-white/40 mt-1 line-clamp-2">{prompt}</p>
+                  <p className="text-xs text-white/40 mt-1 line-clamp-2">{description}</p>
                 </div>
               </motion.div>
             );
@@ -372,12 +375,12 @@ export default function CharactersTab({
           <motion.div
             variants={cardVariants}
             whileHover={{ scale: 1.02 }}
-            className="aspect-[3/4] rounded-xl border-2 border-dashed border-white/[0.08] hover:border-cyan-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
+            className="aspect-[3/4] rounded-xl border-2 border-dashed border-white/[0.08] hover:border-violet-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
           >
-            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-cyan-500/10 flex items-center justify-center mb-3 transition-colors">
-              <Plus size={24} className="text-white/20 group-hover:text-cyan-400 transition-colors" />
+            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-violet-500/10 flex items-center justify-center mb-3 transition-colors">
+              <Plus size={24} className="text-white/20 group-hover:text-violet-400 transition-colors" />
             </div>
-            <span className="text-white/30 group-hover:text-cyan-300 text-sm transition-colors">
+            <span className="text-white/30 group-hover:text-violet-300 text-sm transition-colors">
               添加角色
             </span>
           </motion.div>

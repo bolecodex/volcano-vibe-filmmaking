@@ -10,9 +10,6 @@ import {
   Package,
   Plus,
   Sparkles,
-  Star,
-  User,
-  Search,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { ProjectPropItem } from '@/types/novelAnalyzer';
@@ -48,23 +45,6 @@ const cardVariants = {
   },
 };
 
-// 重要程度配色
-const significanceColors: Record<string, string> = {
-  'critical': 'from-red-500/20 to-orange-500/20 border-red-500/30 text-red-300',
-  'high': 'from-amber-500/20 to-yellow-500/20 border-amber-500/30 text-amber-300',
-  'medium': 'from-blue-500/20 to-cyan-500/20 border-blue-500/30 text-blue-300',
-  'low': 'from-gray-500/20 to-slate-500/20 border-gray-500/30 text-gray-300',
-};
-
-// 分类图标
-const categoryIcons: Record<string, React.ReactNode> = {
-  'weapon': <Sparkles size={12} />,
-  'artifact': <Star size={12} />,
-  'tool': <Package size={12} />,
-  'vehicle': <Package size={12} />,
-  'clothing': <Package size={12} />,
-  'default': <Package size={12} />,
-};
 
 interface PropsTabProps {
   analysisId: string | null;
@@ -79,9 +59,29 @@ export default function PropsTab({
 }: PropsTabProps) {
   const [props, setProps] = useState<ProjectPropItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [selectedSignificance, setSelectedSignificance] = useState<string | null>(null);
+  const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
+
+  // 处理生成图片
+  const handleGenerateImage = useCallback(async (propId: number) => {
+    if (generatingIds.has(propId)) return;
+    
+    setGeneratingIds((prev) => new Set(prev).add(propId));
+    
+    try {
+      // TODO: 调用道具图片生成 API
+      console.log('生成道具图片:', propId);
+      // 模拟生成延迟
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    } catch (err) {
+      console.error('生成道具图片失败:', err);
+    } finally {
+      setGeneratingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(propId);
+        return next;
+      });
+    }
+  }, [generatingIds]);
 
   // 加载道具数据
   const loadProps = useCallback(async () => {
@@ -90,9 +90,6 @@ export default function PropsTab({
     setIsLoading(true);
     try {
       const response = await api.getProjectProps(analysisId, {
-        category: selectedCategory || undefined,
-        significance: selectedSignificance || undefined,
-        name: searchQuery || undefined,
         limit: 100,
       });
       
@@ -104,24 +101,12 @@ export default function PropsTab({
     } finally {
       setIsLoading(false);
     }
-  }, [analysisId, selectedCategory, selectedSignificance, searchQuery]);
+  }, [analysisId]);
 
   // 初始加载
   useEffect(() => {
     loadProps();
   }, [loadProps]);
-
-  // 过滤道具
-  const filteredProps = props.filter((prop) => {
-    const nameMatch = prop.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const categoryMatch = !selectedCategory || prop.category === selectedCategory;
-    const significanceMatch = !selectedSignificance || prop.significance === selectedSignificance;
-    return nameMatch && categoryMatch && significanceMatch;
-  });
-
-  // 获取所有分类
-  const categories = [...new Set(props.map((p) => p.category).filter(Boolean))];
-  const significances = [...new Set(props.map((p) => p.significance).filter(Boolean))];
 
   // 加载中状态
   if ((isLoading || parentLoading) && props.length === 0) {
@@ -162,61 +147,25 @@ export default function PropsTab({
     );
   }
 
+  // 获取待生成道具数量
+  const pendingCount = props.filter((p) => !p.image_path && !p.image_url).length;
+
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* 工具栏 */}
-      <div className="flex-shrink-0 px-4 py-2.5 border-b border-white/[0.04]">
-        <div className="flex items-center justify-between gap-4">
-          {/* 左侧：统计和筛选 */}
-          <div className="flex items-center gap-3">
-            <span className="text-white/50 text-sm">
-              共 <span className="text-white/70">{props.length}</span> 个道具
-            </span>
-            
-            {/* 分类筛选 */}
-            {categories.length > 0 && (
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setSelectedCategory(null)}
-                  className={`px-2 py-1 text-xs rounded transition-all cursor-pointer ${
-                    !selectedCategory
-                      ? 'bg-white/10 text-white'
-                      : 'text-white/40 hover:text-white/60'
-                  }`}
-                >
-                  全部
-                </button>
-                {categories.slice(0, 4).map((cat) => (
-                  <button
-                    key={cat}
-                    onClick={() => setSelectedCategory(selectedCategory === cat ? null : cat || null)}
-                    className={`px-2 py-1 text-xs rounded transition-all cursor-pointer ${
-                      selectedCategory === cat
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                        : 'text-white/40 hover:text-white/60'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+      {/* 精简工具栏 - 与角色列表一致 */}
+      <div className="flex-shrink-0 px-4 py-2.5 border-b border-white/[0.04] flex items-center justify-between">
+        <span className="text-white/50 text-sm">
+          共 <span className="text-white/70">{props.length}</span> 个道具
+        </span>
 
-          {/* 右侧：搜索 */}
-          <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索道具..."
-              className="w-48 pl-8 pr-3 py-1.5 bg-white/[0.03] border border-white/[0.06] rounded-lg
-                       text-sm text-white/80 placeholder:text-white/30
-                       focus:outline-none focus:border-white/[0.12] transition-colors"
-            />
-          </div>
-        </div>
+        <motion.button
+          whileHover={{ scale: 1.02, y: -1 }}
+          whileTap={{ scale: 0.98 }}
+          disabled={pendingCount === 0}
+          className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
+        >
+          批量生成 {pendingCount > 0 && `(${pendingCount})`}
+        </motion.button>
       </div>
 
       {/* 道具网格 */}
@@ -227,10 +176,9 @@ export default function PropsTab({
           animate="show"
           className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 p-6"
         >
-          {filteredProps.map((prop) => {
+          {props.map((prop) => {
             const imageUrl = convertToStaticPath(prop.image_path) || prop.image_url;
-            const significanceStyle = significanceColors[prop.significance || 'low'] || significanceColors.low;
-            const categoryIcon = categoryIcons[prop.category || 'default'] || categoryIcons.default;
+            const isGenerating = generatingIds.has(prop.id);
 
             return (
               <motion.div
@@ -239,7 +187,7 @@ export default function PropsTab({
                 whileHover={{ y: -4 }}
                 className="group cursor-pointer"
               >
-                <div className="relative aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-amber-500/30 transition-all">
+                <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all">
                   {/* 图片 */}
                   {imageUrl ? (
                     <img
@@ -248,57 +196,69 @@ export default function PropsTab({
                       className="absolute inset-0 w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-amber-500/5 to-orange-500/5">
-                      <Package size={32} className="text-amber-500/30 mb-2" />
-                      <span className="text-white/20 text-xs">暂无图片</span>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <Package size={32} className="text-white/10 mb-2" />
+                      <span className="text-white/20 text-xs">待生成</span>
                     </div>
                   )}
 
-                  {/* 分类和重要程度标签 */}
-                  <div className="absolute top-2 left-2 right-2 flex justify-between items-start">
-                    {prop.category && (
-                      <span className="px-1.5 py-0.5 bg-black/60 backdrop-blur-sm text-[10px] text-white/70 rounded flex items-center gap-1">
-                        {categoryIcon}
-                        {prop.category}
-                      </span>
+                  {/* 生成中覆盖层 - 居中显示 */}
+                  <AnimatePresence>
+                    {isGenerating && (
+                      <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center"
+                      >
+                        <motion.div
+                          animate={{ rotate: 360 }}
+                          transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                          className="w-10 h-10 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
+                        />
+                        <span className="text-white/80 text-xs font-medium">正在急速生成...</span>
+                        <div className="flex items-center gap-1 mt-1.5">
+                          {[0, 1, 2].map((i) => (
+                            <motion.div
+                              key={i}
+                              className="w-1 h-1 rounded-full bg-violet-400"
+                              animate={{ opacity: [0.3, 1, 0.3] }}
+                              transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
+                            />
+                          ))}
+                        </div>
+                      </motion.div>
                     )}
-                    {prop.significance && (
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] bg-gradient-to-r ${significanceStyle}`}>
-                        {prop.significance}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* 持有者标签 */}
-                  {prop.owner_character_name && (
-                    <div className="absolute bottom-2 left-2 right-2">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-black/60 backdrop-blur-sm text-[10px] text-white/70 rounded">
-                        <User size={10} />
-                        {prop.owner_character_name}
-                      </span>
-                    </div>
-                  )}
+                  </AnimatePresence>
 
                   {/* 悬浮操作层 */}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3">
-                    <div className="flex-1">
-                      {prop.description && (
-                        <p className="text-white/60 text-xs line-clamp-3">
-                          {prop.description}
-                        </p>
-                      )}
+                    <div className="flex gap-2 w-full">
+                      <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleGenerateImage(prop.id);
+                        }}
+                        disabled={isGenerating}
+                        className="flex-1 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-lg shadow-violet-500/20"
+                      >
+                        <Sparkles size={12} />
+                        生成
+                      </motion.button>
                     </div>
                   </div>
                 </div>
 
                 {/* 道具信息 */}
                 <div className="mt-3">
-                  <h3 className="text-sm font-medium text-white truncate group-hover:text-amber-300 transition-colors">
+                  <h3 className="text-sm font-medium text-white truncate group-hover:text-violet-300 transition-colors">
                     {prop.name}
                   </h3>
-                  {prop.origin && (
-                    <p className="text-xs text-white/40 mt-1 truncate">{prop.origin}</p>
-                  )}
+                  <p className="text-xs text-white/40 mt-1 line-clamp-2">
+                    {prop.description || '暂无描述'}
+                  </p>
                 </div>
               </motion.div>
             );
@@ -308,12 +268,12 @@ export default function PropsTab({
           <motion.div
             variants={cardVariants}
             whileHover={{ scale: 1.02 }}
-            className="aspect-square rounded-xl border-2 border-dashed border-white/[0.08] hover:border-amber-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
+            className="aspect-[3/4] rounded-xl border-2 border-dashed border-white/[0.08] hover:border-violet-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
           >
-            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-amber-500/10 flex items-center justify-center mb-3 transition-colors">
-              <Plus size={24} className="text-white/20 group-hover:text-amber-400 transition-colors" />
+            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-violet-500/10 flex items-center justify-center mb-3 transition-colors">
+              <Plus size={24} className="text-white/20 group-hover:text-violet-400 transition-colors" />
             </div>
-            <span className="text-white/30 group-hover:text-amber-300 text-sm transition-colors">
+            <span className="text-white/30 group-hover:text-violet-300 text-sm transition-colors">
               添加道具
             </span>
           </motion.div>

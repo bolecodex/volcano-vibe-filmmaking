@@ -242,15 +242,19 @@ export default function ProjectWorkbenchPage() {
         if (project.name) {
           setStoryTitle(project.name);
         }
-        setStyleData((prev) => ({
-          ...prev,
-          synopsis: {
-            title: project.name,
-            summary: project.description,
-            genre: project.genre,
-            themes: project.themes,
-          },
-        }));
+        // 只有当有 meta 数据（Agent 分析后才有）时才设置 synopsis
+        // meta 包含 genre、synopsis、themes 等分析结果
+        if (project.meta && (project.meta.genre || project.meta.synopsis || project.meta.themes?.length)) {
+          setStyleData((prev) => ({
+            ...prev,
+            synopsis: {
+              title: project.name,
+              summary: project.meta?.synopsis || project.description,
+              genre: project.meta?.genre,
+              themes: project.meta?.themes,
+            },
+          }));
+        }
       }
     } catch (err) {
       console.error('加载项目信息失败:', err);
@@ -281,7 +285,10 @@ export default function ProjectWorkbenchPage() {
           },
           name: c.name,
           gender: c.gender,
+          age: c.age,
           age_group: c.age,
+          appearance: c.appearance,  // 中文外貌描述
+          personality: c.personality,  // 中文性格描述
           prompt: c.prompt,
           front_image_path: c.front_image_path,
           front_image_url: c.front_image_url,
