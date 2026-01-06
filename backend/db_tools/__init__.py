@@ -23,6 +23,7 @@ from .asset_tools import ASSET_TOOLS
 from .style_tools import STYLE_TOOLS
 from .public_library_tools import PUBLIC_LIBRARY_TOOLS
 from .queue_tools import QUEUE_TOOLS
+from .image_generation_tools import IMAGE_GENERATION_TOOLS
 from .tool_factory import (
     create_all_tools,
     create_entity_tools,
@@ -50,6 +51,7 @@ __all__ = [
     'STYLE_TOOLS',
     'PUBLIC_LIBRARY_TOOLS',
     'QUEUE_TOOLS',
+    'IMAGE_GENERATION_TOOLS',
     
     # 工厂函数
     'create_all_tools',

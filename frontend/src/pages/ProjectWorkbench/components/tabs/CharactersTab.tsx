@@ -1,7 +1,7 @@
 /**
  * CharactersTab - 角色列表 Tab 组件
  * 
- * 展示角色列表，支持生成图片、编辑角色信息等功能
+ * 展示角色列表，支持生成图片、编辑角色信息、查看历史版本等功能
  */
 import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -11,10 +11,12 @@ import {
   Plus,
   User,
   Sparkles,
+  History,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { CharacterWithImages } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
+import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -70,6 +72,10 @@ export default function CharactersTab({
   const [showModal, setShowModal] = useState(false);
   const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
   const [modalMessage, setModalMessage] = useState('');
+  
+  // 历史弹窗状态
+  const [showHistory, setShowHistory] = useState(false);
+  const [selectedCharacter, setSelectedCharacter] = useState<{ id: number; name: string } | null>(null);
 
   // 过滤角色（兼容两种数据格式）
   const filteredCharacters = characters.filter((char) => {
@@ -254,13 +260,13 @@ export default function CharactersTab({
         </motion.button>
       </div>
 
-      {/* 角色网格 */}
+      {/* 角色网格 - 优化：减少列数让卡片更大 */}
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         <motion.div
           variants={containerVariants}
           initial="hidden"
           animate="show"
-          className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 p-6"
+          className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 p-6"
         >
           {filteredCharacters.map((character) => {
             // 优先使用直接字段，兼容 elementCtx
@@ -283,18 +289,19 @@ export default function CharactersTab({
                 whileHover={{ y: -4 }}
                 className="group cursor-pointer"
               >
-                <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all">
-                  {/* 图片 */}
+                {/* 更大的卡片，使用 2:3 比例让人物更完整显示 */}
+                <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all shadow-lg">
+                  {/* 图片 - 使用 object-top 确保头部优先显示 */}
                   {imageUrl ? (
                     <img
                       src={imageUrl}
                       alt={name}
-                      className="absolute inset-0 w-full h-full object-cover"
+                      className="absolute inset-0 w-full h-full object-cover object-top"
                     />
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <User size={32} className="text-white/10 mb-2" />
-                      <span className="text-white/20 text-xs">待生成</span>
+                      <User size={48} className="text-white/10 mb-2" />
+                      <span className="text-white/20 text-sm">待生成</span>
                     </div>
                   )}
 
@@ -310,14 +317,14 @@ export default function CharactersTab({
                         <motion.div
                           animate={{ rotate: 360 }}
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-                          className="w-10 h-10 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
+                          className="w-12 h-12 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
                         />
-                        <span className="text-white/80 text-xs font-medium">正在急速生成...</span>
-                        <div className="flex items-center gap-1 mt-1.5">
+                        <span className="text-white/80 text-sm font-medium">正在急速生成...</span>
+                        <div className="flex items-center gap-1.5 mt-2">
                           {[0, 1, 2].map((i) => (
                             <motion.div
                               key={i}
-                              className="w-1 h-1 rounded-full bg-violet-400"
+                              className="w-1.5 h-1.5 rounded-full bg-violet-400"
                               animate={{ opacity: [0.3, 1, 0.3] }}
                               transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
                             />
@@ -328,7 +335,7 @@ export default function CharactersTab({
                   </AnimatePresence>
 
                   {/* 悬浮操作层 */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
                     <div className="flex gap-2 w-full">
                       <motion.button
                         whileHover={{ scale: 1.05 }}
@@ -338,50 +345,66 @@ export default function CharactersTab({
                           handleGenerateImage(character.id);
                         }}
                         disabled={isGenerating}
-                        className="flex-1 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-lg shadow-violet-500/20"
+                        className="flex-1 py-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-sm rounded-lg flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-lg shadow-violet-500/20"
                       >
-                        <Sparkles size={12} />
+                        <Sparkles size={14} />
                         生成
                       </motion.button>
+                      {/* 查看历史按钮 */}
+                      {imageUrl && (
+                        <motion.button
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedCharacter({ id: character.id, name });
+                            setShowHistory(true);
+                          }}
+                          className="py-2 px-3 bg-slate-700/80 hover:bg-slate-600/80 text-white text-sm rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <History size={14} />
+                        </motion.button>
+                      )}
                     </div>
                   </div>
-
-                  {/* 性别/年龄标签 */}
-                  {(gender || ageGroup) && (
-                    <div className="absolute top-2 right-2 flex gap-1">
-                      {gender && (
-                        <span className="px-1.5 py-0.5 bg-black/60 backdrop-blur-sm text-[10px] text-white/70 rounded">
-                          {gender}
-                        </span>
-                      )}
-                      {ageGroup && (
-                        <span className="px-1.5 py-0.5 bg-black/60 backdrop-blur-sm text-[10px] text-white/70 rounded">
-                          {ageGroup}
-                        </span>
-                      )}
-                    </div>
-                  )}
                 </div>
 
-                {/* 角色信息 */}
-                <div className="mt-3">
-                  <h3 className="text-sm font-medium text-white truncate group-hover:text-violet-300 transition-colors">
-                    {name}
-                  </h3>
-                  <p className="text-xs text-white/40 mt-1 line-clamp-2">{prompt || '暂无描述'}</p>
+                {/* 角色信息 - 标签移到图片外面，不再遮挡人物 */}
+                <div className="mt-3 px-0.5">
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <h3 className="text-sm font-semibold text-white truncate group-hover:text-violet-300 transition-colors flex-1">
+                      {name}
+                    </h3>
+                    {/* 性别/年龄标签移到名字旁边 */}
+                    {(gender || ageGroup) && (
+                      <div className="flex gap-1 flex-shrink-0">
+                        {gender && (
+                          <span className="px-1.5 py-0.5 bg-violet-500/15 border border-violet-500/20 text-[10px] text-violet-300 rounded">
+                            {gender}
+                          </span>
+                        )}
+                        {ageGroup && (
+                          <span className="px-1.5 py-0.5 bg-cyan-500/15 border border-cyan-500/20 text-[10px] text-cyan-300 rounded">
+                            {ageGroup}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-xs text-white/40 line-clamp-2 leading-relaxed">{prompt || '暂无描述'}</p>
                 </div>
               </motion.div>
             );
           })}
 
-          {/* 添加角色卡片 */}
+          {/* 添加角色卡片 - 匹配新的卡片尺寸 */}
           <motion.div
             variants={cardVariants}
             whileHover={{ scale: 1.02 }}
-            className="aspect-[3/4] rounded-xl border-2 border-dashed border-white/[0.08] hover:border-violet-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
+            className="aspect-[2/3] rounded-xl border-2 border-dashed border-white/[0.08] hover:border-violet-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
           >
-            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-violet-500/10 flex items-center justify-center mb-3 transition-colors">
-              <Plus size={24} className="text-white/20 group-hover:text-violet-400 transition-colors" />
+            <div className="w-14 h-14 rounded-xl bg-white/[0.03] group-hover:bg-violet-500/10 flex items-center justify-center mb-3 transition-colors">
+              <Plus size={28} className="text-white/20 group-hover:text-violet-400 transition-colors" />
             </div>
             <span className="text-white/30 group-hover:text-violet-300 text-sm transition-colors">
               添加角色
@@ -398,6 +421,22 @@ export default function CharactersTab({
         message={modalMessage}
         onClose={() => setShowModal(false)}
       />
+
+      {/* 历史图片弹窗 */}
+      {analysisId && selectedCharacter && (
+        <EntityImageHistoryModal
+          isOpen={showHistory}
+          onClose={() => {
+            setShowHistory(false);
+            setSelectedCharacter(null);
+          }}
+          analysisId={analysisId}
+          entityType="character"
+          entityId={selectedCharacter.id}
+          entityName={selectedCharacter.name}
+          onVersionChange={onRefresh}
+        />
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /**
  * PropsTab - 道具列表 Tab 组件
  * 
- * 展示道具列表，支持查看详情、筛选、生成图片等功能
+ * 展示道具列表，支持查看详情、筛选、生成图片、查看历史版本等功能
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -10,10 +10,12 @@ import {
   Package,
   Plus,
   Sparkles,
+  History,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { ProjectPropItem } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
+import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -67,6 +69,10 @@ export default function PropsTab({
   const [showModal, setShowModal] = useState(false);
   const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
   const [modalMessage, setModalMessage] = useState('');
+  
+  // 历史弹窗状态
+  const [showHistory, setShowHistory] = useState(false);
+  const [selectedProp, setSelectedProp] = useState<{ id: number; name: string } | null>(null);
 
   // 处理生成单个道具图片
   const handleGenerateImage = useCallback(async (propId: number) => {
@@ -272,7 +278,7 @@ export default function PropsTab({
                 whileHover={{ y: -4 }}
                 className="group cursor-pointer"
               >
-                <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all">
+                <div className="relative aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all">
                   {/* 图片 */}
                   {imageUrl ? (
                     <img
@@ -332,6 +338,21 @@ export default function PropsTab({
                         <Sparkles size={12} />
                         生成
                       </motion.button>
+                      {/* 查看历史按钮 */}
+                      {imageUrl && (
+                        <motion.button
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedProp({ id: prop.id, name: prop.name });
+                            setShowHistory(true);
+                          }}
+                          className="py-1.5 px-2.5 bg-slate-700/80 hover:bg-slate-600/80 text-white text-xs rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <History size={12} />
+                        </motion.button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -353,7 +374,7 @@ export default function PropsTab({
           <motion.div
             variants={cardVariants}
             whileHover={{ scale: 1.02 }}
-            className="aspect-[3/4] rounded-xl border-2 border-dashed border-white/[0.08] hover:border-violet-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
+            className="aspect-square rounded-xl border-2 border-dashed border-white/[0.08] hover:border-violet-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
           >
             <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-violet-500/10 flex items-center justify-center mb-3 transition-colors">
               <Plus size={24} className="text-white/20 group-hover:text-violet-400 transition-colors" />
@@ -373,6 +394,22 @@ export default function PropsTab({
         message={modalMessage}
         onClose={() => setShowModal(false)}
       />
+
+      {/* 历史图片弹窗 */}
+      {analysisId && selectedProp && (
+        <EntityImageHistoryModal
+          isOpen={showHistory}
+          onClose={() => {
+            setShowHistory(false);
+            setSelectedProp(null);
+          }}
+          analysisId={analysisId}
+          entityType="prop"
+          entityId={selectedProp.id}
+          entityName={selectedProp.name}
+          onVersionChange={() => loadProps()}
+        />
+      )}
     </div>
   );
 }

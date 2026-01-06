@@ -1443,6 +1443,58 @@ export interface DeleteVersionResponse {
   message: string;
 }
 
+// ========== 通用实体图片历史类型 ==========
+
+/**
+ * 实体图片历史项（来自新的 /api/assets/images/{type}/{id}/history 接口）
+ */
+export interface EntityImageHistoryItem {
+  asset_id: string;
+  view_type: string | null;
+  status: 'pending' | 'generating' | 'completed' | 'failed';
+  is_current: boolean;
+  file_path: string | null;
+  file_url: string | null;
+  prompt_used: string | null;
+  model_id: string | null;
+  generation_mode: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+/**
+ * 实体图片历史响应（通用格式）
+ */
+export interface EntityImageHistoryResponse {
+  success: boolean;
+  entity_type: 'character' | 'scene' | 'shot' | 'prop';
+  entity_id: number;
+  entity_name: string | null;
+  total: number;
+  current_count: number;
+  completed_count: number;
+  images: EntityImageHistoryItem[];
+}
+
+/**
+ * 设置当前版本请求
+ */
+export interface SetCurrentAssetRequest {
+  asset_id: string;
+}
+
+/**
+ * 设置当前版本响应（新接口）
+ */
+export interface SetCurrentAssetResponse {
+  success: boolean;
+  message: string;
+  asset_id: string;
+  entity_type: string;
+  entity_id: number;
+  view_type: string | null;
+}
+
 // ========== 角色素材类型 ==========
 
 /**

@@ -1,7 +1,7 @@
 /**
  * ScenesTab - 场景列表 Tab 组件
  * 
- * 展示场景列表，支持生成图片、编辑场景信息等功能
+ * 展示场景列表，支持生成图片、编辑场景信息、查看历史版本等功能
  */
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -12,11 +12,13 @@ import {
   Image as ImageIcon,
   Sparkles,
   ChevronDown,
+  History,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { SceneWithImages, SceneCameraAngle } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import SceneAnglePreviewModal from '@/components/SceneAnglePreviewModal';
+import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -80,6 +82,10 @@ export default function ScenesTab({
   const [previewScene, setPreviewScene] = useState<SceneWithImages | null>(null);
   const [cameraAngles, setCameraAngles] = useState<SceneCameraAngle[]>([]);
   const [loadingAngleImages, setLoadingAngleImages] = useState(false);
+  
+  // 历史弹窗状态
+  const [showHistory, setShowHistory] = useState(false);
+  const [selectedScene, setSelectedScene] = useState<{ id: number; name: string } | null>(null);
 
   // 点击外部关闭下拉菜单
   useEffect(() => {
@@ -494,6 +500,21 @@ export default function ScenesTab({
                         <Sparkles size={12} />
                         生成
                       </motion.button>
+                      {/* 查看历史按钮 */}
+                      {imageUrl && (
+                        <motion.button
+                          whileHover={{ scale: 1.1 }}
+                          whileTap={{ scale: 0.9 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedScene({ id: scene.id, name });
+                            setShowHistory(true);
+                          }}
+                          className="py-1.5 px-2.5 bg-slate-700/80 hover:bg-slate-600/80 text-white text-xs rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <History size={12} />
+                        </motion.button>
+                      )}
                     </div>
                   </div>
 
@@ -561,6 +582,22 @@ export default function ScenesTab({
           setCameraAngles(newAngles);
         }}
       />
+
+      {/* 历史图片弹窗 */}
+      {analysisId && selectedScene && (
+        <EntityImageHistoryModal
+          isOpen={showHistory}
+          onClose={() => {
+            setShowHistory(false);
+            setSelectedScene(null);
+          }}
+          analysisId={analysisId}
+          entityType="scene"
+          entityId={selectedScene.id}
+          entityName={selectedScene.name}
+          onVersionChange={onRefresh}
+        />
+      )}
     </div>
   );
 }
