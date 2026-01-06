@@ -125,7 +125,6 @@ export default function ProjectWorkbenchPage() {
   const navigate = useNavigate();
   const { projectId } = useParams<{ projectId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const taskIdFromUrl = searchParams.get('taskId');
   const tabFromUrl = searchParams.get('tab') as TabType | null;
 
   // ========== 基础状态 ==========
@@ -135,7 +134,6 @@ export default function ProjectWorkbenchPage() {
 
   // ========== Agent 执行状态 ==========
   const [isLiveMode, setIsLiveMode] = useState(false);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(taskIdFromUrl);
   const [currentPhase, setCurrentPhase] = useState<string>('');
   const [progress, setProgress] = useState(0);
   const [isCompleted, setIsCompleted] = useState(false);
@@ -207,6 +205,56 @@ export default function ProjectWorkbenchPage() {
   // ========== 更新 Tab 状态 ==========
   const updateTabStatus = useCallback((tab: TabType, status: TabStatus) => {
     setTabStatus((prev) => ({ ...prev, [tab]: status }));
+  }, []);
+
+  // ========== 加载项目风格数据 ==========
+  const loadStyleData = useCallback(async (id: string) => {
+    try {
+      const response = await api.getProjectStyle(id);
+      if (response.success && response.data) {
+        const styleInfo = response.data;
+        setStyleData((prev) => ({
+          ...prev,
+          style: {
+            base_style: styleInfo.style_name,
+            matched_style_name: styleInfo.style_name,
+            matched_style_description: styleInfo.style_description,
+            matched_style_image: styleInfo.style_image,
+            style_keywords: styleInfo.style_keywords,
+            detailed_prompt: styleInfo.style_prompt,
+            detailed_description: styleInfo.style_description,
+            mood: styleInfo.mood,
+          },
+        }));
+        updateTabStatus('style', 'completed');
+      }
+    } catch (err) {
+      console.error('加载风格数据失败:', err);
+    }
+  }, [updateTabStatus]);
+
+  // ========== 加载项目基本信息 ==========
+  const loadProjectInfo = useCallback(async (id: string) => {
+    try {
+      const response = await api.getProjectDetail(id);
+      if (response.success && response.data) {
+        const project = response.data;
+        if (project.name) {
+          setStoryTitle(project.name);
+        }
+        setStyleData((prev) => ({
+          ...prev,
+          synopsis: {
+            title: project.name,
+            summary: project.description,
+            genre: project.genre,
+            themes: project.themes,
+          },
+        }));
+      }
+    } catch (err) {
+      console.error('加载项目信息失败:', err);
+    }
   }, []);
 
   // ========== 加载实体数据 ==========
@@ -316,20 +364,28 @@ export default function ProjectWorkbenchPage() {
         addLog(`开始阶段: ${phase} - ${message}`, 'info');
         setCurrentPhase(phase);
 
+        // Phase 映射关系：
+        // phase1 = summary (概要提取) - 显示美术风格 Tab
+        // phase2 = style (风格提取) - 继续在美术风格 Tab
+        // phase3 = entities (角色+道具提取) - 跳转到角色列表
+        // phase4 = scenes (场景+分镜提取) - 跳转到分镜头列表
+
         if (phase === 'phase1') {
+          // 概要提取开始 - 显示美术风格 Tab
           handleTabChange('style');
           updateTabStatus('style', 'running');
         } else if (phase === 'phase2') {
-          updateTabStatus('style', 'completed');
+          // 风格提取开始 - 继续在美术风格 Tab，保持 running
+          // 不跳转 Tab，因为风格还在提取中
+        } else if (phase === 'phase3') {
+          // 实体提取开始 - 跳转到角色列表 Tab
           handleTabChange('characters');
           updateTabStatus('characters', 'running');
-        } else if (phase === 'phase3') {
-          updateTabStatus('characters', 'completed');
-          handleTabChange('scenes');
-          updateTabStatus('scenes', 'running');
+          updateTabStatus('props', 'running');
         } else if (phase === 'phase4') {
-          updateTabStatus('scenes', 'completed');
+          // 场景分镜提取开始 - 跳转到分镜头列表 Tab
           handleTabChange('storyboard');
+          updateTabStatus('scenes', 'running');
           updateTabStatus('storyboard', 'running');
         }
       },
@@ -371,6 +427,24 @@ export default function ProjectWorkbenchPage() {
               themes: meta.themes,
             },
           }));
+        }
+
+        if (phase === 'style') {
+          // 处理风格结果
+          const styleResult = result || {};
+          setStyleData((prev) => ({
+            ...prev,
+            style: {
+              base_style: styleResult.style_name || styleResult.matched_style_name,
+              matched_style_name: styleResult.matched_style_name || styleResult.style_name,
+              matched_style_description: styleResult.style_description || styleResult.matched_style_description,
+              matched_style_image: styleResult.style_image || styleResult.matched_style_image,
+              style_keywords: styleResult.style_keywords,
+              detailed_prompt: styleResult.style_prompt || styleResult.detailed_prompt,
+              detailed_description: styleResult.style_description,
+              mood: styleResult.mood,
+            },
+          }));
           updateTabStatus('style', 'completed');
         }
 
@@ -390,6 +464,12 @@ export default function ProjectWorkbenchPage() {
         addLog(`📝 ${message}`, 'info');
 
         // 根据 scope 刷新数据
+        if (scope === 'project_meta' && pid) {
+          loadProjectInfo(pid);
+        }
+        if (scope === 'style' && pid) {
+          loadStyleData(pid);
+        }
         if (scope === 'entities' && pid) {
           loadEntities(pid);
         }
@@ -457,165 +537,7 @@ export default function ProjectWorkbenchPage() {
         addLog(`❌ 错误: ${err}`, 'error');
       },
     });
-  }, [addLog, clearLogs, handleTabChange, loadEntities, setSearchParams, updateTabStatus]);
-
-  // ========== 订阅任务进度 ==========
-  const subscribeToTask = useCallback((taskId: string) => {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-    }
-
-    console.log('[SSE] Subscribing to task:', taskId);
-    setIsLiveMode(true);
-    setActiveTaskId(taskId);
-    updateTabStatus('style', 'running');
-
-    const eventSource = api.subscribeNovelAnalysisProgress(taskId, {
-      onProgress: (data) => {
-        setProgress(data.progress);
-        setCurrentPhase(data.current_step);
-
-        const step = data.current_step.toLowerCase();
-
-        // Phase 1 开始
-        if (step.includes('phase1') || step.includes('风格') || step.includes('梗概')) {
-          setActiveTab('style');
-          updateTabStatus('style', 'running');
-        }
-
-        // Phase 2 开始
-        if (step.includes('phase2') || step.includes('实体') || step.includes('角色')) {
-          updateTabStatus('style', 'completed');
-          setActiveTab('characters');
-          updateTabStatus('characters', 'running');
-        }
-
-        // 场景提取
-        if (step.includes('场景')) {
-          updateTabStatus('characters', 'completed');
-          setActiveTab('scenes');
-          updateTabStatus('scenes', 'running');
-        }
-
-        // Phase 4 开始
-        if (step.includes('phase4') || step.includes('分镜')) {
-          updateTabStatus('scenes', 'completed');
-          setActiveTab('storyboard');
-          updateTabStatus('storyboard', 'running');
-        }
-      },
-
-      onLog: (message, level) => {
-        addLog(message, level || 'info');
-
-        // 解析日志中的标题
-        if (message.includes('📤 推送 synopsis:')) {
-          const match = message.match(/推送 synopsis: (.+)/);
-          if (match) {
-            setStoryTitle(match[1]);
-          }
-        }
-      },
-
-      onPhaseStart: (phase, message) => {
-        console.log('[PHASE_START]', phase, message);
-        addLog(`开始阶段: ${phase} - ${message}`, 'info');
-
-        if (phase === 'phase1') {
-          setActiveTab('style');
-          updateTabStatus('style', 'running');
-        }
-
-        if (phase === 'phase2') {
-          updateTabStatus('style', 'completed');
-          setActiveTab('characters');
-          updateTabStatus('characters', 'running');
-        }
-
-        if (phase === 'phase4') {
-          updateTabStatus('scenes', 'completed');
-          setActiveTab('storyboard');
-          updateTabStatus('storyboard', 'running');
-        }
-      },
-
-      onPhaseResult: (phase, result) => {
-        console.log('[PHASE_RESULT]', phase, result);
-
-        // 处理梗概结果
-        if (phase === 'synopsis') {
-          if (result.title) {
-            setStoryTitle(result.title);
-          }
-          setStyleData((prev) => ({
-            ...prev,
-            synopsis: result,
-          }));
-        }
-
-        // 处理风格结果
-        if (phase === 'style') {
-          setStyleData((prev) => ({
-            ...prev,
-            style: result,
-          }));
-          updateTabStatus('style', 'completed');
-        }
-
-        // 处理实体结果
-        if (phase === 'entities') {
-          // 数据将通过 loadEntities 加载
-          updateTabStatus('characters', 'completed');
-          updateTabStatus('scenes', 'completed');
-          setActiveTab('scenes');
-        }
-
-        // 处理分镜结果
-        if (phase === 'storyboard') {
-          updateTabStatus('storyboard', 'completed');
-        }
-      },
-
-      onComplete: (result: NovelAnalysisResult) => {
-        console.log('[COMPLETE]', result);
-
-        setIsLiveMode(false);
-        setIsCompleted(true);
-
-        // 更新所有 Tab 状态
-        updateTabStatus('style', 'completed');
-        updateTabStatus('characters', 'completed');
-        updateTabStatus('props', 'completed');
-        updateTabStatus('scenes', 'completed');
-        updateTabStatus('storyboard', 'completed');
-
-        if (result.synopsis?.title) {
-          setStoryTitle(result.synopsis.title);
-        }
-
-        // 设置 analysisId 并加载数据
-        const id = result.task_id || projectId;
-        if (id) {
-          setAnalysisId(id);
-          loadEntities(id);
-          // 更新 URL
-          navigate(`/project/${id}`, { replace: true });
-          lastLoadedIdRef.current = id;
-        }
-
-        addLog('✅ 分析完成', 'success');
-      },
-
-      onError: (err) => {
-        console.error('[ERROR]', err);
-        setError(err);
-        setIsLiveMode(false);
-        addLog(`❌ 错误: ${err}`, 'error');
-      },
-    });
-
-    eventSourceRef.current = eventSource;
-  }, [addLog, loadEntities, navigate, projectId, updateTabStatus]);
+  }, [addLog, clearLogs, handleTabChange, loadEntities, loadProjectInfo, loadStyleData, setSearchParams, updateTabStatus]);
 
   // ========== 手动启动分析 ==========
   const handleStartAnalysis = useCallback(() => {
@@ -638,14 +560,6 @@ export default function ProjectWorkbenchPage() {
       setError('');
 
       try {
-        // 如果有 taskId 参数，直接进入 live mode
-        if (taskIdFromUrl) {
-          console.log('[INIT] Live mode with taskId:', taskIdFromUrl);
-          setIsLoading(false);
-          subscribeToTask(taskIdFromUrl);
-          return;
-        }
-
         // 如果有 projectId，加载项目信息
         if (projectId) {
           console.log('[INIT] Loading project:', projectId);
@@ -660,9 +574,13 @@ export default function ProjectWorkbenchPage() {
             console.log('[INIT] Project select failed');
           }
 
-          // 加载实体数据
+          // 并行加载项目数据
           setAnalysisId(projectId);
-          await loadEntities(projectId);
+          await Promise.all([
+            loadProjectInfo(projectId),
+            loadStyleData(projectId),
+            loadEntities(projectId),
+          ]);
           lastLoadedIdRef.current = projectId;
         }
       } catch (err) {
@@ -680,7 +598,7 @@ export default function ProjectWorkbenchPage() {
         eventSourceRef.current.close();
       }
     };
-  }, [projectId, taskIdFromUrl, subscribeToTask, loadEntities]);
+  }, [projectId, loadProjectInfo, loadStyleData, loadEntities]);
 
   // ========== 组件卸载时取消分析请求 ==========
   // 注意：在开发模式下 React StrictMode 会双重挂载组件
