@@ -999,6 +999,108 @@ async def generate_scene_angle_images(
         session.close()
 
 
+class GenerateSingleAngleRequest(BaseModel):
+    """单个角度图片生成请求"""
+    model: str = "seedream-4.5"
+    size: str = "2K"
+    aspect_ratio: str = "16:9"
+    strength: float = 0.4  # 参考图权重（0-1，越小越接近原图）
+
+
+@router.post("/images/scene/{scene_id}/angle/{angle_id}", response_model=TaskResponse, summary="生成单个角度图片")
+async def generate_single_angle_image(
+    scene_id: int = Path(..., description="场景 ID"),
+    angle_id: int = Path(..., description="角度 ID"),
+    analysis_id: str = Query(..., description="项目 UUID"),
+    request: GenerateSingleAngleRequest = GenerateSingleAngleRequest(),
+):
+    """
+    生成单个角度的场景图片
+    
+    使用场景主图作为参考图，结合角度的 prompt 生成新视角图片
+    """
+    from backend.db_tools.base_tools import get_db_session
+    from backend.models.project_db import ProjectAsset, Scene, SceneCameraAngle
+    
+    project_id = _get_project_id_from_query(analysis_id)
+    if project_id:
+        set_project_context(project_id)
+    
+    session = get_db_session()
+    service = get_image_service()
+    
+    try:
+        # 获取场景信息
+        scene = session.query(Scene).filter(Scene.id == scene_id).first()
+        if not scene:
+            raise HTTPException(status_code=404, detail=f"场景 {scene_id} 不存在")
+        
+        # 获取角度信息
+        angle = session.query(SceneCameraAngle).filter(
+            SceneCameraAngle.id == angle_id,
+            SceneCameraAngle.scene_id == scene_id
+        ).first()
+        if not angle:
+            raise HTTPException(status_code=404, detail=f"角度 {angle_id} 不存在")
+        
+        # 获取场景主图
+        main_asset = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'scene',
+            ProjectAsset.owner_id == scene_id,
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.status == 'completed',
+            ProjectAsset.is_current == True
+        ).order_by(ProjectAsset.updated_at.desc()).first()
+        
+        if not main_asset or not main_asset.file_url:
+            raise HTTPException(
+                status_code=400, 
+                detail="场景没有主图，请先生成场景主图"
+            )
+        
+        main_image_url = main_asset.file_url
+        
+        # 使用角度的 prompt（优先）或基于主图 prompt 构建
+        angle_prompt = angle.prompt or scene.prompt or ""
+        
+        # 使用 Service 生成（img2img 模式）
+        result = service.generate_single(
+            entity_type="scene",
+            entity_id=scene_id,
+            prompt=angle_prompt,
+            view_type=f"angle_{angle.angle_index}",
+            model=request.model,
+            size=request.size,
+            aspect_ratio=request.aspect_ratio,
+            sync=False,  # 异步执行
+            project_id=project_id,
+            priority=5,
+            extra_params={
+                "generation_mode": "img2img",
+                "task_subtype": "img2img",
+                "input_image": main_image_url,
+                "strength": request.strength,
+                "angle_id": angle_id,  # 传递角度ID，用于回写
+            },
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "生成失败"))
+        
+        return TaskResponse(
+            success=True,
+            task_id=result.get("task_id", ""),
+            message=f"已创建角度 '{angle.angle_name}' 的图片生成任务"
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成失败: {str(e)}")
+    finally:
+        session.close()
+
+
 # ============================================================================
 #                              任务查询与进度订阅
 # ============================================================================

@@ -12,7 +12,7 @@ from langchain_core.tools import tool
 
 from .base_tools import (
     get_db_session, get_current_db_id,
-    now_datetime, Scene, Shot, PublicScene
+    now_datetime, Scene, Shot, PublicScene, SceneCameraAngle
 )
 
 
@@ -496,6 +496,290 @@ def publish_scene_to_public(scene_id: int, tags: str = "") -> str:
         session.close()
 
 
+# ============================================================================
+#                              多角度镜头工具
+# ============================================================================
+
+@tool
+def create_scene_camera_angle(
+    scene_id: int,
+    angle_index: int,
+    angle_name: str,
+    shot_type: str = "wide",
+    camera_position: str = "",
+    camera_height: str = "",
+    focal_length: str = "",
+    shooting_distance: str = "",
+    depth_of_field: str = "",
+    focus_point: str = "",
+    camera_angle_sentence: str = "",
+    composition_description: str = "",
+    prompt: str = ""
+) -> str:
+    """
+    为场景创建一个镜头角度
+    
+    Args:
+        scene_id: 场景ID
+        angle_index: 角度序号（0为主视角）
+        angle_name: 角度名称
+        shot_type: 景别
+        camera_position: 机位方位
+        camera_height: 机位高度
+        focal_length: 焦段
+        shooting_distance: 拍摄距离
+        depth_of_field: 景深
+        focus_point: 对焦点
+        camera_angle_sentence: 镜头角度句
+        composition_description: 构图描述
+        prompt: 四段式绘图提示词
+        
+    Returns:
+        创建结果（JSON格式）
+    """
+    session = get_db_session()
+    
+    try:
+        scene = session.query(Scene).filter(Scene.id == scene_id).first()
+        if not scene:
+            return json.dumps({"success": False, "error": f"未找到ID为 {scene_id} 的场景"}, ensure_ascii=False)
+        
+        now = now_datetime()
+        angle = SceneCameraAngle(
+            scene_id=scene_id,
+            angle_index=angle_index,
+            angle_name=angle_name,
+            shot_type=shot_type,
+            camera_position=camera_position if camera_position else None,
+            camera_height=camera_height if camera_height else None,
+            focal_length=focal_length if focal_length else None,
+            shooting_distance=shooting_distance if shooting_distance else None,
+            depth_of_field=depth_of_field if depth_of_field else None,
+            focus_point=focus_point if focus_point else None,
+            camera_angle_sentence=camera_angle_sentence if camera_angle_sentence else None,
+            composition_description=composition_description if composition_description else None,
+            prompt=prompt if prompt else None,
+            created_at=now,
+            updated_at=now
+        )
+        session.add(angle)
+        session.commit()
+        
+        return json.dumps({
+            "success": True,
+            "id": angle.id,
+            "scene_id": scene_id,
+            "angle_index": angle_index,
+            "angle_name": angle_name
+        }, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def get_scene_camera_angles(scene_id: int) -> str:
+    """
+    获取场景的所有镜头角度
+    
+    Args:
+        scene_id: 场景ID
+        
+    Returns:
+        镜头角度列表（JSON格式）
+    """
+    session = get_db_session()
+    
+    try:
+        angles = session.query(SceneCameraAngle).filter(
+            SceneCameraAngle.scene_id == scene_id
+        ).order_by(SceneCameraAngle.angle_index).all()
+        
+        return json.dumps({
+            "success": True,
+            "scene_id": scene_id,
+            "count": len(angles),
+            "camera_angles": [angle.to_dict() for angle in angles]
+        }, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def update_scene_camera_angle(
+    angle_id: int,
+    angle_name: Optional[str] = None,
+    shot_type: Optional[str] = None,
+    camera_position: Optional[str] = None,
+    camera_height: Optional[str] = None,
+    focal_length: Optional[str] = None,
+    shooting_distance: Optional[str] = None,
+    depth_of_field: Optional[str] = None,
+    focus_point: Optional[str] = None,
+    camera_angle_sentence: Optional[str] = None,
+    composition_description: Optional[str] = None,
+    prompt: Optional[str] = None,
+    image_url: Optional[str] = None
+) -> str:
+    """
+    更新镜头角度信息
+    """
+    session = get_db_session()
+    
+    try:
+        angle = session.query(SceneCameraAngle).filter(SceneCameraAngle.id == angle_id).first()
+        
+        if not angle:
+            return json.dumps({"success": False, "error": f"未找到ID为 {angle_id} 的镜头角度"}, ensure_ascii=False)
+        
+        updated = False
+        
+        if angle_name is not None:
+            angle.angle_name = angle_name
+            updated = True
+        if shot_type is not None:
+            angle.shot_type = shot_type
+            updated = True
+        if camera_position is not None:
+            angle.camera_position = camera_position
+            updated = True
+        if camera_height is not None:
+            angle.camera_height = camera_height
+            updated = True
+        if focal_length is not None:
+            angle.focal_length = focal_length
+            updated = True
+        if shooting_distance is not None:
+            angle.shooting_distance = shooting_distance
+            updated = True
+        if depth_of_field is not None:
+            angle.depth_of_field = depth_of_field
+            updated = True
+        if focus_point is not None:
+            angle.focus_point = focus_point
+            updated = True
+        if camera_angle_sentence is not None:
+            angle.camera_angle_sentence = camera_angle_sentence
+            updated = True
+        if composition_description is not None:
+            angle.composition_description = composition_description
+            updated = True
+        if prompt is not None:
+            angle.prompt = prompt
+            updated = True
+        if image_url is not None:
+            angle.image_url = image_url
+            updated = True
+        
+        if not updated:
+            return json.dumps({"success": False, "error": "没有提供要更新的字段"}, ensure_ascii=False)
+        
+        angle.updated_at = now_datetime()
+        session.commit()
+        
+        return json.dumps({"success": True, "id": angle_id, "updated": True}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def delete_scene_camera_angle(angle_id: int) -> str:
+    """
+    删除镜头角度
+    """
+    session = get_db_session()
+    
+    try:
+        angle = session.query(SceneCameraAngle).filter(SceneCameraAngle.id == angle_id).first()
+        
+        if not angle:
+            return json.dumps({"success": False, "error": f"未找到ID为 {angle_id} 的镜头角度"}, ensure_ascii=False)
+        
+        session.delete(angle)
+        session.commit()
+        
+        return json.dumps({"success": True, "id": angle_id, "deleted": True}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def batch_create_scene_camera_angles(scene_id: int, angles_json: str) -> str:
+    """
+    批量创建场景的多角度镜头
+    
+    Args:
+        scene_id: 场景ID
+        angles_json: 角度列表JSON
+        
+    Returns:
+        创建结果（JSON格式）
+    """
+    session = get_db_session()
+    
+    try:
+        scene = session.query(Scene).filter(Scene.id == scene_id).first()
+        if not scene:
+            return json.dumps({"success": False, "error": f"未找到ID为 {scene_id} 的场景"}, ensure_ascii=False)
+        
+        angles_data = json.loads(angles_json)
+        
+        # 先删除旧的角度
+        session.query(SceneCameraAngle).filter(
+            SceneCameraAngle.scene_id == scene_id
+        ).delete()
+        
+        now = now_datetime()
+        created_ids = []
+        
+        for angle_data in angles_data:
+            angle = SceneCameraAngle(
+                scene_id=scene_id,
+                angle_index=angle_data.get("angle_index", 0),
+                angle_name=angle_data.get("angle_name", ""),
+                shot_type=angle_data.get("shot_type", "wide"),
+                camera_position=angle_data.get("camera_position"),
+                camera_height=angle_data.get("camera_height"),
+                focal_length=angle_data.get("focal_length"),
+                shooting_distance=angle_data.get("shooting_distance"),
+                depth_of_field=angle_data.get("depth_of_field"),
+                focus_point=angle_data.get("focus_point"),
+                camera_angle_sentence=angle_data.get("camera_angle_sentence"),
+                composition_description=angle_data.get("composition_description"),
+                prompt=angle_data.get("prompt"),
+                image_url=angle_data.get("image_url"),
+                created_at=now,
+                updated_at=now
+            )
+            session.add(angle)
+            session.flush()
+            created_ids.append(angle.id)
+        
+        session.commit()
+        
+        return json.dumps({
+            "success": True,
+            "scene_id": scene_id,
+            "count": len(created_ids),
+            "ids": created_ids
+        }, ensure_ascii=False)
+    except json.JSONDecodeError:
+        return json.dumps({"success": False, "error": "angles_json 格式错误"}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
 # 工具列表导出
 SCENE_TOOLS = [
     create_scene,
@@ -506,5 +790,11 @@ SCENE_TOOLS = [
     reorder_scenes,
     import_from_public_scene,
     publish_scene_to_public,
+    # 多角度镜头工具
+    create_scene_camera_angle,
+    get_scene_camera_angles,
+    update_scene_camera_angle,
+    delete_scene_camera_angle,
+    batch_create_scene_camera_angles,
 ]
 

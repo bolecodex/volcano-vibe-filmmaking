@@ -130,6 +130,7 @@ class StyleAnchorInfo:
     """风格锚点信息（输入）"""
     base_style: str
     style_prompt: str
+    style_description: Optional[str] = None  # 详细风格描述（用于场景prompt的"风格："字段）
     negative_prompt: Optional[str] = None
     lighting_style: Optional[str] = None
     color_palette: Optional[Dict] = None
@@ -139,6 +140,7 @@ class StyleAnchorInfo:
         return {
             "base_style": self.base_style,
             "style_prompt": self.style_prompt,
+            "style_description": self.style_description,
             "negative_prompt": self.negative_prompt,
             "lighting_style": self.lighting_style,
             "color_palette": self.color_palette,
@@ -150,6 +152,7 @@ class StyleAnchorInfo:
         return cls(
             base_style=data.get("base_style", ""),
             style_prompt=data.get("style_prompt", ""),
+            style_description=data.get("style_description"),
             negative_prompt=data.get("negative_prompt"),
             lighting_style=data.get("lighting_style"),
             color_palette=data.get("color_palette"),
@@ -349,10 +352,16 @@ class ExtractedShot:
     duration_seconds: float = 3.0
     
     # 镜头设置
-    shot_type: Optional[str] = None
-    camera_angle: Optional[str] = None
-    camera_movement: Optional[str] = None
-    composition: Optional[str] = None
+    shot_type: Optional[str] = None  # extreme_wide/wide/full/medium/medium_close/close_up/extreme_close/insert/pov
+    camera_angle: Optional[str] = None  # eye_level/high_angle/low_angle/dutch_angle/bird_eye/worm_eye
+    camera_movement: Optional[str] = None  # static/pan/tilt/zoom_in/zoom_out/dolly/tracking/crane/handheld
+    composition: Optional[str] = None  # 构图描述
+    
+    # 专业镜头参数
+    focal_length: Optional[str] = None  # 焦段（如：24–35mm广角）
+    camera_position: Optional[str] = None  # 机位描述（如：房间左前角）
+    depth_of_field: Optional[str] = None  # 景深（浅景深/中深景深）
+    focus_point: Optional[str] = None  # 对焦点描述
     
     # 内容描述
     action_description: Optional[str] = None
@@ -361,7 +370,7 @@ class ExtractedShot:
     dialogue: Optional[str] = None
     dialogue_speaker: Optional[str] = None
     dialogue_speaker_id: Optional[int] = None
-    dialogue_type: Optional[str] = None
+    dialogue_type: Optional[str] = None  # narration/inner/dialogue
     
     # 音频提示
     sound_effects: Optional[str] = None
@@ -389,6 +398,10 @@ class ExtractedShot:
             "camera_angle": self.camera_angle,
             "camera_movement": self.camera_movement,
             "composition": self.composition,
+            "focal_length": self.focal_length,
+            "camera_position": self.camera_position,
+            "depth_of_field": self.depth_of_field,
+            "focus_point": self.focus_point,
             "action_description": self.action_description,
             "dialogue": self.dialogue,
             "dialogue_speaker": self.dialogue_speaker,
@@ -413,6 +426,10 @@ class ExtractedShot:
             camera_angle=data.get("camera_angle"),
             camera_movement=data.get("camera_movement"),
             composition=data.get("composition"),
+            focal_length=data.get("focal_length"),
+            camera_position=data.get("camera_position"),
+            depth_of_field=data.get("depth_of_field"),
+            focus_point=data.get("focus_point"),
             action_description=data.get("action_description"),
             dialogue=data.get("dialogue"),
             dialogue_speaker=data.get("dialogue_speaker"),
@@ -436,6 +453,68 @@ class ExtractedShot:
 
 
 @dataclass
+class SceneCameraAngle:
+    """场景多角度镜头信息"""
+    # 基础信息
+    angle_index: int  # 角度序号（0为主视角）
+    angle_name: str  # 角度名称（如：正对对称建立镜头、左前角对角线镜头）
+    
+    # 镜头参数
+    shot_type: str = "wide"  # 景别：extreme_wide/wide/full/medium/close_up/extreme_close
+    camera_position: Optional[str] = None  # 机位方位（如：正对中轴线、房间左前角）
+    camera_height: Optional[str] = None  # 机位高度（如：人眼高度、高机位俯拍）
+    focal_length: Optional[str] = None  # 焦段（如：24–35mm广角）
+    shooting_distance: Optional[str] = None  # 拍摄距离（如：远、中、近）
+    depth_of_field: Optional[str] = None  # 景深（如：浅景深、中深景深）
+    focus_point: Optional[str] = None  # 对焦点
+    
+    # 画面描述
+    camera_angle_sentence: Optional[str] = None  # 完整的镜头角度句
+    composition_description: Optional[str] = None  # 构图描述
+    
+    # 生成的提示词（四段式）
+    prompt: Optional[str] = None
+    
+    # 生成的图像 URL
+    image_url: Optional[str] = None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "angle_index": self.angle_index,
+            "angle_name": self.angle_name,
+            "shot_type": self.shot_type,
+            "camera_position": self.camera_position,
+            "camera_height": self.camera_height,
+            "focal_length": self.focal_length,
+            "shooting_distance": self.shooting_distance,
+            "depth_of_field": self.depth_of_field,
+            "focus_point": self.focus_point,
+            "camera_angle_sentence": self.camera_angle_sentence,
+            "composition_description": self.composition_description,
+            "prompt": self.prompt,
+            "image_url": self.image_url,
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "SceneCameraAngle":
+        return cls(
+            angle_index=data.get("angle_index", 0),
+            angle_name=data.get("angle_name", ""),
+            shot_type=data.get("shot_type", "wide"),
+            camera_position=data.get("camera_position"),
+            camera_height=data.get("camera_height"),
+            focal_length=data.get("focal_length"),
+            shooting_distance=data.get("shooting_distance"),
+            depth_of_field=data.get("depth_of_field"),
+            focus_point=data.get("focus_point"),
+            camera_angle_sentence=data.get("camera_angle_sentence"),
+            composition_description=data.get("composition_description"),
+            prompt=data.get("prompt"),
+            image_url=data.get("image_url"),
+        )
+
+
+@dataclass
 class ExtractedScene:
     """提取的场景信息"""
     # 基础信息
@@ -443,17 +522,32 @@ class ExtractedScene:
     name: str
     
     # 环境信息
+    scene_type: Optional[str] = None  # 室内/室外
     location: Optional[str] = None
     time_period: Optional[str] = None
     time_of_day: Optional[str] = None
     weather: Optional[str] = None
     atmosphere: Optional[str] = None
+    
+    # 场景绘图详细信息
+    environment_elements: Optional[str] = None  # 环境元素描述
+    spatial_structure: Optional[str] = None  # 空间结构描述
+    lighting_description: Optional[str] = None  # 光线描述
+    texture_quality: Optional[str] = None  # 质感描述
+    
+    # 匹配的道具
+    matched_props: List[str] = field(default_factory=list)
+    
+    # 综合描述（非绘图用）
     description: Optional[str] = None
     
-    # 生成内容
+    # 生成内容（四段式：风格+场景+道具+画面描述）- 主视角
     prompt: Optional[str] = None
     
-    # 关联信息
+    # 多角度镜头列表（3-5个不同角度）
+    camera_angles: List[SceneCameraAngle] = field(default_factory=list)
+    
+    # 关联信息（场景图中不应包含角色，但记录出场角色ID供分镜使用）
     appearing_character_ids: List[int] = field(default_factory=list)
     
     # 原文引用
@@ -472,13 +566,20 @@ class ExtractedScene:
         return {
             "scene_number": self.scene_number,
             "name": self.name,
+            "scene_type": self.scene_type,
             "location": self.location,
             "time_period": self.time_period,
             "time_of_day": self.time_of_day,
             "weather": self.weather,
             "atmosphere": self.atmosphere,
+            "environment_elements": self.environment_elements,
+            "spatial_structure": self.spatial_structure,
+            "lighting_description": self.lighting_description,
+            "texture_quality": self.texture_quality,
+            "matched_props": self.matched_props,
             "description": self.description,
             "prompt": self.prompt,
+            "camera_angles": [a.to_dict() for a in self.camera_angles],
             "appearing_character_ids": self.appearing_character_ids,
             "source_text": self.source_text,
             "source_start_pos": self.source_start_pos,
@@ -493,13 +594,23 @@ class ExtractedScene:
         return cls(
             scene_number=data.get("scene_number", 0),
             name=data.get("name", ""),
+            scene_type=data.get("scene_type"),
             location=data.get("location"),
             time_period=data.get("time_period"),
             time_of_day=data.get("time_of_day"),
             weather=data.get("weather"),
             atmosphere=data.get("atmosphere"),
+            environment_elements=data.get("environment_elements"),
+            spatial_structure=data.get("spatial_structure"),
+            lighting_description=data.get("lighting_description"),
+            texture_quality=data.get("texture_quality"),
+            matched_props=data.get("matched_props", []),
             description=data.get("description"),
             prompt=data.get("prompt"),
+            camera_angles=[
+                SceneCameraAngle.from_dict(a) 
+                for a in data.get("camera_angles", [])
+            ],
             appearing_character_ids=data.get("appearing_character_ids", []),
             source_text=data.get("source_text"),
             source_start_pos=data.get("source_start_pos"),

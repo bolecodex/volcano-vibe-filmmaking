@@ -29,6 +29,7 @@ from agents.scene_shot_extractor_agent.models import (
     ExtractionState,
     ExtractionMetadata,
     SceneExtractionResult,
+    SceneCameraAngle,
 )
 from agents.scene_shot_extractor_agent.prompts import (
     SYSTEM_PROMPT,
@@ -183,15 +184,24 @@ class SceneShotExtractor:
         }
     
     def _get_style_context(self) -> str:
-        """获取风格上下文"""
+        """获取风格上下文（包含详细风格描述）"""
         anchor = self.state.style_anchor
-        if anchor and anchor.style_prompt:
-            context = f"风格: {anchor.base_style or '自定义风格'}\n"
-            context += f"提示词: {anchor.style_prompt}\n"
+        if anchor:
+            context = f"风格名称: {anchor.base_style or '自定义风格'}\n"
+            
+            # 优先使用详细风格描述
+            if anchor.style_description:
+                context += f"style_description: {anchor.style_description}\n"
+            elif anchor.style_prompt:
+                context += f"style_description: {anchor.style_prompt}\n"
+            
+            if anchor.style_prompt:
+                context += f"提示词: {anchor.style_prompt}\n"
             if anchor.negative_prompt:
                 context += f"负向提示词: {anchor.negative_prompt}\n"
             if anchor.lighting_style:
                 context += f"光影风格: {anchor.lighting_style}\n"
+            
             return context
         
         # 尝试从风格名称获取预设
@@ -790,16 +800,41 @@ class SceneShotExtractor:
                     )
                     shots.append(shot)
                 
+                # 处理多角度镜头数据
+                camera_angles = []
+                for angle_data in scene_data.get("camera_angles", []):
+                    camera_angles.append(SceneCameraAngle(
+                        angle_index=angle_data.get("angle_index", len(camera_angles)),
+                        angle_name=angle_data.get("angle_name", ""),
+                        shot_type=angle_data.get("shot_type", "wide"),
+                        camera_position=angle_data.get("camera_position"),
+                        camera_height=angle_data.get("camera_height"),
+                        focal_length=angle_data.get("focal_length"),
+                        shooting_distance=angle_data.get("shooting_distance"),
+                        depth_of_field=angle_data.get("depth_of_field"),
+                        focus_point=angle_data.get("focus_point"),
+                        camera_angle_sentence=angle_data.get("camera_angle_sentence"),
+                        composition_description=angle_data.get("composition_description"),
+                        prompt=angle_data.get("prompt"),
+                    ))
+                
                 scene = ExtractedScene(
                     scene_number=scene_data.get("scene_number", len(self.state.scenes) + 1),
                     name=scene_data.get("name", f"场景 {len(self.state.scenes) + 1}"),
+                    scene_type=scene_data.get("scene_type"),
                     location=scene_data.get("location"),
                     time_period=scene_data.get("time_period"),
                     time_of_day=scene_data.get("time_of_day"),
                     weather=scene_data.get("weather"),
                     atmosphere=scene_data.get("atmosphere"),
+                    environment_elements=scene_data.get("environment_elements"),
+                    spatial_structure=scene_data.get("spatial_structure"),
+                    lighting_description=scene_data.get("lighting_description"),
+                    texture_quality=scene_data.get("texture_quality"),
+                    matched_props=scene_data.get("matched_props", []),
                     description=scene_data.get("description"),
                     prompt=scene_data.get("prompt"),
+                    camera_angles=camera_angles,
                     appearing_character_ids=scene_data.get("appearing_character_ids", []),
                     shots=shots,
                 )

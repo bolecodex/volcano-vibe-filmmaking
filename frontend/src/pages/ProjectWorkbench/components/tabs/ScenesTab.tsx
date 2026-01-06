@@ -15,10 +15,11 @@ import {
   History,
 } from 'lucide-react';
 import { api } from '@/services/api';
-import type { SceneWithImages, SceneAngleImage } from '@/types/novelAnalyzer';
+import type { SceneWithImages } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
-import SceneAnglePreviewModal from '@/components/SceneAnglePreviewModal';
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
+import SceneAngleThumbnails, { type CameraAngleItem } from '@/components/SceneAngleThumbnails';
+import ImageLightbox from '@/components/ImageLightbox';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -77,15 +78,19 @@ export default function ScenesTab({
   const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
   const [modalMessage, setModalMessage] = useState('');
 
-  // 多角度预览弹窗状态
-  const [showAnglePreview, setShowAnglePreview] = useState(false);
-  const [previewScene, setPreviewScene] = useState<SceneWithImages | null>(null);
-  const [angleImages, setAngleImages] = useState<SceneAngleImage[]>([]);
-  const [loadingAngleImages, setLoadingAngleImages] = useState(false);
+  // 图片放大弹窗状态
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [showLightbox, setShowLightbox] = useState(false);
   
   // 历史弹窗状态
   const [showHistory, setShowHistory] = useState(false);
   const [selectedScene, setSelectedScene] = useState<{ id: number; name: string } | null>(null);
+
+  // 多角度视图状态
+  // 记录每个场景当前选中的角度索引（-1 表示主图）
+  const [selectedAngleByScene, setSelectedAngleByScene] = useState<Record<number, number>>({});
+  // 正在生成角度图片的 ID 集合
+  const [generatingAngleIds, setGeneratingAngleIds] = useState<Set<number>>(new Set());
 
   // 点击外部关闭下拉菜单
   useEffect(() => {
@@ -161,98 +166,125 @@ export default function ScenesTab({
     [analysisId, generatingIds, setScenes, scenes]
   );
 
-  // 轮询刷新角度图片的引用
-  const angleRefreshIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  // 生成单个角度图片
+  const handleGenerateAngleImage = useCallback(
+    async (sceneId: number, angleId: number) => {
+      if (!analysisId || generatingAngleIds.has(angleId)) return;
 
-  // 清理轮询
-  const clearAngleRefresh = useCallback(() => {
-    if (angleRefreshIntervalRef.current) {
-      clearInterval(angleRefreshIntervalRef.current);
-      angleRefreshIntervalRef.current = null;
+      setGeneratingAngleIds((prev) => new Set(prev).add(angleId));
+
+      try {
+        const response = await api.generateSceneAngleImage(sceneId, angleId, analysisId, {
+          strength: 0.4, // 使用主图作为参考
+        });
+
+        if (response.success) {
+          console.log('✅ 角度图片生成任务已创建:', response.task_id);
+          // 任务是异步的，需要等待完成后刷新
+          // 这里设置一个简单的轮询来检查状态
+          setTimeout(() => {
+            onRefresh();
+            setGeneratingAngleIds((prev) => {
+              const next = new Set(prev);
+              next.delete(angleId);
+              return next;
+            });
+          }, 30000); // 30秒后刷新（实际应该监听任务完成事件）
+        } else {
+          console.error('生成角度图片失败:', response.message);
+          setGeneratingAngleIds((prev) => {
+            const next = new Set(prev);
+            next.delete(angleId);
+            return next;
+          });
+        }
+      } catch (err) {
+        console.error('生成角度图片失败:', err);
+        setGeneratingAngleIds((prev) => {
+          const next = new Set(prev);
+          next.delete(angleId);
+          return next;
+        });
+      }
+    },
+    [analysisId, generatingAngleIds, onRefresh]
+  );
+
+  // 切换场景的角度选择
+  const handleSelectAngle = useCallback((sceneId: number, angleIndex: number) => {
+    setSelectedAngleByScene((prev) => ({
+      ...prev,
+      [sceneId]: angleIndex,
+    }));
+  }, []);
+
+  // 点击图片放大查看
+  const handleImageClick = useCallback((imageUrl: string | null) => {
+    if (imageUrl) {
+      setLightboxImage(imageUrl);
+      setShowLightbox(true);
     }
   }, []);
 
-  // 点击图片查看多角度预览
-  const handleImageClick = useCallback(
-    async (scene: SceneWithImages) => {
-      console.log('🖼️ 点击场景图片:', scene.id, (scene as any).name || scene.elementCtx?.name);
+  // 智能生成图片（根据当前选中的角度）
+  const handleSmartGenerate = useCallback(
+    async (sceneId: number, selectedAngle: number, cameraAngles: CameraAngleItem[], mainImageUrl: string | null) => {
+      if (!analysisId) return;
 
-      if (!analysisId) {
-        console.error('❌ analysisId 为空');
+      // 如果选中的是主图（-1），生成主图
+      if (selectedAngle === -1) {
+        handleGenerateImage(sceneId);
         return;
       }
 
-      console.log('📋 analysisId:', analysisId);
-      setPreviewScene(scene);
-      setShowAnglePreview(true);
-      setLoadingAngleImages(true);
+      // 找到选中的角度数据
+      const angle = cameraAngles.find((a) => a.angle_index === selectedAngle);
+      if (!angle) {
+        console.error('未找到角度数据');
+        return;
+      }
 
-      // 清理之前的轮询
-      clearAngleRefresh();
-
-      const fetchAngleImages = async () => {
+      // 如果没有主图，先生成主图，再生成角度图
+      if (!mainImageUrl) {
+        console.log('📷 没有主图，先生成主图...');
+        setGeneratingIds((prev) => new Set(prev).add(sceneId));
+        
         try {
-          const response = await api.getSceneAngleImages(analysisId, scene.id);
-          console.log('📥 API响应:', response);
+          // 获取场景的 prompt
+          const scene = scenes.find((s) => s.id === sceneId);
+          const scenePrompt = (scene as any)?.prompt || scene?.elementCtx?.prompt || '';
 
-          if (response.success && response.images) {
-            setAngleImages(response.images);
+          const response = await api.generateSceneImage(analysisId, sceneId, {
+            prompt: scenePrompt || 'Scene background, high quality, detailed, cinematic lighting',
+            size: '2K',
+            aspect_ratio: '16:9',
+          });
 
-            // 如果已经有5张图片（主图+4个角度图），停止轮询
-            if (response.images.length >= 5) {
-              console.log('✅ 所有角度图片已加载完成');
-              clearAngleRefresh();
-            }
-            return response.images.length;
-          } else {
-            // 如果没有多角度图片，尝试用场景主图作为左视图（兼容旧数据）
-            const imagePath = (scene as any).image_path;
-            const imageUrl = (scene as any).image_url;
-            const currentImage = scene.images?.find((img) => img.is_current);
-            const mainImageUrl = imagePath || imageUrl || currentImage?.path || currentImage?.url;
-
-            if (mainImageUrl) {
-              setAngleImages([{
-                angle: 'left_view',  // 使用 left_view 作为默认视角
-                url: mainImageUrl,
-                path: imagePath || currentImage?.path || null,
-              }]);
-            } else {
-              setAngleImages([]);
-            }
-            return 1;
+          if (response.success) {
+            console.log('✅ 主图生成成功，继续生成角度图...');
+            // 刷新后再生成角度图
+            onRefresh();
+            // 等待一小段时间后生成角度图
+            setTimeout(() => {
+              handleGenerateAngleImage(sceneId, angle.id);
+            }, 2000);
           }
         } catch (err) {
-          console.error('❌ 获取多角度图片失败:', err);
-          return 0;
+          console.error('生成主图失败:', err);
+        } finally {
+          setGeneratingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(sceneId);
+            return next;
+          });
         }
-      };
-
-      // 首次加载
-      const initialCount = await fetchAngleImages();
-      setLoadingAngleImages(false);
-
-      // 如果图片不足5张，启动轮询刷新（每3秒刷新一次，最多刷新60秒）
-      if (initialCount < 5) {
-        let pollCount = 0;
-        const maxPolls = 20; // 最多轮询20次（60秒）
-
-        angleRefreshIntervalRef.current = setInterval(async () => {
-          pollCount++;
-          console.log(`🔄 轮询刷新角度图片 (${pollCount}/${maxPolls})...`);
-
-          const count = await fetchAngleImages();
-
-          if (count >= 5 || pollCount >= maxPolls) {
-            clearAngleRefresh();
-            if (pollCount >= maxPolls) {
-              console.log('⏰ 轮询超时，停止刷新');
-            }
-          }
-        }, 3000);
+        return;
       }
+
+      // 有主图，直接生成角度图
+      handleGenerateAngleImage(sceneId, angle.id);
     },
-    [analysisId, clearAngleRefresh]
+    [analysisId, handleGenerateImage, handleGenerateAngleImage, scenes, onRefresh]
   );
 
   // 批量生成
@@ -472,18 +504,58 @@ export default function ScenesTab({
             const finalThumbUrl = thumbUrlDirect || (currentImage as any)?.thumbnail_url || convertToStaticPath(imagePath) || imageUrlDirect;
             const finalFullUrl = imageUrlDirect || convertToStaticPath(imagePath) || currentImage?.url || convertToStaticPath(currentImage?.path);
 
-            const imageUrl = finalThumbUrl || finalFullUrl;
+            const mainImageUrl = finalThumbUrl || finalFullUrl;
             const isGenerating = generatingIds.has(scene.id);
+            
+            // 获取多角度镜头数据
+            const cameraAngles: CameraAngleItem[] = ((scene as any).camera_angles || []).map((a: any) => ({
+              id: a.id,
+              angle_index: a.angle_index,
+              angle_name: a.angle_name,
+              shot_type: a.shot_type,
+              prompt: a.prompt,
+              image_url: a.image_url,
+            }));
+            
+            // 当前选中的角度索引（-1 表示主图）
+            const selectedAngle = selectedAngleByScene[scene.id] ?? -1;
+            
+            // 根据选中的角度确定显示的图片
+            // 如果选中了角度但角度没有图片，显示"待生成"而不是主图
+            let displayImageUrl: string | null = null;
+            if (selectedAngle === -1) {
+              // 选中主图
+              displayImageUrl = mainImageUrl;
+            } else {
+              // 选中角度图
+              const selectedAngleData = cameraAngles.find(a => a.angle_index === selectedAngle);
+              if (selectedAngleData?.image_url) {
+                displayImageUrl = convertToStaticPath(selectedAngleData.image_url);
+              }
+              // 如果角度没有图片，displayImageUrl 保持 null，显示待生成
+            }
+            
+            const imageUrl = displayImageUrl;
+
+            // 判断当前选中的是主图还是角度图，是否有图片
+            const isAngleSelected = selectedAngle >= 0;
+            const hasCurrentImage = !!imageUrl;
+            const isAngleGenerating = isAngleSelected && cameraAngles.find(a => a.angle_index === selectedAngle)?.id 
+              ? generatingAngleIds.has(cameraAngles.find(a => a.angle_index === selectedAngle)!.id)
+              : false;
+            const isAnyGenerating = isGenerating || isAngleGenerating;
 
             return (
               <motion.div
                 key={scene.id}
                 variants={cardVariants}
                 whileHover={{ y: -4 }}
-                className="group cursor-pointer"
-                onClick={() => imageUrl && handleImageClick(scene)}
+                className="group"
               >
-                <div className="relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-purple-500/30 transition-all">
+                <div 
+                  className="relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-purple-500/30 transition-all cursor-pointer"
+                  onClick={() => imageUrl && handleImageClick(imageUrl)}
+                >
                   {/* 图片 */}
                   {imageUrl ? (
                     <img
@@ -494,13 +566,15 @@ export default function ScenesTab({
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                       <ImageIcon size={32} className="text-white/10 mb-2" />
-                      <span className="text-white/20 text-xs">待生成</span>
+                      <span className="text-white/20 text-xs">
+                        {isAngleSelected ? `${cameraAngles.find(a => a.angle_index === selectedAngle)?.angle_name || '角度'} 待生成` : '主图待生成'}
+                      </span>
                     </div>
                   )}
 
                   {/* 生成中覆盖层 - 居中显示 */}
                   <AnimatePresence>
-                    {isGenerating && (
+                    {isAnyGenerating && (
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -535,16 +609,16 @@ export default function ScenesTab({
                         whileTap={{ scale: 0.9 }}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleGenerateImage(scene.id);
+                          handleSmartGenerate(scene.id, selectedAngle, cameraAngles, mainImageUrl);
                         }}
-                        disabled={isGenerating}
+                        disabled={isAnyGenerating}
                         className="flex-1 py-1.5 bg-purple-500/80 hover:bg-purple-500 text-white text-xs rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
                         <Sparkles size={12} />
-                        生成
+                        {isAngleSelected ? '生成角度' : '生成主图'}
                       </motion.button>
                       {/* 查看历史按钮 */}
-                      {imageUrl && (
+                      {mainImageUrl && (
                         <motion.button
                           whileHover={{ scale: 1.1 }}
                           whileTap={{ scale: 0.9 }}
@@ -561,18 +635,21 @@ export default function ScenesTab({
                     </div>
                   </div>
 
-                  {/* 风格标签 */}
-                  {style && (
-                    <div className="absolute top-2 right-2">
-                      <span className="px-2 py-0.5 bg-black/60 backdrop-blur-sm text-[10px] text-white/70 rounded">
-                        {style}
-                      </span>
-                    </div>
-                  )}
                 </div>
 
+                {/* 多角度缩略图 - 始终显示 */}
+                <SceneAngleThumbnails
+                  mainImageUrl={mainImageUrl}
+                  cameraAngles={cameraAngles}
+                  selectedIndex={selectedAngle}
+                  onSelect={(index) => handleSelectAngle(scene.id, index)}
+                  onGenerateAngle={(angleId) => handleGenerateAngleImage(scene.id, angleId)}
+                  generatingAngleIds={generatingAngleIds}
+                  disabled={isGenerating}
+                />
+
                 {/* 场景信息 */}
-                <div className="mt-3">
+                <div className="mt-2">
                   <h3 className="text-sm font-medium text-white truncate group-hover:text-purple-300 transition-colors">
                     {name}
                   </h3>
@@ -607,22 +684,13 @@ export default function ScenesTab({
         onClose={() => setShowModal(false)}
       />
 
-      {/* 多角度预览弹窗 */}
-      <SceneAnglePreviewModal
-        isOpen={showAnglePreview}
+      {/* 图片放大弹窗 */}
+      <ImageLightbox
+        isOpen={showLightbox}
+        imageUrl={lightboxImage}
         onClose={() => {
-          clearAngleRefresh();  // 清理轮询
-          setShowAnglePreview(false);
-          setPreviewScene(null);
-          setAngleImages([]);
-        }}
-        sceneName={(previewScene as any)?.name || previewScene?.elementCtx?.name || '场景预览'}
-        sceneId={previewScene?.id}
-        analysisId={analysisId || undefined}
-        images={angleImages}
-        loadingAngleImages={loadingAngleImages}
-        onAnglesGenerated={(newImages) => {
-          setAngleImages(newImages);
+          setShowLightbox(false);
+          setLightboxImage(null);
         }}
       />
 

@@ -22,6 +22,7 @@ from backend.models.project_db import (
     Character,
     Prop,
     Scene,
+    SceneCameraAngle,
     Shot,
     ShotCharacter,
     ShotProp,

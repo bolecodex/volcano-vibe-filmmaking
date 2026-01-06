@@ -55,6 +55,7 @@ from agents.scene_shot_extractor_agent.models import (
     PropInfo,
     ExtractedScene,
     ExtractedShot,
+    SceneCameraAngle,
 )
 
 
@@ -513,9 +514,9 @@ def _load_characters_from_db(db_id: int) -> List[CharacterInfo]:
 
 
 def _load_style_from_db(db_id: int) -> Optional[StyleAnchorInfo]:
-    """从数据库加载项目风格设定"""
+    """从数据库加载项目风格设定（包含详细描述）"""
     try:
-        from backend.models.project_db import StyleAnchor, get_project_database
+        from backend.models.project_db import StyleAnchor, StyleTemplate, get_project_database
         
         db = get_project_database()
         session = db.get_session()
@@ -526,9 +527,28 @@ def _load_style_from_db(db_id: int) -> Optional[StyleAnchorInfo]:
             ).first()
             
             if anchor:
+                # 获取详细风格描述
+                style_description = ""
+                
+                # 优先从关联的 StyleTemplate 获取详细描述
+                if anchor.template_id:
+                    template = session.query(StyleTemplate).filter(
+                        StyleTemplate.id == anchor.template_id
+                    ).first()
+                    if template and template.description:
+                        style_description = template.description
+                
+                # 如果没有模板描述，尝试用 art_style 或构建默认描述
+                if not style_description:
+                    if anchor.art_style:
+                        style_description = anchor.art_style
+                    elif anchor.base_style:
+                        style_description = f"{anchor.base_style}风格"
+                
                 return StyleAnchorInfo(
                     base_style=anchor.base_style or "",
                     style_prompt=anchor.style_prompt or "",
+                    style_description=style_description,  # 添加详细风格描述
                     negative_prompt=anchor.negative_prompt or "",
                     lighting_style=anchor.lighting_style or "",
                     color_palette=anchor.color_palette,
@@ -604,10 +624,11 @@ def _load_props_from_db(db_id: int) -> List[PropInfo]:
 
 
 def _save_scene(scene: ExtractedScene) -> Dict[str, Any]:
-    """保存单个场景"""
+    """保存单个场景（包括多角度镜头数据）"""
     try:
-        from backend.db_tools.scene_tools import create_scene
+        from backend.db_tools.scene_tools import create_scene, batch_create_scene_camera_angles
         import re
+        import json
         
         result = create_scene.invoke({
             "name": scene.name,
@@ -624,7 +645,33 @@ def _save_scene(scene: ExtractedScene) -> Dict[str, Any]:
         if "创建成功" in result:
             id_match = re.search(r'ID:\s*(\d+)', result)
             if id_match:
-                return {"success": True, "scene_id": int(id_match.group(1))}
+                scene_id = int(id_match.group(1))
+                
+                # 保存多角度镜头数据
+                if scene.camera_angles:
+                    angles_data = [
+                        {
+                            "angle_index": angle.angle_index,
+                            "angle_name": angle.angle_name,
+                            "shot_type": angle.shot_type,
+                            "camera_position": angle.camera_position,
+                            "camera_height": angle.camera_height,
+                            "focal_length": angle.focal_length,
+                            "shooting_distance": angle.shooting_distance,
+                            "depth_of_field": angle.depth_of_field,
+                            "focus_point": angle.focus_point,
+                            "camera_angle_sentence": angle.camera_angle_sentence,
+                            "composition_description": angle.composition_description,
+                            "prompt": angle.prompt,
+                        }
+                        for angle in scene.camera_angles
+                    ]
+                    batch_create_scene_camera_angles.invoke({
+                        "scene_id": scene_id,
+                        "angles_json": json.dumps(angles_data, ensure_ascii=False),
+                    })
+                
+                return {"success": True, "scene_id": scene_id}
             return {"success": True, "scene_id": None}
         
         # 创建失败，返回错误信息

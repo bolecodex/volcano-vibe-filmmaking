@@ -214,19 +214,32 @@ export default function ProjectWorkbenchPage() {
       const response = await api.getProjectStyle(id);
       if (response.success && response.data) {
         const styleInfo = response.data;
-        // API 返回的字段：base_style, template_name, style_prompt, art_style 等
-        setStyleData((prev) => ({
-          ...prev,
-          style: {
-            base_style: styleInfo.base_style || styleInfo.art_style,
-            matched_style_name: styleInfo.template_name || styleInfo.base_style,
-            matched_style_description: styleInfo.art_style,
-            style_keywords: styleInfo.color_palette,
-            detailed_prompt: styleInfo.style_prompt,
-            detailed_description: styleInfo.art_style,
-          },
-        }));
-        updateTabStatus('style', 'completed');
+        // 只有当确实有风格数据时才设置（检查关键字段是否有值）
+        const hasStyleData = !!(
+          styleInfo.base_style || 
+          styleInfo.art_style || 
+          styleInfo.style_prompt ||
+          styleInfo.template_name
+        );
+        
+        if (hasStyleData) {
+          // API 返回的字段：base_style, template_name, template_preview_image, style_prompt, art_style 等
+          setStyleData((prev) => ({
+            ...prev,
+            style: {
+              base_style: styleInfo.base_style || styleInfo.art_style,
+              matched_style_name: styleInfo.template_name || styleInfo.base_style,
+              matched_style_description: styleInfo.art_style,
+              matched_style_image: styleInfo.template_preview_image,  // 模板预览图
+              preview_image_path: styleInfo.template_preview_image,   // 兼容字段
+              style_keywords: styleInfo.color_palette,
+              detailed_prompt: styleInfo.style_prompt,
+              detailed_description: styleInfo.art_style,
+            },
+          }));
+          updateTabStatus('style', 'completed');
+        }
+        // 如果没有数据，保持 tab 状态为 pending，不设置 styleData.style
       }
     } catch (err) {
       console.error('加载风格数据失败:', err);
@@ -338,6 +351,8 @@ export default function ProjectWorkbenchPage() {
             is_current: true,
             created_at: s.created_at,
           }] : [],
+          // 多角度镜头数据
+          camera_angles: s.camera_angles || [],
         }));
         setScenes(sceneData);
         

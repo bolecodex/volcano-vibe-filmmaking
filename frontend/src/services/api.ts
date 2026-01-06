@@ -92,6 +92,10 @@ import type {
   AssetTaskStatusResponse,
   BatchProgressResponse,
   AssetWorkerStatusResponse,
+  SceneCameraAnglesResponse,
+  CameraAngleRequest,
+  BatchCameraAnglesRequest,
+  OperationResponse,
   EntityImageHistoryResponse,
   SetCurrentAssetResponse,
 } from '@/types/novelAnalyzer';
@@ -312,6 +316,89 @@ class ApiService {
    */
   async getProjectStoryboard(projectId: string): Promise<StoryboardListResponse> {
     const { data } = await this.client.get<StoryboardListResponse>(`/projects/${projectId}/storyboard`);
+    return data;
+  }
+
+  // ========== 场景多角度镜头 API ==========
+
+  /**
+   * 获取场景的所有镜头角度
+   * @param sceneId 场景 ID
+   */
+  async getSceneCameraAngles(sceneId: number): Promise<SceneCameraAnglesResponse> {
+    const { data } = await this.client.get<SceneCameraAnglesResponse>(`/projects/scenes/${sceneId}/camera-angles`);
+    return data;
+  }
+
+  /**
+   * 为场景创建一个镜头角度
+   * @param sceneId 场景 ID
+   * @param request 角度信息
+   */
+  async createCameraAngle(sceneId: number, request: CameraAngleRequest): Promise<OperationResponse> {
+    const { data } = await this.client.post<OperationResponse>(`/projects/scenes/${sceneId}/camera-angles`, request);
+    return data;
+  }
+
+  /**
+   * 批量创建场景的多角度镜头
+   * @param sceneId 场景 ID
+   * @param request 角度列表
+   */
+  async batchCreateCameraAngles(sceneId: number, request: BatchCameraAnglesRequest): Promise<OperationResponse> {
+    const { data } = await this.client.post<OperationResponse>(`/projects/scenes/${sceneId}/camera-angles/batch`, request);
+    return data;
+  }
+
+  /**
+   * 更新镜头角度
+   * @param angleId 角度 ID
+   * @param request 更新内容
+   */
+  async updateCameraAngle(angleId: number, request: Partial<CameraAngleRequest & { image_url?: string }>): Promise<OperationResponse> {
+    const { data } = await this.client.put<OperationResponse>(`/projects/camera-angles/${angleId}`, request);
+    return data;
+  }
+
+  /**
+   * 删除镜头角度
+   * @param angleId 角度 ID
+   */
+  async deleteCameraAngle(angleId: number): Promise<OperationResponse> {
+    const { data } = await this.client.delete<OperationResponse>(`/projects/camera-angles/${angleId}`);
+    return data;
+  }
+
+  /**
+   * 生成单个角度的场景图片（使用主图作为参考）
+   * @param sceneId 场景 ID
+   * @param angleId 角度 ID
+   * @param analysisId 项目 UUID
+   * @param options 生成选项
+   */
+  async generateSceneAngleImage(
+    sceneId: number,
+    angleId: number,
+    analysisId: string,
+    options: {
+      model?: string;
+      size?: string;
+      aspect_ratio?: string;
+      strength?: number;
+    } = {}
+  ): Promise<{ success: boolean; message: string; task_id?: string }> {
+    const { data } = await this.client.post(
+      `/assets/images/scene/${sceneId}/angle/${angleId}`,
+      {
+        model: options.model || 'seedream-4.5',
+        size: options.size || '2K',
+        aspect_ratio: options.aspect_ratio || '16:9',
+        strength: options.strength || 0.4,
+      },
+      {
+        params: { analysis_id: analysisId },
+      }
+    );
     return data;
   }
 

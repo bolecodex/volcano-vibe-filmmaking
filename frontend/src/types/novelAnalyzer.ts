@@ -1812,6 +1812,9 @@ export interface ProjectDetail {
  */
 export interface ProjectStyleData {
   id?: number;
+  template_id?: number;
+  template_name?: string;
+  template_preview_image?: string;  // 关联模板的预览图
   base_style?: string;
   art_style?: string;
   style_prompt?: string;
@@ -1913,6 +1916,76 @@ export interface ProjectSceneItem {
   image_path?: string;
   shot_count?: number;
   created_at?: string;
+  // 多角度镜头
+  camera_angles?: SceneCameraAngle[];
+}
+
+/**
+ * 通用操作响应
+ */
+export interface OperationResponse {
+  success: boolean;
+  message: string;
+  scene_id?: number;
+}
+
+/**
+ * 场景镜头角度
+ */
+export interface SceneCameraAngle {
+  id: number;
+  scene_id: number;
+  angle_index: number;
+  angle_name: string;
+  shot_type?: string;
+  camera_position?: string;
+  camera_height?: string;
+  focal_length?: string;
+  shooting_distance?: string;
+  depth_of_field?: string;
+  focus_point?: string;
+  camera_angle_sentence?: string;
+  composition_description?: string;
+  prompt?: string;
+  image_url?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/**
+ * 场景镜头角度列表响应
+ */
+export interface SceneCameraAnglesResponse {
+  success: boolean;
+  message: string;
+  scene_id: number;
+  count: number;
+  camera_angles: SceneCameraAngle[];
+}
+
+/**
+ * 创建/更新镜头角度请求
+ */
+export interface CameraAngleRequest {
+  angle_index: number;
+  angle_name: string;
+  shot_type?: string;
+  camera_position?: string;
+  camera_height?: string;
+  focal_length?: string;
+  shooting_distance?: string;
+  depth_of_field?: string;
+  focus_point?: string;
+  camera_angle_sentence?: string;
+  composition_description?: string;
+  prompt?: string;
+}
+
+/**
+ * 批量创建镜头角度请求
+ */
+export interface BatchCameraAnglesRequest {
+  angles: CameraAngleRequest[];
 }
 
 /**
