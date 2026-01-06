@@ -2,8 +2,10 @@
  * BatchGenerateModal - 批量生成进度弹窗
  * 
  * 用于显示批量生成任务的提交状态
+ * 使用 Portal 渲染到 body，确保弹窗居中显示
  */
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, CheckCircle, XCircle } from 'lucide-react';
 
@@ -32,7 +34,8 @@ export default function BatchGenerateModal({
     }
   }, [status, onClose]);
 
-  return (
+  // 使用 Portal 渲染到 body，避免被父容器的 transform 影响定位
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <>
@@ -41,7 +44,7 @@ export default function BatchGenerateModal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999]"
             onClick={status !== 'submitting' ? onClose : undefined}
           />
 
@@ -51,7 +54,7 @@ export default function BatchGenerateModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
             transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999]"
           >
             <div className="w-[280px] bg-[#1a1a1f] border border-white/[0.08] rounded-2xl shadow-2xl shadow-black/50 overflow-hidden">
               {/* 顶部渐变装饰 */}
@@ -119,7 +122,8 @@ export default function BatchGenerateModal({
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 

@@ -22,6 +22,8 @@ LLM 模型配置模块
 """
 
 import os
+import json
+from pathlib import Path
 from typing import Optional, Literal, Any, Dict, List
 from dataclasses import dataclass, field
 from contextlib import contextmanager
@@ -29,6 +31,9 @@ from dotenv import load_dotenv
 
 # 加载环境变量
 load_dotenv()
+
+# 配置文件路径
+_CONFIG_FILE_PATH = Path(__file__).parent.parent.parent / "data" / "llm_config.json"
 
 
 # ============================================================================
@@ -200,27 +205,79 @@ class LLMConfig:
 _default_config: Optional[LLMConfig] = None
 
 
+def _load_config_from_file() -> Optional[Dict[str, Any]]:
+    """从 JSON 文件加载配置"""
+    try:
+        if _CONFIG_FILE_PATH.exists():
+            with open(_CONFIG_FILE_PATH, 'r', encoding='utf-8') as f:
+                return json.load(f)
+    except Exception as e:
+        print(f"[LLMConfig] 加载配置文件失败: {e}")
+    return None
+
+
+def _save_config_to_file(config: "LLMConfig", available_models: Optional[List[str]] = None) -> bool:
+    """保存配置到 JSON 文件"""
+    try:
+        # 确保目录存在
+        _CONFIG_FILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        
+        # 构建配置数据
+        config_data = {
+            "base_url": config.base_url or UNIFIED_BASE_URL,
+            "api_key": config.api_key or UNIFIED_API_KEY,
+            "current_model": config.get_model_name(),
+            "available_models": available_models or AVAILABLE_MODELS,
+        }
+        
+        with open(_CONFIG_FILE_PATH, 'w', encoding='utf-8') as f:
+            json.dump(config_data, f, indent=2, ensure_ascii=False)
+        return True
+    except Exception as e:
+        print(f"[LLMConfig] 保存配置文件失败: {e}")
+        return False
+
+
 def get_llm_config() -> LLMConfig:
     """
     获取全局 LLM 配置
     
-    如果未设置，自动创建默认配置
+    优先从 JSON 配置文件加载，如果不存在则使用默认配置
     """
     global _default_config
     if _default_config is None:
-        _default_config = LLMConfig.from_env()
+        # 尝试从文件加载
+        file_config = _load_config_from_file()
+        if file_config:
+            _default_config = LLMConfig(
+                provider="custom",
+                model=file_config.get("current_model", DEFAULT_MODEL),
+                base_url=file_config.get("base_url", UNIFIED_BASE_URL),
+                api_key=file_config.get("api_key", UNIFIED_API_KEY),
+            )
+        else:
+            _default_config = LLMConfig.from_env()
     return _default_config
 
 
-def set_llm_config(config: LLMConfig) -> None:
+def set_llm_config(
+    config: LLMConfig, 
+    save_to_file: bool = True,
+    available_models: Optional[List[str]] = None
+) -> None:
     """
     设置全局 LLM 配置
     
     Args:
         config: LLMConfig 实例
+        save_to_file: 是否保存到配置文件（默认 True）
+        available_models: 可用模型列表（可选，用于保存到配置文件）
     """
     global _default_config
     _default_config = config
+    
+    if save_to_file:
+        _save_config_to_file(config, available_models)
 
 
 def configure_llm(

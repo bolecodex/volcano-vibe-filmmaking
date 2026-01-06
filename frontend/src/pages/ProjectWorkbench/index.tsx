@@ -13,23 +13,24 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
+  ArrowUp,
   Loader2,
-  RefreshCw,
   Palette,
   Users,
   MapPin,
   Film,
+  Package,
   Check,
   AlertCircle,
   Bot,
-  Send,
+  RotateCcw,
   X,
-  Minimize2,
   Maximize2,
+  Minimize2,
+  Play,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
-  ExecutionRecordDetail,
   NovelAnalysisResult,
   CharacterWithImages,
   SceneWithImages,
@@ -42,11 +43,12 @@ import StyleTab from './components/tabs/StyleTab';
 import CharactersTab from './components/tabs/CharactersTab';
 import ScenesTab from './components/tabs/ScenesTab';
 import StoryboardTab from './components/tabs/StoryboardTab';
+import PropsTab from './components/tabs/PropsTab';
 
 // ========== 类型定义 ==========
 
 // Tab 类型
-type TabType = 'style' | 'characters' | 'scenes' | 'storyboard';
+type TabType = 'style' | 'characters' | 'props' | 'scenes' | 'storyboard';
 
 // Tab 状态
 type TabStatus = 'pending' | 'running' | 'completed' | 'error';
@@ -92,6 +94,7 @@ interface StyleData {
 const TAB_CONFIG: TabConfig[] = [
   { id: 'style', label: '美术风格', icon: <Palette size={16} />, phase: 'phase1' },
   { id: 'characters', label: '角色列表', icon: <Users size={16} />, phase: 'phase2' },
+  { id: 'props', label: '道具列表', icon: <Package size={16} />, phase: 'phase2' },
   { id: 'scenes', label: '场景列表', icon: <MapPin size={16} />, phase: 'phase2' },
   { id: 'storyboard', label: '分镜头列表', icon: <Film size={16} />, phase: 'phase4' },
 ];
@@ -139,7 +142,7 @@ export default function ProjectWorkbenchPage() {
 
   // ========== Tab 状态 ==========
   // 从 URL 参数初始化 tab，如果无效则默认为 'style'
-  const validTabs: TabType[] = ['style', 'characters', 'scenes', 'storyboard'];
+  const validTabs: TabType[] = ['style', 'characters', 'props', 'scenes', 'storyboard'];
   const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'style';
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
 
@@ -155,6 +158,7 @@ export default function ProjectWorkbenchPage() {
   const [tabStatus, setTabStatus] = useState<Record<TabType, TabStatus>>({
     style: 'pending',
     characters: 'pending',
+    props: 'pending',
     scenes: 'pending',
     storyboard: 'pending',
   });
@@ -178,7 +182,10 @@ export default function ProjectWorkbenchPage() {
 
   // ========== Refs ==========
   const eventSourceRef = useRef<EventSource | null>(null);
+  const analysisAbortRef = useRef<AbortController | null>(null);
   const lastLoadedIdRef = useRef<string | null>(null);
+  const hasStartedAnalysis = useRef(false);
+  const tokenBufferRef = useRef<string>('');  // 用于累积 token 输出
 
   // ========== 添加日志 ==========
   const addLog = useCallback((message: string, level: string = 'info') => {
@@ -205,25 +212,77 @@ export default function ProjectWorkbenchPage() {
   // ========== 加载实体数据 ==========
   const loadEntities = useCallback(async (id: string) => {
     try {
-      const [entitiesResponse, storyboardResponse] = await Promise.all([
-        api.getEntitiesList(id),
-        api.getStoryboardList(id).catch(() => ({ success: false, data: { scenes: [] } })),
+      // 使用新的项目资源 API
+      const [charactersResponse, scenesResponse, storyboardResponse] = await Promise.all([
+        api.getProjectCharacters(id).catch(() => ({ success: false, data: [], total: 0 })),
+        api.getProjectScenes(id).catch(() => ({ success: false, data: [], total: 0 })),
+        api.getProjectStoryboard(id).catch(() => ({ success: false, data: { scenes: [] } })),
       ]);
 
-      if (entitiesResponse.success && entitiesResponse.data) {
-        setCharacters(entitiesResponse.data.characters || []);
-        setScenes(entitiesResponse.data.scenes || []);
+      // 处理角色数据 - API 返回 data 字段而不是 characters
+      if (charactersResponse.success && charactersResponse.data) {
+        // 转换为 CharacterWithImages 格式
+        const characterData = charactersResponse.data.map((c: any) => ({
+          id: c.id,
+          elementCtx: {
+            name: c.name,
+            gender: c.gender,
+            ageGroup: c.age,
+            prompt: c.prompt,
+          },
+          name: c.name,
+          gender: c.gender,
+          age_group: c.age,
+          prompt: c.prompt,
+          front_image_path: c.front_image_path,
+          front_image_url: c.front_image_url,
+          images: c.front_image_path || c.front_image_url ? [{
+            id: 1,
+            path: c.front_image_path || '',
+            url: c.front_image_url || '',
+            is_current: true,
+            created_at: c.created_at,
+          }] : [],
+        }));
+        setCharacters(characterData);
         
-        // 更新 Tab 状态
-        if (entitiesResponse.data.characters?.length > 0) {
+        if (characterData.length > 0) {
           updateTabStatus('characters', 'completed');
         }
-        if (entitiesResponse.data.scenes?.length > 0) {
+      }
+
+      // 处理场景数据 - API 返回 data 字段而不是 scenes
+      if (scenesResponse.success && scenesResponse.data) {
+        // 转换为 SceneWithImages 格式
+        const sceneData = scenesResponse.data.map((s: any) => ({
+          id: s.id,
+          elementCtx: {
+            name: s.name,
+            style: s.atmosphere,
+            prompt: s.prompt,
+          },
+          name: s.name,
+          style: s.atmosphere,
+          prompt: s.prompt,
+          image_path: s.image_path,
+          image_url: s.image_url,
+          images: s.image_path || s.image_url ? [{
+            id: 1,
+            path: s.image_path || '',
+            url: s.image_url || '',
+            is_current: true,
+            created_at: s.created_at,
+          }] : [],
+        }));
+        setScenes(sceneData);
+        
+        if (sceneData.length > 0) {
           updateTabStatus('scenes', 'completed');
         }
       }
 
-      if (storyboardResponse.success && storyboardResponse.data) {
+      // 处理分镜头数据
+      if (storyboardResponse.success && storyboardResponse.data?.scenes) {
         setStoryboardScenes(storyboardResponse.data.scenes || []);
         if (storyboardResponse.data.scenes?.length > 0) {
           updateTabStatus('storyboard', 'completed');
@@ -234,66 +293,171 @@ export default function ProjectWorkbenchPage() {
     }
   }, [updateTabStatus]);
 
-  // ========== 从检查点构建数据 ==========
-  const buildDataFromCheckpoint = useCallback((checkpointData: ExecutionRecordDetail) => {
-    const phaseResults = checkpointData.phase_results as Record<string, any> || {};
+  // ========== 启动流式分析 ==========
+  const startNovelAnalysis = useCallback((pid: string) => {
+    // 不再自动取消之前的请求，因为 StrictMode 会导致问题
+    // 如果需要取消，应该由用户明确触发
+    console.log('[ANALYSIS] Starting novel analysis for project:', pid);
+    setIsLiveMode(true);
+    setProgress(0);
+    setIsCompleted(false);
+    clearLogs();
+    updateTabStatus('style', 'running');
+    addLog('🚀 开始分析小说...', 'info');
 
-    // Phase 1: 风格和梗概 - 兼容两种数据结构
-    // 结构1: phase_results.phase1.phase1_highlight
-    // 结构2: phase_results.phase1_highlight (直接在 phase_results 下)
-    const phase1 = phaseResults.phase1 || {};
-    const highlightData = phase1.phase1_highlight || phaseResults.phase1_highlight || {};
-    const styleDataFromCheckpoint = phase1.phase1_style || phaseResults.phase1_style || {};
+    // 注意：不要在这里移除 autoAnalyze 参数，否则会触发 useEffect 重新执行并取消请求
+    // autoAnalyze 参数会在分析完成后的 onComplete 回调中移除
 
-    // 尝试从多个位置获取 synopsis
-    const synopsis = highlightData.analysis?.synopsis 
-      || highlightData.synopsis 
-      || phaseResults.synopsis
-      || (checkpointData as any).synopsis;
-    
-    const styleResult = styleDataFromCheckpoint.result 
-      || styleDataFromCheckpoint.style_prompt 
-      || styleDataFromCheckpoint
-      || {};
+    analysisAbortRef.current = api.runNovelAnalysisStream(pid, true, {
+      onPhaseStart: (phase, message) => {
+        console.log('[PHASE_START]', phase, message);
+        // 清空 token buffer，为新阶段做准备
+        tokenBufferRef.current = '';
+        addLog(`开始阶段: ${phase} - ${message}`, 'info');
+        setCurrentPhase(phase);
 
-    // 尝试从多个位置获取标题
-    const title = (checkpointData as any).story_title 
-      || synopsis?.title 
-      || highlightData.title
-      || (checkpointData as any).title;
+        if (phase === 'phase1') {
+          handleTabChange('style');
+          updateTabStatus('style', 'running');
+        } else if (phase === 'phase2') {
+          updateTabStatus('style', 'completed');
+          handleTabChange('characters');
+          updateTabStatus('characters', 'running');
+        } else if (phase === 'phase3') {
+          updateTabStatus('characters', 'completed');
+          handleTabChange('scenes');
+          updateTabStatus('scenes', 'running');
+        } else if (phase === 'phase4') {
+          updateTabStatus('scenes', 'completed');
+          handleTabChange('storyboard');
+          updateTabStatus('storyboard', 'running');
+        }
+      },
 
-    if (title) {
-      setStoryTitle(title);
-    }
+      onProgress: (phase, message, prog) => {
+        setProgress(prog);
+        setCurrentPhase(phase);
+        addLog(`[${phase}] ${message} (${prog}%)`, 'info');
+      },
 
-    if (synopsis || styleResult.base_style) {
-      setStyleData({
-        synopsis,
-        style: styleResult,
-      });
-      updateTabStatus('style', 'completed');
-    }
+      onLog: (message) => {
+        addLog(message, 'info');
 
-    // Phase 2: 实体 - 兼容两种数据结构
-    const phase2 = phaseResults.phase2 || {};
-    const entityData = phase2.phase2_entity || phaseResults.phase2_entity || phaseResults.phase2_entities || {};
-    const chars = entityData.characters || entityData.characters_json?.data || [];
-    const scns = entityData.scenes || entityData.scenes_json?.data || [];
+        // 解析日志中的标题
+        if (message.includes('项目名称:') || message.includes('识别到项目名称:')) {
+          const match = message.match(/项目名称[:：]\s*(.+)/);
+          if (match) {
+            setStoryTitle(match[1].trim());
+          }
+        }
+      },
 
-    if (chars.length > 0) {
-      updateTabStatus('characters', 'completed');
-    }
-    if (scns.length > 0) {
-      updateTabStatus('scenes', 'completed');
-    }
+      onPhaseComplete: (phase, result) => {
+        console.log('[PHASE_COMPLETE]', phase, result);
 
-    // Phase 4: 分镜
-    const phase4 = phaseResults.phase4 || {};
-    const storyboardData = phase4.phase4_storyboard || {};
-    if (storyboardData.success && storyboardData.storyboard) {
-      updateTabStatus('storyboard', 'completed');
-    }
-  }, [updateTabStatus]);
+        if (phase === 'summary') {
+          // 处理概要结果
+          const project = result.project || {};
+          const meta = result.meta || {};
+          if (project.name) {
+            setStoryTitle(project.name);
+          }
+          setStyleData((prev) => ({
+            ...prev,
+            synopsis: {
+              title: project.name,
+              summary: project.description,
+              genre: meta.genre,
+              themes: meta.themes,
+            },
+          }));
+          updateTabStatus('style', 'completed');
+        }
+
+        if (phase === 'entities') {
+          updateTabStatus('characters', 'completed');
+          updateTabStatus('props', 'completed');
+          updateTabStatus('scenes', 'completed');
+        }
+
+        if (phase === 'scenes') {
+          updateTabStatus('storyboard', 'completed');
+        }
+      },
+
+      onRefresh: (scope, message) => {
+        console.log('[REFRESH]', scope, message);
+        addLog(`📝 ${message}`, 'info');
+
+        // 根据 scope 刷新数据
+        if (scope === 'entities' && pid) {
+          loadEntities(pid);
+        }
+        if (scope === 'scenes' && pid) {
+          loadEntities(pid);
+        }
+      },
+
+      onToken: (token) => {
+        // 累积 token 到 buffer
+        tokenBufferRef.current += token;
+        
+        // 更新日志 - 追加或更新最后一条 token 日志
+        setLogs((prev) => {
+          const lastLog = prev[prev.length - 1];
+          
+          // 如果最后一条是 token 类型，直接更新它
+          if (lastLog && lastLog.level === 'token') {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              ...lastLog,
+              message: tokenBufferRef.current,
+            };
+            return updated;
+          }
+          
+          // 否则创建新的 token 日志
+          return [...prev, {
+            id: `token-${logIdCounter.current++}`,
+            message: tokenBufferRef.current,
+            level: 'token',
+            timestamp: new Date(),
+          }];
+        });
+      },
+
+      onComplete: (result) => {
+        console.log('[COMPLETE]', result);
+
+        setIsLiveMode(false);
+        setIsCompleted(true);
+        setProgress(100);
+
+        // 更新所有 Tab 状态
+        updateTabStatus('style', 'completed');
+        updateTabStatus('characters', 'completed');
+        updateTabStatus('props', 'completed');
+        updateTabStatus('scenes', 'completed');
+        updateTabStatus('storyboard', 'completed');
+
+        // 加载最终数据
+        if (pid) {
+          setAnalysisId(pid);
+          loadEntities(pid);
+          lastLoadedIdRef.current = pid;
+        }
+
+        addLog('✅ 分析完成!', 'success');
+      },
+
+      onError: (err) => {
+        console.error('[ERROR]', err);
+        setError(err);
+        setIsLiveMode(false);
+        addLog(`❌ 错误: ${err}`, 'error');
+      },
+    });
+  }, [addLog, clearLogs, handleTabChange, loadEntities, setSearchParams, updateTabStatus]);
 
   // ========== 订阅任务进度 ==========
   const subscribeToTask = useCallback((taskId: string) => {
@@ -421,6 +585,7 @@ export default function ProjectWorkbenchPage() {
         // 更新所有 Tab 状态
         updateTabStatus('style', 'completed');
         updateTabStatus('characters', 'completed');
+        updateTabStatus('props', 'completed');
         updateTabStatus('scenes', 'completed');
         updateTabStatus('storyboard', 'completed');
 
@@ -452,7 +617,16 @@ export default function ProjectWorkbenchPage() {
     eventSourceRef.current = eventSource;
   }, [addLog, loadEntities, navigate, projectId, updateTabStatus]);
 
-  // ========== 初始化 ==========
+  // ========== 手动启动分析 ==========
+  const handleStartAnalysis = useCallback(() => {
+    if (projectId && !isLiveMode) {
+      console.log('[MANUAL] Starting analysis for project:', projectId);
+      hasStartedAnalysis.current = true;
+      startNovelAnalysis(projectId);
+    }
+  }, [projectId, isLiveMode, startNovelAnalysis]);
+
+  // ========== 初始化（加载数据）==========
   useEffect(() => {
     const initialize = async () => {
       // 避免重复加载
@@ -472,45 +646,24 @@ export default function ProjectWorkbenchPage() {
           return;
         }
 
-        // 如果有 projectId，加载检查点详情
+        // 如果有 projectId，加载项目信息
         if (projectId) {
-          console.log('[INIT] Loading checkpoint:', projectId);
-          const response = await api.getCheckpointDetail(projectId);
-
-          if (response.success && response.data) {
-            const checkpointData = response.data;
-            setAnalysisId(projectId);
-
-            // 构建数据
-            buildDataFromCheckpoint(checkpointData);
-
-            // 检查是否正在运行
-            const isRunning =
-              checkpointData.current_phase &&
-              checkpointData.current_phase !== 'completed' &&
-              checkpointData.current_phase !== 'failed';
-
-            if (isRunning) {
-              // 尝试获取运行中的任务
-              try {
-                const runningTask = await api.getRunningTask('novel_analysis');
-                if (runningTask.success && runningTask.task_id) {
-                  setIsLoading(false);
-                  subscribeToTask(runningTask.task_id);
-                  return;
-                }
-              } catch (e) {
-                console.log('[INIT] No running task found');
-              }
+          console.log('[INIT] Loading project:', projectId);
+          
+          // 尝试获取项目信息
+          try {
+            const projectResponse = await api.selectProject(projectId);
+            if (projectResponse.success) {
+              setAnalysisId(projectId);
             }
-
-            // 任务已完成，加载实体数据
-            setIsCompleted(checkpointData.is_completed);
-            await loadEntities(projectId);
-            lastLoadedIdRef.current = projectId;
-          } else {
-            setError(response.message || '加载失败');
+          } catch (e) {
+            console.log('[INIT] Project select failed');
           }
+
+          // 加载实体数据
+          setAnalysisId(projectId);
+          await loadEntities(projectId);
+          lastLoadedIdRef.current = projectId;
         }
       } catch (err) {
         console.error('[INIT] Error:', err);
@@ -527,7 +680,22 @@ export default function ProjectWorkbenchPage() {
         eventSourceRef.current.close();
       }
     };
-  }, [projectId, taskIdFromUrl, buildDataFromCheckpoint, subscribeToTask, loadEntities]);
+  }, [projectId, taskIdFromUrl, subscribeToTask, loadEntities]);
+
+  // ========== 组件卸载时取消分析请求 ==========
+  // 注意：在开发模式下 React StrictMode 会双重挂载组件
+  // 为避免请求被意外取消，我们延迟 abort 操作
+  useEffect(() => {
+    return () => {
+      // 延迟取消请求，避免 StrictMode 的双重挂载问题
+      const abortRef = analysisAbortRef.current;
+      setTimeout(() => {
+        if (abortRef) {
+          abortRef.abort();
+        }
+      }, 200);
+    };
+  }, []);
 
   // ========== 刷新数据 ==========
   const handleRefresh = useCallback(async () => {
@@ -623,17 +791,17 @@ export default function ProjectWorkbenchPage() {
 
       {/* 左侧主内容区 */}
       <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
-        isChatCollapsed ? 'mr-0' : 'mr-[420px]'
+        isChatCollapsed ? 'mr-0' : 'mr-[400px]'
       }`}>
-      {/* 顶部导航栏 - 精简版，顶部留出空间避开 macOS 窗口控制按钮 */}
-      <header className="flex-shrink-0 relative z-10 pt-8 pb-1 px-4">
+      {/* 顶部导航栏 - 精简版，顶部留出空间避开 macOS 窗口控制按钮，支持拖动 */}
+      <header className="flex-shrink-0 relative z-10 pt-8 pb-1 px-4 window-drag-region">
         <div className="flex items-center gap-2">
           {/* 返回按钮 */}
           <motion.button
             onClick={() => navigate('/')}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            className="p-1 rounded text-white/40 hover:text-white transition-colors duration-200 cursor-pointer"
+            className="p-1 rounded text-white/40 hover:text-white transition-colors duration-200 cursor-pointer window-no-drag"
           >
             <ArrowLeft size={16} />
           </motion.button>
@@ -649,6 +817,24 @@ export default function ProjectWorkbenchPage() {
               <div className="w-1 h-1 rounded-full bg-violet-400 animate-pulse" />
               <span className="text-[9px] font-medium text-violet-300">{progress}%</span>
             </div>
+          )}
+
+          {/* 开始分析按钮 - 只在非分析模式下显示 */}
+          {!isLiveMode && projectId && (
+            <motion.button
+              onClick={handleStartAnalysis}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              className="ml-auto flex items-center gap-1.5 px-3 py-1.5 
+                       bg-gradient-to-r from-violet-500 to-fuchsia-500 
+                       hover:from-violet-400 hover:to-fuchsia-400
+                       text-white text-xs font-medium rounded-lg 
+                       shadow-lg shadow-violet-500/20 hover:shadow-violet-500/30
+                       transition-all cursor-pointer window-no-drag"
+            >
+              <Play size={12} />
+              <span>开始分析</span>
+            </motion.button>
           )}
         </div>
       </header>
@@ -723,6 +909,7 @@ export default function ProjectWorkbenchPage() {
               <StyleTab
                 styleData={styleData}
                 isLoading={tabStatus.style === 'running'}
+                projectId={projectId}
               />
             </motion.div>
           )}
@@ -741,6 +928,23 @@ export default function ProjectWorkbenchPage() {
                 characters={characters}
                 setCharacters={setCharacters}
                 isLoading={tabStatus.characters === 'running'}
+                onRefresh={handleRefresh}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'props' && (
+            <motion.div
+              key="props"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              transition={{ duration: 0.2 }}
+              className="h-full"
+            >
+              <PropsTab
+                analysisId={analysisId}
+                isLoading={tabStatus.props === 'running'}
                 onRefresh={handleRefresh}
               />
             </motion.div>
@@ -778,6 +982,8 @@ export default function ProjectWorkbenchPage() {
                 analysisId={analysisId}
                 scenes={storyboardScenes}
                 setScenes={setStoryboardScenes}
+                characters={characters}
+                projectScenes={scenes}
                 isLoading={tabStatus.storyboard === 'running'}
                 onRefresh={handleRefresh}
               />
@@ -862,13 +1068,13 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
     const flushList = () => {
       if (currentList.length > 0 && listType) {
         elements.push(
-          <div key={`list-${elements.length}`} className="my-2 space-y-1">
+          <div key={`list-${elements.length}`} className="my-1.5 space-y-0.5">
             {currentList.map((item, idx) => (
-              <div key={idx} className="flex items-start gap-2 text-sm">
-                <span className="text-violet-400/70 flex-shrink-0 w-5 text-right">
+              <div key={idx} className="flex items-start gap-1.5 text-[13px]">
+                <span className="text-white/30 flex-shrink-0 w-4 text-right">
                   {listType === 'number' ? `${idx + 1}.` : '•'}
                 </span>
-                <span className="flex-1">{parseInlineFormatting(item)}</span>
+                <span className="flex-1 text-white/70">{parseInlineFormatting(item)}</span>
               </div>
             ))}
           </div>
@@ -890,7 +1096,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
             result.push(remaining.slice(0, boldMatch.index));
           }
           result.push(
-            <span key={`bold-${keyIndex++}`} className="font-semibold text-white">
+            <span key={`bold-${keyIndex++}`} className="font-medium text-white/90">
               {boldMatch[1]}
             </span>
           );
@@ -909,7 +1115,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
       
       if (trimmedLine === '') {
         flushList();
-        elements.push(<div key={`empty-${idx}`} className="h-2" />);
+        elements.push(<div key={`empty-${idx}`} className="h-1.5" />);
         return;
       }
       
@@ -917,7 +1123,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         flushList();
         const title = trimmedLine.slice(4);
         elements.push(
-          <div key={`h3-${idx}`} className="text-base font-semibold text-white mt-4 mb-2 pb-1 border-b border-white/10">
+          <div key={`h3-${idx}`} className="text-[13px] font-medium text-white/90 mt-3 mb-1.5 pb-1 border-b border-white/[0.06]">
             {parseInlineFormatting(title)}
           </div>
         );
@@ -928,7 +1134,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         flushList();
         const title = trimmedLine.slice(5);
         elements.push(
-          <div key={`h4-${idx}`} className="text-sm font-medium text-violet-300 mt-3 mb-1.5">
+          <div key={`h4-${idx}`} className="text-[13px] font-medium text-white/70 mt-2 mb-1">
             {parseInlineFormatting(title)}
           </div>
         );
@@ -956,7 +1162,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
       
       flushList();
       elements.push(
-        <div key={`p-${idx}`} className="text-sm leading-relaxed">
+        <div key={`p-${idx}`} className="text-[13px] leading-relaxed text-white/70">
           {parseInlineFormatting(trimmedLine)}
         </div>
       );
@@ -971,7 +1177,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
     <div className="chat-markdown space-y-0.5">
       {renderContent()}
       {isStreaming && (
-        <span className="inline-block w-2 h-4 bg-violet-400 ml-1 animate-pulse align-middle" />
+        <span className="inline-block w-1.5 h-3.5 bg-white/40 ml-0.5 animate-pulse align-middle rounded-sm" />
       )}
     </div>
   );
@@ -1023,7 +1229,7 @@ function NovelProjectChatPanel({
         setMessages([{
           id: 'welcome',
           role: 'assistant',
-          content: `👋 你好！我是「${title}」的项目助手。\n\n我可以帮助你管理这个项目的所有数据，包括：\n- 🎨 风格管理（查询、创建、修改风格）\n- 🎭 角色管理（查看、创建、更新角色）\n- 🎬 场景管理（查看、创建场景）\n- 🎞️ 分镜管理（查看、创建、重排分镜）\n\n你可以问我：\n- "这个项目有多少角色？"\n- "列出所有场景"\n- "创建一个新角色"\n- "查看项目统计"\n\n有什么我可以帮你的吗？`,
+          content: `你好！我是「${title}」的项目助手。\n\n我可以帮助你管理这个项目的所有数据，包括：\n- 风格管理（查询、创建、修改风格）\n- 角色管理（查看、创建、更新角色）\n- 场景管理（查看、创建场景）\n- 分镜管理（查看、创建、重排分镜）\n\n你可以问我：\n- "这个项目有多少角色？"\n- "列出所有场景"\n- "创建一个新角色"\n- "查看项目统计"\n\n有什么我可以帮你的吗？`,
           timestamp: new Date(),
         }]);
       }
@@ -1098,7 +1304,7 @@ function NovelProjectChatPanel({
           setMessages(prev => [...prev, {
             id: `error-${Date.now()}`,
             role: 'assistant',
-            content: `❌ 发生错误: ${error}`,
+            content: `发生错误: ${error}`,
             timestamp: new Date(),
           }]);
           setCurrentResponse('');
@@ -1123,7 +1329,7 @@ function NovelProjectChatPanel({
     setMessages([{
       id: 'welcome-new',
       role: 'assistant',
-      content: `🔄 已开启新对话！\n\n我是「${title}」的项目助手，有什么我可以帮你的吗？`,
+      content: `已开启新对话。\n\n我是「${title}」的项目助手，有什么我可以帮你的吗？`,
       timestamp: new Date(),
     }]);
   };
@@ -1136,10 +1342,22 @@ function NovelProjectChatPanel({
     }
   };
 
-  // 面板样式 - 固定右侧或全屏
+  // 面板样式 - 固定右侧或全屏，顶部与主内容对齐，无间距
   const panelStyle = isMaximized 
     ? 'fixed inset-4 z-50 rounded-2xl' 
-    : 'fixed right-0 top-0 bottom-0 w-[420px] z-40';
+    : 'fixed right-0 top-[52px] bottom-0 w-[400px] z-40';
+
+  // 自动调整输入框高度
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInputValue(e.target.value);
+    // 重置高度后再设置为scrollHeight
+    e.target.style.height = 'auto';
+    const lineHeight = 20; // 每行约20px
+    const minHeight = lineHeight * 3; // 最小3行
+    const maxHeight = lineHeight * 8; // 最大8行
+    const newHeight = Math.min(Math.max(e.target.scrollHeight, minHeight), maxHeight);
+    e.target.style.height = `${newHeight}px`;
+  };
 
   return (
     <motion.div
@@ -1147,48 +1365,47 @@ function NovelProjectChatPanel({
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: 100, opacity: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-      className={`${panelStyle} bg-[#12121a] border-l border-white/[0.08] 
-                 shadow-2xl flex flex-col overflow-hidden`}
+      className={`${panelStyle} bg-[#0a0a0c] border-l border-white/[0.04] 
+                 flex flex-col overflow-hidden`}
     >
-      {/* 头部 */}
-      <div className="h-16 flex items-center justify-between px-4 border-b border-white/[0.06] flex-shrink-0 bg-gradient-to-b from-white/[0.02] to-transparent">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 
-                        flex items-center justify-center shadow-lg shadow-violet-500/20">
-            <Bot size={20} className="text-white" />
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-white">项目助手</h3>
-            <p className="text-xs text-gray-500 truncate max-w-[200px]">
-              {projectTitle || '斗破苍穹：陨落的天才'}
-            </p>
-          </div>
+      {/* 头部工具栏 */}
+      <div className="flex-shrink-0 flex items-center justify-between px-4 py-3 border-b border-white/[0.04] bg-white/[0.01]">
+        <div className="flex items-center gap-2">
+          <Bot size={18} className="text-violet-400" />
+          <span className="text-sm font-medium text-white/80">项目助手</span>
         </div>
         <div className="flex items-center gap-1">
+          {/* 新建会话按钮 */}
           <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
             onClick={startNewSession}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-            title="新会话"
+            disabled={isLoading || !sessionId}
+            title="新建会话"
+            className="p-1.5 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
+                     transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
           >
-            <RefreshCw size={16} />
+            <RotateCcw size={16} />
           </motion.button>
+          {/* 最大化/最小化按钮 */}
           <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
             onClick={onMaximize}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-            title={isMaximized ? '缩小' : '放大'}
+            title={isMaximized ? '还原' : '最大化'}
+            className="p-1.5 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
+                     transition-all cursor-pointer"
           >
             {isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </motion.button>
+          {/* 关闭按钮 */}
           <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-            title="折叠"
+            title="关闭"
+            className="p-1.5 rounded-lg text-white/40 hover:text-red-400 hover:bg-red-500/10
+                     transition-all cursor-pointer"
           >
             <X size={16} />
           </motion.button>
@@ -1196,12 +1413,12 @@ function NovelProjectChatPanel({
       </div>
 
       {/* 消息区域 */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar bg-gradient-to-b from-transparent to-black/20">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 storyboard-scrollbar">
         {isCreatingSession ? (
           <div className="flex items-center justify-center h-full">
             <div className="flex flex-col items-center gap-3">
-              <Loader2 className="w-8 h-8 text-violet-400 animate-spin" />
-              <span className="text-sm text-gray-400">初始化会话中...</span>
+              <Loader2 className="w-6 h-6 text-white/30 animate-spin" />
+              <span className="text-sm text-white/40">初始化会话中...</span>
             </div>
           </div>
         ) : (
@@ -1209,17 +1426,18 @@ function NovelProjectChatPanel({
             {messages.map((msg) => (
               <motion.div
                 key={msg.id}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2 }}
                 className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
-                <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                <div className={`max-w-[88%] rounded-xl px-3.5 py-2.5 ${
                   msg.role === 'user'
-                    ? 'bg-violet-500 text-white'
-                    : 'bg-white/5 text-gray-200 border border-white/5'
+                    ? 'bg-violet-500/90 text-white'
+                    : 'bg-white/[0.03] text-white/80 border border-white/[0.04]'
                 }`}>
                   {msg.role === 'user' ? (
-                    <div className="text-sm whitespace-pre-wrap break-words leading-relaxed">
+                    <div className="text-[13px] whitespace-pre-wrap break-words leading-relaxed">
                       {msg.content}
                     </div>
                   ) : (
@@ -1232,11 +1450,11 @@ function NovelProjectChatPanel({
             {/* 流式响应显示 */}
             {currentResponse && (
               <motion.div
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="flex justify-start"
               >
-                <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-white/5 text-gray-200 border border-white/5">
+                <div className="max-w-[88%] rounded-xl px-3.5 py-2.5 bg-white/[0.03] text-white/80 border border-white/[0.04]">
                   <ChatMarkdownRenderer content={currentResponse} isStreaming={true} />
                 </div>
               </motion.div>
@@ -1245,10 +1463,14 @@ function NovelProjectChatPanel({
             {/* 加载指示器 */}
             {isLoading && !currentResponse && (
               <div className="flex justify-start">
-                <div className="bg-white/5 rounded-2xl px-4 py-3 border border-white/5">
+                <div className="rounded-xl px-3.5 py-2.5 bg-white/[0.03] border border-white/[0.04]">
                   <div className="flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 text-violet-400 animate-spin" />
-                    <span className="text-sm text-gray-400">思考中...</span>
+                    <div className="flex gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/30 animate-pulse" style={{ animationDelay: '0ms' }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/30 animate-pulse" style={{ animationDelay: '150ms' }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/30 animate-pulse" style={{ animationDelay: '300ms' }} />
+                    </div>
+                    <span className="text-[13px] text-white/40">思考中</span>
                   </div>
                 </div>
               </div>
@@ -1259,37 +1481,42 @@ function NovelProjectChatPanel({
         )}
       </div>
 
-      {/* 输入区域 */}
-      <div className="p-4 border-t border-white/[0.06] flex-shrink-0 bg-gradient-to-t from-white/[0.02] to-transparent">
-        <div className="flex items-end gap-2">
-          <div className="flex-1 relative">
-            <textarea
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="输入消息，按 Enter 发送..."
-              rows={1}
-              disabled={isLoading || !sessionId}
-              className="w-full px-4 py-3 bg-white/[0.04] rounded-xl text-sm text-gray-200 
-                       placeholder:text-gray-500 border border-white/[0.06] 
-                       focus:border-violet-500/40 focus:outline-none focus:ring-2 focus:ring-violet-500/20
-                       resize-none transition-all disabled:opacity-50"
-              style={{ minHeight: '44px', maxHeight: '120px' }}
-            />
+      {/* 输入区域 - 分离式设计 */}
+      <div className="p-3 border-t border-white/[0.04] flex-shrink-0">
+        <div className="bg-white/[0.03] rounded-2xl border border-white/[0.06] focus-within:border-white/[0.10] transition-colors overflow-hidden">
+          {/* 输入框区域 */}
+          <textarea
+            value={inputValue}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            placeholder="输入消息，Shift+Enter换行"
+            rows={3}
+            disabled={isLoading || !sessionId}
+            className="w-full px-4 py-3 bg-transparent text-[13px] text-white/90 leading-relaxed
+                     placeholder:text-white/25 
+                     focus:outline-none
+                     resize-none disabled:opacity-40 storyboard-scrollbar"
+            style={{ minHeight: '60px', maxHeight: '160px' }}
+          />
+          {/* 底部工具栏 - 固定分离区域 */}
+          <div className="flex items-center justify-between px-3 py-2 border-t border-white/[0.04] bg-white/[0.01]">
+            <div className="flex items-center gap-1">
+              {/* 可扩展的工具按钮区域 - 预留位置 */}
+            </div>
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={sendMessage}
+              disabled={!inputValue.trim() || isLoading || !sessionId}
+              className="p-2 bg-white/10 hover:bg-white/15 
+                       text-white/70 hover:text-white rounded-lg
+                       transition-all disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <ArrowUp size={16} />
+            </motion.button>
           </div>
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={sendMessage}
-            disabled={!inputValue.trim() || isLoading || !sessionId}
-            className="p-3 bg-gradient-to-r from-violet-500 to-violet-600 hover:from-violet-600 hover:to-violet-700 
-                     text-white rounded-xl shadow-lg shadow-violet-500/20
-                     transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <Send size={18} />
-          </motion.button>
         </div>
-        <p className="text-xs text-gray-600 mt-2 text-center">
+        <p className="text-[11px] text-white/20 mt-2 text-center">
           试试说 "查看项目统计" 或 "列出所有角色"
         </p>
       </div>

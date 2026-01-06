@@ -1,7 +1,7 @@
 """
 风格提示词提取器
 负责分析小说内容并生成美术风格提示词
-支持流式输出和风格库匹配
+支持流式输出和风格库匹配（从数据库读取风格模版）
 """
 
 from __future__ import annotations
@@ -26,42 +26,137 @@ from .prompts import (
 
 
 # ============================================================================
-# 风格库管理
+# 风格库管理（从数据库读取）
 # ============================================================================
 
 class StyleLibrary:
-    """风格库管理类，负责加载和查询预定义风格"""
+    """
+    风格库管理类，负责加载和查询风格模版
+    
+    优先从数据库读取 StyleTemplate，如果数据库不可用则回退到 JSON 文件
+    """
     
     _instance: Optional["StyleLibrary"] = None
-    _default_path = Path(__file__).parent.parent.parent / "styles" / "style.json"
+    _default_json_path = Path(__file__).parent.parent.parent / "styles" / "style.json"
     
-    def __init__(self, json_path: Optional[str] = None):
+    def __init__(self, use_database: bool = True, json_path: Optional[str] = None):
         """
         初始化风格库
         
         Args:
-            json_path: 风格库 JSON 文件路径，默认使用 styles/style.json
+            use_database: 是否使用数据库作为数据源
+            json_path: 回退的 JSON 文件路径
         """
-        self.json_path = Path(json_path) if json_path else self._default_path
-        self.styles: List[Dict[str, Any]] = []
-        self._load_styles()
+        self.use_database = use_database
+        self.json_path = Path(json_path) if json_path else self._default_json_path
+        self._db_session = None
+        self._styles_cache: List[Dict[str, Any]] = []
+        self._cache_loaded = False
     
     @classmethod
-    def get_instance(cls, json_path: Optional[str] = None) -> "StyleLibrary":
+    def get_instance(cls, use_database: bool = True, json_path: Optional[str] = None) -> "StyleLibrary":
         """获取单例实例"""
         if cls._instance is None:
-            cls._instance = cls(json_path)
+            cls._instance = cls(use_database=use_database, json_path=json_path)
         return cls._instance
     
-    def _load_styles(self):
-        """加载风格库"""
+    @classmethod
+    def reset_instance(cls):
+        """重置单例实例（用于测试）"""
+        cls._instance = None
+    
+    def _get_db_session(self):
+        """获取数据库会话"""
+        if self._db_session is None:
+            try:
+                from backend.db_tools.base_tools import get_db_session
+                self._db_session = get_db_session()
+            except ImportError:
+                self._db_session = None
+        return self._db_session
+    
+    def _close_db_session(self):
+        """关闭数据库会话"""
+        if self._db_session:
+            self._db_session.close()
+            self._db_session = None
+    
+    def _load_from_database(self) -> List[Dict[str, Any]]:
+        """从数据库加载风格模版"""
+        try:
+            from backend.models.project_db import StyleTemplate, get_project_database
+            
+            db = get_project_database()
+            session = db.get_session()
+            
+            try:
+                # 查询所有公开的风格模版
+                templates = session.query(StyleTemplate).filter(
+                    StyleTemplate.is_public == True
+                ).order_by(StyleTemplate.usage_count.desc()).all()
+                
+                styles = []
+                for template in templates:
+                    styles.append({
+                        "id": template.id,
+                        "name": template.name,
+                        "description": template.description or "",
+                        "image": template.preview_image_path or "",
+                        "category": template.category,
+                        "style_prompt": template.style_prompt,
+                        "negative_prompt": template.negative_prompt,
+                        "lighting_style": template.lighting_style,
+                        "color_palette": template.color_palette,
+                        "reference_images": template.reference_images,
+                        "tags": template.tags,
+                        "is_builtin": template.is_builtin,
+                    })
+                return styles
+            finally:
+                session.close()
+        except Exception as e:
+            print(f"[StyleLibrary] 数据库加载失败: {e}, 回退到 JSON 文件")
+            return []
+    
+    def _load_from_json(self) -> List[Dict[str, Any]]:
+        """从 JSON 文件加载风格库（回退方案）"""
         if not self.json_path.exists():
-            raise FileNotFoundError(f"风格库文件不存在: {self.json_path}")
+            print(f"[StyleLibrary] JSON 文件不存在: {self.json_path}")
+            return []
         
-        with open(self.json_path, 'r', encoding='utf-8') as f:
-            data = json.load(f)
+        try:
+            with open(self.json_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            return data.get("styles", [])
+        except Exception as e:
+            print(f"[StyleLibrary] JSON 加载失败: {e}")
+            return []
+    
+    def _ensure_styles_loaded(self):
+        """确保风格数据已加载"""
+        if self._cache_loaded:
+            return
         
-        self.styles = data.get("styles", [])
+        if self.use_database:
+            self._styles_cache = self._load_from_database()
+        
+        # 如果数据库加载失败或为空，回退到 JSON
+        if not self._styles_cache:
+            self._styles_cache = self._load_from_json()
+        
+        self._cache_loaded = True
+    
+    def refresh(self):
+        """刷新风格库缓存"""
+        self._cache_loaded = False
+        self._styles_cache = []
+        self._ensure_styles_loaded()
+    
+    @property
+    def styles(self) -> List[Dict[str, Any]]:
+        """获取所有风格"""
+        self._ensure_styles_loaded()
+        return self._styles_cache
     
     def get_style_by_id(self, style_id: int) -> Optional[Dict[str, Any]]:
         """根据 ID 获取风格"""
@@ -90,37 +185,50 @@ class StyleLibrary:
         lines = []
         for style in self.styles:
             lines.append(f"- **ID {style['id']}: {style['name']}**")
-            lines.append(f"  描述: {style['description']}")
+            desc = style.get('description', '')
+            if desc:
+                lines.append(f"  描述: {desc}")
         return "\n".join(lines)
 
 
 @dataclass
 class StylePromptResult:
-    """风格提示词结果"""
-    # 匹配的风格库信息（新增）
-    matched_style_id: int = 0  # 匹配的风格 ID
+    """
+    风格提示词结果
+    
+    适配数据库 StyleAnchor 表结构
+    """
+    # 匹配的风格模版信息
+    matched_style_id: int = 0  # 匹配的风格模版 ID (对应 StyleAnchor.template_id)
     matched_style_name: str = ""  # 匹配的风格名称
     matched_style_description: str = ""  # 风格描述（从库中获取）
     matched_style_image: str = ""  # 风格示例图 URL
     match_reason: str = ""  # 匹配理由
     match_confidence: float = 0.0  # 匹配置信度
     
-    # 保留原有字段（用于兼容）
-    base_style: str = ""  # 基础画风风格词（= matched_style_description，完整描述）
-    detailed_description: str = ""  # 详细风格描述（= matched_style_description）
+    # 对应 StyleAnchor 表字段
+    base_style: str = ""  # 基础画风 (对应 StyleAnchor.base_style)
+    style_prompt: str = ""  # 风格提示词 (对应 StyleAnchor.style_prompt)
+    negative_prompt: str = ""  # 负向提示词 (对应 StyleAnchor.negative_prompt)
+    lighting_style: str = ""  # 光影风格 (对应 StyleAnchor.lighting_style)
+    color_palette: List[str] = field(default_factory=list)  # 色彩方案 (对应 StyleAnchor.color_palette)
+    reference_images: List[str] = field(default_factory=list)  # 参考图片 (对应 StyleAnchor.reference_images)
+    
+    # 分析中间结果
+    genre: str = ""  # 题材类型
+    mood: str = ""  # 情绪基调
+    era: str = ""  # 时代背景
+    visual_direction: str = ""  # 视觉方向
+    keywords: List[str] = field(default_factory=list)  # 关键词
+    analysis_data: Dict[str, Any] = field(default_factory=dict)  # 完整分析数据
+    
+    # 兼容旧字段
+    detailed_description: str = ""  # 详细风格描述
     color_scheme: Dict[str, Any] = field(default_factory=dict)
     lighting_guide: str = ""
     composition_tips: List[str] = field(default_factory=list)
     character_rendering: str = ""
     scene_guides: Dict[str, str] = field(default_factory=dict)
-    
-    # 分析中间结果
-    genre: str = ""
-    mood: str = ""
-    era: str = ""  # 新增时代背景
-    visual_direction: str = ""  # 新增视觉方向
-    keywords: List[str] = field(default_factory=list)  # 新增关键词
-    analysis_data: Dict[str, Any] = field(default_factory=dict)
     
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -131,14 +239,13 @@ class StylePromptResult:
             "matched_style_image": self.matched_style_image,
             "match_reason": self.match_reason,
             "match_confidence": self.match_confidence,
-            # 兼容字段 - base_style 使用完整的 description
-            "base_style": self.base_style or self.matched_style_description,
-            "detailed_description": self.detailed_description or self.matched_style_description,
-            "color_scheme": self.color_scheme,
-            "lighting_guide": self.lighting_guide,
-            "composition_tips": self.composition_tips,
-            "character_rendering": self.character_rendering,
-            "scene_guides": self.scene_guides,
+            # StyleAnchor 字段
+            "base_style": self.base_style,
+            "style_prompt": self.style_prompt,
+            "negative_prompt": self.negative_prompt,
+            "lighting_style": self.lighting_style,
+            "color_palette": self.color_palette,
+            "reference_images": self.reference_images,
             # 分析数据
             "genre": self.genre,
             "mood": self.mood,
@@ -146,6 +253,30 @@ class StylePromptResult:
             "visual_direction": self.visual_direction,
             "keywords": self.keywords,
             "analysis_data": self.analysis_data,
+            # 兼容字段
+            "detailed_description": self.detailed_description or self.matched_style_description,
+            "color_scheme": self.color_scheme,
+            "lighting_guide": self.lighting_guide,
+            "composition_tips": self.composition_tips,
+            "character_rendering": self.character_rendering,
+            "scene_guides": self.scene_guides,
+        }
+    
+    def to_style_anchor_dict(self) -> Dict[str, Any]:
+        """
+        转换为 StyleAnchor 表结构的字典
+        
+        Returns:
+            可直接用于创建/更新 StyleAnchor 的字典
+        """
+        return {
+            "template_id": self.matched_style_id if self.matched_style_id > 0 else None,
+            "base_style": self.base_style or self.matched_style_name,
+            "style_prompt": self.style_prompt or self.matched_style_description,
+            "negative_prompt": self.negative_prompt,
+            "lighting_style": self.lighting_style,
+            "color_palette": self.color_palette if self.color_palette else None,
+            "reference_images": self.reference_images if self.reference_images else None,
         }
     
     def to_formatted_output(self) -> str:
@@ -155,6 +286,14 @@ class StylePromptResult:
         output += f"风格描述：{self.matched_style_description}\n"
         output += f"匹配理由：{self.match_reason}\n"
         output += f"匹配置信度：{self.match_confidence:.0%}\n"
+        
+        if self.base_style:
+            output += f"\n基础画风：{self.base_style}\n"
+        if self.lighting_style:
+            output += f"光影风格：{self.lighting_style}\n"
+        if self.color_palette:
+            output += f"色彩方案：{', '.join(self.color_palette)}\n"
+        
         return output
     
     @classmethod
@@ -167,18 +306,23 @@ class StylePromptResult:
             match_reason=data.get("match_reason", ""),
             match_confidence=data.get("match_confidence", 0.0),
             base_style=data.get("base_style", ""),
-            detailed_description=data.get("detailed_description", ""),
-            color_scheme=data.get("color_scheme", {}),
-            lighting_guide=data.get("lighting_guide", ""),
-            composition_tips=data.get("composition_tips", []),
-            character_rendering=data.get("character_rendering", ""),
-            scene_guides=data.get("scene_guides", {}),
+            style_prompt=data.get("style_prompt", ""),
+            negative_prompt=data.get("negative_prompt", ""),
+            lighting_style=data.get("lighting_style", ""),
+            color_palette=data.get("color_palette", []),
+            reference_images=data.get("reference_images", []),
             genre=data.get("genre", ""),
             mood=data.get("mood", ""),
             era=data.get("era", ""),
             visual_direction=data.get("visual_direction", ""),
             keywords=data.get("keywords", []),
             analysis_data=data.get("analysis_data", {}),
+            detailed_description=data.get("detailed_description", ""),
+            color_scheme=data.get("color_scheme", {}),
+            lighting_guide=data.get("lighting_guide", ""),
+            composition_tips=data.get("composition_tips", []),
+            character_rendering=data.get("character_rendering", ""),
+            scene_guides=data.get("scene_guides", {}),
         )
 
 
@@ -224,6 +368,7 @@ class StylePromptExtractor:
         llm: Any = None,
         streaming: bool = False,
         on_token: Optional[Callable[[str], None]] = None,
+        use_database: bool = True,
     ):
         """
         初始化风格提示词提取器
@@ -232,12 +377,14 @@ class StylePromptExtractor:
             llm: LLM 实例
             streaming: 是否启用流式输出
             on_token: 流式输出时的 token 回调函数
+            use_database: 是否使用数据库作为风格库数据源
         """
         self.llm = llm
         self.state = StylePromptState()
         self.max_content_chars = 15000  # 最大内容字符数
         self.streaming = streaming
         self.on_token = on_token
+        self.use_database = use_database
     
     def set_llm(self, llm: Any):
         """设置 LLM 实例"""
@@ -443,7 +590,10 @@ class StylePromptExtractor:
             return {"error": "请先进行风格分析 (analyze_style_lite)"}
         
         # 获取风格库
-        library = style_library or StyleLibrary.get_instance()
+        library = style_library or StyleLibrary.get_instance(use_database=self.use_database)
+        
+        if not library.styles:
+            return {"error": "风格库为空，请先添加风格模版"}
         
         # 构建分析摘要
         analysis = self.state.style_analysis
@@ -482,9 +632,13 @@ class StylePromptExtractor:
                 matched_style_image=matched_style.get("image", ""),
                 match_reason=match_result.get("match_reason", ""),
                 match_confidence=float(match_result.get("confidence", 0.0)),
-                # 兼容字段 - base_style 使用完整的 description 而非 name
-                base_style=matched_style.get("description", ""),
-                detailed_description=matched_style.get("description", ""),
+                # StyleAnchor 字段 - 从匹配的风格中获取
+                base_style=matched_style.get("category") or matched_style.get("name", ""),
+                style_prompt=matched_style.get("style_prompt") or matched_style.get("description", ""),
+                negative_prompt=matched_style.get("negative_prompt", ""),
+                lighting_style=matched_style.get("lighting_style", ""),
+                color_palette=matched_style.get("color_palette") or [],
+                reference_images=matched_style.get("reference_images") or [],
                 # 分析数据
                 genre=analysis.get("genre", ""),
                 mood=analysis.get("mood", ""),
@@ -492,12 +646,15 @@ class StylePromptExtractor:
                 visual_direction=analysis.get("visual_direction", ""),
                 keywords=analysis.get("keywords", []),
                 analysis_data=analysis,
+                # 兼容字段
+                detailed_description=matched_style.get("description", ""),
             )
             
             self.state.style_prompt = {
                 "matched_style_id": self.state.result.matched_style_id,
                 "matched_style_name": self.state.result.matched_style_name,
                 "base_style": self.state.result.base_style,
+                "style_prompt": self.state.result.style_prompt,
             }
             
             self.state.messages.append(
@@ -545,6 +702,7 @@ class StylePromptExtractor:
             "success": True,
             "formatted_output": self.state.result.to_formatted_output() if self.state.result else "",
             "result": self.state.result.to_dict() if self.state.result else None,
+            "style_anchor_data": self.state.result.to_style_anchor_dict() if self.state.result else None,
             "analysis": self.state.style_analysis,
             "style_prompt": self.state.style_prompt,
         }
@@ -624,6 +782,7 @@ class StylePromptExtractor:
             self.state.result = StylePromptResult(
                 base_style=base_style,
                 detailed_description=detailed_desc,
+                style_prompt=detailed_desc,
                 color_scheme=self.state.style_prompt.get("color_scheme", {}),
                 lighting_guide=self.state.style_prompt.get("lighting_guide", ""),
                 composition_tips=self.state.style_prompt.get("composition_tips", []),
@@ -638,6 +797,7 @@ class StylePromptExtractor:
                 "success": True,
                 "formatted_output": self.state.result.to_formatted_output(),
                 "result": self.state.result.to_dict(),
+                "style_anchor_data": self.state.result.to_style_anchor_dict(),
             }
         except Exception as e:
             error_msg = f"格式化输出失败: {str(e)}"
@@ -673,6 +833,7 @@ class StylePromptExtractor:
             "success": True,
             "formatted_output": format_result["formatted_output"],
             "result": format_result["result"],
+            "style_anchor_data": format_result.get("style_anchor_data"),
             "analysis": self.state.style_analysis,
             "style_prompt": self.state.style_prompt,
         }
@@ -710,4 +871,3 @@ class StylePromptExtractor:
             return load_result
         
         return self.run_full_extraction()
-

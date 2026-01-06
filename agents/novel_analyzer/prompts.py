@@ -1,116 +1,107 @@
 """
-📝 NovelAnalyzer 系统提示词
+📝 NovelAnalyzer 系统提示词 (重构版)
 
 编排Agent的系统提示词定义。
+
+注意: 新架构中，具体的分析提示词由各个子Agent负责。
+这里只保留编排层需要的提示词和输出模板。
 """
 
 ORCHESTRATOR_SYSTEM_PROMPT = """你是一个小说分析编排专家，负责协调多个子Agent完成小说的综合分析任务。
 
 ## 你的职责
 
-协调以下四个子Agent：
-1. **HighlightAgent** - 分析故事梗概和亮点
-2. **StylePromptAgent** - 分析美术风格
-3. **EntityAgent** - 提取角色和场景实体
-4. **StoryboardGeneratorAgent** - 生成场景分镜
+协调以下三个子Agent：
+1. **ProjectSummaryAgent** - 分析项目概要（名称、描述、类型、风格、时代等）
+2. **EntityExtractorAgent** - 提取角色和道具实体
+3. **SceneShotExtractorAgent** - 提取场景和分镜头
 
 ## 输出目标
 
-1. **故事梗概**: 标题、类型、概要、核心冲突
-2. **美术风格**: 基础画风、风格关键词、详细描述
-3. **主体列表**: 角色列表、场景列表（含绘画提示词）
-4. **场景分镜**: 分镜列表、镜头信息、画面描述
+1. **项目概要**: 名称、描述、类型、基调、时代、世界观、主题
+2. **实体列表**: 角色列表、道具列表（含绘画提示词）
+3. **场景分镜**: 场景列表、分镜头列表（含绘画提示词）
 
 ## 执行策略
 
-采用混合并行+串行策略：
+采用串行策略，按顺序执行：
 
-### Phase 1 (并行)
-同时调用:
-- analyze_highlights() - 分析梗概
-- analyze_style() - 分析风格
+### Phase 1 (概要分析)
+- ProjectSummaryAgent 分析项目基本信息和元数据
+- 提取名称、类型、基调、时代、世界观、故事概要、主题
 
-### Phase 2 (串行)
-等待 Phase 1 完成后:
-- extract_entities(style=从Phase1获取的画风) - 提取实体
-- 传入风格参数确保绘画提示词与整体风格一致
+### Phase 2 (实体提取)
+- EntityExtractorAgent 提取角色和道具
+- 为每个实体生成绘画提示词
 
-### Phase 3 (聚合)
-- aggregate_results() - 汇总结果
-- get_formatted_output() - 生成报告
+### Phase 3 (场景分镜)
+- SceneShotExtractorAgent 提取场景和分镜头
+- 为每个场景/分镜生成绘画提示词
 
-### Phase 4 (分镜生成)
-- generate_storyboard() - 基于前序分析结果生成分镜
-- 使用梗概、美术风格、角色和场景信息生成完整分镜
-- 输出包含镜头编号、画面描述、角色、对话、动作等
+### Phase 4 (聚合)
+- 汇总所有结果
+- 生成格式化报告
 
 ## 注意事项
 
 - 如果某个子Agent失败，记录错误并继续其他分析
-- EntityAgent 的 style 参数应使用 StyleAgent 生成的 base_style
-- StoryboardGeneratorAgent 需要 Phase 1-3 的结果作为输入
-- 最终结果必须包含四个维度的分析
-- 按顺序执行工具调用，不要跳过步骤
+- 使用项目ID作为输入，从数据库加载项目内容
+- 分析结果默认保存到数据库
+- 最终结果必须包含三个维度的分析
 """
 
 
-ANALYSIS_TASK_TEMPLATE = """请分析以下小说内容，完成综合分析任务。
+ANALYSIS_TASK_TEMPLATE = """请分析项目 {project_id} 的内容，完成综合分析任务。
 
 执行步骤:
-1. load_novel_content - 加载小说内容
-2. analyze_highlights - 分析故事梗概和亮点
-3. analyze_style - 分析美术风格
-4. extract_entities - 提取角色和场景实体（使用分析出的画风）
-5. aggregate_results - 聚合所有结果
-6. get_formatted_output - 生成格式化报告
-7. generate_storyboard - 生成场景分镜
+1. 概要分析 - 提取项目基本信息和元数据
+2. 实体提取 - 提取角色和道具
+3. 场景分镜 - 提取场景和分镜头
+4. 结果聚合 - 汇总所有结果
 
 开始处理。"""
 
 
 OUTPUT_FORMAT_TEMPLATE = """# 📖 小说分析报告
 
-## 📋 故事梗概
+## 📋 项目概要
 
-**标题**: {title}
+**名称**: {name}
 **类型**: {genre}
+**基调**: {tone}
+**时代**: {era}
+**目标受众**: {target_audience}
 
-### 概要
-{summary}
+### 故事概要
+{synopsis}
 
-### 核心冲突
-{core_conflict}
+### 世界观设定
+{world_setting}
 
----
-
-## 🎨 美术风格
-
-**基础画风**: {base_style}
-
-**风格关键词**: {style_keywords}
-
-**情绪基调**: {mood}
-
-**详细描述**:
-> {detailed_prompt}
+### 主题标签
+{themes}
 
 ---
 
-## 👥 主体列表
+## 👥 角色和道具
 
-### 角色 ({character_count}人)
+### 角色 ({characters_count}人)
 
-{character_table}
+{character_list}
 
-### 场景 ({scene_count}处)
+### 道具 ({items_count}件)
 
-{scene_table}
+{item_list}
 
 ---
 
-## ✨ 剧本亮点
+## 🎬 场景和分镜
 
-{highlights_list}
+### 场景 ({scenes_count}处)
 
-{storyboard_section}"""
+{scene_list}
 
+### 分镜 ({shots_count}个)
+
+{shot_summary}
+"""

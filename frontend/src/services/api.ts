@@ -73,6 +73,19 @@ import type {
   NovelProjectSessionResponse,
   NovelProjectChatRequest,
   NovelProjectChatResponse,
+  SceneAngleImagesResponse,
+  ProjectListResponse,
+  CreateProjectRequest,
+  CreateProjectResponse,
+  DeleteProjectResponse,
+  ProjectDetailResponse,
+  ProjectCharacterListResponse,
+  ProjectPropListResponse,
+  ProjectSceneListResponse,
+  ProjectStyleResponse,
+  ProjectStyleData,
+  StyleTemplateListResponse,
+  StyleTemplateItem,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -203,6 +216,145 @@ class ApiService {
     return eventSource;
   }
 
+  // ========== 项目管理 ==========
+
+  /**
+   * 获取项目列表
+   * @param status 状态筛选: draft/active/completed/archived
+   * @param limit 返回数量限制（1-100）
+   */
+  async getProjectsList(status?: string, limit: number = 20): Promise<ProjectListResponse> {
+    const params: Record<string, any> = { limit };
+    if (status) {
+      params.status = status;
+    }
+    const { data } = await this.client.get<ProjectListResponse>('/projects', { params });
+    return data;
+  }
+
+  /**
+   * 创建项目
+   * @param request 创建项目请求
+   */
+  async createProject(request: CreateProjectRequest): Promise<CreateProjectResponse> {
+    const { data } = await this.client.post<CreateProjectResponse>('/projects', request);
+    return data;
+  }
+
+  /**
+   * 删除项目
+   * @param projectId 项目 UUID
+   * @param confirm 确认删除
+   */
+  async deleteProject(projectId: string, confirm: boolean = true): Promise<DeleteProjectResponse> {
+    const { data } = await this.client.delete<DeleteProjectResponse>(`/projects/${projectId}`, {
+      params: { confirm }
+    });
+    return data;
+  }
+
+  /**
+   * 获取项目详情
+   * @param projectId 项目 UUID
+   */
+  async getProjectDetail(projectId: string): Promise<ProjectDetailResponse> {
+    const { data } = await this.client.get<ProjectDetailResponse>(`/projects/${projectId}/detail`);
+    return data;
+  }
+
+  /**
+   * 获取项目角色列表
+   * @param projectId 项目 UUID
+   * @param roleType 角色类型筛选
+   */
+  async getProjectCharacters(projectId: string, roleType?: string): Promise<ProjectCharacterListResponse> {
+    const params: Record<string, any> = {};
+    if (roleType) params.role_type = roleType;
+    const { data } = await this.client.get<ProjectCharacterListResponse>(`/projects/${projectId}/characters`, { params });
+    return data;
+  }
+
+  /**
+   * 获取项目道具列表
+   * @param projectId 项目 UUID
+   * @param options 筛选选项
+   */
+  async getProjectProps(projectId: string, options?: { category?: string }): Promise<ProjectPropListResponse> {
+    const params: Record<string, any> = {};
+    if (options?.category) params.category = options.category;
+    const { data } = await this.client.get<ProjectPropListResponse>(`/projects/${projectId}/props`, { params });
+    return data;
+  }
+
+  /**
+   * 获取项目场景列表
+   * @param projectId 项目 UUID
+   * @param timeOfDay 时间段筛选
+   */
+  async getProjectScenes(projectId: string, timeOfDay?: string): Promise<ProjectSceneListResponse> {
+    const params: Record<string, any> = {};
+    if (timeOfDay) params.time_of_day = timeOfDay;
+    const { data } = await this.client.get<ProjectSceneListResponse>(`/projects/${projectId}/scenes`, { params });
+    return data;
+  }
+
+  /**
+   * 获取项目分镜板（所有场景及其分镜）
+   * @param projectId 项目 UUID
+   */
+  async getProjectStoryboard(projectId: string): Promise<StoryboardListResponse> {
+    const { data } = await this.client.get<StoryboardListResponse>(`/projects/${projectId}/storyboard`);
+    return data;
+  }
+
+  /**
+   * 获取项目风格
+   * @param projectId 项目 UUID
+   */
+  async getProjectStyle(projectId: string): Promise<ProjectStyleResponse> {
+    const { data } = await this.client.get<ProjectStyleResponse>(`/projects/${projectId}/style`);
+    return data;
+  }
+
+  /**
+   * 更新项目风格
+   * @param projectId 项目 UUID
+   * @param styleData 风格数据
+   */
+  async updateProjectStyle(projectId: string, styleData: Partial<ProjectStyleData>): Promise<ProjectStyleResponse> {
+    const { data } = await this.client.put<ProjectStyleResponse>(`/projects/${projectId}/style`, styleData);
+    return data;
+  }
+
+  /**
+   * 获取风格模版列表
+   * @param options 筛选选项
+   */
+  async getStyleTemplates(options?: {
+    category?: string;
+    builtin_only?: boolean;
+    limit?: number;
+  }): Promise<StyleTemplateListResponse> {
+    const params: Record<string, any> = {};
+    if (options?.category) params.category = options.category;
+    if (options?.builtin_only) params.builtin_only = options.builtin_only;
+    if (options?.limit) params.limit = options.limit;
+    const { data } = await this.client.get<StyleTemplateListResponse>('/projects/style-templates', { params });
+    return data;
+  }
+
+  /**
+   * 应用风格模版到项目
+   * @param projectId 项目 UUID
+   * @param templateId 模版 ID
+   */
+  async applyStyleTemplate(projectId: string, templateId: number): Promise<ProjectStyleResponse> {
+    const { data } = await this.client.post<ProjectStyleResponse>(
+      `/projects/${projectId}/style/apply-template/${templateId}`
+    );
+    return data;
+  }
+
   // ========== 小说分析 ==========
 
   /**
@@ -211,6 +363,104 @@ class ApiService {
   async runNovelAnalysis(request: NovelAnalyzeRequest): Promise<NovelAnalyzeResponse> {
     const { data } = await this.client.post<NovelAnalyzeResponse>('/novel-analyzer/run', request);
     return data;
+  }
+
+  /**
+   * 流式运行小说分析（SSE）
+   * 
+   * 通过 SSE 流式返回分析进度和结果
+   * 
+   * @param projectId 项目 UUID
+   * @param saveToDb 是否保存到数据库
+   * @param callbacks 回调函数
+   * @returns 用于取消请求的 AbortController
+   */
+  runNovelAnalysisStream(
+    projectId: string,
+    saveToDb: boolean,
+    callbacks: {
+      onPhaseStart?: (phase: string, message: string) => void;
+      onProgress?: (phase: string, message: string, progress: number) => void;
+      onLog?: (message: string) => void;
+      onPhaseComplete?: (phase: string, result: Record<string, any>) => void;
+      onRefresh?: (scope: string, message: string) => void;
+      onToken?: (token: string) => void;
+      onComplete?: (result: NovelAnalysisResult) => void;
+      onError?: (error: string) => void;
+    }
+  ): AbortController {
+    const abortController = new AbortController();
+
+    // 改用 EventSource（GET SSE）：在浏览器/Electron 环境下比 fetch streaming 更稳定
+    const params = new URLSearchParams({
+      project_id: projectId,
+      save_to_db: String(saveToDb),
+    });
+
+    const eventSource = new EventSource(`${API_BASE}/api/novel-analyzer/run/stream?${params.toString()}`);
+
+    let isFinished = false;
+    const close = () => {
+      if (isFinished) return;
+      isFinished = true;
+      eventSource.close();
+    };
+
+    abortController.signal.addEventListener('abort', () => {
+      close();
+    });
+
+    eventSource.onmessage = (e) => {
+      if (abortController.signal.aborted || isFinished) return;
+
+      try {
+        const event = JSON.parse(e.data);
+        const eventType = event.type;
+        const eventData = event.data || {};
+
+        switch (eventType) {
+          case 'phase_start':
+            callbacks.onPhaseStart?.(eventData.phase, eventData.message);
+            break;
+          case 'progress':
+            callbacks.onProgress?.(eventData.phase, eventData.message, eventData.progress);
+            break;
+          case 'log':
+            callbacks.onLog?.(eventData.message);
+            break;
+          case 'phase_complete':
+            callbacks.onPhaseComplete?.(eventData.phase, eventData.result);
+            break;
+          case 'refresh':
+            callbacks.onRefresh?.(eventData.scope, eventData.message);
+            break;
+          case 'token':
+            callbacks.onToken?.(eventData.token);
+            break;
+          case 'complete':
+            callbacks.onComplete?.(eventData as NovelAnalysisResult);
+            close();
+            break;
+          case 'error':
+            callbacks.onError?.(eventData.error || '分析失败');
+            close();
+            break;
+        }
+      } catch {
+        // 忽略解析错误
+      }
+    };
+
+    eventSource.onerror = () => {
+      // EventSource 在断开/重连等场景会触发 onerror，不要立即报错
+      if (abortController.signal.aborted || isFinished) return;
+      if (eventSource.readyState === EventSource.CLOSED) {
+        callbacks.onError?.('连接已关闭');
+        close();
+      }
+    };
+
+    return abortController;
   }
 
   /**
@@ -482,6 +732,24 @@ class ApiService {
       image_url: data.asset?.file_url,
       image_path: data.asset?.file_path,
     };
+  }
+
+  /**
+   * 获取场景多角度图片
+   * 
+   * @param analysisId 分析任务 ID
+   * @param sceneId 场景 ID
+   * @returns 场景多角度图片响应（主图 + 3张角度图）
+   */
+  async getSceneAngleImages(
+    analysisId: string,
+    sceneId: number
+  ): Promise<SceneAngleImagesResponse> {
+    const { data } = await this.client.get<SceneAngleImagesResponse>(
+      `/assets/images/scene/${sceneId}/angles`,
+      { params: { analysis_id: analysisId } }
+    );
+    return data;
   }
 
   /**

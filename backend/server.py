@@ -20,9 +20,19 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from backend.api import api_router
-from backend.models.schemas import HealthResponse
+
+
+# ============ Pydantic 模型 ============
+
+class HealthResponse(BaseModel):
+    """健康检查响应"""
+    status: str
+    timestamp: str
+    version: str
+    python_backend: bool = True
 
 
 # ============ 生命周期管理 ============
@@ -76,7 +86,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Electron 应用
-    allow_credentials=True,
+    # 注意：如果 allow_origins 使用 "*"，则不能同时启用 allow_credentials，否则会生成不符合规范的响应头组合
+    # （Access-Control-Allow-Origin: * + Access-Control-Allow-Credentials: true），导致部分浏览器/Electron SSE 连接无法正常接收消息。
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

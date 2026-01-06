@@ -32,7 +32,7 @@ import StatusBar from '@/components/StatusBar';
 import CreateDraftModal from '@/components/CreateDraftModal';
 import SettingsModal from '@/components/SettingsModal';
 import { api } from '@/services/api';
-import type { ExecutionRecordSummary } from '@/types/novelAnalyzer';
+import type { ProjectItem } from '@/types/novelAnalyzer';
 
 // 将本地绝对路径转换为后端静态文件服务路径
 // 例如: /Users/.../output/character_images/2/xxx.png -> http://127.0.0.1:8765/static/output/character_images/2/xxx.png
@@ -87,12 +87,12 @@ export default function HomePage() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [executions, setExecutions] = useState<ExecutionRecordSummary[]>([]);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateDraftModal, setShowCreateDraftModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showCleanupModal, setShowCleanupModal] = useState(false);
-  const [includeCompleted, setIncludeCompleted] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const [isCleaningUp, setIsCleaningUp] = useState(false);
   const [cleanupDays, setCleanupDays] = useState(7);
 
@@ -119,80 +119,70 @@ export default function HomePage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // 加载执行记录列表
-  const loadExecutions = useCallback(async () => {
+  // 加载项目列表
+  const loadProjects = useCallback(async () => {
     setIsLoading(true);
     try {
-      const result = await api.getCheckpointsList(includeCompleted);
+      const result = await api.getProjectsList(statusFilter, 50);
       if (result.success && result.data) {
-        setExecutions(result.data);
+        setProjects(result.data);
       } else {
-        console.error('加载执行记录失败:', result.message);
-        setExecutions([]);
+        console.error('加载项目列表失败:', result.message);
+        setProjects([]);
       }
     } catch (error) {
-      console.error('加载执行记录失败:', error);
-      setExecutions([]);
+      console.error('加载项目列表失败:', error);
+      setProjects([]);
     } finally {
       setIsLoading(false);
     }
-  }, [includeCompleted]);
+  }, [statusFilter]);
 
   useEffect(() => {
-    loadExecutions();
-  }, [loadExecutions]);
+    loadProjects();
+  }, [loadProjects]);
 
   // 过滤和排序
-  const filteredExecutions = executions
-    .filter((e) => {
-      const fileName = getFileName(e.source_file);
+  const filteredProjects = projects
+    .filter((p) => {
       const query = searchQuery.toLowerCase();
-      return fileName.toLowerCase().includes(query) ||
-        e.execution_id.toLowerCase().includes(query) ||
-        (e.story_title && e.story_title.toLowerCase().includes(query)) ||
-        (e.story_summary && e.story_summary.toLowerCase().includes(query));
+      return p.name.toLowerCase().includes(query) ||
+        p.project_id.toLowerCase().includes(query) ||
+        (p.description && p.description.toLowerCase().includes(query)) ||
+        (p.synopsis && p.synopsis.toLowerCase().includes(query));
     })
     .sort((a, b) => {
       let comparison = 0;
       if (sortField === 'updated_at') {
-        comparison = new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+        comparison = new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime();
       } else if (sortField === 'created_at') {
-        comparison = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        comparison = new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
       } else if (sortField === 'source_file') {
         comparison = (a.source_file || '').localeCompare(b.source_file || '');
       }
       return sortOrder === 'asc' ? -comparison : comparison;
     });
 
-  // 打开执行记录详情（跳转到新的统一工作台页面）
-  const handleOpenExecution = (execution: ExecutionRecordSummary) => {
-    navigate(`/project/${execution.execution_id}`);
+  // 打开项目详情（跳转到项目工作台页面）
+  const handleOpenProject = (project: ProjectItem) => {
+    navigate(`/project/${project.project_id}`);
   };
 
-  // 恢复执行（跳转到新的统一工作台页面）
-  const handleResumeExecution = async (e: React.MouseEvent, execution: ExecutionRecordSummary) => {
+  // 继续项目（跳转到项目工作台页面）
+  const handleResumeProject = async (e: React.MouseEvent, project: ProjectItem) => {
     e.stopPropagation();
-    try {
-      const response = await api.resumeCheckpoint({ execution_id: execution.execution_id });
-      if (response.success && response.task_id) {
-        navigate(`/project/live?taskId=${response.task_id}`);
-      } else {
-        alert(response.message || '恢复失败');
-      }
-    } catch (error) {
-      alert((error as Error).message || '恢复失败');
-    }
+    navigate(`/project/${project.project_id}`);
   };
 
-  // 删除执行记录
-  const handleDeleteExecution = async (e: React.MouseEvent, execution: ExecutionRecordSummary) => {
+  // 删除项目
+  const handleDeleteProject = async (e: React.MouseEvent, project: ProjectItem) => {
     e.stopPropagation();
-    if (!confirm('确定要删除此执行记录吗？')) return;
+    if (!confirm(`确定要删除项目 "${project.name}" 吗？此操作不可逆！`)) return;
 
     try {
-      const response = await api.deleteCheckpoint(execution.execution_id);
+      const response = await api.deleteProject(project.project_id, true);
       if (response.success) {
-        loadExecutions();
+        loadProjects();
       } else {
         alert(response.message || '删除失败');
       }
@@ -201,19 +191,15 @@ export default function HomePage() {
     }
   };
 
-  // 清理旧记录
+  // 清理/归档旧项目
   const handleCleanup = async () => {
     setIsCleaningUp(true);
     try {
-      const response = await api.cleanupCheckpoints({ older_than_days: cleanupDays });
-      if (response.success) {
-        alert(`已清理 ${response.cleaned_count} 条执行记录`);
-        loadExecutions();
-      } else {
-        alert(response.message || '清理失败');
-      }
+      // 暂时只关闭弹窗，后续可实现批量归档功能
+      alert('批量归档功能开发中...');
+      loadProjects();
     } catch (error) {
-      alert((error as Error).message || '清理失败');
+      alert((error as Error).message || '操作失败');
     } finally {
       setIsCleaningUp(false);
       setShowCleanupModal(false);
@@ -330,7 +316,7 @@ export default function HomePage() {
                 <h2 className="text-base font-semibold text-white">我的草稿</h2>
               </div>
               <span className="text-sm text-gray-500 bg-white/5 px-2 py-0.5 rounded-full">
-                {filteredExecutions.length}
+                {filteredProjects.length}
               </span>
             </div>
 
@@ -360,7 +346,7 @@ export default function HomePage() {
               <motion.button
                 whileHover={{ rotate: 180 }}
                 transition={{ duration: 0.3 }}
-                onClick={loadExecutions}
+                onClick={loadProjects}
                 className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
                 title="刷新"
               >
@@ -513,7 +499,7 @@ export default function HomePage() {
                   </div>
                   <span className="text-sm text-gray-500">加载中...</span>
                 </div>
-              ) : filteredExecutions.length === 0 ? (
+              ) : filteredProjects.length === 0 ? (
                 <motion.div 
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -549,13 +535,13 @@ export default function HomePage() {
                   initial="hidden"
                   animate="visible"
                 >
-                  {filteredExecutions.map((execution) => (
-                    <ExecutionGridItem
-                      key={execution.execution_id}
-                      execution={execution}
-                      onClick={() => handleOpenExecution(execution)}
-                      onResume={(e) => handleResumeExecution(e, execution)}
-                      onDelete={(e) => handleDeleteExecution(e, execution)}
+                  {filteredProjects.map((project) => (
+                    <ProjectGridItem
+                      key={project.project_id}
+                      project={project}
+                      onClick={() => handleOpenProject(project)}
+                      onResume={(e) => handleResumeProject(e, project)}
+                      onDelete={(e) => handleDeleteProject(e, project)}
                     />
                   ))}
                 </motion.div>
@@ -566,13 +552,13 @@ export default function HomePage() {
                   initial="hidden"
                   animate="visible"
                 >
-                  {filteredExecutions.map((execution) => (
-                    <ExecutionListItem
-                      key={execution.execution_id}
-                      execution={execution}
-                      onClick={() => handleOpenExecution(execution)}
-                      onResume={(e) => handleResumeExecution(e, execution)}
-                      onDelete={(e) => handleDeleteExecution(e, execution)}
+                  {filteredProjects.map((project) => (
+                    <ProjectListItem
+                      key={project.project_id}
+                      project={project}
+                      onClick={() => handleOpenProject(project)}
+                      onResume={(e) => handleResumeProject(e, project)}
+                      onDelete={(e) => handleDeleteProject(e, project)}
                     />
                   ))}
                 </motion.div>
@@ -698,14 +684,14 @@ function formatTime(timeStr: string): string {
   }
 }
 
-// 获取状态信息
-function getStatusInfo(execution: ExecutionRecordSummary): {
+// 获取项目状态信息
+function getStatusInfo(project: ProjectItem): {
   icon: React.ReactNode;
   label: string;
   color: string;
   bgColor: string;
 } {
-  if (execution.is_completed) {
+  if (project.status === 'completed') {
     return {
       icon: <CheckCircle2 size={14} />,
       label: '已完成',
@@ -713,35 +699,41 @@ function getStatusInfo(execution: ExecutionRecordSummary): {
       bgColor: 'bg-emerald-500/10',
     };
   }
-  if (execution.error) {
+  if (project.status === 'archived') {
     return {
-      icon: <AlertCircle size={14} />,
-      label: '失败',
-      color: 'text-red-400',
-      bgColor: 'bg-red-500/10',
+      icon: <FolderOpen size={14} />,
+      label: '已归档',
+      color: 'text-gray-400',
+      bgColor: 'bg-gray-500/10',
+    };
+  }
+  if (project.status === 'active') {
+    return {
+      icon: <Play size={14} />,
+      label: '进行中',
+      color: 'text-amber-400',
+      bgColor: 'bg-amber-500/10',
     };
   }
   return {
     icon: <Clock size={14} />,
-    label: '进行中',
-    color: 'text-amber-400',
-    bgColor: 'bg-amber-500/10',
+    label: '草稿',
+    color: 'text-purple-400',
+    bgColor: 'bg-purple-500/10',
   };
 }
 
-// 执行记录网格项
-interface ExecutionItemProps {
-  execution: ExecutionRecordSummary;
+// 项目卡片接口
+interface ProjectItemProps {
+  project: ProjectItem;
   onClick: () => void;
   onResume: (e: React.MouseEvent) => void;
   onDelete: (e: React.MouseEvent) => void;
 }
 
-function ExecutionGridItem({ execution, onClick, onResume, onDelete }: ExecutionItemProps) {
-  const fileName = getFileName(execution.source_file);
-  const displayTitle = execution.story_title || fileName;
-  const status = getStatusInfo(execution);
-  const coverImageUrl = convertToStaticPath(execution.cover_image);
+function ProjectGridItem({ project, onClick, onResume, onDelete }: ProjectItemProps) {
+  const status = getStatusInfo(project);
+  const coverImageUrl = convertToStaticPath(project.cover_image_path) || project.cover_image_url;
 
   return (
     <motion.div
@@ -758,7 +750,7 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
         {coverImageUrl ? (
           <img 
             src={coverImageUrl} 
-            alt={displayTitle}
+            alt={project.name}
             className="absolute inset-0 w-full h-full object-cover"
             onError={(e) => {
               // 图片加载失败时隐藏
@@ -766,14 +758,29 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
             }}
           />
         ) : (
-          /* 无封面时显示故事概要 */
-          execution.story_summary && (
-            <div className="absolute inset-0 p-4 pt-10 flex items-center justify-center">
+          /* 无封面时显示故事概要或统计信息 */
+          <div className="absolute inset-0 p-4 pt-10 flex flex-col items-center justify-center gap-2">
+            {project.synopsis ? (
               <p className="text-xs text-gray-500 text-center line-clamp-3 leading-relaxed">
-                {execution.story_summary}
+                {project.synopsis}
               </p>
-            </div>
-          )
+            ) : (
+              <div className="text-xs text-gray-600 space-y-1 text-center">
+                <div className="flex items-center justify-center gap-1">
+                  <Users size={10} />
+                  <span>{project.character_count} 角色</span>
+                </div>
+                <div className="flex items-center justify-center gap-1">
+                  <BookOpen size={10} />
+                  <span>{project.scene_count} 场景</span>
+                </div>
+                <div className="flex items-center justify-center gap-1">
+                  <Film size={10} />
+                  <span>{project.shot_count} 分镜</span>
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {/* 状态徽章 */}
@@ -782,18 +789,25 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
           <span className={status.color}>{status.icon}</span>
           <span className={`text-[10px] font-medium ${status.color}`}>{status.label}</span>
         </div>
-
+        
+        {/* 类型标签 */}
+        {project.genre && (
+          <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full 
+                          bg-black/40 backdrop-blur-sm border border-white/10">
+            <span className="text-[9px] text-gray-300">{project.genre}</span>
+          </div>
+        )}
       </div>
 
       {/* 标题区域 */}
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0">
           <h3 className="text-sm text-gray-200 truncate group-hover:text-white transition-colors font-medium">
-            {displayTitle}
+            {project.name}
           </h3>
           <p className="text-xs text-gray-600 mt-1 flex items-center gap-1.5">
             <Clock size={10} />
-            {formatTime(execution.updated_at)}
+            {formatTime(project.updated_at || '')}
           </p>
         </div>
         {/* 删除按钮 */}
@@ -812,12 +826,10 @@ function ExecutionGridItem({ execution, onClick, onResume, onDelete }: Execution
   );
 }
 
-// 执行记录列表项
-function ExecutionListItem({ execution, onClick, onResume, onDelete }: ExecutionItemProps) {
-  const status = getStatusInfo(execution);
-  const fileName = getFileName(execution.source_file);
-  const displayTitle = execution.story_title || fileName;
-  const coverImageUrl = convertToStaticPath(execution.cover_image);
+// 项目列表项
+function ProjectListItem({ project, onClick, onResume, onDelete }: ProjectItemProps) {
+  const status = getStatusInfo(project);
+  const coverImageUrl = convertToStaticPath(project.cover_image_path) || project.cover_image_url;
 
   return (
     <motion.div
@@ -833,7 +845,7 @@ function ExecutionListItem({ execution, onClick, onResume, onDelete }: Execution
         <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 relative border border-white/10">
           <img 
             src={coverImageUrl} 
-            alt={displayTitle}
+            alt={project.name}
             className="w-full h-full object-cover"
             onError={(e) => {
               // 图片加载失败时显示状态图标
@@ -845,8 +857,9 @@ function ExecutionListItem({ execution, onClick, onResume, onDelete }: Execution
           />
           {/* 状态指示点 */}
           <div className={`absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full border border-[#0a0a0c] ${
-            execution.is_completed ? 'bg-emerald-400' : 
-            execution.error ? 'bg-red-400' : 'bg-amber-400'
+            project.status === 'completed' ? 'bg-emerald-400' : 
+            project.status === 'archived' ? 'bg-gray-400' : 
+            project.status === 'active' ? 'bg-amber-400' : 'bg-purple-400'
           }`} />
         </div>
       ) : (
@@ -858,50 +871,52 @@ function ExecutionListItem({ execution, onClick, onResume, onDelete }: Execution
       {/* 信息 */}
       <div className="flex-1 min-w-0">
         <h3 className="text-sm text-gray-200 truncate group-hover:text-white transition-colors font-medium">
-          {displayTitle}
+          {project.name}
         </h3>
-        {execution.story_summary && (
+        {(project.description || project.synopsis) && (
           <p className="text-xs text-gray-600 truncate mt-1 max-w-lg">
-            {execution.story_summary}
+            {project.synopsis || project.description}
           </p>
         )}
         <div className="flex items-center gap-3 text-xs text-gray-600 mt-1.5">
           <span className={`${status.color} font-medium`}>{status.label}</span>
           <span className="text-gray-700">•</span>
-          <span>{execution.completed_phases.length}/4 阶段</span>
+          <span className="flex items-center gap-1">
+            <Users size={10} />
+            {project.character_count}
+          </span>
+          <span className="flex items-center gap-1">
+            <BookOpen size={10} />
+            {project.scene_count}
+          </span>
+          <span className="flex items-center gap-1">
+            <Film size={10} />
+            {project.shot_count}
+          </span>
           <span className="text-gray-700">•</span>
           <span className="flex items-center gap-1">
             <Clock size={10} />
-            {formatTime(execution.updated_at)}
+            {formatTime(project.updated_at || '')}
           </span>
         </div>
       </div>
 
-      {/* 阶段进度条 */}
-      <div className="hidden md:flex gap-1.5 w-28">
-        {['phase1', 'phase2', 'phase3', 'phase4'].map((phase) => (
-          <div
-            key={phase}
-            className={`h-1.5 flex-1 rounded-full transition-colors ${
-              execution.completed_phases.includes(phase)
-                ? 'bg-gradient-to-r from-emerald-400 to-teal-400'
-                : execution.current_phase === phase
-                  ? 'bg-gradient-to-r from-amber-400 to-orange-400'
-                  : 'bg-white/10'
-            }`}
-          />
-        ))}
-      </div>
+      {/* 类型标签 */}
+      {project.genre && (
+        <div className="hidden md:block px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
+          <span className="text-xs text-gray-400">{project.genre}</span>
+        </div>
+      )}
 
       {/* 操作按钮 */}
       <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all">
-        {!execution.is_completed && !execution.error && (
+        {project.status === 'draft' && (
           <motion.button
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.95 }}
             onClick={onResume}
             className="p-2 text-purple-400 hover:bg-purple-500/10 rounded-lg transition-all cursor-pointer"
-            title="继续执行"
+            title="继续编辑"
           >
             <Play size={16} />
           </motion.button>

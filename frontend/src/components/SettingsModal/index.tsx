@@ -109,12 +109,12 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
     try {
       const response = await api.updateLLMSettings({
         base_url: baseUrl,
-        api_key: apiKey.includes('...') ? undefined : apiKey, // 如果是掩码，不更新
+        api_key: apiKey,
         current_model: currentModel,
       });
       if (response.success) {
         setLlmSuccess('设置保存成功');
-        setApiKey(response.api_key); // 更新为掩码版本
+        setApiKey(response.api_key);
         setTimeout(() => setLlmSuccess(null), 3000);
       }
     } catch (err) {

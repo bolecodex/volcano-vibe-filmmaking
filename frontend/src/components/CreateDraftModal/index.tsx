@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Link2, Sparkles, FileText, Loader2 } from 'lucide-react';
+import { X, Link2, Sparkles, FileText, Loader2, Edit3 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/services/api';
 
@@ -10,6 +10,7 @@ interface CreateDraftModalProps {
 
 export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
     const navigate = useNavigate();
+    const [projectName, setProjectName] = useState('');
     const [novelContent, setNovelContent] = useState('');
     const [fileName, setFileName] = useState<string | null>(null);
     const [isCreating, setIsCreating] = useState(false);
@@ -47,8 +48,9 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
 
     // 开始创建
     const handleCreate = async () => {
-        if (!novelContent.trim()) {
-            setError('请输入或上传小说内容');
+        // 项目名称必填
+        if (!projectName.trim()) {
+            setError('请输入项目名称');
             return;
         }
 
@@ -56,29 +58,31 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
         setError('');
 
         try {
-            // 直接调用 Novel Analyzer 的运行接口
-            const response = await api.runNovelAnalysis({
-                content: novelContent,
-                enable_storyboard: true // 默认开启，或者可以在UI上加个开关
+            // 调用新的项目创建接口
+            const response = await api.createProject({
+                name: projectName.trim(),
+                description: novelContent.trim() ? `小说内容：${novelContent.slice(0, 100)}...` : '',
+                source_type: novelContent.trim() ? 'novel' : 'original',
+                source_content: novelContent.trim() || undefined,
             });
 
-            if (response.success && response.task_id) {
+            if (response.success && response.project_id) {
                 onClose();
-                // 跳转到新的统一工作台页面，携带 taskId 进入实时模式
-                navigate(`/project/live?taskId=${response.task_id}`);
+                // 跳转到项目工作台页面（手动触发分析）
+                navigate(`/project/${response.project_id}`);
             } else {
-                throw new Error(response.message || '启动分析失败');
+                throw new Error(response.message || '创建项目失败');
             }
 
         } catch (err: any) {
-            console.error('启动分析失败:', err);
-            setError(err.message || '启动失败，请重试');
+            console.error('创建项目失败:', err);
+            setError(err.message || '创建失败，请重试');
         } finally {
             setIsCreating(false);
         }
     };
 
-    const canCreate = novelContent.trim().length > 0 && !isCreating;
+    const canCreate = projectName.trim().length > 0 && !isCreating;
 
     return (
         <motion.div
@@ -126,18 +130,46 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
                     </div>
 
                     {/* 内容区 */}
-                    <div className="px-6 pb-6">
-                        {/* 文本输入区域 */}
+                    <div className="px-6 pb-6 space-y-4">
+                        {/* 项目名称输入 */}
+                        <div className="relative">
+                            <div className="flex items-center gap-2 mb-2">
+                                <Edit3 size={14} className="text-purple-400" />
+                                <label className="text-sm text-gray-300">项目名称 <span className="text-red-400">*</span></label>
+                            </div>
+                            <input
+                                type="text"
+                                value={projectName}
+                                onChange={(e) => {
+                                    setProjectName(e.target.value);
+                                    setError('');
+                                }}
+                                placeholder="给你的项目起个名字..."
+                                disabled={isCreating}
+                                maxLength={128}
+                                className="w-full px-4 py-3 bg-[#242428] rounded-xl
+                                    text-gray-200 text-sm placeholder:text-gray-600
+                                    border border-white/[0.06] focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/20
+                                    transition-all outline-none
+                                    disabled:opacity-50 disabled:cursor-not-allowed"
+                            />
+                        </div>
+
+                        {/* 小说内容输入区域（可选） */}
                         <div className="relative group">
+                            <div className="flex items-center gap-2 mb-2">
+                                <FileText size={14} className="text-gray-400" />
+                                <label className="text-sm text-gray-400">小说内容 <span className="text-gray-600">(可选)</span></label>
+                            </div>
                             <textarea
                                 value={novelContent}
                                 onChange={(e) => {
                                     setNovelContent(e.target.value);
                                     setError('');
                                 }}
-                                placeholder="在此输入或粘贴小说内容..."
+                                placeholder="在此输入或粘贴小说内容，也可以稍后添加..."
                                 disabled={isCreating}
-                                className="w-full h-64 px-4 py-4 pb-14 bg-[#242428] rounded-xl resize-none
+                                className="w-full h-48 px-4 py-4 pb-14 bg-[#242428] rounded-xl resize-none
                           text-gray-200 text-sm leading-relaxed placeholder:text-gray-600
                           border border-white/[0.06] focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/20
                           transition-all outline-none custom-scrollbar

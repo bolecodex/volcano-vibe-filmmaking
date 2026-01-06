@@ -63,19 +63,19 @@ def list_projects(limit: int = 20):
         print(f"❌ 查询错误: {str(e)}")
 
 
-def interactive_mode(analysis_id: str, stream: bool = True):
+def interactive_mode(project_id: str, stream: bool = True):
     """
     交互模式
     
     Args:
-        analysis_id: 项目 UUID
+        project_id: 项目 UUID
         stream: 是否使用流式输出
     """
     from .agent import NovelProjectAgent
     
     print("\n" + "=" * 70)
     print(f"🎬 小说项目助手 - 交互模式")
-    print(f"🔑 Analysis ID: {analysis_id}")
+    print(f"🔑 Project ID: {project_id}")
     if stream:
         print("🌊 流式输出已启用")
     print("🧠 对话记忆已启用")
@@ -87,7 +87,7 @@ def interactive_mode(analysis_id: str, stream: bool = True):
     print("=" * 70 + "\n")
     
     try:
-        agent = NovelProjectAgent(analysis_id=analysis_id)
+        agent = NovelProjectAgent(project_id=project_id)
     except ValueError as e:
         print(f"❌ 错误: {e}")
         return
@@ -189,10 +189,10 @@ def main():
         from .agent import run_agent, run_agent_stream
         
         if args.no_stream:
-            response = run_agent(args.query, analysis_id=args.analysis_id)
+            response = run_agent(args.query, project_id=args.analysis_id)
             print(response)
         else:
-            for content in run_agent_stream(args.query, analysis_id=args.analysis_id):
+            for content in run_agent_stream(args.query, project_id=args.analysis_id):
                 print(content, end="", flush=True)
             print()
     

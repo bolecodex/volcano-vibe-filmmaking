@@ -3,11 +3,11 @@
 📊 数据模型定义
 
 定义 NovelProjectAgent 使用的数据模型
+使用 backend/models/project_db 中的 ORM 模型
 """
 
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any
-from datetime import datetime
 from enum import Enum
 
 
@@ -15,35 +15,74 @@ from enum import Enum
 # 枚举定义
 # ============================================================================
 
-class ImageStatus(str, Enum):
-    """图片生成状态"""
+class AssetStatus(str, Enum):
+    """素材状态"""
     PENDING = "pending"
     GENERATING = "generating"
     COMPLETED = "completed"
     FAILED = "failed"
 
 
-class StyleType(str, Enum):
-    """风格类型"""
-    GLOBAL = "global"       # 全局风格
-    CHARACTER = "character" # 角色风格
-    SCENE = "scene"         # 场景风格
+class AssetType(str, Enum):
+    """素材类型"""
+    IMAGE = "image"
+    VIDEO = "video"
+    AUDIO = "audio"
 
 
-class Gender(str, Enum):
-    """性别"""
-    MALE = "男性"
-    FEMALE = "女性"
-    UNKNOWN = "未知"
+class RoleType(str, Enum):
+    """角色类型"""
+    PROTAGONIST = "protagonist"  # 主角
+    SUPPORTING = "supporting"    # 配角
+    MINOR = "minor"              # 次要角色
+    EXTRA = "extra"              # 群演
 
 
-class AgeGroup(str, Enum):
-    """年龄段"""
-    CHILD = "儿童"
-    TEEN = "青少年"
-    YOUNG_ADULT = "青年"
-    ADULT = "中年"
-    ELDER = "老年"
+class ShotType(str, Enum):
+    """镜头类型"""
+    EXTREME_WIDE = "extreme_wide"
+    WIDE = "wide"
+    FULL = "full"
+    MEDIUM = "medium"
+    MEDIUM_CLOSE = "medium_close"
+    CLOSE_UP = "close_up"
+    EXTREME_CLOSE = "extreme_close"
+    INSERT = "insert"
+    POV = "pov"
+
+
+class CameraAngle(str, Enum):
+    """相机角度"""
+    EYE_LEVEL = "eye_level"
+    HIGH_ANGLE = "high_angle"
+    LOW_ANGLE = "low_angle"
+    DUTCH_ANGLE = "dutch_angle"
+    BIRD_EYE = "bird_eye"
+    WORM_EYE = "worm_eye"
+
+
+class CameraMovement(str, Enum):
+    """相机运动"""
+    STATIC = "static"
+    PAN = "pan"
+    TILT = "tilt"
+    ZOOM_IN = "zoom_in"
+    ZOOM_OUT = "zoom_out"
+    DOLLY = "dolly"
+    TRACKING = "tracking"
+    CRANE = "crane"
+    HANDHELD = "handheld"
+
+
+class StyleCategory(str, Enum):
+    """风格分类"""
+    ANIME = "anime"
+    REALISTIC = "realistic"
+    COMIC = "comic"
+    WATERCOLOR = "watercolor"
+    THREE_D = "3d"
+    PIXEL = "pixel"
+    SKETCH = "sketch"
 
 
 # ============================================================================
@@ -57,38 +96,28 @@ class ProjectContext:
     
     封装当前操作的项目信息，所有工具都会使用此上下文
     """
-    project_id: int
-    project_path: Optional[str] = None
-    db_path: Optional[str] = None
-    
-    # 缓存的项目信息
+    project_id: str           # UUID 字符串
+    db_id: int                # 数据库主键 ID
     project_name: Optional[str] = None
-    source_file: Optional[str] = None
-    
-    def __post_init__(self):
-        """初始化后处理"""
-        import os
-        if self.db_path is None:
-            # 使用默认数据库路径
-            self.db_path = os.path.join(
-                os.path.dirname(__file__), "..", "..", "data", "novel_analysis.db"
-            )
-            self.db_path = os.path.abspath(self.db_path)
 
 
 # ============================================================================
-# 风格相关模型
+# 简化的数据模型
 # ============================================================================
 
 @dataclass
-class StyleInfo:
-    """风格信息"""
+class CharacterInfo:
+    """角色信息简化模型"""
     id: Optional[int] = None
     name: str = ""
-    description: str = ""
+    gender: str = "未知"
+    age: str = ""
+    role_type: str = "minor"
+    personality: str = ""
+    appearance: str = ""
+    background: str = ""
+    abilities: str = ""
     prompt: str = ""
-    style_type: str = "global"
-    is_default: bool = False
     project_id: Optional[int] = None
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
@@ -97,172 +126,200 @@ class StyleInfo:
         return {
             "id": self.id,
             "name": self.name,
-            "description": self.description,
+            "gender": self.gender,
+            "age": self.age,
+            "role_type": self.role_type,
+            "personality": self.personality,
+            "appearance": self.appearance,
+            "background": self.background,
+            "abilities": self.abilities,
             "prompt": self.prompt,
-            "style_type": self.style_type,
-            "is_default": self.is_default,
             "project_id": self.project_id,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
 
 
-# ============================================================================
-# 角色相关模型
-# ============================================================================
-
-@dataclass
-class CharacterInfo:
-    """角色信息"""
-    id: Optional[int] = None
-    element_id: Optional[str] = None
-    name: str = ""
-    gender: str = "未知"
-    age_group: str = "青年"
-    character_type: str = "human"
-    style: str = ""
-    tone: str = ""
-    prompt: str = ""
-    description: str = ""
-    
-    # 图片相关
-    image_status: str = "pending"
-    front_image_url: Optional[str] = None
-    full_body_image_url: Optional[str] = None
-    
-    # 关联
-    analysis_id: Optional[int] = None
-    
-    # 时间戳
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
-    
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "id": self.id,
-            "element_id": self.element_id,
-            "name": self.name,
-            "gender": self.gender,
-            "age_group": self.age_group,
-            "character_type": self.character_type,
-            "style": self.style,
-            "tone": self.tone,
-            "prompt": self.prompt,
-            "description": self.description,
-            "image_status": self.image_status,
-            "front_image_url": self.front_image_url,
-            "full_body_image_url": self.full_body_image_url,
-            "analysis_id": self.analysis_id,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-        }
-
-
-# ============================================================================
-# 场景相关模型
-# ============================================================================
-
 @dataclass
 class SceneInfo:
-    """场景信息"""
+    """场景信息简化模型"""
     id: Optional[int] = None
-    element_id: Optional[str] = None
+    scene_number: int = 0
     name: str = ""
-    description: str = ""
     location: str = ""
+    time_period: str = ""
     time_of_day: str = ""
+    weather: str = ""
     atmosphere: str = ""
+    description: str = ""
     prompt: str = ""
-    
-    # 图片相关
-    image_status: str = "pending"
-    image_url: Optional[str] = None
-    
-    # 关联
-    analysis_id: Optional[int] = None
-    chapter_id: Optional[int] = None
-    
-    # 包含的角色
-    character_ids: List[int] = field(default_factory=list)
-    
-    # 时间戳
+    project_id: Optional[int] = None
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
     
     def to_dict(self) -> Dict[str, Any]:
         return {
             "id": self.id,
-            "element_id": self.element_id,
+            "scene_number": self.scene_number,
             "name": self.name,
-            "description": self.description,
             "location": self.location,
+            "time_period": self.time_period,
             "time_of_day": self.time_of_day,
+            "weather": self.weather,
             "atmosphere": self.atmosphere,
+            "description": self.description,
             "prompt": self.prompt,
-            "image_status": self.image_status,
-            "image_url": self.image_url,
-            "analysis_id": self.analysis_id,
-            "chapter_id": self.chapter_id,
-            "character_ids": self.character_ids,
+            "project_id": self.project_id,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
 
-
-# ============================================================================
-# 分镜相关模型
-# ============================================================================
 
 @dataclass
 class ShotInfo:
-    """分镜信息"""
+    """分镜信息简化模型"""
     id: Optional[int] = None
-    element_id: Optional[str] = None
     scene_id: Optional[int] = None
-    shot_order: int = 0
-    
-    # 内容描述
-    description: str = ""
+    shot_number: int = 0
+    shot_type: str = "medium"
+    camera_angle: str = "eye_level"
+    camera_movement: str = "static"
+    duration_seconds: float = 3.0
+    composition: str = ""
+    action_description: str = ""
     dialogue: str = ""
-    action: str = ""
-    prompt: str = ""
-    
-    # 镜头信息
-    camera_angle: str = ""  # 远景/中景/近景/特写
-    camera_movement: str = "" # 推/拉/摇/移/跟
-    duration: float = 3.0   # 时长（秒）
-    
-    # 图片相关
-    image_status: str = "pending"
-    image_url: Optional[str] = None
-    
-    # 关联的角色
-    character_ids: List[int] = field(default_factory=list)
-    
-    # 关联
-    analysis_id: Optional[int] = None
-    
-    # 时间戳
+    dialogue_speaker: str = ""
+    dialogue_type: str = "dialogue"
+    image_prompt: str = ""
+    video_prompt: str = ""
+    sound_effects: str = ""
+    bgm_hint: str = ""
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
     
     def to_dict(self) -> Dict[str, Any]:
         return {
             "id": self.id,
-            "element_id": self.element_id,
             "scene_id": self.scene_id,
-            "shot_order": self.shot_order,
-            "description": self.description,
-            "dialogue": self.dialogue,
-            "action": self.action,
-            "prompt": self.prompt,
+            "shot_number": self.shot_number,
+            "shot_type": self.shot_type,
             "camera_angle": self.camera_angle,
             "camera_movement": self.camera_movement,
-            "duration": self.duration,
-            "image_status": self.image_status,
-            "image_url": self.image_url,
-            "character_ids": self.character_ids,
-            "analysis_id": self.analysis_id,
+            "duration_seconds": self.duration_seconds,
+            "composition": self.composition,
+            "action_description": self.action_description,
+            "dialogue": self.dialogue,
+            "dialogue_speaker": self.dialogue_speaker,
+            "dialogue_type": self.dialogue_type,
+            "image_prompt": self.image_prompt,
+            "video_prompt": self.video_prompt,
+            "sound_effects": self.sound_effects,
+            "bgm_hint": self.bgm_hint,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass
+class StyleInfo:
+    """风格信息简化模型"""
+    id: Optional[int] = None
+    name: str = ""
+    category: str = "anime"
+    description: str = ""
+    style_prompt: str = ""
+    negative_prompt: str = ""
+    lighting_style: str = ""
+    color_palette: List[str] = field(default_factory=list)
+    reference_images: List[str] = field(default_factory=list)
+    tags: List[str] = field(default_factory=list)
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "category": self.category,
+            "description": self.description,
+            "style_prompt": self.style_prompt,
+            "negative_prompt": self.negative_prompt,
+            "lighting_style": self.lighting_style,
+            "color_palette": self.color_palette,
+            "reference_images": self.reference_images,
+            "tags": self.tags,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass
+class PropInfo:
+    """道具信息简化模型"""
+    id: Optional[int] = None
+    name: str = ""
+    category: str = ""
+    description: str = ""
+    significance: str = "normal"
+    prompt: str = ""
+    project_id: Optional[int] = None
+    owner_character_id: Optional[int] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "category": self.category,
+            "description": self.description,
+            "significance": self.significance,
+            "prompt": self.prompt,
+            "project_id": self.project_id,
+            "owner_character_id": self.owner_character_id,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass
+class AssetInfo:
+    """素材信息简化模型"""
+    id: Optional[str] = None
+    project_id: Optional[int] = None
+    owner_type: str = ""
+    owner_id: int = 0
+    asset_type: str = "image"
+    asset_category: str = ""
+    file_path: str = ""
+    file_url: str = ""
+    file_format: str = ""
+    prompt_used: str = ""
+    negative_prompt: str = ""
+    model_id: str = ""
+    status: str = "pending"
+    version: int = 1
+    is_current: bool = True
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "owner_type": self.owner_type,
+            "owner_id": self.owner_id,
+            "asset_type": self.asset_type,
+            "asset_category": self.asset_category,
+            "file_path": self.file_path,
+            "file_url": self.file_url,
+            "file_format": self.file_format,
+            "prompt_used": self.prompt_used,
+            "negative_prompt": self.negative_prompt,
+            "model_id": self.model_id,
+            "status": self.status,
+            "version": self.version,
+            "is_current": self.is_current,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -277,30 +334,51 @@ class ProjectStats:
     """项目统计信息"""
     project_id: int
     project_name: str = ""
-    
-    # 数量统计
-    chapter_count: int = 0
     character_count: int = 0
+    prop_count: int = 0
     scene_count: int = 0
     shot_count: int = 0
-    style_count: int = 0
-    
-    # 图片状态统计
-    images_pending: int = 0
-    images_completed: int = 0
-    images_failed: int = 0
+    image_completed: int = 0
+    image_pending: int = 0
+    image_generating: int = 0
+    image_failed: int = 0
+    video_completed: int = 0
+    audio_completed: int = 0
     
     def to_dict(self) -> Dict[str, Any]:
         return {
             "project_id": self.project_id,
             "project_name": self.project_name,
-            "chapter_count": self.chapter_count,
             "character_count": self.character_count,
+            "prop_count": self.prop_count,
             "scene_count": self.scene_count,
             "shot_count": self.shot_count,
-            "style_count": self.style_count,
-            "images_pending": self.images_pending,
-            "images_completed": self.images_completed,
-            "images_failed": self.images_failed,
+            "image_completed": self.image_completed,
+            "image_pending": self.image_pending,
+            "image_generating": self.image_generating,
+            "image_failed": self.image_failed,
+            "video_completed": self.video_completed,
+            "audio_completed": self.audio_completed,
         }
 
+
+__all__ = [
+    # 枚举
+    'AssetStatus',
+    'AssetType',
+    'RoleType',
+    'ShotType',
+    'CameraAngle',
+    'CameraMovement',
+    'StyleCategory',
+    # 上下文
+    'ProjectContext',
+    # 数据模型
+    'CharacterInfo',
+    'SceneInfo',
+    'ShotInfo',
+    'StyleInfo',
+    'PropInfo',
+    'AssetInfo',
+    'ProjectStats',
+]

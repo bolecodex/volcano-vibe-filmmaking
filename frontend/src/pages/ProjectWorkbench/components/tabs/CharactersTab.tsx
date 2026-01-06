@@ -95,22 +95,26 @@ export default function CharactersTab({
         });
 
         if (response.success) {
-          // 更新角色图片
+          // 更新角色图片（同时更新 front_image_path/url 和 images 数组）
           setCharacters((prev) =>
             prev.map((c) =>
               c.id === characterId
                 ? {
-                    ...c,
-                    images: [
-                      {
-                        id: Date.now(),
-                        path: response.image_path || '',
-                        url: response.image_url || '',
-                        is_current: true,
-                        created_at: new Date().toISOString(),
-                      },
-                    ],
-                  }
+                  ...c,
+                  // 更新直接字段，确保优先显示新图片
+                  front_image_path: response.image_path || (c as any).front_image_path,
+                  front_image_url: response.image_url || (c as any).front_image_url,
+                  // 同时更新 images 数组
+                  images: [
+                    {
+                      id: Date.now(),
+                      path: response.image_path || '',
+                      url: response.image_url || '',
+                      is_current: true,
+                      created_at: new Date().toISOString(),
+                    },
+                  ],
+                }
                 : c
             )
           );
@@ -235,7 +239,7 @@ export default function CharactersTab({
           {isBatchGenerating ? (
             <span className="flex items-center gap-1.5">
               <Loader2 size={12} className="animate-spin" />
-              生成中...
+              正在急速生成...
             </span>
           ) : (
             <span>
@@ -302,7 +306,7 @@ export default function CharactersTab({
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
                           className="w-10 h-10 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
                         />
-                        <span className="text-white/80 text-xs font-medium">图片生成中</span>
+                        <span className="text-white/80 text-xs font-medium">正在急速生成...</span>
                         <div className="flex items-center gap-1 mt-1.5">
                           {[0, 1, 2].map((i) => (
                             <motion.div

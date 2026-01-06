@@ -263,108 +263,6 @@ export interface PhasesState {
   phase4: PhaseStatus;
 }
 
-// ========== 检查点/执行记录类型 ==========
-
-/**
- * 执行记录摘要（列表项）
- */
-export interface ExecutionRecordSummary {
-  execution_id: string;
-  source_file?: string;
-  current_phase: string;
-  completed_phases: string[];
-  is_completed: boolean;
-  created_at: string;
-  updated_at: string;
-  error?: string;
-  story_title?: string;     // 故事标题
-  story_summary?: string;   // 故事概要
-  cover_image?: string;     // 封面图片（本地路径）
-}
-
-/**
- * 执行记录详情
- */
-export interface ExecutionRecordDetail {
-  execution_id: string;
-  source_file?: string;
-  content_hash?: string;
-  current_phase: string;
-  completed_phases: string[];
-  phase_results: {
-    phase1_highlight?: any;
-    phase1_style?: any;
-    phase2_entities?: any;
-    phase3_aggregated?: any;
-    phase4_storyboard?: any;
-    [key: string]: any;
-  };
-  is_completed: boolean;
-  error?: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-/**
- * 列出执行记录响应
- */
-export interface CheckpointsListResponse {
-  success: boolean;
-  message: string;
-  data: ExecutionRecordSummary[];
-  total: number;
-}
-
-/**
- * 获取执行记录详情响应
- */
-export interface CheckpointDetailResponse {
-  success: boolean;
-  message: string;
-  data: ExecutionRecordDetail;
-}
-
-/**
- * 恢复执行请求
- */
-export interface CheckpointResumeRequest {
-  execution_id: string;
-  content?: string;
-}
-
-/**
- * 恢复执行响应
- */
-export interface CheckpointResumeResponse {
-  success: boolean;
-  message: string;
-  task_id?: string;
-}
-
-/**
- * 删除执行记录响应
- */
-export interface CheckpointDeleteResponse {
-  success: boolean;
-  message: string;
-}
-
-/**
- * 清理执行记录请求
- */
-export interface CheckpointCleanupRequest {
-  older_than_days: number;
-}
-
-/**
- * 清理执行记录响应
- */
-export interface CheckpointCleanupResponse {
-  success: boolean;
-  message: string;
-  cleaned_count: number;
-}
-
 // ========== 分析结果导入类型 ==========
 
 /**
@@ -416,6 +314,27 @@ export interface SceneWithImages extends SceneEntity {
   id: number;
   analysis_id: string;
   images: EntityImage[];
+  angle_images?: SceneAngleImage[];  // 多角度图片
+}
+
+/**
+ * 场景角度图片
+ */
+export interface SceneAngleImage {
+  angle: 'main' | 'left_view' | 'right_view' | 'close_up' | string;
+  url: string | null;
+  path: string | null;
+}
+
+/**
+ * 获取场景多角度图片响应
+ */
+export interface SceneAngleImagesResponse {
+  success: boolean;
+  message: string;
+  scene_id: number;
+  scene_name: string;
+  images: SceneAngleImage[];
 }
 
 /**
@@ -842,10 +761,175 @@ export interface BatchCharacterImageTaskResponse {
   analysis_id?: string;
 }
 
-// ========== 角色库类型 ==========
+// ========== 公共资源库类型 ==========
+
+/**
+ * 公共资源库统计响应
+ */
+export interface PublicLibraryStatsResponse {
+  success: boolean;
+  characters: number;
+  props: number;
+  scenes: number;
+  styles: number;
+  builtin_characters: number;
+  builtin_props: number;
+  builtin_scenes: number;
+  builtin_styles: number;
+}
+
+/**
+ * 公共角色列表项
+ */
+export interface PublicCharacterItem {
+  id: number;
+  name: string;
+  gender?: string;
+  age?: string;
+  category?: string;
+  personality?: string;
+  appearance?: string;
+  prompt?: string;
+  preview_image_path?: string;
+  tags: string[];
+  is_builtin: boolean;
+  usage_count: number;
+  created_at?: string;
+}
+
+/**
+ * 公共角色列表响应
+ */
+export interface PublicCharacterListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  page: number;
+  page_size: number;
+  characters: PublicCharacterItem[];
+}
+
+/**
+ * 公共道具列表项
+ */
+export interface PublicPropItem {
+  id: number;
+  name: string;
+  category?: string;
+  description?: string;
+  significance?: string;
+  prompt?: string;
+  preview_image_path?: string;
+  tags: string[];
+  is_builtin: boolean;
+  usage_count: number;
+  created_at?: string;
+}
+
+/**
+ * 公共道具列表响应
+ */
+export interface PublicPropListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  page: number;
+  page_size: number;
+  props: PublicPropItem[];
+}
+
+/**
+ * 公共场景列表项
+ */
+export interface PublicSceneItem {
+  id: number;
+  name: string;
+  category?: string;
+  location?: string;
+  time_of_day?: string;
+  weather?: string;
+  atmosphere?: string;
+  description?: string;
+  prompt?: string;
+  preview_image_path?: string;
+  tags: string[];
+  is_builtin: boolean;
+  usage_count: number;
+  created_at?: string;
+}
+
+/**
+ * 公共场景列表响应
+ */
+export interface PublicSceneListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  page: number;
+  page_size: number;
+  scenes: PublicSceneItem[];
+}
+
+/**
+ * 公共风格模板列表项
+ */
+export interface PublicStyleItem {
+  id: number;
+  name: string;
+  category?: string;
+  description?: string;
+  style_prompt?: string;
+  preview_image_path?: string;
+  tags: string[];
+  is_builtin: boolean;
+  usage_count: number;
+  created_at?: string;
+}
+
+/**
+ * 公共风格模板列表响应
+ */
+export interface PublicStyleListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  page: number;
+  page_size: number;
+  styles: PublicStyleItem[];
+}
+
+/**
+ * 公共资源详情响应
+ */
+export interface PublicResourceDetailResponse {
+  success: boolean;
+  message: string;
+  data?: Record<string, any>;
+}
+
+/**
+ * 热门资源响应
+ */
+export interface PopularResourcesResponse {
+  success: boolean;
+  message: string;
+  resource_type: string;
+  total: number;
+  items: Array<{
+    id: number;
+    name: string;
+    category?: string;
+    preview_image_path?: string;
+    usage_count: number;
+    is_builtin: boolean;
+  }>;
+}
+
+// ========== 角色库类型（兼容旧接口） ==========
 
 /**
  * 项目简要信息
+ * @deprecated 使用公共资源库
  */
 export interface CharacterLibraryProjectInfo {
   id: number;
@@ -858,6 +942,7 @@ export interface CharacterLibraryProjectInfo {
 
 /**
  * 角色库列表项
+ * @deprecated 使用 PublicCharacterItem
  */
 export interface CharacterLibraryItem {
   id: number;
@@ -874,6 +959,7 @@ export interface CharacterLibraryItem {
 
 /**
  * 角色库列表响应
+ * @deprecated 使用 PublicCharacterListResponse
  */
 export interface CharacterLibraryListResponse {
   success: boolean;
@@ -886,6 +972,7 @@ export interface CharacterLibraryListResponse {
 
 /**
  * 角色库统计响应
+ * @deprecated 使用 PublicLibraryStatsResponse
  */
 export interface CharacterLibraryStatsResponse {
   success: boolean;
@@ -898,6 +985,7 @@ export interface CharacterLibraryStatsResponse {
 
 /**
  * 有角色的项目列表响应
+ * @deprecated 公共资源库不再按项目分组
  */
 export interface CharacterLibraryProjectsResponse {
   success: boolean;
@@ -1409,5 +1497,307 @@ export interface NovelProjectSessionDetailResponse {
     created_at?: string;
     updated_at?: string;
   };
+}
+
+// ========== 项目管理类型 ==========
+
+/**
+ * 项目列表项
+ */
+export interface ProjectItem {
+  project_id: string;
+  name: string;
+  description?: string;
+  source_type: string;
+  source_file?: string;
+  status: string;
+  cover_image_url?: string;
+  cover_image_path?: string;
+  created_at?: string;
+  updated_at?: string;
+  // 统计信息
+  character_count: number;
+  scene_count: number;
+  shot_count: number;
+  // 元数据
+  genre?: string;
+  synopsis?: string;
+}
+
+/**
+ * 项目列表响应
+ */
+export interface ProjectListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  data: ProjectItem[];
+}
+
+/**
+ * 创建项目请求
+ */
+export interface CreateProjectRequest {
+  name: string;
+  description?: string;
+  source_type?: string;
+  source_file?: string;
+  source_content?: string;
+}
+
+/**
+ * 创建项目响应
+ */
+export interface CreateProjectResponse {
+  success: boolean;
+  message: string;
+  project_id?: string;
+  db_id?: number;
+}
+
+/**
+ * 删除项目响应
+ */
+export interface DeleteProjectResponse {
+  success: boolean;
+  message: string;
+}
+
+// ========== 项目资源列表类型（新接口） ==========
+
+/**
+ * 项目详情响应
+ */
+export interface ProjectDetailResponse {
+  success: boolean;
+  message: string;
+  data?: ProjectDetail;
+}
+
+/**
+ * 项目详情
+ */
+export interface ProjectDetail {
+  id?: number;
+  uuid?: string;
+  project_id?: string;
+  name: string;
+  description?: string;
+  status: string;
+  source_type?: string;
+  source_file?: string;
+  cover_image_url?: string;
+  cover_image_path?: string;
+  created_at: string;
+  updated_at: string;
+  // 统计信息（新版 API 直接返回）
+  character_count?: number;
+  prop_count?: number;
+  scene_count?: number;
+  shot_count?: number;
+  // 元数据
+  meta?: {
+    genre?: string;
+    themes?: string[];
+    synopsis?: string;
+    setting?: string;
+    mood?: string;
+    tone?: string;
+    era?: string;
+    world_setting?: string;
+    target_audience?: string;
+    source_info?: string;
+    default_aspect_ratio?: string;
+  };
+  // 风格锚点（API 返回 style_anchor）
+  style_anchor?: ProjectStyleData;
+  // 统计（兼容旧版）
+  stats?: {
+    character_count: number;
+    prop_count: number;
+    scene_count: number;
+    shot_count: number;
+  };
+}
+
+/**
+ * 风格数据
+ */
+export interface ProjectStyleData {
+  id?: number;
+  base_style?: string;
+  art_style?: string;
+  style_prompt?: string;
+  negative_prompt?: string;
+  lighting_style?: string;
+  color_palette?: string[];
+  character_style_keywords?: string;
+  background_style_keywords?: string;
+  reference_images?: string[];
+  sample_image?: string;
+}
+
+/**
+ * 项目角色列表响应
+ */
+export interface ProjectCharacterListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  data: ProjectCharacterItem[];
+}
+
+/**
+ * 项目角色项
+ */
+export interface ProjectCharacterItem {
+  id: number;
+  name: string;
+  gender?: string;
+  age?: string;
+  role_type?: string;
+  personality?: string;
+  appearance?: string;
+  background?: string;
+  abilities?: string;
+  aliases?: string[];
+  voice_id?: string;
+  current_image_id?: string;
+  image_url?: string;
+  image_path?: string;
+  created_at?: string;
+}
+
+/**
+ * 项目道具列表响应
+ */
+export interface ProjectPropListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  data: ProjectPropItem[];
+}
+
+/**
+ * 项目道具项
+ */
+export interface ProjectPropItem {
+  id: number;
+  name: string;
+  description?: string;
+  category?: string;
+  significance?: string;
+  origin?: string;
+  abilities?: string;
+  current_state?: string;
+  owner_character_id?: number;
+  owner_character_name?: string;
+  current_image_id?: string;
+  image_url?: string;
+  image_path?: string;
+  created_at?: string;
+}
+
+/**
+ * 项目场景列表响应
+ */
+export interface ProjectSceneListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  data: ProjectSceneItem[];
+}
+
+/**
+ * 项目场景项
+ */
+export interface ProjectSceneItem {
+  id: number;
+  name: string;
+  description?: string;
+  location?: string;
+  time_of_day?: string;
+  weather?: string;
+  atmosphere?: string;
+  sequence_order?: number;
+  chapter?: string;
+  current_image_id?: string;
+  image_url?: string;
+  image_path?: string;
+  shot_count?: number;
+  created_at?: string;
+}
+
+/**
+ * 项目分镜列表响应
+ */
+export interface ProjectShotListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  data: ProjectShotItem[];
+}
+
+/**
+ * 项目分镜项
+ */
+export interface ProjectShotItem {
+  id: number;
+  scene_id: number;
+  scene_name?: string;
+  shot_number: number;
+  shot_type?: string;
+  camera_angle?: string;
+  camera_movement?: string;
+  composition?: string;
+  lighting?: string;
+  description?: string;
+  action?: string;
+  dialogue?: string;
+  dialogue_character?: string;
+  duration?: number;
+  transition?: string;
+  audio_hints?: string;
+  image_prompt?: string;
+  current_image_id?: string;
+  image_url?: string;
+  image_path?: string;
+  created_at?: string;
+}
+
+/**
+ * 项目风格响应
+ */
+export interface ProjectStyleResponse {
+  success: boolean;
+  message: string;
+  data?: ProjectStyleData;
+}
+
+/**
+ * 风格模版列表响应
+ */
+export interface StyleTemplateListResponse {
+  success: boolean;
+  message: string;
+  total: number;
+  data: StyleTemplateItem[];
+}
+
+/**
+ * 风格模版项
+ */
+export interface StyleTemplateItem {
+  id: number;
+  name: string;
+  description?: string;
+  category?: string;
+  base_style?: string;
+  art_style?: string;
+  style_prompt?: string;
+  negative_prompt?: string;
+  preview_image?: string;
+  is_builtin: boolean;
+  usage_count: number;
 }
 
