@@ -265,6 +265,42 @@ except ImportError:
     extract_project_summary = None
     analyze_novel_for_project = None
 
+# Sora2 Video Agent (视频生成 - 多轮对话)
+try:
+    from .sora2_video_agent import (
+        Sora2VideoAgent,
+        create_sora2_video_agent,
+        run_agent as run_sora2_agent,
+        run_agent_stream as run_sora2_agent_stream,
+        ALL_TOOLS as SORA2_VIDEO_TOOLS,
+        sora2_text_to_video,
+        sora2_image_to_video,
+        sora2_remix_video,
+        sora2_storyboard_video,
+        sora2_create_character,
+        sora2_query_task,
+        sora2_wait_for_task,
+        VideoGenState,
+        TaskRecord,
+        TaskStatus,
+    )
+except ImportError:
+    Sora2VideoAgent = None
+    create_sora2_video_agent = None
+    run_sora2_agent = None
+    run_sora2_agent_stream = None
+    SORA2_VIDEO_TOOLS = []
+    sora2_text_to_video = None
+    sora2_image_to_video = None
+    sora2_remix_video = None
+    sora2_storyboard_video = None
+    sora2_create_character = None
+    sora2_query_task = None
+    sora2_wait_for_task = None
+    VideoGenState = None
+    TaskRecord = None
+    TaskStatus = None
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -369,4 +405,20 @@ __all__ = [
     'ProjectSummaryState',
     'extract_project_summary',
     'analyze_novel_for_project',
+    # Sora2 Video Agent (视频生成 - 多轮对话)
+    'Sora2VideoAgent',
+    'create_sora2_video_agent',
+    'run_sora2_agent',
+    'run_sora2_agent_stream',
+    'SORA2_VIDEO_TOOLS',
+    'sora2_text_to_video',
+    'sora2_image_to_video',
+    'sora2_remix_video',
+    'sora2_storyboard_video',
+    'sora2_create_character',
+    'sora2_query_task',
+    'sora2_wait_for_task',
+    'VideoGenState',
+    'TaskRecord',
+    'TaskStatus',
 ]
