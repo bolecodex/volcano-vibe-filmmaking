@@ -534,6 +534,8 @@ class PropItem(BaseModel):
     prompt: Optional[str] = None
     owner_character_id: Optional[int] = None
     owner_character_name: Optional[str] = None
+    image_path: Optional[str] = None  # 道具图片路径
+    image_url: Optional[str] = None   # 道具图片URL
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -594,6 +596,8 @@ class ShotItem(BaseModel):
     duration_seconds: float = 3.0
     sound_effects: Optional[str] = None
     bgm_hint: Optional[str] = None
+    image_path: Optional[str] = None  # 分镜图片路径
+    image_url: Optional[str] = None   # 分镜图片URL
     is_visible: bool = True
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
@@ -868,6 +872,21 @@ async def get_project_props(
         query = query.order_by(Prop.sort_order, Prop.id).limit(limit)
         props = query.all()
         
+        # 获取所有道具的 ID
+        prop_ids = [p.id for p in props]
+        
+        # 批量查询道具的图片
+        assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'prop',
+            ProjectAsset.owner_id.in_(prop_ids),
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.status == 'completed',
+            ProjectAsset.is_current == True
+        ).all()
+        
+        # 构建 prop_id -> asset 映射
+        asset_map = {a.owner_id: a for a in assets}
+        
         # 获取所有持有者的名称
         owner_ids = [p.owner_character_id for p in props if p.owner_character_id]
         owner_names = {}
@@ -880,6 +899,7 @@ async def get_project_props(
         # 构建响应数据
         items = []
         for prop in props:
+            asset = asset_map.get(prop.id)
             items.append(PropItem(
                 id=prop.id,
                 name=prop.name,
@@ -889,6 +909,8 @@ async def get_project_props(
                 prompt=prop.prompt,
                 owner_character_id=prop.owner_character_id,
                 owner_character_name=owner_names.get(prop.owner_character_id) if prop.owner_character_id else None,
+                image_path=asset.file_path if asset else None,
+                image_url=asset.file_url if asset else None,
                 sort_order=prop.sort_order or 0,
                 is_visible=prop.is_visible if prop.is_visible is not None else True,
                 created_at=prop.created_at.isoformat() if prop.created_at else None,
@@ -956,6 +978,21 @@ async def get_project_scenes(
         query = query.order_by(Scene.scene_number).limit(limit)
         scenes = query.all()
         
+        # 获取所有场景的 ID
+        scene_ids = [s.id for s in scenes]
+        
+        # 批量查询场景的图片
+        assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'scene',
+            ProjectAsset.owner_id.in_(scene_ids),
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.status == 'completed',
+            ProjectAsset.is_current == True
+        ).all()
+        
+        # 构建 scene_id -> asset 映射
+        asset_map = {a.owner_id: a for a in assets}
+        
         # 构建响应数据
         items = []
         for scene in scenes:
@@ -964,6 +1001,7 @@ async def get_project_scenes(
                 Shot.scene_id == scene.id
             ).count()
             
+            asset = asset_map.get(scene.id)
             items.append(SceneItem(
                 id=scene.id,
                 scene_number=scene.scene_number,
@@ -975,8 +1013,8 @@ async def get_project_scenes(
                 atmosphere=scene.atmosphere,
                 description=scene.description,
                 prompt=scene.prompt,
-                image_path=getattr(scene, 'image_path', None),
-                image_url=getattr(scene, 'image_url', None),
+                image_path=asset.file_path if asset else None,
+                image_url=asset.file_url if asset else None,
                 shot_count=shot_count,
                 is_visible=scene.is_visible if scene.is_visible is not None else True,
                 created_at=scene.created_at.isoformat() if scene.created_at else None,
@@ -1052,9 +1090,25 @@ async def get_scene_shots(
         query = query.order_by(Shot.shot_number).limit(limit)
         shots = query.all()
         
+        # 获取所有分镜的 ID
+        shot_ids = [s.id for s in shots]
+        
+        # 批量查询分镜的图片
+        assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'shot',
+            ProjectAsset.owner_id.in_(shot_ids),
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.status == 'completed',
+            ProjectAsset.is_current == True
+        ).all()
+        
+        # 构建 shot_id -> asset 映射
+        asset_map = {a.owner_id: a for a in assets}
+        
         # 构建响应数据
         items = []
         for shot in shots:
+            asset = asset_map.get(shot.id)
             items.append(ShotItem(
                 id=shot.id,
                 scene_id=shot.scene_id,
@@ -1072,6 +1126,8 @@ async def get_scene_shots(
                 duration_seconds=shot.duration_seconds or 3.0,
                 sound_effects=shot.sound_effects,
                 bgm_hint=shot.bgm_hint,
+                image_path=asset.file_path if asset else None,
+                image_url=asset.file_url if asset else None,
                 is_visible=shot.is_visible if shot.is_visible is not None else True,
                 created_at=shot.created_at.isoformat() if shot.created_at else None,
                 updated_at=shot.updated_at.isoformat() if shot.updated_at else None,
@@ -1136,9 +1192,25 @@ async def get_project_all_shots(
         query = query.order_by(Scene.scene_number, Shot.shot_number).limit(limit)
         shots = query.all()
         
+        # 获取所有分镜的 ID
+        shot_ids = [s.id for s in shots]
+        
+        # 批量查询分镜的图片
+        assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'shot',
+            ProjectAsset.owner_id.in_(shot_ids),
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.status == 'completed',
+            ProjectAsset.is_current == True
+        ).all()
+        
+        # 构建 shot_id -> asset 映射
+        asset_map = {a.owner_id: a for a in assets}
+        
         # 构建响应数据
         items = []
         for shot in shots:
+            asset = asset_map.get(shot.id)
             items.append(ShotItem(
                 id=shot.id,
                 scene_id=shot.scene_id,
@@ -1156,6 +1228,8 @@ async def get_project_all_shots(
                 duration_seconds=shot.duration_seconds or 3.0,
                 sound_effects=shot.sound_effects,
                 bgm_hint=shot.bgm_hint,
+                image_path=asset.file_path if asset else None,
+                image_url=asset.file_url if asset else None,
                 is_visible=shot.is_visible if shot.is_visible is not None else True,
                 created_at=shot.created_at.isoformat() if shot.created_at else None,
                 updated_at=shot.updated_at.isoformat() if shot.updated_at else None,

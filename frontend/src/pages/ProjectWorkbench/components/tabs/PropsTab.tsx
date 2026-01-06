@@ -1,7 +1,7 @@
 /**
  * PropsTab - 道具列表 Tab 组件
  * 
- * 展示道具列表，支持查看详情、筛选等功能
+ * 展示道具列表，支持查看详情、筛选、生成图片等功能
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { ProjectPropItem } from '@/types/novelAnalyzer';
+import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -60,18 +61,44 @@ export default function PropsTab({
   const [props, setProps] = useState<ProjectPropItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
+  const [isBatchGenerating, setIsBatchGenerating] = useState(false);
 
-  // 处理生成图片
+  // 弹窗状态
+  const [showModal, setShowModal] = useState(false);
+  const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
+  const [modalMessage, setModalMessage] = useState('');
+
+  // 处理生成单个道具图片
   const handleGenerateImage = useCallback(async (propId: number) => {
-    if (generatingIds.has(propId)) return;
+    if (!analysisId || generatingIds.has(propId)) return;
+    
+    // 获取道具的 prompt
+    const prop = props.find((p) => p.id === propId);
+    const propPrompt = prop?.description || '';
     
     setGeneratingIds((prev) => new Set(prev).add(propId));
     
     try {
-      // TODO: 调用道具图片生成 API
-      console.log('生成道具图片:', propId);
-      // 模拟生成延迟
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const response = await api.generatePropImage(analysisId, propId, {
+        prompt: propPrompt || 'Prop item, high quality, detailed, clean background',
+        size: '2K',
+        aspect_ratio: '1:1',
+      });
+
+      if (response.success) {
+        // 更新道具图片
+        setProps((prev) =>
+          prev.map((p) =>
+            p.id === propId
+              ? {
+                  ...p,
+                  image_path: response.image_path || p.image_path,
+                  image_url: response.image_url || p.image_url,
+                }
+              : p
+          )
+        );
+      }
     } catch (err) {
       console.error('生成道具图片失败:', err);
     } finally {
@@ -81,7 +108,55 @@ export default function PropsTab({
         return next;
       });
     }
-  }, [generatingIds]);
+  }, [analysisId, generatingIds, props]);
+
+  // 批量生成道具图片
+  const handleBatchGenerate = useCallback(async () => {
+    if (!analysisId || isBatchGenerating) return;
+
+    // 显示提交中弹窗
+    setShowModal(true);
+    setModalStatus('submitting');
+    setModalMessage('正在提交生成任务...');
+    setIsBatchGenerating(true);
+
+    // 标记所有待生成的道具为生成中
+    const pendingIds = props
+      .filter((p) => !p.image_path && !p.image_url)
+      .map((p) => p.id);
+
+    setGeneratingIds(new Set(pendingIds));
+
+    try {
+      const response = await api.batchGeneratePropImages(analysisId, {
+        pending_only: true,
+        size: '2K',
+        aspect_ratio: '1:1',
+        concurrency: 3,
+      });
+
+      if (response.success) {
+        setModalStatus('success');
+        setModalMessage(`已提交 ${pendingIds.length} 个道具图片生成任务`);
+        // 刷新数据
+        setTimeout(() => {
+          loadProps();
+          onRefresh();
+        }, 1500);
+      } else {
+        setModalStatus('error');
+        setModalMessage('提交失败，请重试');
+        setGeneratingIds(new Set());
+      }
+    } catch (err) {
+      console.error('批量生成失败:', err);
+      setModalStatus('error');
+      setModalMessage('提交失败，请重试');
+      setGeneratingIds(new Set());
+    } finally {
+      setIsBatchGenerating(false);
+    }
+  }, [analysisId, isBatchGenerating, props, onRefresh]);
 
   // 加载道具数据
   const loadProps = useCallback(async () => {
@@ -161,10 +236,20 @@ export default function PropsTab({
         <motion.button
           whileHover={{ scale: 1.02, y: -1 }}
           whileTap={{ scale: 0.98 }}
-          disabled={pendingCount === 0}
+          onClick={handleBatchGenerate}
+          disabled={isBatchGenerating || pendingCount === 0}
           className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
         >
-          批量生成 {pendingCount > 0 && `(${pendingCount})`}
+          {isBatchGenerating ? (
+            <span className="flex items-center gap-1.5">
+              <Loader2 size={12} className="animate-spin" />
+              正在急速生成...
+            </span>
+          ) : (
+            <span>
+              批量生成 {pendingCount > 0 && `(${pendingCount})`}
+            </span>
+          )}
         </motion.button>
       </div>
 
@@ -279,6 +364,15 @@ export default function PropsTab({
           </motion.div>
         </motion.div>
       </div>
+
+      {/* 批量生成弹窗 */}
+      <BatchGenerateModal
+        isOpen={showModal}
+        status={modalStatus}
+        title={modalStatus === 'submitting' ? '提交任务' : modalStatus === 'success' ? '提交成功' : '提交失败'}
+        message={modalMessage}
+        onClose={() => setShowModal(false)}
+      />
     </div>
   );
 }

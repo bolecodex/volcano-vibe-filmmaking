@@ -44,6 +44,8 @@ from backend.db_tools.base_tools import set_project_context
 from backend.services.image_worker import (
     get_image_worker,
     generate_image_sync,
+    get_asset_storage_path,
+    download_image_to_local,
 )
 
 router = APIRouter()
@@ -314,12 +316,39 @@ async def generate_character_image(
         if result.get("success"):
             urls = result.get("urls", [])
             files = result.get("files", [])
+            
+            # 同步模式下自动下载到本地
+            if urls and project_id and not files:
+                save_dir = get_asset_storage_path(
+                    project_id=project_id,
+                    owner_type="character",
+                    owner_id=request.character_id,
+                    asset_id=asset_id
+                )
+                local_files = []
+                for idx, url in enumerate(urls):
+                    filename = f"{asset_id[:8]}_{idx}" if len(urls) > 1 else asset_id[:8]
+                    local_path = download_image_to_local(url, save_dir, filename)
+                    if local_path:
+                        local_files.append(local_path)
+                if local_files:
+                    files = local_files
+                    result["files"] = files
+            
+            # 获取文件格式
+            file_format = "png"
+            if files:
+                if files[0].endswith(".jpg") or files[0].endswith(".jpeg"):
+                    file_format = "jpg"
+                elif files[0].endswith(".webp"):
+                    file_format = "webp"
+            
             set_asset_status.invoke({
                 "asset_id": asset_id,
                 "status": "completed",
                 "file_url": urls[0] if urls else "",
                 "file_path": files[0] if files else "",
-                "file_format": "png",
+                "file_format": file_format,
             })
         else:
             set_asset_status.invoke({
@@ -535,12 +564,39 @@ async def generate_scene_image(
         if result.get("success"):
             urls = result.get("urls", [])
             files = result.get("files", [])
+            
+            # 同步模式下自动下载到本地
+            if urls and project_id and not files:
+                save_dir = get_asset_storage_path(
+                    project_id=project_id,
+                    owner_type="scene",
+                    owner_id=request.scene_id,
+                    asset_id=asset_id
+                )
+                local_files = []
+                for idx, url in enumerate(urls):
+                    filename = f"{asset_id[:8]}_{idx}" if len(urls) > 1 else asset_id[:8]
+                    local_path = download_image_to_local(url, save_dir, filename)
+                    if local_path:
+                        local_files.append(local_path)
+                if local_files:
+                    files = local_files
+                    result["files"] = files
+            
+            # 获取文件格式
+            file_format = "png"
+            if files:
+                if files[0].endswith(".jpg") or files[0].endswith(".jpeg"):
+                    file_format = "jpg"
+                elif files[0].endswith(".webp"):
+                    file_format = "webp"
+            
             set_asset_status.invoke({
                 "asset_id": asset_id,
                 "status": "completed",
                 "file_url": urls[0] if urls else "",
                 "file_path": files[0] if files else "",
-                "file_format": "png",
+                "file_format": file_format,
             })
         else:
             set_asset_status.invoke({
@@ -741,12 +797,39 @@ async def generate_prop_image(
         if result.get("success"):
             urls = result.get("urls", [])
             files = result.get("files", [])
+            
+            # 同步模式下自动下载到本地
+            if urls and project_id and not files:
+                save_dir = get_asset_storage_path(
+                    project_id=project_id,
+                    owner_type="prop",
+                    owner_id=request.prop_id,
+                    asset_id=asset_id
+                )
+                local_files = []
+                for idx, url in enumerate(urls):
+                    filename = f"{asset_id[:8]}_{idx}" if len(urls) > 1 else asset_id[:8]
+                    local_path = download_image_to_local(url, save_dir, filename)
+                    if local_path:
+                        local_files.append(local_path)
+                if local_files:
+                    files = local_files
+                    result["files"] = files
+            
+            # 获取文件格式
+            file_format = "png"
+            if files:
+                if files[0].endswith(".jpg") or files[0].endswith(".jpeg"):
+                    file_format = "jpg"
+                elif files[0].endswith(".webp"):
+                    file_format = "webp"
+            
             set_asset_status.invoke({
                 "asset_id": asset_id,
                 "status": "completed",
                 "file_url": urls[0] if urls else "",
                 "file_path": files[0] if files else "",
-                "file_format": "png",
+                "file_format": file_format,
             })
         else:
             set_asset_status.invoke({
@@ -952,12 +1035,39 @@ async def generate_shot_image(
         if result.get("success"):
             urls = result.get("urls", [])
             files = result.get("files", [])
+            
+            # 同步模式下自动下载到本地
+            if urls and project_id and not files:
+                save_dir = get_asset_storage_path(
+                    project_id=project_id,
+                    owner_type="shot",
+                    owner_id=request.shot_id,
+                    asset_id=asset_id
+                )
+                local_files = []
+                for idx, url in enumerate(urls):
+                    filename = f"{asset_id[:8]}_{idx}" if len(urls) > 1 else asset_id[:8]
+                    local_path = download_image_to_local(url, save_dir, filename)
+                    if local_path:
+                        local_files.append(local_path)
+                if local_files:
+                    files = local_files
+                    result["files"] = files
+            
+            # 获取文件格式
+            file_format = "png"
+            if files:
+                if files[0].endswith(".jpg") or files[0].endswith(".jpeg"):
+                    file_format = "jpg"
+                elif files[0].endswith(".webp"):
+                    file_format = "webp"
+            
             set_asset_status.invoke({
                 "asset_id": asset_id,
                 "status": "completed",
                 "file_url": urls[0] if urls else "",
                 "file_path": files[0] if files else "",
-                "file_format": "png",
+                "file_format": file_format,
             })
         else:
             set_asset_status.invoke({

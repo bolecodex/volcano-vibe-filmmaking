@@ -9,20 +9,26 @@
 - 支持任务重试机制
 - 支持优雅停止
 - 提供 SSE 事件推送
+- 自动下载素材到本地并记录路径
 """
 
 import json
 import time
 import threading
 import queue
+import requests
 from datetime import datetime
 from typing import Optional, Dict, Any, Callable, List
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import logging
 
 # 配置日志
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# 项目根目录（用于存储素材）
+PROJECT_ROOT = Path(__file__).parent.parent.parent
 
 # 导入图片生成工具
 from agents.image_tools import (
@@ -39,6 +45,96 @@ from backend.db_tools.queue_tools import (
     recover_stale_tasks,
 )
 from backend.db_tools.asset_tools import set_asset_status
+
+
+def get_asset_storage_path(
+    project_id: str,
+    owner_type: str,
+    owner_id: int,
+    asset_id: str,
+    asset_type: str = "image"
+) -> Path:
+    """
+    获取素材的本地存储路径
+    
+    路径结构: output/{project_id[:8]}/assets/{owner_type}/{owner_id}/
+    
+    Args:
+        project_id: 项目UUID
+        owner_type: 所属实体类型 (character/prop/scene/shot)
+        owner_id: 所属实体ID
+        asset_id: 素材UUID
+        asset_type: 素材类型 (image/video/audio)
+    
+    Returns:
+        存储目录的 Path 对象
+    """
+    # 使用项目ID的前8位作为目录名（更简洁）
+    project_short_id = project_id[:8] if project_id else "unknown"
+    
+    storage_dir = PROJECT_ROOT / "output" / project_short_id / "assets" / owner_type / str(owner_id)
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    
+    return storage_dir
+
+
+def download_image_to_local(
+    url: str,
+    save_dir: Path,
+    filename: str,
+    timeout: int = 60
+) -> Optional[str]:
+    """
+    下载图片到本地
+    
+    Args:
+        url: 图片URL
+        save_dir: 保存目录
+        filename: 文件名（不含扩展名）
+        timeout: 下载超时时间
+    
+    Returns:
+        成功返回本地文件路径，失败返回 None
+    """
+    try:
+        response = requests.get(url, timeout=timeout)
+        response.raise_for_status()
+        
+        # 从URL或Content-Type推断文件扩展名
+        content_type = response.headers.get("Content-Type", "")
+        if "jpeg" in content_type or "jpg" in content_type:
+            ext = "jpg"
+        elif "png" in content_type:
+            ext = "png"
+        elif "webp" in content_type:
+            ext = "webp"
+        elif "gif" in content_type:
+            ext = "gif"
+        else:
+            # 尝试从URL推断
+            url_lower = url.lower()
+            if ".jpg" in url_lower or ".jpeg" in url_lower:
+                ext = "jpg"
+            elif ".webp" in url_lower:
+                ext = "webp"
+            elif ".gif" in url_lower:
+                ext = "gif"
+            else:
+                ext = "png"  # 默认png
+        
+        # 确保目录存在
+        save_dir.mkdir(parents=True, exist_ok=True)
+        
+        file_path = save_dir / f"{filename}.{ext}"
+        with open(file_path, "wb") as f:
+            f.write(response.content)
+        
+        logger.info(f"📥 图片已下载: {file_path}")
+        return str(file_path)
+        
+    except Exception as e:
+        logger.error(f"❌ 下载图片失败: {url} - {e}")
+        return None
 
 
 class ImageWorker:
@@ -242,7 +338,24 @@ class ImageWorker:
             result = self._execute_generation(task, input_params)
             
             if result.get("success"):
-                # 成功
+                # 成功 - 自动下载素材到本地
+                asset_id = input_params.get("asset_id")
+                project_id = task.get("project_id", "")
+                entity_type = task.get("entity_type", "unknown")
+                entity_id = task.get("entity_id", 0)
+                
+                # 下载素材到本地
+                if asset_id and project_id:
+                    local_files = self._download_assets_to_local(
+                        result=result,
+                        project_id=project_id,
+                        owner_type=entity_type,
+                        owner_id=entity_id,
+                        asset_id=asset_id
+                    )
+                    if local_files:
+                        result["files"] = local_files
+                
                 output_result = json.dumps(result, ensure_ascii=False)
                 update_task_status.invoke({
                     "task_id": task_id,
@@ -251,7 +364,6 @@ class ImageWorker:
                 })
                 
                 # 更新素材状态（如果有关联的 asset_id）
-                asset_id = input_params.get("asset_id")
                 if asset_id:
                     self._update_asset_completed(asset_id, result)
                 
@@ -372,19 +484,84 @@ class ImageWorker:
                 filename_prefix=filename_prefix,
             )
     
+    def _download_assets_to_local(
+        self,
+        result: Dict[str, Any],
+        project_id: str,
+        owner_type: str,
+        owner_id: int,
+        asset_id: str
+    ) -> List[str]:
+        """
+        将生成的素材下载到本地
+        
+        Args:
+            result: 生成结果，包含 urls 列表
+            project_id: 项目ID
+            owner_type: 实体类型
+            owner_id: 实体ID
+            asset_id: 素材ID
+        
+        Returns:
+            本地文件路径列表
+        """
+        urls = result.get("urls", [])
+        if not urls:
+            return []
+        
+        # 获取保存目录
+        save_dir = get_asset_storage_path(
+            project_id=project_id,
+            owner_type=owner_type,
+            owner_id=owner_id,
+            asset_id=asset_id
+        )
+        
+        local_files = []
+        for idx, url in enumerate(urls):
+            # 使用 asset_id 的前8位 + 序号作为文件名
+            filename = f"{asset_id[:8]}_{idx}" if len(urls) > 1 else asset_id[:8]
+            
+            local_path = download_image_to_local(
+                url=url,
+                save_dir=save_dir,
+                filename=filename
+            )
+            
+            if local_path:
+                local_files.append(local_path)
+            else:
+                logger.warning(f"⚠️ 下载素材失败: {url}")
+        
+        return local_files
+    
     def _update_asset_completed(self, asset_id: str, result: Dict[str, Any]):
         """更新素材为完成状态"""
         try:
             urls = result.get("urls", [])
             files = result.get("files", [])
             
+            # 获取文件格式
+            file_format = "png"
+            if files:
+                file_path = files[0]
+                if file_path.endswith(".jpg") or file_path.endswith(".jpeg"):
+                    file_format = "jpg"
+                elif file_path.endswith(".webp"):
+                    file_format = "webp"
+                elif file_path.endswith(".gif"):
+                    file_format = "gif"
+            
             set_asset_status.invoke({
                 "asset_id": asset_id,
                 "status": "completed",
                 "file_url": urls[0] if urls else "",
                 "file_path": files[0] if files else "",
-                "file_format": "png",
+                "file_format": file_format,
             })
+            
+            if files:
+                logger.info(f"✅ 素材已保存到本地: {files[0]}")
         except Exception as e:
             logger.error(f"更新素材状态失败: {e}")
 
