@@ -75,6 +75,15 @@ import type {
   NovelProjectChatResponse,
   SceneAngleImagesResponse,
   ProjectListResponse,
+  CreateProjectRequest,
+  CreateProjectResponse,
+  DeleteProjectResponse,
+  ProjectDetailResponse,
+  ProjectCharacterListResponse,
+  ProjectPropListResponse,
+  ProjectSceneListResponse,
+  ProjectStyleResponse,
+  ProjectStyleData,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -218,6 +227,100 @@ class ApiService {
       params.status = status;
     }
     const { data } = await this.client.get<ProjectListResponse>('/projects', { params });
+    return data;
+  }
+
+  /**
+   * 创建项目
+   * @param request 创建项目请求
+   */
+  async createProject(request: CreateProjectRequest): Promise<CreateProjectResponse> {
+    const { data } = await this.client.post<CreateProjectResponse>('/projects', request);
+    return data;
+  }
+
+  /**
+   * 删除项目
+   * @param projectId 项目 UUID
+   * @param confirm 确认删除
+   */
+  async deleteProject(projectId: string, confirm: boolean = true): Promise<DeleteProjectResponse> {
+    const { data } = await this.client.delete<DeleteProjectResponse>(`/projects/${projectId}`, {
+      params: { confirm }
+    });
+    return data;
+  }
+
+  /**
+   * 获取项目详情
+   * @param projectId 项目 UUID
+   */
+  async getProjectDetail(projectId: string): Promise<ProjectDetailResponse> {
+    const { data } = await this.client.get<ProjectDetailResponse>(`/projects/${projectId}/detail`);
+    return data;
+  }
+
+  /**
+   * 获取项目角色列表
+   * @param projectId 项目 UUID
+   * @param roleType 角色类型筛选
+   */
+  async getProjectCharacters(projectId: string, roleType?: string): Promise<ProjectCharacterListResponse> {
+    const params: Record<string, any> = {};
+    if (roleType) params.role_type = roleType;
+    const { data } = await this.client.get<ProjectCharacterListResponse>(`/projects/${projectId}/characters`, { params });
+    return data;
+  }
+
+  /**
+   * 获取项目道具列表
+   * @param projectId 项目 UUID
+   * @param options 筛选选项
+   */
+  async getProjectProps(projectId: string, options?: { category?: string }): Promise<ProjectPropListResponse> {
+    const params: Record<string, any> = {};
+    if (options?.category) params.category = options.category;
+    const { data } = await this.client.get<ProjectPropListResponse>(`/projects/${projectId}/props`, { params });
+    return data;
+  }
+
+  /**
+   * 获取项目场景列表
+   * @param projectId 项目 UUID
+   * @param timeOfDay 时间段筛选
+   */
+  async getProjectScenes(projectId: string, timeOfDay?: string): Promise<ProjectSceneListResponse> {
+    const params: Record<string, any> = {};
+    if (timeOfDay) params.time_of_day = timeOfDay;
+    const { data } = await this.client.get<ProjectSceneListResponse>(`/projects/${projectId}/scenes`, { params });
+    return data;
+  }
+
+  /**
+   * 获取项目分镜板（所有场景及其分镜）
+   * @param projectId 项目 UUID
+   */
+  async getProjectStoryboard(projectId: string): Promise<StoryboardListResponse> {
+    const { data } = await this.client.get<StoryboardListResponse>(`/projects/${projectId}/shots`);
+    return data;
+  }
+
+  /**
+   * 获取项目风格
+   * @param projectId 项目 UUID
+   */
+  async getProjectStyle(projectId: string): Promise<ProjectStyleResponse> {
+    const { data } = await this.client.get<ProjectStyleResponse>(`/projects/${projectId}/style`);
+    return data;
+  }
+
+  /**
+   * 更新项目风格
+   * @param projectId 项目 UUID
+   * @param styleData 风格数据
+   */
+  async updateProjectStyle(projectId: string, styleData: Partial<ProjectStyleData>): Promise<ProjectStyleResponse> {
+    const { data } = await this.client.put<ProjectStyleResponse>(`/projects/${projectId}/style`, styleData);
     return data;
   }
 
