@@ -98,6 +98,18 @@ def create_asset(
         asset_id = generate_uuid()
         now = now_datetime()
         
+        # 将同类型的旧 asset 设为非当前（确保同一 view_type 只有一个 is_current=True）
+        existing_query = session.query(ProjectAsset).filter(
+            ProjectAsset.project_id == db_id,
+            ProjectAsset.owner_type == owner_type,
+            ProjectAsset.owner_id == owner_id,
+            ProjectAsset.asset_type == asset_type,
+            ProjectAsset.is_current == True
+        )
+        if view_type:
+            existing_query = existing_query.filter(ProjectAsset.view_type == view_type)
+        existing_query.update({"is_current": False})
+        
         asset = ProjectAsset(
             id=asset_id,
             project_id=db_id,

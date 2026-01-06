@@ -993,11 +993,12 @@ async def get_project_scenes(
         # 获取所有场景的 ID
         scene_ids = [s.id for s in scenes]
         
-        # 批量查询场景的图片
+        # 批量查询场景的主图（view_type='wide'）
         assets = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'scene',
             ProjectAsset.owner_id.in_(scene_ids),
             ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'wide',  # 只查询主图
             ProjectAsset.status == 'completed',
             ProjectAsset.is_current == True
         ).all()

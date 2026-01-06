@@ -28,6 +28,7 @@ interface EntityImageHistoryModalProps {
   entityType: 'character' | 'scene' | 'prop' | 'shot';
   entityId: number;
   entityName: string;
+  viewType?: string;  // 可选：主图='wide'，角度图='angle_0'等
   onVersionChange?: () => void;
 }
 
@@ -38,6 +39,7 @@ export default function EntityImageHistoryModal({
   entityType,
   entityId,
   entityName,
+  viewType,
   onVersionChange
 }: EntityImageHistoryModalProps) {
   const [isLoading, setIsLoading] = useState(true);
@@ -51,7 +53,9 @@ export default function EntityImageHistoryModal({
     setIsLoading(true);
     
     try {
-      const response = await api.getEntityImageHistory(analysisId, entityType, entityId);
+      const response = await api.getEntityImageHistory(analysisId, entityType, entityId, {
+        view_type: viewType,  // 传递视图类型参数
+      });
       if (response.success) {
         setHistory(response.images.filter(img => img.status === 'completed'));
       }
@@ -66,7 +70,7 @@ export default function EntityImageHistoryModal({
     if (isOpen) {
       loadHistory();
     }
-  }, [isOpen, analysisId, entityType, entityId]);
+  }, [isOpen, analysisId, entityType, entityId, viewType]);
   
   // 设置版本为当前
   const handleSetCurrent = async (assetId: string) => {

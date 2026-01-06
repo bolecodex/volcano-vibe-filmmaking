@@ -12,7 +12,6 @@ import {
   Image as ImageIcon,
   Sparkles,
   ChevronDown,
-  History,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { SceneWithImages } from '@/types/novelAnalyzer';
@@ -79,12 +78,18 @@ export default function ScenesTab({
   const [modalMessage, setModalMessage] = useState('');
 
   // 图片放大弹窗状态
-  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [showLightbox, setShowLightbox] = useState(false);
+  const [lightboxSceneId, setLightboxSceneId] = useState<number | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
   
   // 历史弹窗状态
   const [showHistory, setShowHistory] = useState(false);
-  const [selectedScene, setSelectedScene] = useState<{ id: number; name: string } | null>(null);
+  const [selectedScene, setSelectedScene] = useState<{ 
+    id: number; 
+    name: string; 
+    angleIndex: number;  // -1 表示主图，>=0 表示角度图
+    angleName: string;   // 角度名称
+  } | null>(null);
 
   // 多角度视图状态
   // 记录每个场景当前选中的角度索引（-1 表示主图）
@@ -219,11 +224,10 @@ export default function ScenesTab({
   }, []);
 
   // 点击图片放大查看
-  const handleImageClick = useCallback((imageUrl: string | null) => {
-    if (imageUrl) {
-      setLightboxImage(imageUrl);
-      setShowLightbox(true);
-    }
+  const handleImageClick = useCallback((sceneId: number, angleIndex: number) => {
+    setLightboxSceneId(sceneId);
+    setLightboxIndex(angleIndex === -1 ? 0 : angleIndex + 1); // -1是主图(index=0)，角度从1开始
+    setShowLightbox(true);
   }, []);
 
   // 智能生成图片（根据当前选中的角度）
@@ -554,7 +558,7 @@ export default function ScenesTab({
               >
                 <div 
                   className="relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-purple-500/30 transition-all cursor-pointer"
-                  onClick={() => imageUrl && handleImageClick(imageUrl)}
+                  onClick={() => handleImageClick(scene.id, selectedAngle)}
                 >
                   {/* 图片 */}
                   {imageUrl ? (
@@ -617,19 +621,27 @@ export default function ScenesTab({
                         <Sparkles size={12} />
                         {isAngleSelected ? '生成角度' : '生成主图'}
                       </motion.button>
-                      {/* 查看历史按钮 */}
-                      {mainImageUrl && (
+                      {/* 查看历史按钮 - 根据当前选中显示对应历史 */}
+                      {(imageUrl || hasCurrentImage) && (
                         <motion.button
                           whileHover={{ scale: 1.1 }}
                           whileTap={{ scale: 0.9 }}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedScene({ id: scene.id, name });
+                            const angleName = isAngleSelected 
+                              ? cameraAngles.find(a => a.angle_index === selectedAngle)?.angle_name || '角度'
+                              : '主图';
+                            setSelectedScene({ 
+                              id: scene.id, 
+                              name,
+                              angleIndex: selectedAngle,
+                              angleName,
+                            });
                             setShowHistory(true);
                           }}
-                          className="py-1.5 px-2.5 bg-slate-700/80 hover:bg-slate-600/80 text-white text-xs rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                          className="py-1.5 px-2.5 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white/80 text-xs rounded-lg flex items-center justify-center transition-colors cursor-pointer"
                         >
-                          <History size={12} />
+                          <ImageIcon size={12} />
                         </motion.button>
                       )}
                     </div>
@@ -685,16 +697,53 @@ export default function ScenesTab({
       />
 
       {/* 图片放大弹窗 */}
-      <ImageLightbox
-        isOpen={showLightbox}
-        imageUrl={lightboxImage}
-        onClose={() => {
-          setShowLightbox(false);
-          setLightboxImage(null);
-        }}
-      />
+      {(() => {
+        // 构建当前场景的图片列表
+        const currentScene = lightboxSceneId !== null 
+          ? scenes.find(s => s.id === lightboxSceneId)
+          : null;
+        
+        if (!currentScene) return null;
+        
+        const mainImageUrl = currentScene.image_url || currentScene.image_path;
+        const cameraAngles = currentScene.camera_angles || [];
+        
+        const lightboxImages = [
+          // 主图
+          { url: mainImageUrl, label: '主图', isMain: true },
+          // 角度图
+          ...cameraAngles.map(angle => ({
+            url: angle.image_url,
+            label: angle.angle_name,
+            isMain: false,
+          }))
+        ];
+        
+        return (
+          <ImageLightbox
+            isOpen={showLightbox}
+            images={lightboxImages}
+            currentIndex={lightboxIndex}
+            onIndexChange={(index) => {
+              setLightboxIndex(index);
+              // 同步更新外部选中状态
+              if (lightboxSceneId !== null) {
+                const angleIndex = index === 0 ? -1 : index - 1;
+                setSelectedAngleByScene(prev => ({
+                  ...prev,
+                  [lightboxSceneId]: angleIndex,
+                }));
+              }
+            }}
+            onClose={() => {
+              setShowLightbox(false);
+              setLightboxSceneId(null);
+            }}
+          />
+        );
+      })()}
 
-      {/* 历史图片弹窗 */}
+      {/* 历史图片弹窗 - 根据当前选择的角度显示对应历史 */}
       {analysisId && selectedScene && (
         <EntityImageHistoryModal
           isOpen={showHistory}
@@ -705,7 +754,8 @@ export default function ScenesTab({
           analysisId={analysisId}
           entityType="scene"
           entityId={selectedScene.id}
-          entityName={selectedScene.name}
+          entityName={`${selectedScene.name} · ${selectedScene.angleName}`}
+          viewType={selectedScene.angleIndex === -1 ? 'wide' : `angle_${selectedScene.angleIndex}`}
           onVersionChange={onRefresh}
         />
       )}
