@@ -84,6 +84,8 @@ import type {
   ProjectSceneListResponse,
   ProjectStyleResponse,
   ProjectStyleData,
+  StyleTemplateListResponse,
+  StyleTemplateItem,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -321,6 +323,35 @@ class ApiService {
    */
   async updateProjectStyle(projectId: string, styleData: Partial<ProjectStyleData>): Promise<ProjectStyleResponse> {
     const { data } = await this.client.put<ProjectStyleResponse>(`/projects/${projectId}/style`, styleData);
+    return data;
+  }
+
+  /**
+   * 获取风格模版列表
+   * @param options 筛选选项
+   */
+  async getStyleTemplates(options?: {
+    category?: string;
+    builtin_only?: boolean;
+    limit?: number;
+  }): Promise<StyleTemplateListResponse> {
+    const params: Record<string, any> = {};
+    if (options?.category) params.category = options.category;
+    if (options?.builtin_only) params.builtin_only = options.builtin_only;
+    if (options?.limit) params.limit = options.limit;
+    const { data } = await this.client.get<StyleTemplateListResponse>('/projects/style-templates', { params });
+    return data;
+  }
+
+  /**
+   * 应用风格模版到项目
+   * @param projectId 项目 UUID
+   * @param templateId 模版 ID
+   */
+  async applyStyleTemplate(projectId: string, templateId: number): Promise<ProjectStyleResponse> {
+    const { data } = await this.client.post<ProjectStyleResponse>(
+      `/projects/${projectId}/style/apply-template/${templateId}`
+    );
     return data;
   }
 
