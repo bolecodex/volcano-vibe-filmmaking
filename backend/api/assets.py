@@ -758,7 +758,9 @@ async def batch_generate_scene_images(
 #                         场景多角度图片 API
 # ============================================================================
 
-# 角度视图类型定义
+# 角度视图类型定义 (包含主图 wide)
+SCENE_ALL_VIEWS = ["wide", "left_view", "right_view", "top_view", "depth_focus"]
+# 仅角度视图 (不含主图)
 SCENE_ANGLE_VIEWS = ["left_view", "right_view", "top_view", "depth_focus"]
 
 # 角度提示词模板
@@ -822,9 +824,9 @@ async def get_scene_angle_images(
             ProjectAsset.is_current == True
         ).all()
         
-        # 按 view_type 整理资源
+        # 按 view_type 整理资源 (包含主图 wide)
         images = []
-        for view_type in SCENE_ANGLE_VIEWS:
+        for view_type in SCENE_ALL_VIEWS:
             # 查找该视角的资源
             asset = next((a for a in assets if a.view_type == view_type), None)
             if asset:

@@ -367,6 +367,20 @@ class ImageWorker:
                 if asset_id:
                     self._update_asset_completed(asset_id, result)
                 
+                # ⭐ 如果是场景主图(wide)生成成功，自动触发多角度图片生成
+                view_type = input_params.get("view_type", "wide")
+                task_subtype = task.get("task_subtype", "txt2img")
+                if entity_type == "scene" and view_type == "wide" and task_subtype == "txt2img":
+                    self._auto_generate_scene_angles(
+                        project_id=project_id,
+                        scene_id=entity_id,
+                        main_image_url=result.get("urls", [None])[0],
+                        main_prompt=input_params.get("prompt", ""),
+                        model=input_params.get("model", "seedream-4.5"),
+                        size=input_params.get("size", "2K"),
+                        aspect_ratio=input_params.get("aspect_ratio", "16:9"),
+                    )
+                
                 # 广播完成事件
                 self._broadcast_event({
                     "type": "task_completed",
@@ -573,6 +587,106 @@ class ImageWorker:
                 logger.info(f"✅ 素材已保存到本地: {files[0]}")
         except Exception as e:
             logger.error(f"更新素材状态失败: {e}")
+    
+    def _auto_generate_scene_angles(
+        self,
+        project_id: str,
+        scene_id: int,
+        main_image_url: str,
+        main_prompt: str,
+        model: str = "seedream-4.5",
+        size: str = "2K",
+        aspect_ratio: str = "16:9",
+        strength: float = 0.6,
+    ):
+        """
+        自动生成场景多角度图片
+        
+        在场景主图生成完成后调用，创建 4 个角度的 img2img 生成任务。
+        """
+        if not main_image_url:
+            logger.warning("⚠️ 无法自动生成多角度图片: 主图 URL 为空")
+            return
+        
+        try:
+            from backend.db_tools.queue_tools import create_task
+            from backend.db_tools.asset_tools import create_asset
+            from backend.db_tools.base_tools import set_project_context
+            
+            # 设置项目上下文
+            if project_id:
+                set_project_context(project_id)
+            
+            # 角度视图和提示词
+            angle_views = ["left_view", "right_view", "top_view", "depth_focus"]
+            angle_prompts = {
+                "left_view": "same scene from left side view, slight left angle perspective, maintaining exact same style and atmosphere, consistent lighting",
+                "right_view": "same scene from right side view, slight right angle perspective, maintaining exact same style and atmosphere, consistent lighting", 
+                "top_view": "same scene from elevated aerial top-down view, bird's eye perspective, maintaining exact same style and atmosphere, consistent lighting",
+                "depth_focus": "same scene with enhanced depth of field, shallow focus on foreground with bokeh background blur, maintaining exact same style and atmosphere",
+            }
+            
+            created_count = 0
+            for view_type in angle_views:
+                try:
+                    # 构建角度提示词
+                    angle_prompt = angle_prompts.get(view_type, "")
+                    combined_prompt = f"{main_prompt}, {angle_prompt}"
+                    
+                    # 创建 Asset 记录
+                    asset_result_str = create_asset.invoke({
+                        "owner_type": "scene",
+                        "owner_id": scene_id,
+                        "asset_type": "image",
+                        "asset_category": "background",
+                        "view_type": view_type,
+                        "prompt_used": combined_prompt,
+                        "generation_mode": "img2img",
+                        "model_id": model,
+                    })
+                    asset_result = json.loads(asset_result_str)
+                    
+                    if not asset_result.get("success"):
+                        continue
+                    
+                    asset_id = asset_result["asset_id"]
+                    
+                    # 创建 img2img 任务
+                    input_params = {
+                        "prompt": combined_prompt,
+                        "model": model,
+                        "size": size,
+                        "aspect_ratio": aspect_ratio,
+                        "view_type": view_type,
+                        "task_subtype": "img2img",
+                        "input_image": main_image_url,
+                        "strength": strength,
+                        "asset_id": asset_id,
+                    }
+                    
+                    task_result_str = create_task.invoke({
+                        "task_type": "image",
+                        "task_subtype": "img2img",
+                        "priority": 6,  # 稍低优先级
+                        "project_id": project_id,
+                        "entity_type": "scene",
+                        "entity_id": scene_id,
+                        "input_params": json.dumps(input_params, ensure_ascii=False),
+                    })
+                    task_result = json.loads(task_result_str)
+                    
+                    if task_result.get("success"):
+                        created_count += 1
+                        
+                except Exception as e:
+                    logger.error(f"创建 {view_type} 任务失败: {e}")
+                    continue
+            
+            if created_count > 0:
+                logger.info(f"🎬 自动创建了 {created_count} 个多角度图片生成任务 (场景 {scene_id})")
+            
+        except Exception as e:
+            logger.error(f"自动生成多角度图片失败: {e}")
 
 
 # 全局 Worker 实例

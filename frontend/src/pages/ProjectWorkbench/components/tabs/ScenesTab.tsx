@@ -192,8 +192,8 @@ export default function ScenesTab({
           if (response.success && response.images) {
             setAngleImages(response.images);
 
-            // 如果已经有4张图片（4个角度图），停止轮询
-            if (response.images.length >= 4) {
+            // 如果已经有5张图片（主图+4个角度图），停止轮询
+            if (response.images.length >= 5) {
               console.log('✅ 所有角度图片已加载完成');
               clearAngleRefresh();
             }
@@ -226,8 +226,8 @@ export default function ScenesTab({
       const initialCount = await fetchAngleImages();
       setLoadingAngleImages(false);
 
-      // 如果图片不足4张，启动轮询刷新（每3秒刷新一次，最多刷新60秒）
-      if (initialCount < 4) {
+      // 如果图片不足5张，启动轮询刷新（每3秒刷新一次，最多刷新60秒）
+      if (initialCount < 5) {
         let pollCount = 0;
         const maxPolls = 20; // 最多轮询20次（60秒）
 
@@ -237,7 +237,7 @@ export default function ScenesTab({
 
           const count = await fetchAngleImages();
 
-          if (count >= 4 || pollCount >= maxPolls) {
+          if (count >= 5 || pollCount >= maxPolls) {
             clearAngleRefresh();
             if (pollCount >= maxPolls) {
               console.log('⏰ 轮询超时，停止刷新');
