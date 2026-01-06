@@ -74,6 +74,7 @@ import type {
   NovelProjectChatRequest,
   NovelProjectChatResponse,
   SceneAngleImagesResponse,
+  ProjectListResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -202,6 +203,22 @@ class ApiService {
     };
 
     return eventSource;
+  }
+
+  // ========== 项目管理 ==========
+
+  /**
+   * 获取项目列表
+   * @param status 状态筛选: draft/active/completed/archived
+   * @param limit 返回数量限制（1-100）
+   */
+  async getProjectsList(status?: string, limit: number = 20): Promise<ProjectListResponse> {
+    const params: Record<string, any> = { limit };
+    if (status) {
+      params.status = status;
+    }
+    const { data } = await this.client.get<ProjectListResponse>('/projects', { params });
+    return data;
   }
 
   // ========== 小说分析 ==========
