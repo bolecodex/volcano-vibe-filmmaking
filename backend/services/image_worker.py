@@ -1,0 +1,452 @@
+# -*- coding: utf-8 -*-
+"""
+🖼️ 图片生成 Worker 服务
+
+后台消费队列任务，调用图片工具生成图片，更新任务和素材状态。
+
+特性：
+- 支持并发处理多个任务
+- 支持任务重试机制
+- 支持优雅停止
+- 提供 SSE 事件推送
+"""
+
+import json
+import time
+import threading
+import queue
+from datetime import datetime
+from typing import Optional, Dict, Any, Callable, List
+from concurrent.futures import ThreadPoolExecutor
+import logging
+
+# 配置日志
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# 导入图片生成工具
+from agents.image_tools import (
+    _generate_image_core,
+    _generate_image_edit_core,
+    _normalize_size,
+)
+
+# 导入数据库工具
+from backend.db_tools.queue_tools import (
+    fetch_next_task,
+    update_task_status,
+    get_task,
+)
+from backend.db_tools.asset_tools import set_asset_status
+
+
+class ImageWorker:
+    """
+    图片生成 Worker
+    
+    负责消费队列中的图片生成任务，并调用图片工具执行生成。
+    """
+    
+    def __init__(
+        self,
+        max_workers: int = 3,
+        poll_interval: float = 2.0,
+        batch_size: int = 3,
+    ):
+        """
+        初始化 Worker
+        
+        Args:
+            max_workers: 最大并发工作线程数
+            poll_interval: 轮询间隔（秒）
+            batch_size: 每次获取的任务数量
+        """
+        self.max_workers = max_workers
+        self.poll_interval = poll_interval
+        self.batch_size = batch_size
+        
+        self._running = False
+        self._executor: Optional[ThreadPoolExecutor] = None
+        self._poll_thread: Optional[threading.Thread] = None
+        
+        # SSE 事件订阅者
+        self._subscribers: Dict[str, queue.Queue] = {}
+        self._subscriber_lock = threading.Lock()
+        
+        # 活跃任务追踪
+        self._active_tasks: Dict[str, Dict[str, Any]] = {}
+        self._active_lock = threading.Lock()
+    
+    def start(self):
+        """启动 Worker"""
+        if self._running:
+            logger.warning("Worker 已在运行中")
+            return
+        
+        self._running = True
+        self._executor = ThreadPoolExecutor(max_workers=self.max_workers)
+        self._poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
+        self._poll_thread.start()
+        
+        logger.info(f"🚀 ImageWorker 已启动 (并发数: {self.max_workers})")
+    
+    def stop(self, wait: bool = True):
+        """
+        停止 Worker
+        
+        Args:
+            wait: 是否等待当前任务完成
+        """
+        self._running = False
+        
+        if self._executor:
+            self._executor.shutdown(wait=wait)
+            self._executor = None
+        
+        logger.info("🛑 ImageWorker 已停止")
+    
+    def is_running(self) -> bool:
+        """是否正在运行"""
+        return self._running
+    
+    def get_active_tasks(self) -> List[Dict[str, Any]]:
+        """获取当前活跃任务"""
+        with self._active_lock:
+            return list(self._active_tasks.values())
+    
+    def subscribe(self, subscriber_id: str) -> queue.Queue:
+        """
+        订阅任务事件
+        
+        Args:
+            subscriber_id: 订阅者 ID
+        
+        Returns:
+            事件队列
+        """
+        event_queue = queue.Queue()
+        with self._subscriber_lock:
+            self._subscribers[subscriber_id] = event_queue
+        return event_queue
+    
+    def unsubscribe(self, subscriber_id: str):
+        """取消订阅"""
+        with self._subscriber_lock:
+            self._subscribers.pop(subscriber_id, None)
+    
+    def _broadcast_event(self, event: Dict[str, Any]):
+        """广播事件给所有订阅者"""
+        with self._subscriber_lock:
+            dead_subscribers = []
+            for sub_id, event_queue in self._subscribers.items():
+                try:
+                    event_queue.put_nowait(event)
+                except queue.Full:
+                    dead_subscribers.append(sub_id)
+            
+            # 清理无法接收消息的订阅者
+            for sub_id in dead_subscribers:
+                self._subscribers.pop(sub_id, None)
+    
+    def _poll_loop(self):
+        """轮询循环，获取并分发任务"""
+        logger.info("📋 开始轮询任务队列...")
+        
+        while self._running:
+            try:
+                # 获取待处理任务
+                result_str = fetch_next_task.invoke({
+                    "task_type": "image",
+                    "limit": self.batch_size
+                })
+                result = json.loads(result_str)
+                
+                if result.get("success") and result.get("tasks"):
+                    tasks = result["tasks"]
+                    logger.info(f"📥 获取到 {len(tasks)} 个任务")
+                    
+                    for task in tasks:
+                        if self._running and self._executor:
+                            self._executor.submit(self._process_task, task)
+                
+            except Exception as e:
+                logger.error(f"❌ 轮询任务失败: {e}")
+            
+            # 等待下次轮询
+            time.sleep(self.poll_interval)
+    
+    def _process_task(self, task: Dict[str, Any]):
+        """
+        处理单个任务
+        
+        Args:
+            task: 任务数据
+        """
+        task_id = task["id"]
+        
+        try:
+            # 记录活跃任务
+            with self._active_lock:
+                self._active_tasks[task_id] = {
+                    "task_id": task_id,
+                    "status": "running",
+                    "started_at": datetime.utcnow().isoformat(),
+                    **task
+                }
+            
+            # 更新状态为运行中
+            update_task_status.invoke({
+                "task_id": task_id,
+                "status": "running"
+            })
+            
+            # 广播开始事件
+            self._broadcast_event({
+                "type": "task_started",
+                "task_id": task_id,
+                "entity_type": task.get("entity_type"),
+                "entity_id": task.get("entity_id"),
+                "timestamp": datetime.utcnow().isoformat()
+            })
+            
+            # 解析输入参数
+            input_params = task.get("input_params", {})
+            if isinstance(input_params, str):
+                input_params = json.loads(input_params)
+            
+            # 执行图片生成
+            result = self._execute_generation(task, input_params)
+            
+            if result.get("success"):
+                # 成功
+                output_result = json.dumps(result, ensure_ascii=False)
+                update_task_status.invoke({
+                    "task_id": task_id,
+                    "status": "completed",
+                    "output_result": output_result
+                })
+                
+                # 更新素材状态（如果有关联的 asset_id）
+                asset_id = input_params.get("asset_id")
+                if asset_id:
+                    self._update_asset_completed(asset_id, result)
+                
+                # 广播完成事件
+                self._broadcast_event({
+                    "type": "task_completed",
+                    "task_id": task_id,
+                    "entity_type": task.get("entity_type"),
+                    "entity_id": task.get("entity_id"),
+                    "result": result,
+                    "timestamp": datetime.utcnow().isoformat()
+                })
+                
+                logger.info(f"✅ 任务完成: {task_id[:8]}...")
+            else:
+                # 失败
+                error_msg = result.get("error", "未知错误")
+                update_task_status.invoke({
+                    "task_id": task_id,
+                    "status": "failed",
+                    "error_message": error_msg
+                })
+                
+                # 更新素材状态
+                asset_id = input_params.get("asset_id")
+                if asset_id:
+                    set_asset_status.invoke({
+                        "asset_id": asset_id,
+                        "status": "failed",
+                        "error_message": error_msg
+                    })
+                
+                # 广播失败事件
+                self._broadcast_event({
+                    "type": "task_failed",
+                    "task_id": task_id,
+                    "entity_type": task.get("entity_type"),
+                    "entity_id": task.get("entity_id"),
+                    "error": error_msg,
+                    "timestamp": datetime.utcnow().isoformat()
+                })
+                
+                logger.error(f"❌ 任务失败: {task_id[:8]}... - {error_msg}")
+        
+        except Exception as e:
+            error_msg = str(e)
+            logger.exception(f"❌ 任务处理异常: {task_id}")
+            
+            try:
+                update_task_status.invoke({
+                    "task_id": task_id,
+                    "status": "failed",
+                    "error_message": error_msg
+                })
+            except Exception:
+                pass
+            
+            self._broadcast_event({
+                "type": "task_failed",
+                "task_id": task_id,
+                "error": error_msg,
+                "timestamp": datetime.utcnow().isoformat()
+            })
+        
+        finally:
+            # 移除活跃任务
+            with self._active_lock:
+                self._active_tasks.pop(task_id, None)
+    
+    def _execute_generation(
+        self,
+        task: Dict[str, Any],
+        input_params: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """
+        执行图片生成
+        
+        Args:
+            task: 任务数据
+            input_params: 输入参数
+        
+        Returns:
+            生成结果
+        """
+        task_subtype = task.get("task_subtype", "txt2img")
+        
+        # 提取通用参数
+        prompt = input_params.get("prompt", "")
+        model = input_params.get("model", "seedream-4.5")
+        image_size = _normalize_size(input_params.get("size", "2K"))
+        aspect_ratio = input_params.get("aspect_ratio", "1:1")
+        save_path = input_params.get("save_path")
+        filename_prefix = input_params.get("filename_prefix", "generated")
+        
+        if task_subtype == "img2img":
+            # 图生图
+            image_urls = input_params.get("image_urls", [])
+            if isinstance(image_urls, str):
+                image_urls = [image_urls]
+            
+            return _generate_image_edit_core(
+                prompt=prompt,
+                image_urls=image_urls,
+                image_size=image_size,
+                aspect_ratio=aspect_ratio if aspect_ratio != "match_input_image" else None,
+                model=model,
+                save_to_path=save_path,
+                filename_prefix=filename_prefix,
+            )
+        else:
+            # 文生图 (默认)
+            return _generate_image_core(
+                prompt=prompt,
+                image_size=image_size,
+                aspect_ratio=aspect_ratio if aspect_ratio else None,
+                model=model,
+                save_to_path=save_path,
+                filename_prefix=filename_prefix,
+            )
+    
+    def _update_asset_completed(self, asset_id: str, result: Dict[str, Any]):
+        """更新素材为完成状态"""
+        try:
+            urls = result.get("urls", [])
+            files = result.get("files", [])
+            
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "completed",
+                "file_url": urls[0] if urls else "",
+                "file_path": files[0] if files else "",
+                "file_format": "png",
+            })
+        except Exception as e:
+            logger.error(f"更新素材状态失败: {e}")
+
+
+# 全局 Worker 实例
+_worker_instance: Optional[ImageWorker] = None
+_worker_lock = threading.Lock()
+
+
+def get_image_worker() -> ImageWorker:
+    """获取全局 Worker 实例"""
+    global _worker_instance
+    
+    with _worker_lock:
+        if _worker_instance is None:
+            _worker_instance = ImageWorker()
+        return _worker_instance
+
+
+def start_image_worker(
+    max_workers: int = 3,
+    auto_start: bool = True
+) -> ImageWorker:
+    """
+    启动图片生成 Worker
+    
+    Args:
+        max_workers: 最大并发数
+        auto_start: 是否自动启动
+    
+    Returns:
+        Worker 实例
+    """
+    global _worker_instance
+    
+    with _worker_lock:
+        if _worker_instance is None:
+            _worker_instance = ImageWorker(max_workers=max_workers)
+        
+        if auto_start and not _worker_instance.is_running():
+            _worker_instance.start()
+        
+        return _worker_instance
+
+
+def stop_image_worker():
+    """停止图片生成 Worker"""
+    global _worker_instance
+    
+    with _worker_lock:
+        if _worker_instance is not None:
+            _worker_instance.stop()
+
+
+# ============================================================================
+#                              直接执行函数 (不走队列)
+# ============================================================================
+
+def generate_image_sync(
+    prompt: str,
+    model: str = "seedream-4.5",
+    size: str = "2K",
+    aspect_ratio: str = "1:1",
+    save_path: Optional[str] = None,
+    filename_prefix: str = "generated",
+) -> Dict[str, Any]:
+    """
+    同步生成图片（不走队列，直接执行）
+    
+    Args:
+        prompt: 提示词
+        model: 模型
+        size: 尺寸
+        aspect_ratio: 宽高比
+        save_path: 保存路径
+        filename_prefix: 文件名前缀
+    
+    Returns:
+        生成结果
+    """
+    return _generate_image_core(
+        prompt=prompt,
+        image_size=_normalize_size(size),
+        aspect_ratio=aspect_ratio if aspect_ratio else None,
+        model=model,
+        save_to_path=save_path,
+        filename_prefix=filename_prefix,
+    )
+

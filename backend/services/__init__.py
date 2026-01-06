@@ -1,11 +1,19 @@
 """
 服务模块
 """
-from .project_service import ProjectService, get_project_service
-from .agent_runner import AgentRunner
+from .image_worker import (
+    ImageWorker,
+    get_image_worker,
+    start_image_worker,
+    stop_image_worker,
+    generate_image_sync,
+)
 
 __all__ = [
-    "ProjectService",
-    "get_project_service",
-    "AgentRunner",
+    # 图片生成 Worker
+    "ImageWorker",
+    "get_image_worker",
+    "start_image_worker",
+    "stop_image_worker",
+    "generate_image_sync",
 ]
