@@ -301,7 +301,7 @@ class ApiService {
    * @param projectId 项目 UUID
    */
   async getProjectStoryboard(projectId: string): Promise<StoryboardListResponse> {
-    const { data } = await this.client.get<StoryboardListResponse>(`/projects/${projectId}/shots`);
+    const { data } = await this.client.get<StoryboardListResponse>(`/projects/${projectId}/storyboard`);
     return data;
   }
 

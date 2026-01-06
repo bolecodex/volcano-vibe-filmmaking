@@ -1578,15 +1578,23 @@ export interface ProjectDetailResponse {
  * 项目详情
  */
 export interface ProjectDetail {
-  id: number;
-  uuid: string;
+  id?: number;
+  uuid?: string;
+  project_id?: string;
   name: string;
   description?: string;
   status: string;
   source_type?: string;
   source_file?: string;
+  cover_image_url?: string;
+  cover_image_path?: string;
   created_at: string;
   updated_at: string;
+  // 统计信息（新版 API 直接返回）
+  character_count?: number;
+  prop_count?: number;
+  scene_count?: number;
+  shot_count?: number;
   // 元数据
   meta?: {
     genre?: string;
@@ -1594,12 +1602,16 @@ export interface ProjectDetail {
     synopsis?: string;
     setting?: string;
     mood?: string;
+    tone?: string;
+    era?: string;
+    world_setting?: string;
     target_audience?: string;
     source_info?: string;
+    default_aspect_ratio?: string;
   };
-  // 风格
-  style?: ProjectStyleData;
-  // 统计
+  // 风格锚点（API 返回 style_anchor）
+  style_anchor?: ProjectStyleData;
+  // 统计（兼容旧版）
   stats?: {
     character_count: number;
     prop_count: number;

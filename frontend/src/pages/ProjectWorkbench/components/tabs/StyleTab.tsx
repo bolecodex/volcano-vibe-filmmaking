@@ -100,7 +100,7 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
 
   // 开始编辑
   const handleStartEdit = () => {
-    const style = projectDetail?.style || {};
+    const style = projectDetail?.style_anchor || {};
     setEditingStyle({
       base_style: style.base_style || '',
       art_style: style.art_style || '',
@@ -191,8 +191,14 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
 
   // 合并数据源
   const synopsis = styleData?.synopsis || projectDetail?.meta;
-  const style = projectDetail?.style || styleData?.style;
-  const stats = projectDetail?.stats;
+  const style = projectDetail?.style_anchor || styleData?.style;
+  // 统计信息优先使用新版 API 直接返回的字段
+  const stats = projectDetail?.stats || (projectDetail ? {
+    character_count: projectDetail.character_count || 0,
+    prop_count: projectDetail.prop_count || 0,
+    scene_count: projectDetail.scene_count || 0,
+    shot_count: projectDetail.shot_count || 0,
+  } : undefined);
 
   return (
     <div className="h-full overflow-y-auto custom-scrollbar">
