@@ -22,7 +22,7 @@ import uuid
 import asyncio
 from datetime import datetime
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Path
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -181,9 +181,12 @@ def _create_image_task(
     if asset_id:
         input_params["asset_id"] = asset_id
     
+    # 从 extra_params 中获取 task_subtype，默认为 txt2img
+    task_subtype = extra_params.get("task_subtype", "txt2img") if extra_params else "txt2img"
+    
     result_str = create_task.invoke({
         "task_type": "image",
-        "task_subtype": "txt2img",
+        "task_subtype": task_subtype,
         "priority": priority,
         "project_id": project_id,
         "entity_type": entity_type,
@@ -749,6 +752,241 @@ async def batch_generate_scene_images(
         task_ids=result.get("task_ids", []),
         message=result.get("message", "批次任务已创建")
     )
+
+
+# ============================================================================
+#                         场景多角度图片 API
+# ============================================================================
+
+# 角度视图类型定义
+SCENE_ANGLE_VIEWS = ["left_view", "right_view", "top_view", "depth_focus"]
+
+# 角度提示词模板
+ANGLE_PROMPTS = {
+    "left_view": "same scene from left side view, slight left angle perspective, maintaining exact same style and atmosphere, consistent lighting",
+    "right_view": "same scene from right side view, slight right angle perspective, maintaining exact same style and atmosphere, consistent lighting", 
+    "top_view": "same scene from elevated aerial top-down view, bird's eye perspective, maintaining exact same style and atmosphere, consistent lighting",
+    "depth_focus": "same scene with enhanced depth of field, shallow focus on foreground with bokeh background blur, maintaining exact same style and atmosphere",
+}
+
+
+class SceneAngleImageResponse(BaseModel):
+    """单个角度图片"""
+    angle: str
+    url: Optional[str] = None
+    path: Optional[str] = None
+    status: str = "pending"  # pending/generating/completed/failed
+
+
+class SceneAngleImagesResponse(BaseModel):
+    """场景多角度图片响应"""
+    success: bool
+    scene_id: int
+    message: str = ""
+    images: List[SceneAngleImageResponse] = []
+
+
+class GenerateAngleRequest(BaseModel):
+    """生成多角度图片请求"""
+    model: str = Field("seedream-4.5", description="模型")
+    size: str = Field("2K", description="尺寸")
+    aspect_ratio: str = Field("16:9", description="宽高比")
+    strength: float = Field(0.6, ge=0.1, le=1.0, description="img2img 强度，越高变化越大")
+
+
+@router.get("/images/scene/{scene_id}/angles", response_model=SceneAngleImagesResponse, summary="获取场景多角度图片")
+async def get_scene_angle_images(
+    scene_id: int = Path(..., description="场景 ID"),
+    analysis_id: str = Query(..., description="分析任务 ID"),
+):
+    """
+    获取场景的多角度图片列表
+    
+    返回场景的 4 个角度图片：左视图、右视图、俯视图、景深
+    """
+    from backend.db_tools.base_tools import get_db_session
+    from backend.models.project_db import ProjectAsset
+    
+    project_id = _get_project_id_from_query(analysis_id)
+    if project_id:
+        set_project_context(project_id)
+    
+    session = get_db_session()
+    
+    try:
+        # 查询该场景的所有图片资源
+        assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'scene',
+            ProjectAsset.owner_id == scene_id,
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.is_current == True
+        ).all()
+        
+        # 按 view_type 整理资源
+        images = []
+        for view_type in SCENE_ANGLE_VIEWS:
+            # 查找该视角的资源
+            asset = next((a for a in assets if a.view_type == view_type), None)
+            if asset:
+                images.append(SceneAngleImageResponse(
+                    angle=view_type,
+                    url=asset.file_url,
+                    path=asset.file_path,
+                    status=asset.status or "pending"
+                ))
+            else:
+                images.append(SceneAngleImageResponse(
+                    angle=view_type,
+                    url=None,
+                    path=None,
+                    status="pending"
+                ))
+        
+        return SceneAngleImagesResponse(
+            success=True,
+            scene_id=scene_id,
+            message="查询成功",
+            images=images
+        )
+    except Exception as e:
+        return SceneAngleImagesResponse(
+            success=False,
+            scene_id=scene_id,
+            message=f"查询失败: {str(e)}",
+            images=[]
+        )
+    finally:
+        session.close()
+
+
+@router.post("/images/scene/{scene_id}/angles", response_model=TaskResponse, summary="生成场景多角度图片")
+async def generate_scene_angle_images(
+    scene_id: int = Path(..., description="场景 ID"),
+    analysis_id: str = Query(..., description="分析任务 ID"),
+    request: GenerateAngleRequest = GenerateAngleRequest(),
+):
+    """
+    生成场景的多角度图片
+    
+    基于场景的主图 (wide view)，使用 img2img 生成 4 个不同角度的图片：
+    - 左视图 (left_view)
+    - 右视图 (right_view)
+    - 俯视图 (top_view)
+    - 景深 (depth_focus)
+    """
+    import asyncio
+    from backend.db_tools.base_tools import get_db_session
+    from backend.models.project_db import ProjectAsset, Scene
+    from backend.services.image_worker import generate_image_sync
+    
+    project_id = _get_project_id_from_query(analysis_id)
+    if project_id:
+        set_project_context(project_id)
+    
+    session = get_db_session()
+    
+    try:
+        # 获取场景信息
+        scene = session.query(Scene).filter(Scene.id == scene_id).first()
+        if not scene:
+            raise HTTPException(status_code=404, detail=f"场景 {scene_id} 不存在")
+        
+        # 获取场景主图
+        main_asset = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'scene',
+            ProjectAsset.owner_id == scene_id,
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'wide',
+            ProjectAsset.status == 'completed',
+            ProjectAsset.is_current == True
+        ).order_by(ProjectAsset.updated_at.desc()).first()
+        
+        if not main_asset or not main_asset.file_url:
+            raise HTTPException(
+                status_code=400, 
+                detail="场景没有主图，请先生成场景图片"
+            )
+        
+        main_image_url = main_asset.file_url
+        main_prompt = main_asset.prompt_used or scene.prompt or ""
+        
+        # 创建生成任务
+        task_ids = []
+        
+        for view_type in SCENE_ANGLE_VIEWS:
+            # 检查是否已有该视角的图片
+            existing = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == 'scene',
+                ProjectAsset.owner_id == scene_id,
+                ProjectAsset.view_type == view_type,
+                ProjectAsset.status == 'completed',
+                ProjectAsset.is_current == True
+            ).first()
+            
+            if existing:
+                # 已有图片，标记为非当前版本
+                existing.is_current = False
+                session.commit()
+            
+            # 构建角度提示词
+            angle_prompt = ANGLE_PROMPTS.get(view_type, "")
+            combined_prompt = f"{main_prompt}, {angle_prompt}"
+            
+            # 创建 Asset 记录
+            asset_result_str = create_asset.invoke({
+                "owner_type": "scene",
+                "owner_id": scene_id,
+                "asset_type": "image",
+                "asset_category": "background",
+                "view_type": view_type,
+                "prompt_used": combined_prompt,
+                "generation_mode": "img2img",
+                "model_id": request.model,
+            })
+            asset_result = json.loads(asset_result_str)
+            
+            if not asset_result.get("success"):
+                continue
+            
+            asset_id = asset_result["asset_id"]
+            
+            # 创建生成任务 (使用 img2img)
+            task_result = _create_image_task(
+                entity_type="scene",
+                entity_id=scene_id,
+                prompt=combined_prompt,
+                model=request.model,
+                size=request.size,
+                aspect_ratio=request.aspect_ratio,
+                priority=5,
+                project_id=project_id,
+                extra_params={
+                    "view_type": view_type,
+                    "task_subtype": "img2img",
+                    "input_image": main_image_url,
+                    "strength": request.strength,
+                },
+                asset_id=asset_id,
+            )
+            
+            if task_result.get("success"):
+                task_ids.append(task_result["task_id"])
+        
+        if not task_ids:
+            raise HTTPException(status_code=500, detail="创建多角度生成任务失败")
+        
+        return TaskResponse(
+            success=True,
+            task_id=task_ids[0] if len(task_ids) == 1 else ",".join(task_ids),
+            message=f"已创建 {len(task_ids)} 个多角度图片生成任务"
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成失败: {str(e)}")
+    finally:
+        session.close()
 
 
 # ============================================================================

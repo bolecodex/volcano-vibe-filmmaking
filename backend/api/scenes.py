@@ -18,6 +18,7 @@ from backend.db_tools.base_tools import (
     Scene,
     now_datetime,
 )
+from backend.models.project_db import ProjectAsset
 from backend.db_tools.scene_tools import (
     create_scene as db_create_scene,
     get_scene as db_get_scene,
@@ -100,10 +101,34 @@ class OperationResponse(BaseModel):
 
 # ========== 工具函数 ==========
 
-def scene_to_response(scene: Scene) -> SceneResponse:
-    """将 ORM 模型转换为响应模型"""
-    # 注意：Scene 模型目前没有 image_path/image_url 字段
-    # 使用 getattr 安全获取，未来可添加这些字段到模型
+def scene_to_response(scene: Scene, session=None) -> SceneResponse:
+    """将 ORM 模型转换为响应模型
+    
+    Args:
+        scene: 场景 ORM 对象
+        session: 可选的数据库会话，用于查询关联的图片资源
+    """
+    image_path = None
+    image_url = None
+    
+    # 从 ProjectAsset 表查询场景的当前图片
+    if session:
+        try:
+            asset = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == 'scene',
+                ProjectAsset.owner_id == scene.id,
+                ProjectAsset.asset_type == 'image',
+                ProjectAsset.is_current == True,
+                ProjectAsset.status == 'completed'
+            ).order_by(ProjectAsset.updated_at.desc()).first()
+            
+            if asset:
+                image_path = asset.file_path
+                image_url = asset.file_url
+        except Exception as e:
+            # 查询失败时不影响返回
+            pass
+    
     return SceneResponse(
         id=scene.id,
         scene_number=scene.scene_number or 0,
@@ -115,8 +140,8 @@ def scene_to_response(scene: Scene) -> SceneResponse:
         atmosphere=scene.atmosphere,
         description=scene.description,
         prompt=scene.prompt,
-        image_path=getattr(scene, 'image_path', None),
-        image_url=getattr(scene, 'image_url', None),
+        image_path=image_path,
+        image_url=image_url,
         shot_count=len(scene.shots) if scene.shots else 0,
         is_visible=scene.is_visible if scene.is_visible is not None else True,
         created_at=scene.created_at.isoformat() if scene.created_at else None,
@@ -162,7 +187,7 @@ async def get_project_scenes(
         query = query.order_by(Scene.scene_number).limit(limit)
         results = query.all()
         
-        scenes = [scene_to_response(s) for s in results]
+        scenes = [scene_to_response(s, session) for s in results]
         
         return SceneListResponse(
             success=True,
@@ -269,7 +294,7 @@ async def get_scene_detail(
         return SceneDetailResponse(
             success=True,
             message="查询成功",
-            scene=scene_to_response(scene),
+            scene=scene_to_response(scene, session),
         )
     finally:
         session.close()

@@ -460,9 +460,18 @@ class ImageWorker:
         
         if task_subtype == "img2img":
             # 图生图
+            # 兼容两种参数名: image_urls (列表) 或 input_image (单个)
             image_urls = input_params.get("image_urls", [])
+            if not image_urls:
+                input_image = input_params.get("input_image", "")
+                if input_image:
+                    image_urls = [input_image]
+            
             if isinstance(image_urls, str):
                 image_urls = [image_urls]
+            
+            # 获取 strength 参数（如果图片工具支持的话）
+            strength = input_params.get("strength", 0.6)
             
             return _generate_image_edit_core(
                 prompt=prompt,
