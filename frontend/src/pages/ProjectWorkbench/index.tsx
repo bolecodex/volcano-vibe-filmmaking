@@ -164,6 +164,7 @@ export default function ProjectWorkbenchPage() {
   // ========== 数据状态 ==========
   const [styleData, setStyleData] = useState<StyleData | null>(null);
   const [characters, setCharacters] = useState<CharacterWithImages[]>([]);
+  const [props, setProps] = useState<any[]>([]);
   const [scenes, setScenes] = useState<SceneWithImages[]>([]);
   const [storyboardScenes, setStoryboardScenes] = useState<StoryboardSceneDetail[]>([]);
   const [analysisId, setAnalysisId] = useState<string | null>(projectId || null);
@@ -213,17 +214,16 @@ export default function ProjectWorkbenchPage() {
       const response = await api.getProjectStyle(id);
       if (response.success && response.data) {
         const styleInfo = response.data;
+        // API 返回的字段：base_style, template_name, style_prompt, art_style 等
         setStyleData((prev) => ({
           ...prev,
           style: {
-            base_style: styleInfo.style_name,
-            matched_style_name: styleInfo.style_name,
-            matched_style_description: styleInfo.style_description,
-            matched_style_image: styleInfo.style_image,
-            style_keywords: styleInfo.style_keywords,
+            base_style: styleInfo.base_style || styleInfo.art_style,
+            matched_style_name: styleInfo.template_name || styleInfo.base_style,
+            matched_style_description: styleInfo.art_style,
+            style_keywords: styleInfo.color_palette,
             detailed_prompt: styleInfo.style_prompt,
-            detailed_description: styleInfo.style_description,
-            mood: styleInfo.mood,
+            detailed_description: styleInfo.art_style,
           },
         }));
         updateTabStatus('style', 'completed');
@@ -260,9 +260,10 @@ export default function ProjectWorkbenchPage() {
   // ========== 加载实体数据 ==========
   const loadEntities = useCallback(async (id: string) => {
     try {
-      // 使用新的项目资源 API
-      const [charactersResponse, scenesResponse, storyboardResponse] = await Promise.all([
+      // 使用新的项目资源 API - 并行加载所有数据
+      const [charactersResponse, propsResponse, scenesResponse, storyboardResponse] = await Promise.all([
         api.getProjectCharacters(id).catch(() => ({ success: false, data: [], total: 0 })),
+        api.getProjectProps(id).catch(() => ({ success: false, data: [], total: 0 })),
         api.getProjectScenes(id).catch(() => ({ success: false, data: [], total: 0 })),
         api.getProjectStoryboard(id).catch(() => ({ success: false, data: { scenes: [] } })),
       ]);
@@ -296,6 +297,15 @@ export default function ProjectWorkbenchPage() {
         
         if (characterData.length > 0) {
           updateTabStatus('characters', 'completed');
+        }
+      }
+
+      // 处理道具数据
+      if (propsResponse.success && propsResponse.data) {
+        setProps(propsResponse.data);
+        
+        if (propsResponse.data.length > 0) {
+          updateTabStatus('props', 'completed');
         }
       }
 
@@ -411,8 +421,15 @@ export default function ProjectWorkbenchPage() {
       onPhaseComplete: (phase, result) => {
         console.log('[PHASE_COMPLETE]', phase, result);
 
+        // Phase complete 映射关系：
+        // summary = 概要完成 - 更新 synopsis 数据，style tab 继续 running
+        // style = 风格完成 - 更新 style 数据，style tab completed
+        // entities = 实体完成 - characters + props tabs completed
+        // scenes = 场景分镜完成 - scenes + storyboard tabs completed
+
         if (phase === 'summary') {
-          // 处理概要结果
+          // 概要完成 - 更新 synopsis 数据
+          // 注意：style tab 仍然 running（等待风格提取完成）
           const project = result.project || {};
           const meta = result.meta || {};
           if (project.name) {
@@ -430,13 +447,13 @@ export default function ProjectWorkbenchPage() {
         }
 
         if (phase === 'style') {
-          // 处理风格结果
+          // 风格完成 - 更新风格数据，设置 style tab 完成
           const styleResult = result || {};
           setStyleData((prev) => ({
             ...prev,
             style: {
-              base_style: styleResult.style_name || styleResult.matched_style_name,
-              matched_style_name: styleResult.matched_style_name || styleResult.style_name,
+              base_style: styleResult.base_style || styleResult.matched_style_name,
+              matched_style_name: styleResult.matched_style_name,
               matched_style_description: styleResult.style_description || styleResult.matched_style_description,
               matched_style_image: styleResult.style_image || styleResult.matched_style_image,
               style_keywords: styleResult.style_keywords,
@@ -449,12 +466,15 @@ export default function ProjectWorkbenchPage() {
         }
 
         if (phase === 'entities') {
+          // 实体完成 - 设置角色和道具 Tab 完成
+          // 注意：不要设置 scenes completed！scenes 还没提取
           updateTabStatus('characters', 'completed');
           updateTabStatus('props', 'completed');
-          updateTabStatus('scenes', 'completed');
         }
 
         if (phase === 'scenes') {
+          // 场景分镜完成 - 设置场景和分镜 Tab 完成
+          updateTabStatus('scenes', 'completed');
           updateTabStatus('storyboard', 'completed');
         }
       },
@@ -520,9 +540,12 @@ export default function ProjectWorkbenchPage() {
         updateTabStatus('scenes', 'completed');
         updateTabStatus('storyboard', 'completed');
 
-        // 加载最终数据
+        // 加载所有最终数据
         if (pid) {
           setAnalysisId(pid);
+          // 并行加载所有数据确保界面完整更新
+          loadProjectInfo(pid);
+          loadStyleData(pid);
           loadEntities(pid);
           lastLoadedIdRef.current = pid;
         }

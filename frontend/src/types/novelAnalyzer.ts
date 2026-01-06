@@ -761,6 +761,109 @@ export interface BatchCharacterImageTaskResponse {
   analysis_id?: string;
 }
 
+// ========== 批量道具图片生成类型 ==========
+
+/**
+ * 道具图片生成请求
+ */
+export interface PropImageGenerateRequest {
+  size?: '2K' | '4K';
+  aspect_ratio?: '1:1' | '4:3' | '3:4' | '16:9';
+  model?: string;
+}
+
+/**
+ * 批量生成道具图片请求
+ */
+export interface BatchPropImageGenerateRequest {
+  prop_ids?: number[];           // 指定要生成的道具ID列表
+  pending_only?: boolean;        // 是否只处理 pending 状态的道具（默认 true）
+  size?: '2K' | '4K';            // 图像分辨率
+  aspect_ratio?: '1:1' | '4:3' | '3:4' | '16:9';  // 宽高比
+  model?: string;                // 绘图模型
+  concurrency?: number;          // 并发数（1-10，默认 3）
+}
+
+/**
+ * 单个道具批量生成结果
+ */
+export interface BatchPropImageResult {
+  prop_id: number;
+  prop_name?: string;
+  success: boolean;
+  image_url?: string;
+  image_path?: string;
+  error?: string;
+}
+
+/**
+ * 批量生成道具图片任务响应（异步任务模式）
+ */
+export interface BatchPropImageTaskResponse {
+  success: boolean;
+  message: string;
+  task_id?: string;
+  total: number;
+  analysis_id?: string;
+}
+
+// ========== 素材任务查询类型 ==========
+
+/**
+ * 素材任务状态响应
+ */
+export interface AssetTaskStatusResponse {
+  success: boolean;
+  task_id: string;
+  status: 'pending' | 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  task_type: string;
+  entity_type?: string;
+  entity_id?: number;
+  progress?: number;
+  error_message?: string;
+  output_result?: Record<string, any>;
+  created_at?: string;
+  started_at?: string;
+  completed_at?: string;
+}
+
+/**
+ * 批次进度响应
+ */
+export interface BatchProgressResponse {
+  success: boolean;
+  batch_id: string;
+  name: string;
+  status: 'pending' | 'running' | 'completed' | 'partial' | 'failed' | 'cancelled';
+  progress: {
+    total: number;
+    pending: number;
+    running: number;
+    completed: number;
+    failed: number;
+    cancelled: number;
+    percentage: number;
+  };
+  created_at?: string;
+  started_at?: string;
+}
+
+/**
+ * Worker 状态响应
+ */
+export interface AssetWorkerStatusResponse {
+  success: boolean;
+  queue_length: number;
+  running_count: number;
+  by_status: Record<string, number>;
+  by_type: Record<string, number>;
+  today: {
+    submitted: number;
+    completed: number;
+    failed: number;
+  };
+}
+
 // ========== 公共资源库类型 ==========
 
 /**
