@@ -608,6 +608,9 @@ def update_task_status(
         if output_result:
             task.output_result = output_result
         
+        # 先 flush 确保任务状态已写入，再更新批次统计
+        session.flush()
+        
         # 同步更新批次统计
         if task.batch_id:
             _update_batch_stats(session, task.batch_id)
