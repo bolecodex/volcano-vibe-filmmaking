@@ -1529,55 +1529,109 @@ class ProjectDatabase:
         finally:
             session.close()
     
+    # 内置风格模版数据（硬编码）
+    BUILTIN_STYLE_TEMPLATES = [
+        {
+            'name': '国风仙侠',
+            'category': 'anime',
+            'description': '二次元国风仙侠风格（国漫赛璐璐+轻厚涂融合，干净利落线稿，边缘锐利清晰，柔和日光高键光，明快高饱和配色，高清细节）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E5%9B%BD%E9%A3%8E%E4%BB%99%E4%BE%A0.jpg',
+        },
+        {
+            'name': '日漫新海诚',
+            'category': 'anime',
+            'description': '日漫新海诚风格（写实细腻的现代风格，高细节刻画与干净线稿，冷暖对比明显，体积光与逆光光晕、边缘高光，电影级构图与景深，8k超高清，高质量）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E6%97%A5%E6%BC%AB%E6%96%B0%E6%B5%B7%E8%AF%9A.jpg',
+        },
+        {
+            'name': '宫崎骏',
+            'category': 'anime',
+            'description': '宫崎骏风格（温暖柔和的色彩，细腻且充满想象力的奇幻风格，治愈系氛围，高清高质量）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E5%AE%AB%E5%B4%8E%E9%AA%8F.jpg',
+        },
+        {
+            'name': '赛璐璐',
+            'category': 'anime',
+            'description': '赛璐璐风格（干净利落的线条，柔和的光影，明快的配色，适合表现清新可爱的画面）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E8%B5%9B%E7%92%90%E7%92%90.jpg',
+        },
+        {
+            'name': '奇幻卡通',
+            'category': 'anime',
+            'description': '奇幻卡通风格（明亮高饱和配色，夸张想象力的奇幻风格，圆润造型与简洁线条，柔和体积光与梦幻氛围，轻松幽默气质，高清细节）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E5%A5%87%E5%B9%BB%E5%8D%A1%E9%80%9A.jpg',
+        },
+        {
+            'name': '日漫异世界',
+            'category': 'anime',
+            'description': '日漫异世界风格（典型日系动画线稿与清晰描边，奇幻中世纪魔法风格，冷暖对比光影，电影感构图，高清高质量）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E6%97%A5%E6%BC%AB%E5%BC%82%E4%B8%96%E7%95%8C.jpg',
+        },
+        {
+            'name': '韩漫都市',
+            'category': 'comic',
+            'description': '韩漫都市风格（韩系网漫质感，线条干净利落，偏写实比例，柔和渐变上色与高光阴影塑形，清晰质感，高清）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E9%9F%A9%E6%BC%AB%E9%83%BD%E5%B8%82.jpg',
+        },
+        {
+            'name': '都市动漫',
+            'category': 'anime',
+            'description': '都市动漫风格（现代城市日常向二次元，干净线稿与清爽配色，柔和自然光与生活化场景细节，画面明快、节奏轻松，轻电影感构图，高清细节）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E9%83%BD%E5%B8%82%E5%8A%A8%E6%BC%AB.jpg',
+        },
+        {
+            'name': '校园日漫',
+            'category': 'anime',
+            'description': '校园日漫风格（日系动画风格，清新可爱的校园风格，简洁线条，青春活力与轻松幽默氛围，高清）',
+            'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E6%A0%A1%E5%9B%AD%E6%97%A5%E6%BC%AB.jpg',
+        },
+    ]
+    
     def init_default_style_templates(self):
-        """初始化默认的风格模版"""
+        """
+        初始化默认的风格模版
+        
+        检测机制：逐个检查内置模版是否存在，不存在则创建。
+        即使用户删除了某些内置模版，重启后也会自动恢复。
+        """
         session = self.get_session()
+        created_count = 0
+        
         try:
-            # 检查是否已有模版
-            existing = session.query(StyleTemplate).first()
-            if existing:
-                return
-            
-            # 添加默认模版
-            default_templates = [
-                StyleTemplate(
-                    name='新海诚风',
-                    category='anime',
-                    description='日本动画导演新海诚的标志性画风，以细腻光影和唯美场景著称',
-                    style_prompt='makoto shinkai style, dramatic lighting, lens flare, detailed clouds, vibrant colors, anime style',
-                    negative_prompt='low quality, blurry, distorted',
+            for style_data in self.BUILTIN_STYLE_TEMPLATES:
+                name = style_data.get('name')
+                if not name:
+                    continue
+                
+                # 检查该模版是否已存在（按名称查找）
+                existing = session.query(StyleTemplate).filter(
+                    StyleTemplate.name == name
+                ).first()
+                
+                if existing:
+                    # 模版已存在，跳过（不更新，保留用户可能的修改）
+                    continue
+                
+                # 创建新的内置模版
+                # description 同时作为 style_prompt 使用
+                template = StyleTemplate(
+                    name=name,
+                    category=style_data.get('category', 'anime'),
+                    description=style_data.get('description'),
+                    style_prompt=style_data.get('description'),
+                    negative_prompt='low quality, blurry, distorted, deformed',
+                    preview_image_path=style_data.get('image'),
                     is_builtin=True,
-                ),
-                StyleTemplate(
-                    name='吉卜力风',
-                    category='anime',
-                    description='宫崎骏吉卜力工作室风格，温暖治愈的手绘画风',
-                    style_prompt='studio ghibli style, soft colors, hand-drawn, warm atmosphere, detailed background, anime style',
-                    negative_prompt='low quality, blurry, 3d, realistic',
-                    is_builtin=True,
-                ),
-                StyleTemplate(
-                    name='赛博朋克',
-                    category='realistic',
-                    description='未来科幻赛博朋克风格，霓虹灯光和高科技城市',
-                    style_prompt='cyberpunk style, neon lights, futuristic city, dark atmosphere, high tech, low life',
-                    negative_prompt='low quality, blurry, cartoon, anime',
-                    is_builtin=True,
-                ),
-                StyleTemplate(
-                    name='国风水墨',
-                    category='watercolor',
-                    description='中国传统水墨画风格，意境悠远',
-                    style_prompt='chinese ink painting style, traditional, brush strokes, elegant, misty atmosphere',
-                    negative_prompt='low quality, western style, modern',
-                    is_builtin=True,
-                ),
-            ]
-            
-            for template in default_templates:
+                    is_public=True,
+                    usage_count=0,
+                )
                 session.add(template)
+                created_count += 1
             
-            session.commit()
+            if created_count > 0:
+                session.commit()
+                print(f"✅ 已初始化 {created_count} 个内置风格模版")
+            
         except Exception as e:
             session.rollback()
             raise e
