@@ -22,6 +22,7 @@ from .relation_tools import RELATION_TOOLS
 from .asset_tools import ASSET_TOOLS
 from .style_tools import STYLE_TOOLS
 from .public_library_tools import PUBLIC_LIBRARY_TOOLS
+from .queue_tools import QUEUE_TOOLS
 from .tool_factory import (
     create_all_tools,
     create_entity_tools,
@@ -48,6 +49,7 @@ __all__ = [
     'ASSET_TOOLS',
     'STYLE_TOOLS',
     'PUBLIC_LIBRARY_TOOLS',
+    'QUEUE_TOOLS',
     
     # 工厂函数
     'create_all_tools',

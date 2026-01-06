@@ -649,6 +649,8 @@ def analyze_novel_style(
     model: Any = None,
     verbose: bool = True,
     save_to_db: bool = False,
+    streaming: bool = False,
+    on_token: Optional[callable] = None,
 ) -> Dict[str, Any]:
     """
     便捷函数：分析小说内容并生成风格提示词
@@ -659,6 +661,8 @@ def analyze_novel_style(
         model: LLM 模型实例
         verbose: 是否输出日志
         save_to_db: 是否保存到数据库
+        streaming: 是否启用流式输出
+        on_token: 流式输出时的 token 回调函数
         
     Returns:
         风格分析结果
@@ -671,7 +675,7 @@ def analyze_novel_style(
     if model is None:
         model = create_llm()
     
-    ctx.init_extractor(llm=model, use_database=True)
+    ctx.init_extractor(llm=model, use_database=True, streaming=streaming, on_token=on_token)
     
     # 加载内容
     ctx.extractor.load_novel_content(novel_content)

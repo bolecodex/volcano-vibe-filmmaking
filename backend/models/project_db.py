@@ -1292,6 +1292,134 @@ class GenerationModel(ProjectBase):
 
 
 # ============================================================================
+#                              任务队列层 (2张表)
+# ============================================================================
+
+class TaskQueue(ProjectBase):
+    """
+    任务队列表
+    
+    用于管理图片、视频、音频生成任务的队列
+    """
+    __tablename__ = 'task_queue'
+    
+    id = Column(String(64), primary_key=True, default=generate_uuid)
+    task_type = Column(String(32), nullable=False, comment='任务类型: image/video/audio')
+    task_subtype = Column(String(32), nullable=True, comment='子类型: txt2img/img2img/txt2video等')
+    priority = Column(Integer, default=5, comment='优先级1-10，越小越优先')
+    status = Column(String(20), default='pending', comment='状态: pending/queued/running/completed/failed/cancelled')
+    
+    # 关联信息
+    project_id = Column(String(64), nullable=True, index=True, comment='关联项目ID')
+    entity_type = Column(String(32), nullable=True, comment='实体类型: character/scene/shot')
+    entity_id = Column(Integer, nullable=True, comment='实体ID')
+    
+    # 任务参数与结果
+    input_params = Column(Text, nullable=True, comment='输入参数 (JSON)')
+    output_result = Column(Text, nullable=True, comment='输出结果 (JSON)')
+    
+    # 重试机制
+    retry_count = Column(Integer, default=0, comment='已重试次数')
+    max_retries = Column(Integer, default=3, comment='最大重试次数')
+    
+    # 时间追踪
+    created_at = Column(DateTime, default=datetime.utcnow)
+    queued_at = Column(DateTime, nullable=True, comment='进入队列时间')
+    started_at = Column(DateTime, nullable=True, comment='开始执行时间')
+    completed_at = Column(DateTime, nullable=True, comment='完成时间')
+    
+    # 错误信息
+    error_message = Column(Text, nullable=True)
+    
+    # 批次信息
+    batch_id = Column(String(64), nullable=True, index=True, comment='批次ID')
+    batch_index = Column(Integer, nullable=True, comment='批次内序号')
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_task_queue_status', 'status'),
+        Index('idx_task_queue_type_status', 'task_type', 'status'),
+        Index('idx_task_queue_priority', 'priority', 'created_at'),
+    )
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "task_type": self.task_type,
+            "task_subtype": self.task_subtype,
+            "priority": self.priority,
+            "status": self.status,
+            "project_id": self.project_id,
+            "entity_type": self.entity_type,
+            "entity_id": self.entity_id,
+            "input_params": json.loads(self.input_params) if self.input_params else None,
+            "output_result": json.loads(self.output_result) if self.output_result else None,
+            "retry_count": self.retry_count,
+            "max_retries": self.max_retries,
+            "batch_id": self.batch_id,
+            "batch_index": self.batch_index,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "queued_at": self.queued_at.isoformat() if self.queued_at else None,
+            "started_at": self.started_at.isoformat() if self.started_at else None,
+            "completed_at": self.completed_at.isoformat() if self.completed_at else None,
+            "error_message": self.error_message,
+        }
+
+
+class TaskBatch(ProjectBase):
+    """
+    任务批次表
+    
+    用于管理批量任务
+    """
+    __tablename__ = 'task_batches'
+    
+    id = Column(String(64), primary_key=True, default=generate_uuid)
+    name = Column(String(256), nullable=True, comment='批次名称')
+    batch_type = Column(String(32), nullable=True, comment='批次类型: image_batch/video_batch')
+    project_id = Column(String(64), nullable=True, index=True, comment='关联项目ID')
+    
+    # 统计
+    total_count = Column(Integer, default=0, comment='总任务数')
+    pending_count = Column(Integer, default=0, comment='待执行数')
+    running_count = Column(Integer, default=0, comment='执行中数')
+    completed_count = Column(Integer, default=0, comment='已完成数')
+    failed_count = Column(Integer, default=0, comment='失败数')
+    
+    status = Column(String(20), default='pending', comment='状态: pending/running/completed/partial/cancelled')
+    
+    # 时间追踪
+    created_at = Column(DateTime, default=datetime.utcnow)
+    started_at = Column(DateTime, nullable=True, comment='开始时间')
+    completed_at = Column(DateTime, nullable=True, comment='完成时间')
+    
+    # 配置
+    config_json = Column(Text, nullable=True, comment='批次配置 (JSON)')
+    
+    def to_dict(self) -> Dict[str, Any]:
+        total = self.total_count or 0
+        completed = self.completed_count or 0
+        return {
+            "id": self.id,
+            "name": self.name,
+            "batch_type": self.batch_type,
+            "project_id": self.project_id,
+            "status": self.status,
+            "progress": {
+                "total": total,
+                "pending": self.pending_count or 0,
+                "running": self.running_count or 0,
+                "completed": completed,
+                "failed": self.failed_count or 0,
+                "percentage": round(completed / total * 100) if total > 0 else 0,
+            },
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "started_at": self.started_at.isoformat() if self.started_at else None,
+            "completed_at": self.completed_at.isoformat() if self.completed_at else None,
+        }
+
+
+# ============================================================================
 #                              数据库管理器
 # ============================================================================
 
@@ -1518,6 +1646,10 @@ __all__ = [
     
     # 模型层
     'GenerationModel',
+    
+    # 任务队列层
+    'TaskQueue',
+    'TaskBatch',
     
     # 数据库管理
     'ProjectDatabase',

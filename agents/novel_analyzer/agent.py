@@ -705,6 +705,8 @@ class NovelAnalyzerOrchestrator:
                 project_id=project_id,
                 verbose=self.verbose,
                 save_to_db=self.save_to_db,  # 自动保存到数据库的 StyleAnchor 表
+                streaming=self.streaming,
+                on_token=self.on_token,
             )
             
             if result.get("success"):

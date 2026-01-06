@@ -215,6 +215,104 @@ class ApiService {
   }
 
   /**
+   * 流式运行小说分析（SSE）
+   * 
+   * 通过 SSE 流式返回分析进度和结果
+   * 
+   * @param projectId 项目 UUID
+   * @param saveToDb 是否保存到数据库
+   * @param callbacks 回调函数
+   * @returns 用于取消请求的 AbortController
+   */
+  runNovelAnalysisStream(
+    projectId: string,
+    saveToDb: boolean,
+    callbacks: {
+      onPhaseStart?: (phase: string, message: string) => void;
+      onProgress?: (phase: string, message: string, progress: number) => void;
+      onLog?: (message: string) => void;
+      onPhaseComplete?: (phase: string, result: Record<string, any>) => void;
+      onRefresh?: (scope: string, message: string) => void;
+      onToken?: (token: string) => void;
+      onComplete?: (result: NovelAnalysisResult) => void;
+      onError?: (error: string) => void;
+    }
+  ): AbortController {
+    const abortController = new AbortController();
+
+    // 改用 EventSource（GET SSE）：在浏览器/Electron 环境下比 fetch streaming 更稳定
+    const params = new URLSearchParams({
+      project_id: projectId,
+      save_to_db: String(saveToDb),
+    });
+
+    const eventSource = new EventSource(`${API_BASE}/api/novel-analyzer/run/stream?${params.toString()}`);
+
+    let isFinished = false;
+    const close = () => {
+      if (isFinished) return;
+      isFinished = true;
+      eventSource.close();
+    };
+
+    abortController.signal.addEventListener('abort', () => {
+      close();
+    });
+
+    eventSource.onmessage = (e) => {
+      if (abortController.signal.aborted || isFinished) return;
+
+      try {
+        const event = JSON.parse(e.data);
+        const eventType = event.type;
+        const eventData = event.data || {};
+
+        switch (eventType) {
+          case 'phase_start':
+            callbacks.onPhaseStart?.(eventData.phase, eventData.message);
+            break;
+          case 'progress':
+            callbacks.onProgress?.(eventData.phase, eventData.message, eventData.progress);
+            break;
+          case 'log':
+            callbacks.onLog?.(eventData.message);
+            break;
+          case 'phase_complete':
+            callbacks.onPhaseComplete?.(eventData.phase, eventData.result);
+            break;
+          case 'refresh':
+            callbacks.onRefresh?.(eventData.scope, eventData.message);
+            break;
+          case 'token':
+            callbacks.onToken?.(eventData.token);
+            break;
+          case 'complete':
+            callbacks.onComplete?.(eventData as NovelAnalysisResult);
+            close();
+            break;
+          case 'error':
+            callbacks.onError?.(eventData.error || '分析失败');
+            close();
+            break;
+        }
+      } catch {
+        // 忽略解析错误
+      }
+    };
+
+    eventSource.onerror = () => {
+      // EventSource 在断开/重连等场景会触发 onerror，不要立即报错
+      if (abortController.signal.aborted || isFinished) return;
+      if (eventSource.readyState === EventSource.CLOSED) {
+        callbacks.onError?.('连接已关闭');
+        close();
+      }
+    };
+
+    return abortController;
+  }
+
+  /**
    * 获取分析结果
    */
   async getNovelAnalysisResult(taskId: string): Promise<NovelAnalysisResultResponse> {

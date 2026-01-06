@@ -13,6 +13,7 @@ from .characters import router as characters_router
 from .scenes import router as scenes_router
 from .shots import router as shots_router
 from .novel_project import router as novel_project_router
+from .queue import router as queue_router
 
 # 创建主路由
 api_router = APIRouter()
@@ -23,6 +24,7 @@ api_router.include_router(llm_settings_router, prefix="/llm/settings", tags=["LL
 api_router.include_router(public_library_router, prefix="/public-library", tags=["公共资源库"])
 api_router.include_router(novel_analyzer_router, prefix="/novel-analyzer", tags=["小说分析"])
 api_router.include_router(novel_project_router, prefix="/novel-project", tags=["项目助手"])
+api_router.include_router(queue_router, prefix="/queue", tags=["任务队列"])
 
 # 角色、场景、分镜管理
 # 注意：这些路由包含 /projects/{project_id}/... 和独立路由 /characters/..., /scenes/..., /shots/...
@@ -34,7 +36,6 @@ api_router.include_router(shots_router, prefix="/projects", tags=["分镜管理"
 api_router.include_router(shots_router, tags=["分镜管理"])  # 独立路由 /shots/{id}
 
 # TODO: 以下模块待实现
-# from .tasks import router as tasks_router
 # from .analysis_storage import router as analysis_storage_router
 # from .image_gen import router as image_gen_router
 # from .assets import router as assets_router
