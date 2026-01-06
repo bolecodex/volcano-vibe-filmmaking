@@ -19,6 +19,7 @@ from backend.db_tools.base_tools import (
     Shot,
     now_datetime,
 )
+from backend.models.project_db import ProjectAsset
 from backend.db_tools.shot_tools import (
     create_shot as db_create_shot,
     get_shot as db_get_shot,
@@ -156,7 +157,7 @@ class OperationResponse(BaseModel):
 
 # ========== 工具函数 ==========
 
-def shot_to_response(shot: Shot) -> ShotResponse:
+def shot_to_response(shot: Shot, session=None) -> ShotResponse:
     """将 ORM 模型转换为响应模型"""
     # 解析 dialogues JSON
     dialogues = []
@@ -174,10 +175,40 @@ def shot_to_response(shot: Shot) -> ShotResponse:
             if sc.character and sc.character.name:
                 characters.append(sc.character.name)
     
-    # Shot 模型目前没有 image_path/image_url/video_path/video_url 字段
-    # 这些字段预留给将来图片生成功能
+    # 从 ProjectAsset 表获取图片和视频信息
+    image_path = None
+    image_url = None
+    video_path = None
+    video_url = None
     image_status = "pending"
     video_status = "pending"
+    
+    if session:
+        # 查询图片资产（取当前版本的第一个）
+        image_asset = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == "shot",
+            ProjectAsset.owner_id == shot.id,
+            ProjectAsset.asset_type == "image",
+            ProjectAsset.is_current == True,
+        ).order_by(ProjectAsset.created_at.desc()).first()
+        
+        if image_asset:
+            image_path = image_asset.file_path
+            image_url = image_asset.file_url
+            image_status = image_asset.status or "pending"
+        
+        # 查询视频资产
+        video_asset = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == "shot",
+            ProjectAsset.owner_id == shot.id,
+            ProjectAsset.asset_type == "video",
+            ProjectAsset.is_current == True,
+        ).order_by(ProjectAsset.created_at.desc()).first()
+        
+        if video_asset:
+            video_path = video_asset.file_path
+            video_url = video_asset.file_url
+            video_status = video_asset.status or "pending"
     
     return ShotResponse(
         id=shot.id,
@@ -195,10 +226,10 @@ def shot_to_response(shot: Shot) -> ShotResponse:
         characters=characters,
         image_prompt=shot.image_prompt,
         video_prompt=shot.video_prompt,
-        image_path=None,  # 预留字段，暂未实现
-        image_url=None,   # 预留字段，暂未实现
-        video_path=None,  # 预留字段，暂未实现
-        video_url=None,   # 预留字段，暂未实现
+        image_path=image_path,
+        image_url=image_url,
+        video_path=video_path,
+        video_url=video_url,
         image_status=image_status,
         video_status=video_status,
         sound_effects=shot.sound_effects,
@@ -248,7 +279,7 @@ async def get_scene_shots(
         query = query.order_by(Shot.shot_number).limit(limit)
         results = query.all()
         
-        shots = [shot_to_response(s) for s in results]
+        shots = [shot_to_response(s, session) for s in results]
         
         return ShotListResponse(
             success=True,
@@ -302,7 +333,7 @@ async def get_project_storyboard(
                 "scene_id": scene.scene_number,
                 "scene_number": scene.scene_number,
                 "scene_name": scene.name,
-                "shots": [shot_to_response(s).model_dump() for s in shots],
+                "shots": [shot_to_response(s, session).model_dump() for s in shots],
             }
             storyboard_scenes.append(scene_data)
         
@@ -485,7 +516,7 @@ async def get_shot_detail(
         return ShotDetailResponse(
             success=True,
             message="查询成功",
-            shot=shot_to_response(shot),
+            shot=shot_to_response(shot, session),
         )
     finally:
         session.close()
