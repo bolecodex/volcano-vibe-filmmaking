@@ -27,6 +27,7 @@ import {
   X,
   Maximize2,
   Minimize2,
+  Play,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -126,7 +127,6 @@ export default function ProjectWorkbenchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const taskIdFromUrl = searchParams.get('taskId');
   const tabFromUrl = searchParams.get('tab') as TabType | null;
-  const autoAnalyze = searchParams.get('autoAnalyze') === 'true';
 
   // ========== 基础状态 ==========
   const [isLoading, setIsLoading] = useState(true);
@@ -447,13 +447,6 @@ export default function ProjectWorkbenchPage() {
           lastLoadedIdRef.current = pid;
         }
 
-        // 移除 URL 中的 autoAnalyze 参数（分析完成后才移除，避免触发 effect 取消请求）
-        setSearchParams((prev) => {
-          const newParams = new URLSearchParams(prev);
-          newParams.delete('autoAnalyze');
-          return newParams;
-        }, { replace: true });
-
         addLog('✅ 分析完成!', 'success');
       },
 
@@ -624,31 +617,18 @@ export default function ProjectWorkbenchPage() {
     eventSourceRef.current = eventSource;
   }, [addLog, loadEntities, navigate, projectId, updateTabStatus]);
 
-  // ========== 自动分析（单独 effect，避免 cleanup 取消请求）==========
-  useEffect(() => {
-    // 只在组件首次挂载且有 autoAnalyze 参数时触发
-    if (autoAnalyze && projectId && !hasStartedAnalysis.current) {
-      console.log('[INIT] Auto analyze mode for project:', projectId);
+  // ========== 手动启动分析 ==========
+  const handleStartAnalysis = useCallback(() => {
+    if (projectId && !isLiveMode) {
+      console.log('[MANUAL] Starting analysis for project:', projectId);
       hasStartedAnalysis.current = true;
-      setAnalysisId(projectId);
-      setIsLoading(false);
-      
-      // 直接启动分析（不使用定时器，避免被 cleanup 取消）
       startNovelAnalysis(projectId);
     }
-    // 注意：这里故意不在 cleanup 中取消分析请求
-    // 分析请求应该在组件卸载时由下面的 effect 处理
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, autoAnalyze]);
+  }, [projectId, isLiveMode, startNovelAnalysis]);
 
   // ========== 初始化（加载数据）==========
   useEffect(() => {
     const initialize = async () => {
-      // 如果正在自动分析中，不需要加载数据
-      if (hasStartedAnalysis.current && autoAnalyze) {
-        return;
-      }
-
       // 避免重复加载
       if (projectId && lastLoadedIdRef.current === projectId) {
         return;
@@ -700,7 +680,7 @@ export default function ProjectWorkbenchPage() {
         eventSourceRef.current.close();
       }
     };
-  }, [projectId, taskIdFromUrl, autoAnalyze, subscribeToTask, loadEntities]);
+  }, [projectId, taskIdFromUrl, subscribeToTask, loadEntities]);
 
   // ========== 组件卸载时取消分析请求 ==========
   // 注意：在开发模式下 React StrictMode 会双重挂载组件
@@ -837,6 +817,24 @@ export default function ProjectWorkbenchPage() {
               <div className="w-1 h-1 rounded-full bg-violet-400 animate-pulse" />
               <span className="text-[9px] font-medium text-violet-300">{progress}%</span>
             </div>
+          )}
+
+          {/* 开始分析按钮 - 只在非分析模式下显示 */}
+          {!isLiveMode && projectId && (
+            <motion.button
+              onClick={handleStartAnalysis}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              className="ml-auto flex items-center gap-1.5 px-3 py-1.5 
+                       bg-gradient-to-r from-violet-500 to-fuchsia-500 
+                       hover:from-violet-400 hover:to-fuchsia-400
+                       text-white text-xs font-medium rounded-lg 
+                       shadow-lg shadow-violet-500/20 hover:shadow-violet-500/30
+                       transition-all cursor-pointer window-no-drag"
+            >
+              <Play size={12} />
+              <span>开始分析</span>
+            </motion.button>
           )}
         </div>
       </header>

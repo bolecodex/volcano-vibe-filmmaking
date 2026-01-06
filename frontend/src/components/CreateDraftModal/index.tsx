@@ -68,10 +68,8 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
 
             if (response.success && response.project_id) {
                 onClose();
-                // 跳转到项目工作台页面，带上 autoAnalyze 参数表示需要自动开始分析
-                // 只有当用户提供了小说内容时才自动分析
-                const hasContent = novelContent.trim().length > 0;
-                navigate(`/project/${response.project_id}${hasContent ? '?autoAnalyze=true' : ''}`);
+                // 跳转到项目工作台页面（手动触发分析）
+                navigate(`/project/${response.project_id}`);
             } else {
                 throw new Error(response.message || '创建项目失败');
             }
