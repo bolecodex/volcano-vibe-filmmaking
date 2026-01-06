@@ -130,10 +130,50 @@ def download_image_to_local(
             f.write(response.content)
         
         logger.info(f"📥 图片已下载: {file_path}")
-        return str(file_path)
+        
+        # 自动优化图片：转换为 webp 并生成缩略图
+        optimized_path = _optimize_image(file_path)
+        
+        return optimized_path if optimized_path else str(file_path)
         
     except Exception as e:
         logger.error(f"❌ 下载图片失败: {url} - {e}")
+        return None
+
+
+def _optimize_image(file_path: Path) -> Optional[str]:
+    """
+    优化图片：转换为 WebP 并生成缩略图
+    """
+    try:
+        from PIL import Image
+        
+        # 打开原图
+        with Image.open(file_path) as img:
+            # 1. 转换为 WebP (如果原图不是 webp)
+            webp_path = file_path.with_suffix(".webp")
+            if file_path.suffix.lower() != ".webp":
+                img.save(webp_path, "WEBP", quality=80)
+                logger.debug(f"⚡ 已转换为 WebP: {webp_path}")
+                
+            # 2. 生成缩略图 (固定宽度 400px，保持比例)
+            thumb_path = file_path.parent / f"{file_path.stem}_thumb.webp"
+            
+            # 计算比例
+            w, h = img.size
+            if w > 400:
+                thumb_w = 400
+                thumb_h = int(h * (400 / w))
+                thumb_img = img.resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+                thumb_img.save(thumb_path, "WEBP", quality=70)
+                logger.debug(f"🖼️ 已生成缩略图: {thumb_path}")
+            else:
+                img.save(thumb_path, "WEBP", quality=70)
+            
+            return str(webp_path)
+            
+    except Exception as e:
+        logger.error(f"❌ 优化图片失败: {e}")
         return None
 
 
@@ -575,12 +615,33 @@ class ImageWorker:
                 elif file_path.endswith(".gif"):
                     file_format = "gif"
             
+            # 更新素材状态
+            file_path = files[0] if files else ""
+            webp_path = ""
+            thumb_path = ""
+            
+            if file_path:
+                p = Path(file_path)
+                if p.suffix.lower() != ".webp":
+                    # 如果原图不是 webp，尝试找转换后的 webp
+                    check_webp = p.with_suffix(".webp")
+                    if check_webp.exists():
+                        webp_path = str(check_webp)
+                else:
+                    webp_path = file_path
+                
+                # 检查缩略图
+                check_thumb = p.parent / f"{p.stem}_thumb.webp"
+                if check_thumb.exists():
+                    thumb_path = str(check_thumb)
+
             set_asset_status.invoke({
                 "asset_id": asset_id,
                 "status": "completed",
                 "file_url": urls[0] if urls else "",
-                "file_path": files[0] if files else "",
-                "file_format": file_format,
+                "file_path": webp_path or file_path, # 优先使用 webp
+                "file_format": "webp" if webp_path else file_format,
+                "thumbnail_path": thumb_path, # 传递缩略图路径
             })
             
             if files:

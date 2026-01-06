@@ -294,6 +294,7 @@ export interface EntityImage {
   id: number;
   path: string;
   url: string;
+  thumbnail_url?: string;
   is_current: boolean;
   created_at: string;
 }
@@ -313,6 +314,8 @@ export interface CharacterWithImages extends CharacterEntity {
 export interface SceneWithImages extends SceneEntity {
   id: number;
   analysis_id: string;
+  image_url?: string;     // 场景主图 URL
+  thumbnail_url?: string; // 场景缩略图 URL
   images: EntityImage[];
   angle_images?: SceneAngleImage[];  // 多角度图片
 }

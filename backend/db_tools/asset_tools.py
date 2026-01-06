@@ -450,6 +450,7 @@ def set_asset_status(
     height: int = 0,
     duration_ms: int = 0,
     generation_time_ms: int = 0,
+    thumbnail_path: str = "",
     error_message: str = ""
 ) -> str:
     """
@@ -466,6 +467,7 @@ def set_asset_status(
         height: 高度（图片/视频）
         duration_ms: 时长毫秒（视频/音频）
         generation_time_ms: 生成耗时
+        thumbnail_path: 缩略图本地路径
         error_message: 错误信息（failed时填写）
         
     Returns:
@@ -502,6 +504,8 @@ def set_asset_status(
             asset.duration_ms = duration_ms
         if generation_time_ms:
             asset.generation_time_ms = generation_time_ms
+        if thumbnail_path:
+            asset.thumbnail_path = thumbnail_path
         if error_message:
             asset.error_message = error_message
         

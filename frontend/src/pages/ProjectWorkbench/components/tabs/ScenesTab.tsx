@@ -460,7 +460,13 @@ export default function ScenesTab({
             // 尝试多种图片路径
             const imagePath = (scene as any).image_path;
             const imageUrlDirect = (scene as any).image_url;
-            const imageUrl = convertToStaticPath(imagePath) || imageUrlDirect || convertToStaticPath(currentImage?.path) || currentImage?.url;
+            const thumbUrlDirect = (scene as any).thumbnail_url;
+
+            // 兜底逻辑：如果接口直接返回了缩略图，优先使用；否则看看 images 数组里有没有
+            const finalThumbUrl = thumbUrlDirect || (currentImage as any)?.thumbnail_url || convertToStaticPath(imagePath) || imageUrlDirect;
+            const finalFullUrl = imageUrlDirect || convertToStaticPath(imagePath) || currentImage?.url || convertToStaticPath(currentImage?.path);
+
+            const imageUrl = finalThumbUrl || finalFullUrl;
             const isGenerating = generatingIds.has(scene.id);
 
             return (

@@ -74,6 +74,7 @@ class SceneResponse(BaseModel):
     prompt: Optional[str] = None
     image_path: Optional[str] = None
     image_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
     shot_count: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -108,8 +109,9 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
         scene: 场景 ORM 对象
         session: 可选的数据库会话，用于查询关联的图片资源
     """
-    image_path = None
-    image_url = None
+    image_path: Optional[str] = None
+    image_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None
     
     # 从 ProjectAsset 表查询场景的当前图片
     if session:
@@ -125,6 +127,18 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
             if asset:
                 image_path = asset.file_path
                 image_url = asset.file_url
+                
+                # 处理缩略图 URL
+                if asset.thumbnail_path:
+                    # 将本地路径转换为静态资源 URL
+                    # 假设 file_path 也是类似的结构，转换逻辑由前端或本函数处理
+                    # 这里的转换逻辑需要与 image_url 保持一致
+                    # 简单的做法是：如果有 image_url，通常缩略图在同一目录下
+                    if image_url:
+                        import os
+                        base_url = os.path.dirname(image_url)
+                        thumb_filename = os.path.basename(asset.thumbnail_path)
+                        thumbnail_url = f"{base_url}/{thumb_filename}"
         except Exception as e:
             # 查询失败时不影响返回
             pass
@@ -142,6 +156,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
         prompt=scene.prompt,
         image_path=image_path,
         image_url=image_url,
+        thumbnail_url=thumbnail_url,
         shot_count=len(scene.shots) if scene.shots else 0,
         is_visible=scene.is_visible if scene.is_visible is not None else True,
         created_at=scene.created_at.isoformat() if scene.created_at else None,
