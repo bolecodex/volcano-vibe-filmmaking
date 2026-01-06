@@ -557,6 +557,8 @@ class SceneItem(BaseModel):
     atmosphere: Optional[str] = None
     description: Optional[str] = None
     prompt: Optional[str] = None
+    image_path: Optional[str] = None  # 场景图片路径
+    image_url: Optional[str] = None   # 场景图片URL
     shot_count: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -951,6 +953,8 @@ async def get_project_scenes(
                 atmosphere=scene.atmosphere,
                 description=scene.description,
                 prompt=scene.prompt,
+                image_path=getattr(scene, 'image_path', None),
+                image_url=getattr(scene, 'image_url', None),
                 shot_count=shot_count,
                 is_visible=scene.is_visible if scene.is_visible is not None else True,
                 created_at=scene.created_at.isoformat() if scene.created_at else None,

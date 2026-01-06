@@ -83,7 +83,7 @@ class SceneListResponse(BaseModel):
     success: bool
     message: str = ""
     total: int = 0
-    scenes: List[SceneResponse] = []
+    data: List[SceneResponse] = []  # 统一使用 data 字段，与前端 ProjectSceneListResponse 一致
 
 
 class SceneDetailResponse(BaseModel):
@@ -102,6 +102,8 @@ class OperationResponse(BaseModel):
 
 def scene_to_response(scene: Scene) -> SceneResponse:
     """将 ORM 模型转换为响应模型"""
+    # 注意：Scene 模型目前没有 image_path/image_url 字段
+    # 使用 getattr 安全获取，未来可添加这些字段到模型
     return SceneResponse(
         id=scene.id,
         scene_number=scene.scene_number or 0,
@@ -113,8 +115,8 @@ def scene_to_response(scene: Scene) -> SceneResponse:
         atmosphere=scene.atmosphere,
         description=scene.description,
         prompt=scene.prompt,
-        image_path=scene.image_path,
-        image_url=scene.image_url,
+        image_path=getattr(scene, 'image_path', None),
+        image_url=getattr(scene, 'image_url', None),
         shot_count=len(scene.shots) if scene.shots else 0,
         is_visible=scene.is_visible if scene.is_visible is not None else True,
         created_at=scene.created_at.isoformat() if scene.created_at else None,
@@ -139,7 +141,7 @@ async def get_project_scenes(
             success=False,
             message=f"项目 {project_id} 不存在",
             total=0,
-            scenes=[],
+            data=[],
         )
     
     session = get_db_session()
@@ -166,14 +168,14 @@ async def get_project_scenes(
             success=True,
             message="查询成功",
             total=len(scenes),
-            scenes=scenes,
+            data=scenes,
         )
     except Exception as e:
         return SceneListResponse(
             success=False,
             message=f"查询失败: {str(e)}",
             total=0,
-            scenes=[],
+            data=[],
         )
     finally:
         session.close()
