@@ -47,15 +47,23 @@ class ExtractedCharacter:
     """提取的角色信息"""
     # 基础信息
     name: str
+    name_pinyin: str = ""  # 角色名拼音（小写无空格，如 chenyu）
     gender: str = "未知"
     age: str = ""
     role_type: str = "minor"
     
     # 详细描述
     personality: str = ""
-    appearance: str = ""
+    appearance: str = ""  # 综合外貌描述
+    hairstyle: str = ""  # 发型描述（发色+发型+特点）
+    facial_features: str = ""  # 五官样貌（眉眼、鼻梁、肤色、气质等）
+    outfit: str = ""  # 服装描述（款式、颜色、配饰、细节）
+    pose: str = "正面站立"  # 动作姿势
     background: str = ""
     abilities: str = ""
+    
+    # 角色文字描述（非绘图用，用于介绍角色）
+    description: str = ""
     
     # 别名
     aliases: List[str] = field(default_factory=list)
@@ -65,10 +73,10 @@ class ExtractedCharacter:
     appearance_count: int = 0
     first_appearance: str = ""
     
-    # 生成的提示词
+    # 生成的提示词（三段式中文格式：风格+形象+视图）
     prompt: str = ""
-    prompt_cn: str = ""
-    negative_prompt: str = ""
+    prompt_cn: str = ""  # 保留兼容
+    negative_prompt: str = ""  # 保留兼容
     
     # 数据库相关
     db_character_id: Optional[int] = None
@@ -78,13 +86,19 @@ class ExtractedCharacter:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "name": self.name,
+            "name_pinyin": self.name_pinyin,
             "gender": self.gender,
             "age": self.age,
             "role_type": self.role_type,
             "personality": self.personality,
             "appearance": self.appearance,
+            "hairstyle": self.hairstyle,
+            "facial_features": self.facial_features,
+            "outfit": self.outfit,
+            "pose": self.pose,
             "background": self.background,
             "abilities": self.abilities,
+            "description": self.description,
             "aliases": self.aliases,
             "text_references": self.text_references,
             "appearance_count": self.appearance_count,
@@ -101,13 +115,19 @@ class ExtractedCharacter:
     def from_dict(cls, data: Dict[str, Any]) -> "ExtractedCharacter":
         return cls(
             name=data.get("name", ""),
+            name_pinyin=data.get("name_pinyin", ""),
             gender=data.get("gender", "未知"),
             age=data.get("age", ""),
             role_type=data.get("role_type", "minor"),
             personality=data.get("personality", ""),
             appearance=data.get("appearance", ""),
+            hairstyle=data.get("hairstyle", ""),
+            facial_features=data.get("facial_features", ""),
+            outfit=data.get("outfit", ""),
+            pose=data.get("pose", "正面站立"),
             background=data.get("background", ""),
             abilities=data.get("abilities", ""),
+            description=data.get("description", ""),
             aliases=data.get("aliases", []),
             text_references=data.get("text_references", []),
             appearance_count=data.get("appearance_count", 0),
@@ -126,10 +146,19 @@ class ExtractedItem:
     """提取的道具信息"""
     # 基础信息
     name: str
+    name_pinyin: str = ""  # 道具名拼音（小写无空格，如 qingmingjian）
     category: str = "other"       # weapon/equipment/artifact/tool/consumable/vehicle/other
     significance: str = "normal"  # key/important/normal
     
-    # 详细描述
+    # 详细描述（用于绘图提示词）
+    item_type: str = ""  # 类型描述（长剑/法杖/护甲/玉佩等）
+    material: str = ""  # 材质描述
+    main_color: str = ""  # 主色调
+    craft_pattern: str = ""  # 工艺纹样（装饰花纹、雕刻、镶嵌等）
+    item_state: str = "静置展示"  # 道具状态（发光/古旧/静置展示等）
+    aura: str = ""  # 整体气质
+    
+    # 综合描述（非绘图用）
     description: str = ""
     abilities: str = ""           # 能力/功效
     origin: str = ""              # 来源/出处
@@ -147,10 +176,10 @@ class ExtractedItem:
     appearance_count: int = 0
     first_appearance: str = ""
     
-    # 生成的提示词
+    # 生成的提示词（三段式中文格式：风格+道具+视图）
     prompt: str = ""
-    prompt_cn: str = ""
-    negative_prompt: str = ""
+    prompt_cn: str = ""  # 保留兼容
+    negative_prompt: str = ""  # 保留兼容
     
     # 数据库相关
     db_item_id: Optional[int] = None
@@ -160,8 +189,15 @@ class ExtractedItem:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "name": self.name,
+            "name_pinyin": self.name_pinyin,
             "category": self.category,
             "significance": self.significance,
+            "item_type": self.item_type,
+            "material": self.material,
+            "main_color": self.main_color,
+            "craft_pattern": self.craft_pattern,
+            "item_state": self.item_state,
+            "aura": self.aura,
             "description": self.description,
             "abilities": self.abilities,
             "origin": self.origin,
@@ -184,8 +220,15 @@ class ExtractedItem:
     def from_dict(cls, data: Dict[str, Any]) -> "ExtractedItem":
         return cls(
             name=data.get("name", ""),
+            name_pinyin=data.get("name_pinyin", ""),
             category=data.get("category", "other"),
             significance=data.get("significance", "normal"),
+            item_type=data.get("item_type", ""),
+            material=data.get("material", ""),
+            main_color=data.get("main_color", ""),
+            craft_pattern=data.get("craft_pattern", ""),
+            item_state=data.get("item_state", "静置展示"),
+            aura=data.get("aura", ""),
             description=data.get("description", ""),
             abilities=data.get("abilities", ""),
             origin=data.get("origin", ""),

@@ -591,12 +591,12 @@ class EntityExtractorAgent:
             return False
     
     def _load_style_from_db(self) -> Dict[str, Any]:
-        """从数据库加载项目风格设定"""
+        """从数据库加载项目风格设定（包含详细描述）"""
         if not self._db_id:
             return {}
         
         try:
-            from backend.models.project_db import StyleAnchor, get_project_database
+            from backend.models.project_db import StyleAnchor, StyleTemplate, get_project_database
             
             db = get_project_database()
             session = db.get_session()
@@ -607,11 +607,30 @@ class EntityExtractorAgent:
                 ).first()
                 
                 if anchor:
-                    return {
+                    result = {
                         "base_style": anchor.base_style or "",
                         "style_prompt": anchor.style_prompt or "",
                         "negative_prompt": anchor.negative_prompt or "",
+                        "art_style": anchor.art_style or "",
+                        "style_description": "",  # 详细风格描述
                     }
+                    
+                    # 尝试从关联的 StyleTemplate 获取详细描述
+                    if anchor.template_id:
+                        template = session.query(StyleTemplate).filter(
+                            StyleTemplate.id == anchor.template_id
+                        ).first()
+                        if template and template.description:
+                            result["style_description"] = template.description
+                    
+                    # 如果没有从模板获取到，尝试用 art_style 或构建默认描述
+                    if not result["style_description"]:
+                        if anchor.art_style:
+                            result["style_description"] = anchor.art_style
+                        elif anchor.base_style:
+                            result["style_description"] = f"{anchor.base_style}风格"
+                    
+                    return result
             finally:
                 session.close()
         except ImportError:
@@ -624,9 +643,15 @@ class EntityExtractorAgent:
         style_prompt: str = "",
         negative_prompt: str = "",
         style_name: str = "",
+        style_description: str = "",
     ):
         """手动设置风格"""
-        context = f"风格: {style_name or '自定义风格'}\n"
+        # style_description 是详细的风格描述，用于角色 prompt 的"风格："字段
+        # 如果没有提供，则使用 style_name 作为简单描述
+        desc = style_description or style_name or "自定义风格"
+        
+        context = f"风格名称: {style_name or '自定义风格'}\n"
+        context += f"style_description: {desc}\n"
         context += f"提示词: {style_prompt}\n"
         if negative_prompt:
             context += f"负向提示词: {negative_prompt}\n"
@@ -668,15 +693,16 @@ class EntityExtractorAgent:
             # Step 2: 加载风格
             self._log("\n🎨 Step 2: 加载风格设定...")
             if style_prompt:
-                self.set_style(style_prompt, negative_prompt or "", "自定义风格")
+                self.set_style(style_prompt, negative_prompt or "", "自定义风格", "")
             elif self.project_id:
                 self._resolve_project_id()
                 style_data = self._load_style_from_db()
-                if style_data.get("style_prompt"):
+                if style_data.get("style_prompt") or style_data.get("style_description"):
                     self.set_style(
                         style_data.get("style_prompt", ""),
                         style_data.get("negative_prompt", ""),
                         style_data.get("base_style", ""),
+                        style_data.get("style_description", ""),
                     )
                 else:
                     self._log(f"   ⚠️ 项目未设置风格，使用默认风格")
@@ -1060,15 +1086,16 @@ class EntityExtractorAgent:
         # Step 2: 加载风格
         self._log("\n🎨 Step 2: 加载风格设定...")
         if style_prompt:
-            self.set_style(style_prompt, negative_prompt or "", "自定义风格")
+            self.set_style(style_prompt, negative_prompt or "", "自定义风格", "")
         elif self.project_id:
             self._resolve_project_id()
             style_data = self._load_style_from_db()
-            if style_data.get("style_prompt"):
+            if style_data.get("style_prompt") or style_data.get("style_description"):
                 self.set_style(
                     style_data.get("style_prompt", ""),
                     style_data.get("negative_prompt", ""),
                     style_data.get("base_style", ""),
+                    style_data.get("style_description", ""),
                 )
             else:
                 self._log(f"   ⚠️ 项目未设置风格，使用默认风格")

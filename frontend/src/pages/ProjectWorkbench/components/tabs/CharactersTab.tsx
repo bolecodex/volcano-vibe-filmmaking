@@ -267,10 +267,8 @@ export default function CharactersTab({
             const name = (character as any).name || character.elementCtx?.name || '未知角色';
             const gender = (character as any).gender || character.elementCtx?.gender || '';
             const ageGroup = (character as any).age || (character as any).age_group || character.elementCtx?.ageGroup || '';
-            // 优先使用中文描述（外貌/性格），如果没有则使用 prompt
-            const appearance = (character as any).appearance || '';
-            const personality = (character as any).personality || '';
-            const description = appearance || personality || (character as any).prompt || character.elementCtx?.prompt || '';
+            // 使用 prompt 字段作为描述
+            const prompt = (character as any).prompt || character.elementCtx?.prompt || '';
             const currentImage = character.images?.find((img) => img.is_current);
             // 尝试多种图片路径
             const frontImagePath = (character as any).front_image_path;
@@ -370,7 +368,7 @@ export default function CharactersTab({
                   <h3 className="text-sm font-medium text-white truncate group-hover:text-violet-300 transition-colors">
                     {name}
                   </h3>
-                  <p className="text-xs text-white/40 mt-1 line-clamp-2">{description}</p>
+                  <p className="text-xs text-white/40 mt-1 line-clamp-2">{prompt || '暂无描述'}</p>
                 </div>
               </motion.div>
             );

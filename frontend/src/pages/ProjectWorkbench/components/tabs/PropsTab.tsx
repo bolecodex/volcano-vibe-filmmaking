@@ -342,7 +342,7 @@ export default function PropsTab({
                     {prop.name}
                   </h3>
                   <p className="text-xs text-white/40 mt-1 line-clamp-2">
-                    {prop.description || '暂无描述'}
+                    {prop.prompt || '暂无描述'}
                   </p>
                 </div>
               </motion.div>

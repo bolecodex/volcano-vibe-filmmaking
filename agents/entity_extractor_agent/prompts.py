@@ -256,6 +256,60 @@ BATCH_EXTRACTION_PROMPT = """分析以下小说内容，提取所有角色和道
 4. 分析角色与道具的关联关系
 5. 为每个角色和道具生成绘画提示词
 
+## 角色绘图提示词格式要求（重要！）
+
+角色的 prompt 字段必须严格按照以下三段式中文格式生成：
+
+```
+风格：{{style_description}}
+形象：{{角色名}}（@rcg_{{角色名拼音}}）；年龄：{{年龄}}；发型：{{发型描述}}；样貌：{{五官气质描述}}；服装：{{服装详细描述}}；动作：{{姿势动作}}
+视图：白底人形全身正视设定图
+```
+
+示例：
+```
+风格：二次元国风仙侠风格（国漫赛璐璐+轻厚涂融合，干净利落线稿，边缘锐利清晰，柔和日光高键光，明快高饱和配色，高清细节）
+形象：陈宇（@rcg_chenyu）；年龄：20岁左右；发型：黑色长发半束，额前碎发；样貌：眉眼清秀、鼻梁挺直、肤色偏白；服装：太虚门青蓝道服（白色内衬+青蓝外袍，衣襟云纹刺绣，深青束腰腰带，深色护腕，黑色长靴）；动作：正面站立
+视图：白底人形全身正视设定图
+```
+
+注意事项：
+- 风格：直接使用上方"美术风格设定"中的 style_description 内容
+- 角色名拼音：将角色名转为小写拼音，无空格无声调（如"林若曦"→"linruoxi"）
+- 发型：描述发色、发长、发型特点
+- 样貌：描述五官特点、肤色、气质
+- 服装：详细描述服装款式、颜色、配饰
+- 动作：默认使用"正面站立"，如有特殊设定可调整
+- 视图：固定为"白底人形全身正视设定图"
+
+## 道具绘图提示词格式要求（重要！）
+
+道具的 prompt 字段必须严格按照以下三段式中文格式生成：
+
+```
+风格：{{style_description}}
+道具：{{道具名称}}（@prop_{{道具名拼音}}）；类型：{{类型描述}}；材质：{{材质描述}}；主色：{{主色调}}；工艺纹样：{{装饰花纹}}；状态：{{道具状态}}；气质：{{整体气质}}
+视图：白底单品设定图
+```
+
+示例：
+```
+风格：二次元国风仙侠风格（国漫赛璐璐+轻厚涂融合，干净利落线稿，边缘锐利清晰，柔和日光高键光，明快高饱和配色，高清细节）
+道具：青冥剑（@prop_qingmingjian）；类型：长剑；材质：玄铁剑身、翠玉剑柄；主色：青蓝色剑身、翠绿剑柄；工艺纹样：剑身刻有云纹，剑格镶嵌宝石；状态：剑身泛着淡淡青光；气质：古朴典雅、仙气缭绕
+视图：白底单品设定图
+```
+
+注意事项：
+- 风格：直接使用上方"美术风格设定"中的 style_description 内容
+- 道具名拼音：将道具名转为小写拼音，无空格无声调（如"青冥剑"→"qingmingjian"）
+- 类型：武器类型或道具分类（长剑/法杖/护甲/玉佩等）
+- 材质：描述主要材质（玄铁/白玉/精金/丝绸等）
+- 主色：主要色调
+- 工艺纹样：装饰性花纹、雕刻、镶嵌等
+- 状态：道具的特殊状态（发光、悬浮、古旧等），如无特殊状态可填"静置展示"
+- 气质：整体给人的感觉
+- 视图：固定为"白底单品设定图"
+
 ## 输出格式
 
 请严格按照以下 JSON 格式输出：
@@ -265,33 +319,42 @@ BATCH_EXTRACTION_PROMPT = """分析以下小说内容，提取所有角色和道
     "characters": [
         {{
             "name": "角色名称",
+            "name_pinyin": "角色名拼音（小写无空格，如 chenyu）",
             "gender": "男/女/未知",
-            "age": "年龄或年龄段",
+            "age": "年龄或年龄段（如：20岁左右）",
             "role_type": "protagonist/supporting/minor/extra",
             "personality": "性格特点",
-            "appearance": "外貌描述",
+            "appearance": "外貌描述（综合描述）",
+            "hairstyle": "发型描述（发色+发型+特点）",
+            "facial_features": "五官样貌（眉眼、鼻梁、肤色、气质等）",
+            "outfit": "服装描述（款式、颜色、配饰、细节）",
+            "pose": "动作姿势（默认：正面站立）",
             "background": "背景故事",
             "abilities": "能力/技能",
             "aliases": ["别名"],
-            "prompt": "英文绘画提示词",
-            "prompt_cn": "中文提示词",
-            "negative_prompt": "负向提示词"
+            "prompt": "三段式中文绘图提示词（风格+形象+视图）",
+            "description": "角色的文字描述（用于介绍角色，非绘图用）"
         }}
     ],
     "items": [
         {{
             "name": "道具名称",
+            "name_pinyin": "道具名拼音（小写无空格，如 qingmingjian）",
             "category": "weapon/equipment/artifact/tool/other",
             "significance": "key/important/normal",
-            "description": "外观描述",
+            "item_type": "类型描述（长剑/法杖/护甲/玉佩等）",
+            "material": "材质描述",
+            "main_color": "主色调",
+            "craft_pattern": "工艺纹样（装饰花纹、雕刻、镶嵌等）",
+            "item_state": "道具状态（发光/古旧/静置展示等）",
+            "aura": "整体气质",
+            "description": "外观综合描述（非绘图用）",
             "abilities": "能力/功效",
             "origin": "来源",
             "history": "历史",
             "owner": "持有者姓名",
             "aliases": ["别名"],
-            "prompt": "英文绘画提示词",
-            "prompt_cn": "中文提示词",
-            "negative_prompt": "负向提示词"
+            "prompt": "三段式中文绘图提示词（风格+道具+视图）"
         }}
     ],
     "relationships": [
@@ -308,7 +371,9 @@ BATCH_EXTRACTION_PROMPT = """分析以下小说内容，提取所有角色和道
 重要提示：
 - 确保所有信息基于原文内容
 - 如果信息不明确可以合理推断
-- 提示词需要匹配指定的美术风格
+- 角色 prompt 必须使用三段式中文格式（风格+形象+视图）
+- 道具 prompt 必须使用三段式中文格式（风格+道具+视图）
+- description 是文字介绍，prompt 是绘图专用描述词，两者不同
 - 只输出 JSON，不要添加其他解释
 """
 
@@ -316,20 +381,20 @@ BATCH_EXTRACTION_PROMPT = """分析以下小说内容，提取所有角色和道
 # 默认风格设定
 # ============================================================================
 
-DEFAULT_STYLE_CONTEXT = """风格: 写实风格
-描述: 逼真纹理，自然光照，细节丰富，高清画质
+DEFAULT_STYLE_CONTEXT = """风格名称: 写实风格
+style_description: 写实风格（逼真纹理，自然光照，细节丰富，高清画质）
 提示词: realistic, detailed, high quality, natural lighting, intricate details
 负向提示词: low quality, blurry, distorted, cartoon, anime style
 """
 
-ANIME_STYLE_CONTEXT = """风格: 日系动漫
-描述: 日本动漫风格，明亮色彩，精致线条，大眼睛
+ANIME_STYLE_CONTEXT = """风格名称: 日系动漫
+style_description: 日系动漫风格（明亮色彩，精致线条，大眼睛，动画质感，高清细节）
 提示词: anime style, vibrant colors, detailed, studio quality, clean lines
 负向提示词: low quality, blurry, realistic, photo, 3d render
 """
 
-CHINESE_STYLE_CONTEXT = """风格: 国风仙侠
-描述: 中国古典风格，水墨意境，飘逸唯美，仙气十足
+CHINESE_STYLE_CONTEXT = """风格名称: 国风仙侠
+style_description: 二次元国风仙侠风格（国漫赛璐璐+轻厚涂融合，干净利落线稿，边缘锐利清晰，柔和日光高键光，明快高饱和配色，高清细节）
 提示词: chinese style, wuxia, xianxia, elegant, flowing robes, mystical, ethereal
 负向提示词: low quality, blurry, western style, modern clothing
 """
