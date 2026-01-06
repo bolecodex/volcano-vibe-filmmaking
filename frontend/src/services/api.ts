@@ -86,6 +86,12 @@ import type {
   ProjectStyleData,
   StyleTemplateListResponse,
   StyleTemplateItem,
+  PropImageGenerateRequest,
+  BatchPropImageGenerateRequest,
+  BatchPropImageTaskResponse,
+  AssetTaskStatusResponse,
+  BatchProgressResponse,
+  AssetWorkerStatusResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -477,107 +483,6 @@ class ApiService {
   async getNovelAnalysisStatus(taskId: string): Promise<NovelAnalysisStatusResponse> {
     const { data } = await this.client.get<NovelAnalysisStatusResponse>(`/novel-analyzer/${taskId}/status`);
     return data;
-  }
-
-  /**
-   * 订阅小说分析进度（SSE）
-   * 
-   * 使用通用的任务进度订阅接口，并处理额外的日志事件
-   */
-  subscribeNovelAnalysisProgress(
-    taskId: string,
-    callbacks: {
-      onProgress: (event: { progress: number; current_step: string; phase?: string }) => void;
-      onLog: (message: string, level?: string) => void;
-      onPhaseStart?: (phase: string, message: string) => void;
-      onPhaseResult?: (phase: string, result: Record<string, any>) => void;
-      onComplete: (result: NovelAnalysisResult) => void;
-      onError: (error: string) => void;
-    }
-  ): EventSource {
-    const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
-
-    let isTaskFinished = false;
-
-    eventSource.addEventListener('status', (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        callbacks.onProgress({
-          progress: data.progress,
-          current_step: data.current_step,
-        });
-      } catch { }
-    });
-
-    eventSource.addEventListener('progress', (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        callbacks.onProgress({
-          progress: data.progress,
-          current_step: data.current_step,
-          phase: data.phase,
-        });
-      } catch { }
-    });
-
-    eventSource.addEventListener('log', (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        callbacks.onLog(data.message, data.level);
-      } catch { }
-    });
-
-    eventSource.addEventListener('phase_start', (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        if (callbacks.onPhaseStart) {
-          callbacks.onPhaseStart(data.phase, data.message);
-        }
-      } catch { }
-    });
-
-    eventSource.addEventListener('phase_result', (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        if (callbacks.onPhaseResult) {
-          callbacks.onPhaseResult(data.phase, data.result);
-        }
-      } catch { }
-    });
-
-    eventSource.addEventListener('completed', (e) => {
-      isTaskFinished = true;
-      eventSource.close();
-      try {
-        const data = JSON.parse(e.data);
-        callbacks.onComplete(data.result || {});
-      } catch {
-        callbacks.onComplete({} as NovelAnalysisResult);
-      }
-    });
-
-    eventSource.addEventListener('cancelled', () => {
-      isTaskFinished = true;
-      eventSource.close();
-      callbacks.onError('任务已取消');
-    });
-
-    eventSource.addEventListener('error', (e: any) => {
-      if (isTaskFinished) return;
-
-      if (e.data) {
-        isTaskFinished = true;
-        eventSource.close();
-        try {
-          const data = JSON.parse(e.data);
-          callbacks.onError(data.error || '分析失败');
-        } catch {
-          callbacks.onError('分析失败');
-        }
-      }
-    });
-
-    return eventSource;
   }
 
   // ========== 检查点/执行记录管理 ==========
@@ -1409,6 +1314,291 @@ class ApiService {
     };
 
     return eventSource;
+  }
+
+  // ========== 批量道具图片生成 ==========
+
+  /**
+   * 生成单个道具图片（统一素材中心接口）
+   * 
+   * @param analysisId 分析任务 ID
+   * @param propId 道具 ID
+   * @param request 生成请求参数（size, aspect_ratio, model）
+   * @returns 生成响应
+   */
+  async generatePropImage(
+    analysisId: string,
+    propId: number,
+    request: PropImageGenerateRequest = {}
+  ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
+    const { data } = await this.client.post(
+      `/assets/images/prop`,
+      null,
+      {
+        timeout: 180000,  // 3 分钟超时
+        params: {
+          prop_id: propId,
+          analysis_id: analysisId,
+          model: request.model || 'seedream-4.5',
+          size: request.size || '2K',
+          aspect_ratio: request.aspect_ratio || '1:1',
+        }
+      }
+    );
+    return {
+      success: data.success,
+      message: data.message,
+      asset_id: data.asset_id,
+      image_url: data.asset?.file_url,
+      image_path: data.asset?.file_path,
+    };
+  }
+
+  /**
+   * 批量生成道具图片（统一素材中心接口，异步任务模式）
+   * 
+   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 
+   * @param analysisId 分析任务 ID
+   * @param request 批量生成请求参数
+   * @returns 任务创建响应，包含 task_id
+   */
+  async batchGeneratePropImages(
+    analysisId: string,
+    request: BatchPropImageGenerateRequest = {}
+  ): Promise<BatchPropImageTaskResponse> {
+    const { data } = await this.client.post<BatchPropImageTaskResponse>(
+      `/assets/images/props/batch`,
+      {
+        prop_ids: request.prop_ids,
+        pending_only: request.pending_only ?? true,
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: request.aspect_ratio || '1:1',
+        concurrency: request.concurrency || 3,
+      },
+      {
+        params: { analysis_id: analysisId }
+      }
+    );
+    return data;
+  }
+
+  /**
+   * 订阅批量道具图片生成进度（SSE）
+   * 
+   * @param taskId 任务 ID
+   * @param callbacks 回调函数
+   * @returns EventSource 实例，用于关闭订阅
+   */
+  subscribeBatchPropImageProgress(
+    taskId: string,
+    callbacks: {
+      onProgress: (data: { progress: number; current_step: string }) => void;
+      onPropCompleted: (data: {
+        prop_id: number;
+        prop_name?: string;
+        image_url?: string;
+        image_path?: string;
+        success: boolean;
+      }) => void;
+      onComplete: (result: { total: number; success_count: number; failed_count: number }) => void;
+      onError: (error: string) => void;
+    }
+  ): EventSource {
+    const eventSource = new EventSource(`${API_BASE}/api/tasks/${taskId}/stream`);
+
+    eventSource.addEventListener('status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch { }
+    });
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+        });
+      } catch { }
+    });
+
+    // 单个道具完成事件
+    eventSource.addEventListener('prop_completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onPropCompleted({
+          prop_id: data.prop_id,
+          prop_name: data.prop_name,
+          image_url: data.image_url,
+          image_path: data.image_path,
+          success: data.success,
+        });
+      } catch { }
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        const result = data.result || {};
+        callbacks.onComplete({
+          total: result.total || 0,
+          success_count: result.success_count || 0,
+          failed_count: result.failed_count || 0,
+        });
+      } catch { }
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('failed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onError(data.error || '批量生成失败');
+      } catch {
+        callbacks.onError('批量生成失败');
+      }
+      eventSource.close();
+    });
+
+    eventSource.onerror = () => {
+      callbacks.onError('连接中断');
+      eventSource.close();
+    };
+
+    return eventSource;
+  }
+
+  // ========== 素材任务查询 ==========
+
+  /**
+   * 获取素材任务状态
+   * 
+   * @param taskId 任务 ID
+   * @returns 任务状态详情
+   */
+  async getAssetTaskStatus(taskId: string): Promise<AssetTaskStatusResponse> {
+    const { data } = await this.client.get<AssetTaskStatusResponse>(`/assets/tasks/${taskId}`);
+    return data;
+  }
+
+  /**
+   * 获取批次进度
+   * 
+   * @param batchId 批次 ID
+   * @returns 批次进度详情
+   */
+  async getBatchProgress(batchId: string): Promise<BatchProgressResponse> {
+    const { data } = await this.client.get<BatchProgressResponse>(`/assets/batches/${batchId}/progress`);
+    return data;
+  }
+
+  /**
+   * 订阅素材任务进度（SSE）
+   * 
+   * 通用的任务进度订阅方法，支持所有类型的素材生成任务
+   * 
+   * @param taskId 任务 ID
+   * @param callbacks 回调函数
+   * @returns EventSource 实例，用于关闭订阅
+   */
+  subscribeAssetTaskProgress(
+    taskId: string,
+    callbacks: {
+      onProgress: (data: { progress: number; current_step: string; status?: string }) => void;
+      onItemCompleted: (data: { entity_type: string; entity_id: number; success: boolean; image_url?: string; image_path?: string }) => void;
+      onComplete: (result: { total: number; success_count: number; failed_count: number }) => void;
+      onError: (error: string) => void;
+    }
+  ): EventSource {
+    // 兼容两种可能的 SSE 端点格式
+    const eventSource = new EventSource(`${API_BASE}/api/assets/tasks/stream?task_id=${taskId}`);
+
+    let isFinished = false;
+
+    eventSource.addEventListener('status', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+          status: data.status,
+        });
+      } catch { }
+    });
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          progress: data.progress,
+          current_step: data.current_step,
+          status: data.status,
+        });
+      } catch { }
+    });
+
+    // 通用的单项完成事件
+    eventSource.addEventListener('item_completed', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onItemCompleted({
+          entity_type: data.entity_type,
+          entity_id: data.entity_id,
+          success: data.success,
+          image_url: data.image_url,
+          image_path: data.image_path,
+        });
+      } catch { }
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      isFinished = true;
+      try {
+        const data = JSON.parse(e.data);
+        const result = data.result || {};
+        callbacks.onComplete({
+          total: result.total || 0,
+          success_count: result.success_count || 0,
+          failed_count: result.failed_count || 0,
+        });
+      } catch { }
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('failed', (e) => {
+      isFinished = true;
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onError(data.error || '任务失败');
+      } catch {
+        callbacks.onError('任务失败');
+      }
+      eventSource.close();
+    });
+
+    eventSource.onerror = () => {
+      if (!isFinished) {
+        callbacks.onError('连接中断');
+      }
+      eventSource.close();
+    };
+
+    return eventSource;
+  }
+
+  /**
+   * 获取 Worker 状态
+   * 
+   * @returns Worker 状态信息
+   */
+  async getAssetWorkerStatus(): Promise<AssetWorkerStatusResponse> {
+    const { data } = await this.client.get<AssetWorkerStatusResponse>(`/assets/worker/status`);
+    return data;
   }
 
   // ========== 角色库 ==========

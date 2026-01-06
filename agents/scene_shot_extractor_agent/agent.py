@@ -375,14 +375,23 @@ def save_extraction_results() -> str:
     
     if not ctx._db_id:
         try:
-            from backend.db_tools.base_tools import resolve_project_id
+            from backend.db_tools.base_tools import resolve_project_id, set_project_context
             result = resolve_project_id(ctx.project_id)
             if result:
                 ctx._db_id = result[0]
+                # 设置全局项目上下文，供 db_tools 使用
+                set_project_context(ctx.project_id)
             else:
                 return f"❌ 项目不存在: {ctx.project_id}"
         except ImportError:
             return "❌ 无法导入数据库工具"
+    else:
+        # 确保全局上下文已设置
+        try:
+            from backend.db_tools.base_tools import set_project_context
+            set_project_context(ctx.project_id)
+        except ImportError:
+            pass
     
     scenes = ctx.extractor.get_scenes()
     if not scenes:
@@ -616,8 +625,10 @@ def _save_scene(scene: ExtractedScene) -> Dict[str, Any]:
             id_match = re.search(r'ID:\s*(\d+)', result)
             if id_match:
                 return {"success": True, "scene_id": int(id_match.group(1))}
+            return {"success": True, "scene_id": None}
         
-        return {"success": True, "scene_id": None}
+        # 创建失败，返回错误信息
+        return {"success": False, "error": result}
         
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -628,6 +639,10 @@ def _save_shot(shot: ExtractedShot, scene_id: int) -> Dict[str, Any]:
     try:
         from backend.db_tools.shot_tools import create_shot
         import re
+        
+        # 检查 scene_id 是否有效
+        if scene_id is None:
+            return {"success": False, "error": "scene_id 为空，无法保存分镜"}
         
         result = create_shot.invoke({
             "scene_id": scene_id,
@@ -648,8 +663,10 @@ def _save_shot(shot: ExtractedShot, scene_id: int) -> Dict[str, Any]:
             id_match = re.search(r'ID:\s*(\d+)', result)
             if id_match:
                 return {"success": True, "shot_id": int(id_match.group(1))}
+            return {"success": True, "shot_id": None}
         
-        return {"success": True, "shot_id": None}
+        # 创建失败，返回错误信息
+        return {"success": False, "error": result}
         
     except Exception as e:
         return {"success": False, "error": str(e)}

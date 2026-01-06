@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.api import api_router
+from backend.services.image_worker import start_image_worker, stop_image_worker
 
 
 # ============ Pydantic 模型 ============
@@ -45,9 +46,23 @@ async def lifespan(app: FastAPI):
     print(f"   工作目录: {os.getcwd()}")
     print(f"   Python 版本: {sys.version}")
     
+    # 启动图片生成 Worker
+    worker_enabled = os.environ.get("IMAGE_WORKER_ENABLED", "true").lower() == "true"
+    worker_concurrency = int(os.environ.get("IMAGE_WORKER_CONCURRENCY", "3"))
+    
+    if worker_enabled:
+        print(f"   🖼️ 图片生成 Worker 启动中 (并发数: {worker_concurrency})...")
+        start_image_worker(max_workers=worker_concurrency)
+    else:
+        print("   ⚠️ 图片生成 Worker 已禁用 (IMAGE_WORKER_ENABLED=false)")
+    
     yield
     
     # 关闭时
+    if worker_enabled:
+        print("   🛑 停止图片生成 Worker...")
+        stop_image_worker()
+    
     print("👋 Novel-to-Anime Backend 关闭")
 
 
