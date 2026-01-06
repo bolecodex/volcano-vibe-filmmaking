@@ -108,10 +108,15 @@ export default function ScenesTab({
     async (sceneId: number) => {
       if (!analysisId || generatingIds.has(sceneId)) return;
 
+      // 获取场景的 prompt
+      const scene = scenes.find((s) => s.id === sceneId);
+      const scenePrompt = (scene as any)?.prompt || scene?.elementCtx?.prompt || '';
+
       setGeneratingIds((prev) => new Set(prev).add(sceneId));
 
       try {
         const response = await api.generateSceneImage(analysisId, sceneId, {
+          prompt: scenePrompt || 'Scene background, high quality, detailed, cinematic lighting',
           size: '2K',
           aspect_ratio: '16:9',
         });
@@ -147,7 +152,7 @@ export default function ScenesTab({
         });
       }
     },
-    [analysisId, generatingIds, setScenes]
+    [analysisId, generatingIds, setScenes, scenes]
   );
 
   // 轮询刷新角度图片的引用

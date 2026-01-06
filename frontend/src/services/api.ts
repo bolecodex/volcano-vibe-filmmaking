@@ -571,35 +571,50 @@ class ApiService {
    * 
    * @param analysisId 分析任务 ID
    * @param characterId 角色 ID
-   * @param request 生成请求参数（size, model）
+   * @param request 生成请求参数（prompt, size, model 等）
    * @returns 生成响应
    */
   async generateCharacterImage(
     analysisId: string,
     characterId: number,
     request: CharacterImageGenerateRequest = {}
-  ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
+  ): Promise<{ success: boolean; message: string; task_id?: string; image_url?: string; image_path?: string }> {
     const { data } = await this.client.post(
       `/assets/images/character`,
-      null,
+      {
+        character_id: characterId,
+        prompt: request.prompt || 'Character portrait, high quality, detailed, anime style',
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: request.aspect_ratio || '3:4',
+        view_type: request.view_type || 'front',
+        style_prompt: request.style_prompt || '',
+        sync: request.sync ?? true,  // 默认同步执行
+        priority: 5,
+      },
       {
         timeout: 180000,  // 3 分钟超时
-        params: {
-          character_id: characterId,
-          analysis_id: analysisId,
-          model: request.model || 'seedream-4.5',
-          size: request.size || '2K',
-          category: 'portrait',
-          aspect_ratio: '3:4',
-        }
+        params: { analysis_id: analysisId }
       }
     );
+    
+    // 处理同步模式返回
+    if (request.sync !== false && data.urls?.length > 0) {
+      return {
+        success: data.success,
+        message: data.message || '生成成功',
+        image_url: data.urls[0],
+        image_path: data.files?.[0],
+      };
+    }
+    
+    // 异步模式返回 task_id
     return {
       success: data.success,
       message: data.message,
-      asset_id: data.asset_id,
-      image_url: data.asset?.file_url,
-      image_path: data.asset?.file_path,
+      task_id: data.task_id,
+      image_url: data.urls?.[0],
+      image_path: data.files?.[0],
     };
   }
 
@@ -608,34 +623,50 @@ class ApiService {
    * 
    * @param analysisId 分析任务 ID
    * @param sceneId 场景 ID
-   * @param request 生成请求参数（size, aspect_ratio, model）
+   * @param request 生成请求参数（prompt, size, aspect_ratio, model 等）
    * @returns 生成响应
    */
   async generateSceneImage(
     analysisId: string,
     sceneId: number,
     request: SceneImageGenerateRequest = {}
-  ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
+  ): Promise<{ success: boolean; message: string; task_id?: string; image_url?: string; image_path?: string }> {
     const { data } = await this.client.post(
       `/assets/images/scene`,
-      null,
+      {
+        scene_id: sceneId,
+        prompt: request.prompt || 'Scene background, high quality, detailed, cinematic lighting',
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: request.aspect_ratio || '16:9',
+        time_of_day: request.time_of_day || '',
+        weather: request.weather || '',
+        sync: request.sync ?? true,  // 默认同步执行
+        priority: 5,
+      },
       {
         timeout: 180000,  // 3 分钟超时
-        params: {
-          scene_id: sceneId,
-          analysis_id: analysisId,
-          model: request.model || 'seedream-4.5',
-          size: request.size || '2K',
-          aspect_ratio: request.aspect_ratio || '16:9',
-        }
+        params: { analysis_id: analysisId }
       }
     );
+    
+    // 处理同步模式返回
+    if (request.sync !== false && data.urls?.length > 0) {
+      return {
+        success: data.success,
+        message: data.message || '生成成功',
+        image_url: data.urls[0],
+        image_path: data.files?.[0],
+      };
+    }
+    
+    // 异步模式返回 task_id
     return {
       success: data.success,
       message: data.message,
-      asset_id: data.asset_id,
-      image_url: data.asset?.file_url,
-      image_path: data.asset?.file_path,
+      task_id: data.task_id,
+      image_url: data.urls?.[0],
+      image_path: data.files?.[0],
     };
   }
 
@@ -847,7 +878,7 @@ class ApiService {
    * 
    * @param analysisId 分析任务 ID
    * @param shotId 镜头 ID
-   * @param request 生成请求参数
+   * @param request 生成请求参数（prompt, size, aspect_ratio, model 等）
    * @returns 生成响应
    */
   async generateShotImage(
@@ -857,24 +888,40 @@ class ApiService {
   ): Promise<ShotImageGenerateResponse> {
     const { data } = await this.client.post(
       `/assets/images/shot`,
-      null,
+      {
+        shot_id: shotId,
+        prompt: request.prompt || 'Cinematic shot, high quality, detailed composition',
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: request.aspect_ratio || '16:9',
+        camera_angle: request.camera_angle || '',
+        sync: request.sync ?? true,  // 默认同步执行
+        priority: 5,
+      },
       {
         timeout: 180000,  // 3 分钟超时
-        params: {
-          shot_id: shotId,
-          analysis_id: analysisId,
-          model: request.model || 'seedream-4.5',
-          size: request.size || '2K',
-          aspect_ratio: request.aspect_ratio || '16:9',
-        }
+        params: { analysis_id: analysisId }
       }
     );
+    
+    // 处理同步模式返回
+    if (request.sync !== false && data.urls?.length > 0) {
+      return {
+        success: data.success,
+        message: data.message || '生成成功',
+        shot_id: shotId,
+        image_url: data.urls[0],
+        image_path: data.files?.[0],
+      };
+    }
+    
+    // 异步模式返回 task_id
     return {
       success: data.success,
       message: data.message,
       shot_id: shotId,
-      image_url: data.asset?.file_url,
-      image_path: data.asset?.file_path,
+      image_url: data.urls?.[0],
+      image_path: data.files?.[0],
       error: data.success ? undefined : data.message,
     };
   }
@@ -958,11 +1005,11 @@ class ApiService {
   /**
    * 批量生成分镜头图片（统一素材中心接口，异步任务模式）
    * 
-   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 创建后台任务，立即返回批次ID，通过 SSE 订阅进度
    * 
    * @param analysisId 分析任务 ID
    * @param request 批量生成请求参数
-   * @returns 任务创建响应，包含 task_id
+   * @returns 批次创建响应，包含 batch_id
    */
   async batchGenerateShotImages(
     analysisId: string,
@@ -971,19 +1018,28 @@ class ApiService {
     const { data } = await this.client.post<BatchShotImageTaskResponse>(
       `/assets/images/shots/batch`,
       {
-        shot_ids: request.shot_ids,
-        scene_ids: request.scene_ids,
+        shot_ids: request.shot_ids || [],
+        scene_ids: request.scene_ids || [],
         pending_only: request.pending_only ?? true,
         model: request.model || 'seedream-4.5',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '16:9',
+        priority: 5,
         concurrency: request.concurrency || 3,
       },
       {
         params: { analysis_id: analysisId }
       }
     );
-    return data;
+    
+    // 兼容新返回格式
+    return {
+      success: data.success,
+      message: data.message,
+      task_id: data.batch_id || data.task_id,  // 优先使用 batch_id
+      total: data.total_count || data.total || 0,
+      analysis_id: analysisId,
+    };
   }
 
   /**
@@ -1082,11 +1138,11 @@ class ApiService {
   /**
    * 批量生成角色图片（统一素材中心接口，异步任务模式）
    * 
-   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 创建后台任务，立即返回批次ID，通过 SSE 订阅进度
    * 
    * @param analysisId 分析任务 ID
    * @param request 批量生成请求参数
-   * @returns 任务创建响应，包含 task_id
+   * @returns 批次创建响应，包含 batch_id
    */
   async batchGenerateCharacterImages(
     analysisId: string,
@@ -1095,18 +1151,28 @@ class ApiService {
     const { data } = await this.client.post<BatchCharacterImageTaskResponse>(
       `/assets/images/characters/batch`,
       {
-        character_ids: request.character_ids,
+        character_ids: request.character_ids || [],
         pending_only: request.pending_only ?? true,
-        category: 'portrait',
+        view_type: 'front',
         model: request.model || 'seedream-4.5',
         size: request.size || '2K',
         aspect_ratio: '3:4',
+        priority: 5,
+        concurrency: request.concurrency || 3,
       },
       {
         params: { analysis_id: analysisId }
       }
     );
-    return data;
+    
+    // 兼容新返回格式
+    return {
+      success: data.success,
+      message: data.message,
+      task_id: data.batch_id || data.task_id,  // 优先使用 batch_id
+      total: data.total_count || data.total || 0,
+      analysis_id: analysisId,
+    };
   }
 
   /**
@@ -1203,11 +1269,11 @@ class ApiService {
   /**
    * 批量生成场景图片（统一素材中心接口，异步任务模式）
    * 
-   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 创建后台任务，立即返回批次ID，通过 SSE 订阅进度
    * 
    * @param analysisId 分析任务 ID
    * @param request 批量生成请求参数
-   * @returns 任务创建响应，包含 task_id
+   * @returns 批次创建响应，包含 batch_id
    */
   async batchGenerateSceneImages(
     analysisId: string,
@@ -1216,17 +1282,27 @@ class ApiService {
     const { data } = await this.client.post<BatchSceneImageTaskResponse>(
       `/assets/images/scenes/batch`,
       {
-        scene_ids: request.scene_ids,
+        scene_ids: request.scene_ids || [],
         pending_only: request.pending_only ?? true,
         model: request.model || 'seedream-4.5',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '16:9',
+        priority: 5,
+        concurrency: request.concurrency || 3,
       },
       {
         params: { analysis_id: analysisId }
       }
     );
-    return data;
+    
+    // 兼容新返回格式
+    return {
+      success: data.success,
+      message: data.message,
+      task_id: data.batch_id || data.task_id,  // 优先使用 batch_id
+      total: data.total_count || data.total || 0,
+      analysis_id: analysisId,
+    };
   }
 
   /**
@@ -1323,45 +1399,60 @@ class ApiService {
    * 
    * @param analysisId 分析任务 ID
    * @param propId 道具 ID
-   * @param request 生成请求参数（size, aspect_ratio, model）
+   * @param request 生成请求参数（prompt, size, aspect_ratio, model 等）
    * @returns 生成响应
    */
   async generatePropImage(
     analysisId: string,
     propId: number,
     request: PropImageGenerateRequest = {}
-  ): Promise<{ success: boolean; message: string; asset_id?: string; image_url?: string; image_path?: string }> {
+  ): Promise<{ success: boolean; message: string; task_id?: string; image_url?: string; image_path?: string }> {
     const { data } = await this.client.post(
       `/assets/images/prop`,
-      null,
+      {
+        prop_id: propId,
+        prompt: request.prompt || 'Prop item, high quality, detailed, clean background',
+        model: request.model || 'seedream-4.5',
+        size: request.size || '2K',
+        aspect_ratio: request.aspect_ratio || '1:1',
+        view_type: request.view_type || 'front',
+        sync: request.sync ?? true,  // 默认同步执行
+        priority: 5,
+      },
       {
         timeout: 180000,  // 3 分钟超时
-        params: {
-          prop_id: propId,
-          analysis_id: analysisId,
-          model: request.model || 'seedream-4.5',
-          size: request.size || '2K',
-          aspect_ratio: request.aspect_ratio || '1:1',
-        }
+        params: { analysis_id: analysisId }
       }
     );
+    
+    // 处理同步模式返回
+    if (request.sync !== false && data.urls?.length > 0) {
+      return {
+        success: data.success,
+        message: data.message || '生成成功',
+        image_url: data.urls[0],
+        image_path: data.files?.[0],
+      };
+    }
+    
+    // 异步模式返回 task_id
     return {
       success: data.success,
       message: data.message,
-      asset_id: data.asset_id,
-      image_url: data.asset?.file_url,
-      image_path: data.asset?.file_path,
+      task_id: data.task_id,
+      image_url: data.urls?.[0],
+      image_path: data.files?.[0],
     };
   }
 
   /**
    * 批量生成道具图片（统一素材中心接口，异步任务模式）
    * 
-   * 创建后台任务，立即返回任务ID，通过 SSE 订阅进度
+   * 创建后台任务，立即返回批次ID，通过 SSE 订阅进度
    * 
    * @param analysisId 分析任务 ID
    * @param request 批量生成请求参数
-   * @returns 任务创建响应，包含 task_id
+   * @returns 批次创建响应，包含 batch_id
    */
   async batchGeneratePropImages(
     analysisId: string,
@@ -1370,18 +1461,27 @@ class ApiService {
     const { data } = await this.client.post<BatchPropImageTaskResponse>(
       `/assets/images/props/batch`,
       {
-        prop_ids: request.prop_ids,
+        prop_ids: request.prop_ids || [],
         pending_only: request.pending_only ?? true,
         model: request.model || 'seedream-4.5',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '1:1',
+        priority: 5,
         concurrency: request.concurrency || 3,
       },
       {
         params: { analysis_id: analysisId }
       }
     );
-    return data;
+    
+    // 兼容新返回格式
+    return {
+      success: data.success,
+      message: data.message,
+      task_id: data.batch_id || data.task_id,  // 优先使用 batch_id
+      total: data.total_count || data.total || 0,
+      analysis_id: analysisId,
+    };
   }
 
   /**
@@ -1502,12 +1602,12 @@ class ApiService {
    * 
    * 通用的任务进度订阅方法，支持所有类型的素材生成任务
    * 
-   * @param taskId 任务 ID
+   * @param batchId 批次 ID
    * @param callbacks 回调函数
    * @returns EventSource 实例，用于关闭订阅
    */
   subscribeAssetTaskProgress(
-    taskId: string,
+    batchId: string,
     callbacks: {
       onProgress: (data: { progress: number; current_step: string; status?: string }) => void;
       onItemCompleted: (data: { entity_type: string; entity_id: number; success: boolean; image_url?: string; image_path?: string }) => void;
@@ -1515,8 +1615,8 @@ class ApiService {
       onError: (error: string) => void;
     }
   ): EventSource {
-    // 兼容两种可能的 SSE 端点格式
-    const eventSource = new EventSource(`${API_BASE}/api/assets/tasks/stream?task_id=${taskId}`);
+    // 使用 batch_id 订阅批次进度
+    const eventSource = new EventSource(`${API_BASE}/api/assets/tasks/stream?batch_id=${batchId}`);
 
     let isFinished = false;
 

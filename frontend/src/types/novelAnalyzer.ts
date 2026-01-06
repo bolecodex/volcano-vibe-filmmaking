@@ -665,13 +665,17 @@ export interface BatchSceneImageGenerateRequest {
   model?: string;
   size?: string;
   aspect_ratio?: string;
+  concurrency?: number;
 }
 
 export interface BatchSceneImageTaskResponse {
   success: boolean;
   message: string;
-  task_id?: string;
+  task_id?: string;      // 兼容旧格式
+  batch_id?: string;     // 新格式
   total: number;
+  total_count?: number;  // 新格式
+  task_ids?: string[];   // 批次中的任务 ID 列表
   analysis_id?: string;
 }
 
@@ -720,8 +724,11 @@ export interface BatchShotImageGenerateResponse {
 export interface BatchShotImageTaskResponse {
   success: boolean;
   message: string;
-  task_id?: string;
+  task_id?: string;      // 兼容旧格式
+  batch_id?: string;     // 新格式
   total: number;
+  total_count?: number;  // 新格式
+  task_ids?: string[];   // 批次中的任务 ID 列表
   analysis_id?: string;
 }
 
@@ -756,8 +763,11 @@ export interface BatchCharacterImageResult {
 export interface BatchCharacterImageTaskResponse {
   success: boolean;
   message: string;
-  task_id?: string;
+  task_id?: string;      // 兼容旧格式
+  batch_id?: string;     // 新格式
   total: number;
+  total_count?: number;  // 新格式
+  task_ids?: string[];   // 批次中的任务 ID 列表
   analysis_id?: string;
 }
 
@@ -767,9 +777,12 @@ export interface BatchCharacterImageTaskResponse {
  * 道具图片生成请求
  */
 export interface PropImageGenerateRequest {
+  prompt?: string;
   size?: '2K' | '4K';
   aspect_ratio?: '1:1' | '4:3' | '3:4' | '16:9';
   model?: string;
+  view_type?: 'front' | 'side' | 'detail';
+  sync?: boolean;
 }
 
 /**
@@ -802,8 +815,11 @@ export interface BatchPropImageResult {
 export interface BatchPropImageTaskResponse {
   success: boolean;
   message: string;
-  task_id?: string;
+  task_id?: string;      // 兼容旧格式
+  batch_id?: string;     // 新格式
   total: number;
+  total_count?: number;  // 新格式
+  task_ids?: string[];   // 批次中的任务 ID 列表
   analysis_id?: string;
 }
 
@@ -1223,10 +1239,13 @@ export interface ShotDeleteResponse {
  * 生成分镜头图片请求
  */
 export interface ShotImageGenerateRequest {
+  prompt?: string;
   size?: '2K' | '4K';
   aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
   use_character_reference?: boolean;
   model?: string;
+  camera_angle?: string;
+  sync?: boolean;
 }
 
 /**
@@ -1332,17 +1351,26 @@ export interface ImageModelsListResponse {
  * 角色图片生成请求
  */
 export interface CharacterImageGenerateRequest {
+  prompt?: string;
   size?: '2K' | '4K';
+  aspect_ratio?: '1:1' | '3:4' | '4:3' | '16:9' | '9:16';
   model?: string;
+  view_type?: 'front' | 'side' | 'back' | 'full_body';
+  style_prompt?: string;
+  sync?: boolean;
 }
 
 /**
  * 场景图片生成请求
  */
 export interface SceneImageGenerateRequest {
+  prompt?: string;
   size?: '2K' | '4K';
   aspect_ratio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
   model?: string;
+  time_of_day?: 'day' | 'night' | 'sunset' | 'dawn' | '';
+  weather?: 'sunny' | 'rainy' | 'cloudy' | 'snowy' | '';
+  sync?: boolean;
 }
 
 // ========== 角色图片历史类型 ==========

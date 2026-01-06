@@ -291,9 +291,13 @@ export default function StoryboardTab({
   const handleGenerateSingle = async () => {
     if (!analysisId || !selectedShot || isGeneratingSingle) return;
 
+    // 获取分镜的 image_prompt
+    const shotPrompt = selectedShot.shot.image_prompt || selectedShot.shot.composition || '';
+
     setIsGeneratingSingle(true);
     try {
       const response = await api.generateShotImage(analysisId, selectedShot.shot.id, {
+        prompt: shotPrompt || 'Cinematic shot, high quality, detailed composition',
         size: '2K',
         aspect_ratio: '16:9',
       });
