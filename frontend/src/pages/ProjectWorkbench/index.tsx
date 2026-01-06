@@ -351,6 +351,8 @@ export default function ProjectWorkbenchPage() {
             is_current: true,
             created_at: s.created_at,
           }] : [],
+          // 多角度镜头数据
+          camera_angles: s.camera_angles || [],
         }));
         setScenes(sceneData);
         

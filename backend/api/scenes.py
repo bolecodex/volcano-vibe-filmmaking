@@ -68,6 +68,16 @@ class ReorderScenesRequest(BaseModel):
     scene_orders: dict  # {"scene_id": new_number, ...}
 
 
+class CameraAngleItem(BaseModel):
+    """场景镜头角度简要信息（用于列表返回）"""
+    id: int
+    angle_index: int
+    angle_name: str
+    shot_type: Optional[str] = None
+    prompt: Optional[str] = None
+    image_url: Optional[str] = None
+
+
 class SceneResponse(BaseModel):
     id: int
     scene_number: int
@@ -86,6 +96,8 @@ class SceneResponse(BaseModel):
     is_visible: bool = True
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    # 多角度镜头列表
+    camera_angles: List[CameraAngleItem] = []
 
 
 class SceneListResponse(BaseModel):
@@ -119,6 +131,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     image_path: Optional[str] = None
     image_url: Optional[str] = None
     thumbnail_url: Optional[str] = None
+    camera_angles_list: List[CameraAngleItem] = []
     
     # 从 ProjectAsset 表查询场景的当前图片
     if session:
@@ -146,6 +159,21 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                         base_url = os.path.dirname(image_url)
                         thumb_filename = os.path.basename(asset.thumbnail_path)
                         thumbnail_url = f"{base_url}/{thumb_filename}"
+            
+            # 查询多角度镜头数据
+            angles = session.query(SceneCameraAngle).filter(
+                SceneCameraAngle.scene_id == scene.id
+            ).order_by(SceneCameraAngle.angle_index).all()
+            
+            for angle in angles:
+                camera_angles_list.append(CameraAngleItem(
+                    id=angle.id,
+                    angle_index=angle.angle_index,
+                    angle_name=angle.angle_name or "",
+                    shot_type=angle.shot_type,
+                    prompt=angle.prompt,
+                    image_url=angle.image_url,
+                ))
         except Exception as e:
             # 查询失败时不影响返回
             pass
@@ -168,6 +196,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
         is_visible=scene.is_visible if scene.is_visible is not None else True,
         created_at=scene.created_at.isoformat() if scene.created_at else None,
         updated_at=scene.updated_at.isoformat() if scene.updated_at else None,
+        camera_angles=camera_angles_list,
     )
 
 

@@ -33,6 +33,7 @@ from backend.db_tools.base_tools import (
     Scene,
     Shot,
     ProjectAsset,
+    SceneCameraAngle,
 )
 
 router = APIRouter()
@@ -550,6 +551,16 @@ class PropListResponse(BaseModel):
     data: List[PropItem]
 
 
+class SceneCameraAngleItem(BaseModel):
+    """场景镜头角度项"""
+    id: int
+    angle_index: int
+    angle_name: str
+    shot_type: Optional[str] = None
+    prompt: Optional[str] = None
+    image_url: Optional[str] = None
+
+
 class SceneItem(BaseModel):
     """场景列表项"""
     id: int
@@ -568,6 +579,7 @@ class SceneItem(BaseModel):
     is_visible: bool = True
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    camera_angles: List[SceneCameraAngleItem] = []  # 多角度镜头列表
 
 
 class SceneListResponse(BaseModel):
@@ -993,6 +1005,25 @@ async def get_project_scenes(
         # 构建 scene_id -> asset 映射
         asset_map = {a.owner_id: a for a in assets}
         
+        # 批量查询所有场景的 camera_angles
+        all_camera_angles = session.query(SceneCameraAngle).filter(
+            SceneCameraAngle.scene_id.in_(scene_ids)
+        ).order_by(SceneCameraAngle.scene_id, SceneCameraAngle.angle_index).all()
+        
+        # 构建 scene_id -> camera_angles 映射
+        camera_angles_map = {}
+        for angle in all_camera_angles:
+            if angle.scene_id not in camera_angles_map:
+                camera_angles_map[angle.scene_id] = []
+            camera_angles_map[angle.scene_id].append(SceneCameraAngleItem(
+                id=angle.id,
+                angle_index=angle.angle_index,
+                angle_name=angle.angle_name or "",
+                shot_type=angle.shot_type,
+                prompt=angle.prompt,
+                image_url=angle.image_url,
+            ))
+        
         # 构建响应数据
         items = []
         for scene in scenes:
@@ -1019,6 +1050,7 @@ async def get_project_scenes(
                 is_visible=scene.is_visible if scene.is_visible is not None else True,
                 created_at=scene.created_at.isoformat() if scene.created_at else None,
                 updated_at=scene.updated_at.isoformat() if scene.updated_at else None,
+                camera_angles=camera_angles_map.get(scene.id, []),
             ))
         
         return SceneListResponse(

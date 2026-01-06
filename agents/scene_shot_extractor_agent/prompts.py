@@ -395,8 +395,10 @@ BATCH_SCENE_SHOT_EXTRACTION_PROMPT = """分析以下小说内容，一次性完�
 ## 已知道具
 {props_json}
 
-## 视觉风格
+## 视觉风格（必须使用！）
 {style_info}
+
+**重要**：上述 style_description 必须原样作为场景 prompt 中"风格："字段的值，不要自行编造风格描述！
 
 ## 任务
 
@@ -494,7 +496,7 @@ BATCH_SCENE_SHOT_EXTRACTION_PROMPT = """分析以下小说内容，一次性完�
             "camera_angles": [
                 {{
                     "angle_index": 0,
-                    "angle_name": "正对对称建立镜头",
+                    "angle_name": "正对",
                     "shot_type": "wide",
                     "camera_position": "正对中轴线",
                     "camera_height": "人眼高度",
@@ -508,7 +510,7 @@ BATCH_SCENE_SHOT_EXTRACTION_PROMPT = """分析以下小说内容，一次性完�
                 }},
                 {{
                     "angle_index": 1,
-                    "angle_name": "左前角对角线镜头",
+                    "angle_name": "左前",
                     "shot_type": "wide",
                     "camera_position": "房间左前角",
                     "camera_height": "人眼高度",
@@ -522,7 +524,7 @@ BATCH_SCENE_SHOT_EXTRACTION_PROMPT = """分析以下小说内容，一次性完�
                 }},
                 {{
                     "angle_index": 2,
-                    "angle_name": "高机位俯拍镜头",
+                    "angle_name": "俯拍",
                     "shot_type": "wide",
                     "camera_position": "空间上方",
                     "camera_height": "高机位俯拍",
@@ -536,7 +538,7 @@ BATCH_SCENE_SHOT_EXTRACTION_PROMPT = """分析以下小说内容，一次性完�
                 }},
                 {{
                     "angle_index": 3,
-                    "angle_name": "特写细节镜头",
+                    "angle_name": "特写",
                     "shot_type": "close_up",
                     "camera_position": "靠近细节",
                     "camera_height": "平视",
@@ -614,14 +616,22 @@ BATCH_SCENE_SHOT_EXTRACTION_PROMPT = """分析以下小说内容，一次性完�
 - 每个角度的 prompt 都必须使用四段式格式（风格+场景+道具+画面描述）
 - 不同角度的"画面描述"部分使用不同的镜头角度句
 
+### angle_name 命名规则（必须简洁）：
+- 使用 2-4 个字的简称，如：正对、左前、右侧、俯拍、仰拍、特写、远景等
+- 不要使用长名称如"正对对称建立镜头"，应简化为"正对"
+- 不要使用长名称如"左前角对角线镜头"，应简化为"左前"
+- 示例：正对、左前、右后、俯拍、仰拍、特写、侧面、环绕
+
 ## 小说文本
 
 {content}
 
 重要提示：
 - 场景 prompt 必须使用四段式中文格式（风格+场景+道具+画面描述）
+- **风格字段必须原样使用上述"视觉风格"中的 style_description，不要自行编造！**
 - 场景图中不能出现人物、动物等角色主体
 - 道具字段从已知道具列表中匹配，若无匹配则写"无"
+- angle_name 必须简洁（2-4字），如：正对、左前、俯拍、特写
 - 只输出 JSON，不要添加其他解释
 """
 

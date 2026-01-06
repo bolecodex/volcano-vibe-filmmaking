@@ -370,6 +370,39 @@ class ApiService {
   }
 
   /**
+   * 生成单个角度的场景图片（使用主图作为参考）
+   * @param sceneId 场景 ID
+   * @param angleId 角度 ID
+   * @param analysisId 项目 UUID
+   * @param options 生成选项
+   */
+  async generateSceneAngleImage(
+    sceneId: number,
+    angleId: number,
+    analysisId: string,
+    options: {
+      model?: string;
+      size?: string;
+      aspect_ratio?: string;
+      strength?: number;
+    } = {}
+  ): Promise<{ success: boolean; message: string; task_id?: string }> {
+    const { data } = await this.client.post(
+      `/assets/images/scene/${sceneId}/angle/${angleId}`,
+      {
+        model: options.model || 'seedream-4.5',
+        size: options.size || '2K',
+        aspect_ratio: options.aspect_ratio || '16:9',
+        strength: options.strength || 0.4,
+      },
+      {
+        params: { analysis_id: analysisId },
+      }
+    );
+    return data;
+  }
+
+  /**
    * 获取项目风格
    * @param projectId 项目 UUID
    */
