@@ -316,7 +316,7 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                         </div>
                         <div>
                           <h3 className="text-base font-semibold text-white">
-                            {(style as any).matched_style_name || (style as any).base_style || style.art_style || '美术风格'}
+                            {(style as any).matched_style_name || (style as any).base_style || (style as any).art_style || '美术风格'}
                           </h3>
                           <p className="text-xs text-white/40 mt-0.5">基础画风</p>
                         </div>
@@ -481,37 +481,37 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                         )}
 
                         {/* 风格描述 */}
-                        {((style as any).matched_style_description || style.art_style) && (
+                        {((style as any).matched_style_description || (style as any).art_style) && (
                           <div className="mb-6">
                             <h4 className="text-xs font-medium text-white/40 uppercase tracking-wider mb-3">
                               风格描述
                             </h4>
                             <p className="text-white/60 text-sm leading-relaxed">
-                              {(style as any).matched_style_description || style.art_style}
+                              {(style as any).matched_style_description || (style as any).art_style}
                             </p>
                           </div>
                         )}
 
                         {/* 详细提示词 */}
-                        {((style as any).detailed_prompt || (style as any).detailed_description || style.style_prompt) && (
+                        {((style as any).detailed_prompt || (style as any).detailed_description || (style as any).style_prompt) && (
                           <div>
                             <h4 className="text-xs font-medium text-white/40 uppercase tracking-wider mb-3">
                               详细提示词
                             </h4>
                             <div className="p-4 bg-black/20 rounded-xl border border-white/[0.04] font-mono text-xs text-white/50 leading-relaxed max-h-40 overflow-y-auto custom-scrollbar">
-                              {(style as any).detailed_prompt || (style as any).detailed_description || style.style_prompt}
+                              {(style as any).detailed_prompt || (style as any).detailed_description || (style as any).style_prompt}
                             </div>
                           </div>
                         )}
 
                         {/* 负向提示词 */}
-                        {style.negative_prompt && (
+                        {(style as any).negative_prompt && (
                           <div className="mt-4">
                             <h4 className="text-xs font-medium text-white/40 uppercase tracking-wider mb-3">
                               负向提示词
                             </h4>
                             <div className="p-4 bg-red-500/5 rounded-xl border border-red-500/10 font-mono text-xs text-red-300/60 leading-relaxed">
-                              {style.negative_prompt}
+                              {(style as any).negative_prompt}
                             </div>
                           </div>
                         )}
@@ -523,7 +523,7 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
 
               {/* 右侧：参考图 */}
               <div className="lg:col-span-1">
-                {((style as any).matched_style_image || style.sample_image) ? (
+                {((style as any).matched_style_image || (style as any).sample_image) ? (
                   <motion.div
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -534,7 +534,7 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                       <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-violet-500/30 to-fuchsia-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                       <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-black/20">
                         <img
-                          src={(style as any).matched_style_image || style.sample_image}
+                          src={(style as any).matched_style_image || (style as any).sample_image}
                           alt="风格参考"
                           className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-105"
                         />
