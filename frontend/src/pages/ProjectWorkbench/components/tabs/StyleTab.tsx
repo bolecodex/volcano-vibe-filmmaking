@@ -8,9 +8,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
   Palette,
-  Tag,
-  Sparkles,
-  BookOpen,
   Edit3,
   Check,
   X,
@@ -156,7 +153,19 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
   };
 
   // 判断是否有有效的 styleData（Agent 分析结果）
-  const hasValidStyleData = !!(styleData?.synopsis || styleData?.style);
+  // 需要检查对象内是否有实际内容，而不仅仅是对象存在
+  const hasValidSynopsis = !!(
+    styleData?.synopsis && 
+    (styleData.synopsis.summary || styleData.synopsis.title)
+  );
+  const hasValidStyle = !!(
+    styleData?.style && 
+    ((styleData.style as any).base_style || 
+     (styleData.style as any).matched_style_name || 
+     (styleData.style as any).detailed_prompt ||
+     (styleData.style as any).style_prompt)
+  );
+  const hasValidStyleData = hasValidSynopsis || hasValidStyle;
 
   // 加载中状态：当 isLoading 为 true 且没有有效的 styleData 时显示
   if (isLoading && !hasValidStyleData) {
@@ -198,16 +207,17 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
     );
   }
 
-  // 数据源：优先使用 styleData（Agent 分析结果），projectDetail 仅用于获取统计信息和编辑功能
+  // 数据源：优先使用 styleData（Agent 分析结果），projectDetail 仅用于编辑功能
   const synopsis = styleData?.synopsis;
-  const style = styleData?.style || projectDetail?.style_anchor;
-  // 统计信息从 projectDetail 获取
-  const stats = projectDetail?.stats || (projectDetail ? {
-    character_count: projectDetail.character_count || 0,
-    prop_count: projectDetail.prop_count || 0,
-    scene_count: projectDetail.scene_count || 0,
-    shot_count: projectDetail.shot_count || 0,
-  } : undefined);
+  // 确保 style 有实际内容才使用
+  const styleFromData = styleData?.style;
+  const styleFromProject = projectDetail?.style_anchor;
+  const hasStyleFromProject = styleFromProject && (
+    styleFromProject.base_style || 
+    styleFromProject.art_style || 
+    styleFromProject.style_prompt
+  );
+  const style = styleFromData || (hasStyleFromProject ? styleFromProject : null);
 
   return (
     <div className="h-full overflow-y-auto custom-scrollbar">
@@ -217,93 +227,21 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
           animate={{ opacity: 1, y: 0 }}
           className="space-y-8"
         >
-          {/* 故事梗概部分 */}
+          {/* 故事梗概部分 - 简化版 */}
           {synopsis && (
             <div className="relative group">
               <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-violet-500/20 via-fuchsia-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
               <div className="relative bg-white/[0.02] backdrop-blur-sm border border-white/[0.06] rounded-2xl p-6 hover:border-white/[0.12] transition-all duration-300">
-                {/* 标题区域 */}
-                <div className="flex items-start justify-between mb-6">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="p-2 rounded-xl bg-gradient-to-br from-violet-500/10 to-fuchsia-500/10 border border-violet-500/20">
-                        <BookOpen size={16} className="text-violet-400" />
-                      </div>
-                      <h2 className="text-xl font-bold text-white">
-                        {(synopsis as any).title || projectDetail?.name || '无标题'}
-                      </h2>
-                    </div>
+                {/* 故事概要标题 */}
+                <h3 className="text-sm font-medium text-white/50 uppercase tracking-wider mb-4">
+                  故事概要
+                </h3>
 
-                    {/* 标签 */}
-                    <div className="flex flex-wrap gap-2">
-                      {(synopsis as any).genre && (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-gradient-to-r from-cyan-500/10 to-teal-500/10 text-cyan-300 border border-cyan-500/20">
-                          <Tag size={10} />
-                          {(synopsis as any).genre}
-                        </span>
-                      )}
-                      {(style as any)?.mood && (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-gradient-to-r from-purple-500/10 to-pink-500/10 text-purple-300 border border-purple-500/20">
-                          <Sparkles size={10} />
-                          {(style as any).mood}
-                        </span>
-                      )}
-                      {((synopsis as any).themes || []).map((theme: string, idx: number) => (
-                        <span
-                          key={idx}
-                          className="px-2.5 py-1 rounded-lg text-xs bg-white/[0.03] text-white/50 border border-white/[0.06]"
-                        >
-                          {theme}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* 统计信息 */}
-                  {stats && (
-                    <div className="flex gap-4 text-xs text-white/40">
-                      <div className="text-center">
-                        <div className="text-lg font-semibold text-white/70">{stats.character_count}</div>
-                        <div>角色</div>
-                      </div>
-                      <div className="text-center">
-                        <div className="text-lg font-semibold text-white/70">{stats.prop_count}</div>
-                        <div>道具</div>
-                      </div>
-                      <div className="text-center">
-                        <div className="text-lg font-semibold text-white/70">{stats.scene_count}</div>
-                        <div>场景</div>
-                      </div>
-                      <div className="text-center">
-                        <div className="text-lg font-semibold text-white/70">{stats.shot_count}</div>
-                        <div>分镜</div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 故事概要 */}
+                {/* 故事概要内容 */}
                 {((synopsis as any).summary || (synopsis as any).synopsis) && (
-                  <div className="mb-6">
-                    <h3 className="text-xs font-medium text-white/40 uppercase tracking-wider mb-3">
-                      故事概要
-                    </h3>
-                    <p className="text-white/70 text-sm leading-relaxed">
-                      {(synopsis as any).summary || (synopsis as any).synopsis}
-                    </p>
-                  </div>
-                )}
-
-                {/* 核心冲突 */}
-                {(synopsis as any).core_conflict && (
-                  <div className="p-4 bg-gradient-to-r from-amber-500/5 to-orange-500/5 rounded-xl border border-amber-500/10">
-                    <h3 className="text-xs font-medium text-amber-400/70 uppercase tracking-wider mb-2">
-                      核心冲突
-                    </h3>
-                    <p className="text-white/60 text-sm leading-relaxed">
-                      {(synopsis as any).core_conflict}
-                    </p>
-                  </div>
+                  <p className="text-white/70 text-sm leading-relaxed">
+                    {(synopsis as any).summary || (synopsis as any).synopsis}
+                  </p>
                 )}
               </div>
             </div>
@@ -317,52 +255,12 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                 <div className="relative group">
                   <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-amber-500/20 via-orange-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                   <div className="relative bg-white/[0.02] backdrop-blur-sm border border-white/[0.06] rounded-2xl p-6 hover:border-white/[0.12] transition-all duration-300">
-                    {/* 标题和操作按钮 */}
-                    <div className="flex items-center justify-between mb-6">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-xl bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-amber-500/20">
-                          <Palette size={16} className="text-amber-400" />
-                        </div>
-                        <div>
-                          <h3 className="text-base font-semibold text-white">
-                            {(style as any).matched_style_name || (style as any).base_style || (style as any).art_style || '美术风格'}
-                          </h3>
-                          <p className="text-xs text-white/40 mt-0.5">基础画风</p>
-                        </div>
-                      </div>
-
-                      {/* 操作按钮 */}
-                      {projectId && !isEditing && (
-                        <div className="flex items-center gap-2">
-                          <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={() => setShowTemplates(!showTemplates)}
-                            className="p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] text-white/50 hover:text-white/70 transition-all cursor-pointer"
-                            title="选择风格模版"
-                          >
-                            <Layers size={16} />
-                          </motion.button>
-                          <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={handleStartEdit}
-                            className="p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] text-white/50 hover:text-white/70 transition-all cursor-pointer"
-                            title="编辑风格"
-                          >
-                            <Edit3 size={16} />
-                          </motion.button>
-                          <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={loadProjectDetail}
-                            className="p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] text-white/50 hover:text-white/70 transition-all cursor-pointer"
-                            title="刷新"
-                          >
-                            <RefreshCw size={16} />
-                          </motion.button>
-                        </div>
-                      )}
+                    {/* 标题 - 简化版，无icon和操作按钮 */}
+                    <div className="mb-6">
+                      <h3 className="text-base font-semibold text-white">
+                        {(style as any).matched_style_name || (style as any).base_style || (style as any).art_style || '美术风格'}
+                      </h3>
+                      <p className="text-xs text-white/40 mt-1">基础画风</p>
                     </div>
 
                     {/* 风格模版选择器 */}
@@ -530,9 +428,9 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                 </div>
               </div>
 
-              {/* 右侧：参考图 */}
+              {/* 右侧：参考图 - 优先使用 preview_image_path */}
               <div className="lg:col-span-1">
-                {((style as any).matched_style_image || (style as any).sample_image) ? (
+                {((style as any).preview_image_path || (style as any).matched_style_image || (style as any).sample_image) ? (
                   <motion.div
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -543,7 +441,7 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                       <div className="absolute -inset-px rounded-2xl bg-gradient-to-br from-violet-500/30 to-fuchsia-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                       <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-black/20">
                         <img
-                          src={(style as any).matched_style_image || (style as any).sample_image}
+                          src={(style as any).preview_image_path || (style as any).matched_style_image || (style as any).sample_image}
                           alt="风格参考"
                           className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-105"
                         />

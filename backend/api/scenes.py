@@ -16,6 +16,7 @@ from backend.db_tools.base_tools import (
     get_db_session,
     get_current_db_id,
     Scene,
+    SceneCameraAngle,
     now_datetime,
 )
 from backend.models.project_db import ProjectAsset
@@ -26,6 +27,12 @@ from backend.db_tools.scene_tools import (
     delete_scene as db_delete_scene,
     query_scenes as db_query_scenes,
     reorder_scenes as db_reorder_scenes,
+    # 多角度镜头工具
+    create_scene_camera_angle as db_create_camera_angle,
+    get_scene_camera_angles as db_get_camera_angles,
+    update_scene_camera_angle as db_update_camera_angle,
+    delete_scene_camera_angle as db_delete_camera_angle,
+    batch_create_scene_camera_angles as db_batch_create_camera_angles,
 )
 
 router = APIRouter()
@@ -358,4 +365,236 @@ async def delete_scene(
         success=success,
         message=result,
     )
+
+
+# ========== 多角度镜头请求/响应模型 ==========
+
+class CameraAngleRequest(BaseModel):
+    angle_index: int = Field(0, description="角度序号（0为主视角）")
+    angle_name: str = Field(..., min_length=1, max_length=128, description="角度名称")
+    shot_type: str = Field("wide", description="景别")
+    camera_position: str = Field("", description="机位方位")
+    camera_height: str = Field("", description="机位高度")
+    focal_length: str = Field("", description="焦段")
+    shooting_distance: str = Field("", description="拍摄距离")
+    depth_of_field: str = Field("", description="景深")
+    focus_point: str = Field("", description="对焦点")
+    camera_angle_sentence: str = Field("", description="镜头角度句")
+    composition_description: str = Field("", description="构图描述")
+    prompt: str = Field("", description="四段式绘图提示词")
+
+
+class UpdateCameraAngleRequest(BaseModel):
+    angle_name: Optional[str] = None
+    shot_type: Optional[str] = None
+    camera_position: Optional[str] = None
+    camera_height: Optional[str] = None
+    focal_length: Optional[str] = None
+    shooting_distance: Optional[str] = None
+    depth_of_field: Optional[str] = None
+    focus_point: Optional[str] = None
+    camera_angle_sentence: Optional[str] = None
+    composition_description: Optional[str] = None
+    prompt: Optional[str] = None
+    image_url: Optional[str] = None
+
+
+class BatchCameraAnglesRequest(BaseModel):
+    angles: List[CameraAngleRequest] = Field(..., description="角度列表")
+
+
+class CameraAngleResponse(BaseModel):
+    id: int
+    scene_id: int
+    angle_index: int
+    angle_name: str
+    shot_type: Optional[str] = None
+    camera_position: Optional[str] = None
+    camera_height: Optional[str] = None
+    focal_length: Optional[str] = None
+    shooting_distance: Optional[str] = None
+    depth_of_field: Optional[str] = None
+    focus_point: Optional[str] = None
+    camera_angle_sentence: Optional[str] = None
+    composition_description: Optional[str] = None
+    prompt: Optional[str] = None
+    image_url: Optional[str] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class CameraAngleListResponse(BaseModel):
+    success: bool
+    message: str = ""
+    scene_id: int = 0
+    count: int = 0
+    camera_angles: List[CameraAngleResponse] = []
+
+
+# ========== 多角度镜头 API 路由 ==========
+
+@router.get("/scenes/{scene_id}/camera-angles", response_model=CameraAngleListResponse)
+async def get_scene_camera_angles(
+    scene_id: int = Path(..., description="场景 ID"),
+):
+    """获取场景的所有镜头角度"""
+    result = db_get_camera_angles.invoke({"scene_id": scene_id})
+    
+    try:
+        data = json.loads(result)
+        if data.get("success"):
+            return CameraAngleListResponse(
+                success=True,
+                message="查询成功",
+                scene_id=scene_id,
+                count=data.get("count", 0),
+                camera_angles=[CameraAngleResponse(**a) for a in data.get("camera_angles", [])],
+            )
+        else:
+            return CameraAngleListResponse(
+                success=False,
+                message=data.get("error", "查询失败"),
+                scene_id=scene_id,
+            )
+    except json.JSONDecodeError:
+        return CameraAngleListResponse(
+            success=False,
+            message="解析响应失败",
+            scene_id=scene_id,
+        )
+
+
+@router.post("/scenes/{scene_id}/camera-angles", response_model=OperationResponse)
+async def create_camera_angle(
+    scene_id: int = Path(..., description="场景 ID"),
+    request: CameraAngleRequest = ...,
+):
+    """为场景创建一个镜头角度"""
+    result = db_create_camera_angle.invoke({
+        "scene_id": scene_id,
+        "angle_index": request.angle_index,
+        "angle_name": request.angle_name,
+        "shot_type": request.shot_type,
+        "camera_position": request.camera_position,
+        "camera_height": request.camera_height,
+        "focal_length": request.focal_length,
+        "shooting_distance": request.shooting_distance,
+        "depth_of_field": request.depth_of_field,
+        "focus_point": request.focus_point,
+        "camera_angle_sentence": request.camera_angle_sentence,
+        "composition_description": request.composition_description,
+        "prompt": request.prompt,
+    })
+    
+    try:
+        data = json.loads(result)
+        return OperationResponse(
+            success=data.get("success", False),
+            message=data.get("error", "创建成功") if not data.get("success") else "创建成功",
+            scene_id=data.get("id"),
+        )
+    except json.JSONDecodeError:
+        return OperationResponse(
+            success=False,
+            message="解析响应失败",
+        )
+
+
+@router.post("/scenes/{scene_id}/camera-angles/batch", response_model=OperationResponse)
+async def batch_create_camera_angles(
+    scene_id: int = Path(..., description="场景 ID"),
+    request: BatchCameraAnglesRequest = ...,
+):
+    """批量创建场景的多角度镜头（会先删除旧的角度）"""
+    angles_data = [
+        {
+            "angle_index": a.angle_index,
+            "angle_name": a.angle_name,
+            "shot_type": a.shot_type,
+            "camera_position": a.camera_position,
+            "camera_height": a.camera_height,
+            "focal_length": a.focal_length,
+            "shooting_distance": a.shooting_distance,
+            "depth_of_field": a.depth_of_field,
+            "focus_point": a.focus_point,
+            "camera_angle_sentence": a.camera_angle_sentence,
+            "composition_description": a.composition_description,
+            "prompt": a.prompt,
+        }
+        for a in request.angles
+    ]
+    
+    result = db_batch_create_camera_angles.invoke({
+        "scene_id": scene_id,
+        "angles_json": json.dumps(angles_data, ensure_ascii=False),
+    })
+    
+    try:
+        data = json.loads(result)
+        return OperationResponse(
+            success=data.get("success", False),
+            message=f"成功创建 {data.get('count', 0)} 个镜头角度" if data.get("success") else data.get("error", "创建失败"),
+            scene_id=scene_id if data.get("success") else None,
+        )
+    except json.JSONDecodeError:
+        return OperationResponse(
+            success=False,
+            message="解析响应失败",
+        )
+
+
+@router.put("/camera-angles/{angle_id}", response_model=OperationResponse)
+async def update_camera_angle(
+    angle_id: int = Path(..., description="角度 ID"),
+    request: UpdateCameraAngleRequest = ...,
+):
+    """更新镜头角度信息"""
+    result = db_update_camera_angle.invoke({
+        "angle_id": angle_id,
+        "angle_name": request.angle_name,
+        "shot_type": request.shot_type,
+        "camera_position": request.camera_position,
+        "camera_height": request.camera_height,
+        "focal_length": request.focal_length,
+        "shooting_distance": request.shooting_distance,
+        "depth_of_field": request.depth_of_field,
+        "focus_point": request.focus_point,
+        "camera_angle_sentence": request.camera_angle_sentence,
+        "composition_description": request.composition_description,
+        "prompt": request.prompt,
+        "image_url": request.image_url,
+    })
+    
+    try:
+        data = json.loads(result)
+        return OperationResponse(
+            success=data.get("success", False),
+            message="更新成功" if data.get("success") else data.get("error", "更新失败"),
+            scene_id=angle_id if data.get("success") else None,
+        )
+    except json.JSONDecodeError:
+        return OperationResponse(
+            success=False,
+            message="解析响应失败",
+        )
+
+
+@router.delete("/camera-angles/{angle_id}", response_model=OperationResponse)
+async def delete_camera_angle(
+    angle_id: int = Path(..., description="角度 ID"),
+):
+    """删除镜头角度"""
+    result = db_delete_camera_angle.invoke({"angle_id": angle_id})
+    
+    try:
+        data = json.loads(result)
+        return OperationResponse(
+            success=data.get("success", False),
+            message="删除成功" if data.get("success") else data.get("error", "删除失败"),
+        )
+    except json.JSONDecodeError:
+        return OperationResponse(
+            success=False,
+            message="解析响应失败",
+        )
 

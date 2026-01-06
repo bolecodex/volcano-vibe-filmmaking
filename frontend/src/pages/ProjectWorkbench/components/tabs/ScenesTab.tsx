@@ -14,7 +14,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { api } from '@/services/api';
-import type { SceneWithImages, SceneAngleImage } from '@/types/novelAnalyzer';
+import type { SceneWithImages, SceneCameraAngle } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import SceneAnglePreviewModal from '@/components/SceneAnglePreviewModal';
 
@@ -78,7 +78,7 @@ export default function ScenesTab({
   // 多角度预览弹窗状态
   const [showAnglePreview, setShowAnglePreview] = useState(false);
   const [previewScene, setPreviewScene] = useState<SceneWithImages | null>(null);
-  const [angleImages, setAngleImages] = useState<SceneAngleImage[]>([]);
+  const [cameraAngles, setCameraAngles] = useState<SceneCameraAngle[]>([]);
   const [loadingAngleImages, setLoadingAngleImages] = useState(false);
 
   // 点击外部关闭下拉菜单
@@ -176,7 +176,7 @@ export default function ScenesTab({
         return;
       }
 
-      console.log('📋 analysisId:', analysisId);
+      console.log('📋 场景ID:', scene.id);
       setPreviewScene(scene);
       setShowAnglePreview(true);
       setLoadingAngleImages(true);
@@ -184,69 +184,26 @@ export default function ScenesTab({
       // 清理之前的轮询
       clearAngleRefresh();
 
-      const fetchAngleImages = async () => {
-        try {
-          const response = await api.getSceneAngleImages(analysisId, scene.id);
-          console.log('📥 API响应:', response);
+      try {
+        // 使用新的 camera_angles API 获取多角度镜头数据
+        const response = await api.getSceneCameraAngles(scene.id);
+        console.log('📥 Camera Angles API响应:', response);
 
-          if (response.success && response.images) {
-            setAngleImages(response.images);
-
-            // 如果已经有5张图片（主图+4个角度图），停止轮询
-            if (response.images.length >= 5) {
-              console.log('✅ 所有角度图片已加载完成');
-              clearAngleRefresh();
-            }
-            return response.images.length;
-          } else {
-            // 如果没有多角度图片，尝试用场景主图作为左视图（兼容旧数据）
-            const imagePath = (scene as any).image_path;
-            const imageUrl = (scene as any).image_url;
-            const currentImage = scene.images?.find((img) => img.is_current);
-            const mainImageUrl = imagePath || imageUrl || currentImage?.path || currentImage?.url;
-
-            if (mainImageUrl) {
-              setAngleImages([{
-                angle: 'left_view',  // 使用 left_view 作为默认视角
-                url: mainImageUrl,
-                path: imagePath || currentImage?.path || null,
-              }]);
-            } else {
-              setAngleImages([]);
-            }
-            return 1;
-          }
-        } catch (err) {
-          console.error('❌ 获取多角度图片失败:', err);
-          return 0;
+        if (response.success && response.camera_angles && response.camera_angles.length > 0) {
+          setCameraAngles(response.camera_angles);
+        } else {
+          // 如果没有多角度数据，设为空数组
+          setCameraAngles([]);
+          console.log('📭 该场景暂无多角度镜头数据');
         }
-      };
-
-      // 首次加载
-      const initialCount = await fetchAngleImages();
-      setLoadingAngleImages(false);
-
-      // 如果图片不足5张，启动轮询刷新（每3秒刷新一次，最多刷新60秒）
-      if (initialCount < 5) {
-        let pollCount = 0;
-        const maxPolls = 20; // 最多轮询20次（60秒）
-
-        angleRefreshIntervalRef.current = setInterval(async () => {
-          pollCount++;
-          console.log(`🔄 轮询刷新角度图片 (${pollCount}/${maxPolls})...`);
-
-          const count = await fetchAngleImages();
-
-          if (count >= 5 || pollCount >= maxPolls) {
-            clearAngleRefresh();
-            if (pollCount >= maxPolls) {
-              console.log('⏰ 轮询超时，停止刷新');
-            }
-          }
-        }, 3000);
+      } catch (err) {
+        console.error('❌ 获取多角度镜头数据失败:', err);
+        setCameraAngles([]);
+      } finally {
+        setLoadingAngleImages(false);
       }
     },
-    [analysisId, clearAngleRefresh]
+    [clearAngleRefresh]
   );
 
   // 批量生成
@@ -593,15 +550,15 @@ export default function ScenesTab({
           clearAngleRefresh();  // 清理轮询
           setShowAnglePreview(false);
           setPreviewScene(null);
-          setAngleImages([]);
+          setCameraAngles([]);
         }}
         sceneName={(previewScene as any)?.name || previewScene?.elementCtx?.name || '场景预览'}
         sceneId={previewScene?.id}
         analysisId={analysisId || undefined}
-        images={angleImages}
+        cameraAngles={cameraAngles}
         loadingAngleImages={loadingAngleImages}
-        onAnglesGenerated={(newImages) => {
-          setAngleImages(newImages);
+        onCameraAnglesGenerated={(newAngles) => {
+          setCameraAngles(newAngles);
         }}
       />
     </div>

@@ -1258,6 +1258,7 @@ class StyleAnchorData(BaseModel):
     project_id: int
     template_id: Optional[int] = None
     template_name: Optional[str] = None
+    template_preview_image: Optional[str] = None  # 关联模板的预览图
     base_style: Optional[str] = None
     art_style: Optional[str] = None
     style_prompt: Optional[str] = None
@@ -1364,13 +1365,16 @@ async def get_project_style(project_id: str):
                 data=None
             )
         
-        # 获取关联的模版名称
+        # 获取关联的模版信息（名称和预览图）
         template_name = None
+        template_preview_image = None
         if style_anchor.template_id:
             template = session.query(StyleTemplate).filter(
                 StyleTemplate.id == style_anchor.template_id
             ).first()
-            template_name = template.name if template else None
+            if template:
+                template_name = template.name
+                template_preview_image = template.preview_image_path
         
         # 构建响应数据
         data = StyleAnchorData(
@@ -1378,6 +1382,7 @@ async def get_project_style(project_id: str):
             project_id=style_anchor.project_id,
             template_id=style_anchor.template_id,
             template_name=template_name,
+            template_preview_image=template_preview_image,
             base_style=style_anchor.base_style,
             art_style=style_anchor.art_style,
             style_prompt=style_anchor.style_prompt,
@@ -1483,13 +1488,16 @@ async def update_project_style(project_id: str, request: UpdateStyleAnchorReques
         style_anchor.updated_at = datetime.utcnow()
         session.commit()
         
-        # 获取关联的模版名称
+        # 获取关联的模版信息（名称和预览图）
         template_name = None
+        template_preview_image = None
         if style_anchor.template_id:
             template = session.query(StyleTemplate).filter(
                 StyleTemplate.id == style_anchor.template_id
             ).first()
-            template_name = template.name if template else None
+            if template:
+                template_name = template.name
+                template_preview_image = template.preview_image_path
         
         # 构建响应数据
         data = StyleAnchorData(
@@ -1497,6 +1505,7 @@ async def update_project_style(project_id: str, request: UpdateStyleAnchorReques
             project_id=style_anchor.project_id,
             template_id=style_anchor.template_id,
             template_name=template_name,
+            template_preview_image=template_preview_image,
             base_style=style_anchor.base_style,
             art_style=style_anchor.art_style,
             style_prompt=style_anchor.style_prompt,

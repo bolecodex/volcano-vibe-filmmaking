@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
 import './SceneAnglePreviewModal.css';
-import type { SceneAngleImage } from '@/types/novelAnalyzer';
+import type { SceneAngleImage, SceneCameraAngle } from '@/types/novelAnalyzer';
 
 interface SceneAnglePreviewModalProps {
     isOpen: boolean;
@@ -9,10 +9,13 @@ interface SceneAnglePreviewModalProps {
     sceneName: string;
     sceneId?: number;
     analysisId?: string;
-    images: SceneAngleImage[];
+    // 支持旧的 SceneAngleImage 格式或新的 SceneCameraAngle 格式
+    images?: SceneAngleImage[];
+    cameraAngles?: SceneCameraAngle[];
     onImageLoad?: (angle: string) => void;
     loadingAngleImages?: boolean;
     onAnglesGenerated?: (images: SceneAngleImage[]) => void;
+    onCameraAnglesGenerated?: (angles: SceneCameraAngle[]) => void;
 }
 
 // 角度标签映射（与后端 SCENE_ALL_VIEWS 顺序一致）
@@ -24,7 +27,24 @@ const ANGLE_LABELS: Record<string, string> = {
     'depth_focus': '特写图',
     'close_up': '特写',  // 兼容旧数据
     'main': '主图',      // 兼容旧数据
+    // 新的多角度类型
+    'extreme_wide': '大远景',
+    'full': '全景',
+    'medium': '中景',
+    'extreme_close': '大特写',
 };
+
+// 将 SceneCameraAngle 转换为 SceneAngleImage 格式（兼容旧组件逻辑）
+function cameraAngleToImage(angle: SceneCameraAngle): SceneAngleImage {
+    return {
+        angle: angle.shot_type || 'wide',
+        url: angle.image_url || null,
+        path: null,
+        prompt: angle.prompt || undefined,
+        // 保留原始数据
+        _cameraAngle: angle,
+    } as SceneAngleImage & { _cameraAngle?: SceneCameraAngle };
+}
 
 /**
  * 场景多角度图片预览弹窗
@@ -38,9 +58,11 @@ export default function SceneAnglePreviewModal({
     sceneId,
     analysisId,
     images,
+    cameraAngles,
     onImageLoad,
     loadingAngleImages = false,
     onAnglesGenerated,
+    onCameraAnglesGenerated,
 }: SceneAnglePreviewModalProps) {
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [errorStates, setErrorStates] = useState<Record<number, boolean>>({});
@@ -48,15 +70,29 @@ export default function SceneAnglePreviewModal({
 
     if (!isOpen) return null;
 
+    // 统一处理：将 cameraAngles 转换为 images 格式
+    const displayImages: SceneAngleImage[] = cameraAngles 
+        ? cameraAngles.map(cameraAngleToImage)
+        : (images || []);
+
     // 获取选中的图片
-    const selectedImage = images[selectedIndex];
+    const selectedImage = displayImages[selectedIndex];
 
     // 处理图片加载完成
     const handleImageLoad = (index: number) => {
-        const img = images[index];
+        const img = displayImages[index];
         if (img && onImageLoad) {
             onImageLoad(img.angle);
         }
+    };
+
+    // 获取角度显示名称（优先使用 camera angle 的 angle_name）
+    const getAngleLabel = (image: SceneAngleImage, index: number): string => {
+        const cameraAngle = (image as any)._cameraAngle as SceneCameraAngle | undefined;
+        if (cameraAngle?.angle_name) {
+            return cameraAngle.angle_name;
+        }
+        return ANGLE_LABELS[image.angle] || image.angle;
     };
 
     // 处理图片加载错误
@@ -177,16 +213,17 @@ export default function SceneAnglePreviewModal({
                         )}
                         {selectedImage && !loadingAngleImages && (
                             <div className="scene-angle-main-label">
-                                {ANGLE_LABELS[selectedImage.angle] || selectedImage.angle}
+                                {getAngleLabel(selectedImage, selectedIndex)}
                             </div>
                         )}
                     </div>
 
                     {/* 缩略图列表 */}
                     <div className="scene-angle-thumbnails">
-                        {images.map((image, index) => {
+                        {displayImages.map((image, index) => {
                             const hasImage = (image.url || image.path);
                             const isGenerating = generatingAngles[image.angle];
+                            const angleLabel = getAngleLabel(image, index);
 
                             return (
                                 <div
@@ -202,7 +239,7 @@ export default function SceneAnglePreviewModal({
                                         <>
                                             <img
                                                 src={getDisplayUrl(image)}
-                                                alt={ANGLE_LABELS[image.angle] || image.angle}
+                                                alt={angleLabel}
                                                 onLoad={() => handleImageLoad(index)}
                                                 onError={() => handleImageError(index)}
                                             />
@@ -236,7 +273,7 @@ export default function SceneAnglePreviewModal({
                                         </div>
                                     )}
                                     <span className="scene-angle-thumb-label">
-                                        {ANGLE_LABELS[image.angle] || image.angle}
+                                        {angleLabel}
                                     </span>
                                 </div>
                             );
@@ -247,7 +284,7 @@ export default function SceneAnglePreviewModal({
                 {/* 底部信息 */}
                 <div className="scene-angle-modal-footer">
                     <span className="scene-angle-count">
-                        共 {images.length} 张图片
+                        共 {displayImages.length} 张图片
                     </span>
                     <span className="scene-angle-hint">
                         点击缩略图切换视角

@@ -92,6 +92,10 @@ import type {
   AssetTaskStatusResponse,
   BatchProgressResponse,
   AssetWorkerStatusResponse,
+  SceneCameraAnglesResponse,
+  CameraAngleRequest,
+  BatchCameraAnglesRequest,
+  OperationResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -310,6 +314,56 @@ class ApiService {
    */
   async getProjectStoryboard(projectId: string): Promise<StoryboardListResponse> {
     const { data } = await this.client.get<StoryboardListResponse>(`/projects/${projectId}/storyboard`);
+    return data;
+  }
+
+  // ========== 场景多角度镜头 API ==========
+
+  /**
+   * 获取场景的所有镜头角度
+   * @param sceneId 场景 ID
+   */
+  async getSceneCameraAngles(sceneId: number): Promise<SceneCameraAnglesResponse> {
+    const { data } = await this.client.get<SceneCameraAnglesResponse>(`/projects/scenes/${sceneId}/camera-angles`);
+    return data;
+  }
+
+  /**
+   * 为场景创建一个镜头角度
+   * @param sceneId 场景 ID
+   * @param request 角度信息
+   */
+  async createCameraAngle(sceneId: number, request: CameraAngleRequest): Promise<OperationResponse> {
+    const { data } = await this.client.post<OperationResponse>(`/projects/scenes/${sceneId}/camera-angles`, request);
+    return data;
+  }
+
+  /**
+   * 批量创建场景的多角度镜头
+   * @param sceneId 场景 ID
+   * @param request 角度列表
+   */
+  async batchCreateCameraAngles(sceneId: number, request: BatchCameraAnglesRequest): Promise<OperationResponse> {
+    const { data } = await this.client.post<OperationResponse>(`/projects/scenes/${sceneId}/camera-angles/batch`, request);
+    return data;
+  }
+
+  /**
+   * 更新镜头角度
+   * @param angleId 角度 ID
+   * @param request 更新内容
+   */
+  async updateCameraAngle(angleId: number, request: Partial<CameraAngleRequest & { image_url?: string }>): Promise<OperationResponse> {
+    const { data } = await this.client.put<OperationResponse>(`/projects/camera-angles/${angleId}`, request);
+    return data;
+  }
+
+  /**
+   * 删除镜头角度
+   * @param angleId 角度 ID
+   */
+  async deleteCameraAngle(angleId: number): Promise<OperationResponse> {
+    const { data } = await this.client.delete<OperationResponse>(`/projects/camera-angles/${angleId}`);
     return data;
   }
 

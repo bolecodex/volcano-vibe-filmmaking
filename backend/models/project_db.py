@@ -779,6 +779,7 @@ class Scene(ProjectBase):
     source_public = relationship("PublicScene")
     shots = relationship("Shot", back_populates="scene", cascade="all, delete-orphan", order_by="Shot.shot_number")
     scene_characters = relationship("SceneCharacter", back_populates="scene", cascade="all, delete-orphan")
+    camera_angles = relationship("SceneCameraAngle", back_populates="scene", cascade="all, delete-orphan", order_by="SceneCameraAngle.angle_index")
     
     # 索引
     __table_args__ = (
@@ -799,7 +800,7 @@ class Scene(ProjectBase):
     def extra_data(self, value: Dict):
         self.extra_data_json = json.dumps(value) if value else None
     
-    def to_dict(self, include_shots: bool = False) -> Dict[str, Any]:
+    def to_dict(self, include_shots: bool = False, include_camera_angles: bool = False) -> Dict[str, Any]:
         result = {
             "id": self.id,
             "project_id": self.project_id,
@@ -820,7 +821,77 @@ class Scene(ProjectBase):
         }
         if include_shots:
             result["shots"] = [shot.to_dict() for shot in self.shots]
+        if include_camera_angles:
+            result["camera_angles"] = [angle.to_dict() for angle in self.camera_angles]
         return result
+
+
+class SceneCameraAngle(ProjectBase):
+    """
+    场景多角度镜头表
+    
+    存储每个场景的多角度镜头信息，用于生成多角度场景图
+    """
+    __tablename__ = 'scene_camera_angles'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    scene_id = Column(Integer, ForeignKey('project_scenes.id', ondelete='CASCADE'), nullable=False)
+    
+    # 基础信息
+    angle_index = Column(Integer, nullable=False, default=0, comment='角度序号（0为主视角）')
+    angle_name = Column(String(128), nullable=False, comment='角度名称')
+    
+    # 镜头参数
+    shot_type = Column(String(64), default='wide', comment='景别')
+    camera_position = Column(String(256), nullable=True, comment='机位方位')
+    camera_height = Column(String(128), nullable=True, comment='机位高度')
+    focal_length = Column(String(64), nullable=True, comment='焦段')
+    shooting_distance = Column(String(128), nullable=True, comment='拍摄距离')
+    depth_of_field = Column(String(64), nullable=True, comment='景深')
+    focus_point = Column(String(256), nullable=True, comment='对焦点')
+    
+    # 画面描述
+    camera_angle_sentence = Column(Text, nullable=True, comment='镜头角度句')
+    composition_description = Column(Text, nullable=True, comment='构图描述')
+    
+    # 生成的提示词（四段式）
+    prompt = Column(Text, nullable=True, comment='绘图提示词')
+    
+    # 生成的图像
+    image_url = Column(Text, nullable=True, comment='生成的图像URL')
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    scene = relationship("Scene", back_populates="camera_angles")
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_camera_angles_scene', 'scene_id'),
+        Index('idx_camera_angles_scene_index', 'scene_id', 'angle_index'),
+    )
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "scene_id": self.scene_id,
+            "angle_index": self.angle_index,
+            "angle_name": self.angle_name,
+            "shot_type": self.shot_type,
+            "camera_position": self.camera_position,
+            "camera_height": self.camera_height,
+            "focal_length": self.focal_length,
+            "shooting_distance": self.shooting_distance,
+            "depth_of_field": self.depth_of_field,
+            "focus_point": self.focus_point,
+            "camera_angle_sentence": self.camera_angle_sentence,
+            "composition_description": self.composition_description,
+            "prompt": self.prompt,
+            "image_url": self.image_url,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
 
 
 class Shot(ProjectBase):
