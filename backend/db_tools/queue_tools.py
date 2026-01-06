@@ -16,6 +16,7 @@
 - cancel_task: 取消任务
 - cancel_batch: 取消批次
 - delete_task: 删除任务
+- recover_stale_tasks: 恢复中断的任务 (Worker 启动时使用)
 - fetch_next_task: 获取待执行任务 (Worker 使用)
 """
 
@@ -607,6 +608,9 @@ def update_task_status(
         if output_result:
             task.output_result = output_result
         
+        # 先 flush 确保任务状态已写入，再更新批次统计
+        session.flush()
+        
         # 同步更新批次统计
         if task.batch_id:
             _update_batch_stats(session, task.batch_id)
@@ -911,6 +915,84 @@ def delete_batch(batch_id: str, force: bool = False) -> str:
 
 
 # ============================================================================
+#                              任务恢复 (Worker 启动时使用)
+# ============================================================================
+
+@tool
+def recover_stale_tasks(
+    stale_minutes: int = 5,
+    task_type: str = "",
+) -> str:
+    """
+    恢复服务重启前被中断的任务
+    
+    将 running/queued 状态超过指定时间的任务重置为 pending，
+    以便 Worker 重新处理。
+    
+    Args:
+        stale_minutes: 判定为"过期"的时间阈值（分钟），默认5分钟
+        task_type: 任务类型筛选 - "image" / "video" (可选)
+    
+    Returns:
+        JSON 格式结果: {"success": true, "recovered_count": 3}
+    """
+    from datetime import timedelta
+    
+    session = _get_session()
+    try:
+        stale_threshold = datetime.utcnow() - timedelta(minutes=stale_minutes)
+        
+        query = session.query(TaskQueue).filter(
+            TaskQueue.status.in_(["running", "queued"]),
+        )
+        
+        # 只恢复有时间戳且超时的任务，或者没有时间戳的任务（异常情况）
+        query = query.filter(
+            (TaskQueue.queued_at < stale_threshold) | 
+            (TaskQueue.started_at < stale_threshold) |
+            ((TaskQueue.queued_at.is_(None)) & (TaskQueue.started_at.is_(None)))
+        )
+        
+        if task_type:
+            query = query.filter(TaskQueue.task_type == task_type)
+        
+        # 获取要恢复的任务 ID 列表（用于日志）
+        stale_tasks = query.all()
+        task_ids = [t.id for t in stale_tasks]
+        
+        # 重置任务状态
+        recovered_count = 0
+        for task in stale_tasks:
+            task.status = "pending"
+            task.queued_at = None
+            task.started_at = None
+            task.error_message = None
+            recovered_count += 1
+            
+            # 同步更新批次统计
+            if task.batch_id:
+                _update_batch_stats(session, task.batch_id)
+        
+        session.commit()
+        
+        return json.dumps({
+            "success": True,
+            "recovered_count": recovered_count,
+            "task_ids": task_ids[:10],  # 最多返回10个ID
+            "message": f"已恢复 {recovered_count} 个中断的任务"
+        }, ensure_ascii=False)
+        
+    except Exception as e:
+        session.rollback()
+        return json.dumps({
+            "success": False,
+            "error": str(e)
+        }, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+# ============================================================================
 #                              获取待执行任务 (Worker 使用)
 # ============================================================================
 
@@ -999,6 +1081,7 @@ QUEUE_TOOLS = [
     delete_task,
     delete_batch,
     # Worker 专用
+    recover_stale_tasks,
     fetch_next_task,
 ]
 
@@ -1022,6 +1105,7 @@ __all__ = [
     "delete_task",
     "delete_batch",
     # Worker 专用
+    "recover_stale_tasks",
     "fetch_next_task",
     # 工具列表
     "QUEUE_TOOLS",

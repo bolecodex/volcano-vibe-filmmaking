@@ -212,10 +212,34 @@ async def generate_character_image(
     - sync=True: 同步执行，直接返回生成结果
     - sync=False: 异步执行，返回任务 ID，通过 SSE 订阅进度
     """
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 设置项目上下文
+    if project_id:
+        set_project_context(project_id)
+    
     # 构建完整提示词
     full_prompt = request.prompt
     if request.style_prompt:
         full_prompt = f"{request.prompt}, {request.style_prompt}"
+    
+    # 创建 Asset 记录（无论同步还是异步都需要）
+    asset_result_str = create_asset.invoke({
+        "owner_type": "character",
+        "owner_id": request.character_id,
+        "asset_type": "image",
+        "asset_category": "portrait",
+        "view_type": request.view_type,
+        "prompt_used": full_prompt,
+        "generation_mode": "txt2img",
+        "model_id": request.model,
+    })
+    asset_result = json.loads(asset_result_str)
+    
+    if not asset_result.get("success"):
+        raise HTTPException(status_code=500, detail=asset_result.get("error", "创建素材记录失败"))
+    
+    asset_id = asset_result["asset_id"]
     
     if request.sync:
         # 同步执行
@@ -225,6 +249,25 @@ async def generate_character_image(
             size=request.size,
             aspect_ratio=request.aspect_ratio,
         )
+        
+        # 更新 Asset 状态
+        if result.get("success"):
+            urls = result.get("urls", [])
+            files = result.get("files", [])
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "completed",
+                "file_url": urls[0] if urls else "",
+                "file_path": files[0] if files else "",
+                "file_format": "png",
+            })
+        else:
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "failed",
+                "error_message": result.get("error", "生成失败"),
+            })
+        
         return ImageResultResponse(**result)
     
     # 异步执行 - 创建任务
@@ -236,8 +279,9 @@ async def generate_character_image(
         size=request.size,
         aspect_ratio=request.aspect_ratio,
         priority=request.priority,
-        project_id=_get_project_id_from_query(analysis_id),
+        project_id=project_id,
         extra_params={"view_type": request.view_type},
+        asset_id=asset_id,
     )
     
     if not result.get("success"):
@@ -261,7 +305,8 @@ async def batch_generate_character_images(
     - 如果 character_ids 为空，则获取所有待生成的角色
     - 返回批次 ID，通过 SSE 订阅进度
     """
-    from backend.db_tools.character_tools import query_characters
+    from backend.db_tools.base_tools import get_db_session
+    from backend.models.project_db import Character
     
     project_id = _get_project_id_from_query(analysis_id)
     
@@ -269,43 +314,76 @@ async def batch_generate_character_images(
     if project_id:
         set_project_context(project_id)
     
-    # 获取角色列表
-    if request.character_ids:
-        # 指定了角色 ID
-        character_ids = request.character_ids
-    else:
-        # 获取所有角色
-        result_str = query_characters.invoke({"limit": 500})
-        result = json.loads(result_str)
-        if not result.get("success"):
-            raise HTTPException(status_code=500, detail="获取角色列表失败")
-        
-        characters = result.get("characters", [])
-        character_ids = [c["id"] for c in characters]
+    session = get_db_session()
     
-    if not character_ids:
+    try:
+        # 获取角色列表
+        if request.character_ids:
+            # 指定了角色 ID
+            characters = session.query(Character).filter(
+                Character.id.in_(request.character_ids),
+                Character.is_visible == True
+            ).all()
+        else:
+            # 获取所有角色
+            characters = session.query(Character).filter(
+                Character.is_visible == True
+            ).limit(500).all()
+        
+        if not characters:
+            return BatchTaskResponse(
+                success=True,
+                total_count=0,
+                message="没有需要生成的角色"
+            )
+        
+        # 构建任务列表（同时创建 Asset 记录）
+        tasks = []
+        for char in characters:
+            # 使用角色的 prompt 或基于 name + appearance 构建
+            prompt = char.prompt or f"{char.name}, {char.appearance or 'high quality portrait'}"
+            
+            # 为每个角色创建 Asset 记录
+            asset_result_str = create_asset.invoke({
+                "owner_type": "character",
+                "owner_id": char.id,
+                "asset_type": "image",
+                "asset_category": "portrait",
+                "view_type": request.view_type,
+                "prompt_used": prompt,
+                "generation_mode": "txt2img",
+                "model_id": request.model,
+            })
+            asset_result = json.loads(asset_result_str)
+            
+            if not asset_result.get("success"):
+                # 创建 Asset 失败，跳过该角色
+                continue
+            
+            asset_id = asset_result["asset_id"]
+            
+            tasks.append({
+                "entity_type": "character",
+                "entity_id": char.id,
+                "task_subtype": "txt2img",
+                "input_params": {
+                    "prompt": prompt,
+                    "model": request.model,
+                    "size": request.size,
+                    "aspect_ratio": request.aspect_ratio,
+                    "view_type": request.view_type,
+                    "asset_id": asset_id,  # 关联 Asset
+                }
+            })
+    finally:
+        session.close()
+    
+    if not tasks:
         return BatchTaskResponse(
             success=True,
             total_count=0,
-            message="没有需要生成的角色"
+            message="没有有效的角色任务"
         )
-    
-    # 构建任务列表
-    tasks = []
-    for char_id in character_ids:
-        # TODO: 获取角色详情构建 prompt
-        tasks.append({
-            "entity_type": "character",
-            "entity_id": char_id,
-            "task_subtype": "txt2img",
-            "input_params": {
-                "prompt": f"Character portrait, high quality, detailed",  # 实际应从角色数据构建
-                "model": request.model,
-                "size": request.size,
-                "aspect_ratio": request.aspect_ratio,
-                "view_type": request.view_type,
-            }
-        })
     
     # 创建批次
     result_str = create_batch.invoke({
@@ -340,12 +418,36 @@ async def generate_scene_image(
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
     """生成单个场景的图片"""
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 设置项目上下文
+    if project_id:
+        set_project_context(project_id)
+    
     # 构建完整提示词
     full_prompt = request.prompt
     if request.time_of_day:
         full_prompt = f"{full_prompt}, {request.time_of_day} time"
     if request.weather:
         full_prompt = f"{full_prompt}, {request.weather} weather"
+    
+    # 创建 Asset 记录（无论同步还是异步都需要）
+    asset_result_str = create_asset.invoke({
+        "owner_type": "scene",
+        "owner_id": request.scene_id,
+        "asset_type": "image",
+        "asset_category": "background",
+        "view_type": "wide",
+        "prompt_used": full_prompt,
+        "generation_mode": "txt2img",
+        "model_id": request.model,
+    })
+    asset_result = json.loads(asset_result_str)
+    
+    if not asset_result.get("success"):
+        raise HTTPException(status_code=500, detail=asset_result.get("error", "创建素材记录失败"))
+    
+    asset_id = asset_result["asset_id"]
     
     if request.sync:
         result = generate_image_sync(
@@ -354,6 +456,25 @@ async def generate_scene_image(
             size=request.size,
             aspect_ratio=request.aspect_ratio,
         )
+        
+        # 更新 Asset 状态
+        if result.get("success"):
+            urls = result.get("urls", [])
+            files = result.get("files", [])
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "completed",
+                "file_url": urls[0] if urls else "",
+                "file_path": files[0] if files else "",
+                "file_format": "png",
+            })
+        else:
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "failed",
+                "error_message": result.get("error", "生成失败"),
+            })
+        
         return ImageResultResponse(**result)
     
     result = _create_image_task(
@@ -364,7 +485,8 @@ async def generate_scene_image(
         size=request.size,
         aspect_ratio=request.aspect_ratio,
         priority=request.priority,
-        project_id=_get_project_id_from_query(analysis_id),
+        project_id=project_id,
+        asset_id=asset_id,
     )
     
     if not result.get("success"):
@@ -383,7 +505,8 @@ async def batch_generate_scene_images(
     analysis_id: str = Query(..., description="分析任务 ID"),
 ):
     """批量生成场景图片"""
-    from backend.db_tools.scene_tools import query_scenes
+    from backend.db_tools.base_tools import get_db_session
+    from backend.models.project_db import Scene
     
     project_id = _get_project_id_from_query(analysis_id)
     
@@ -391,38 +514,73 @@ async def batch_generate_scene_images(
     if project_id:
         set_project_context(project_id)
     
-    # 获取场景列表
-    if request.scene_ids:
-        scene_ids = request.scene_ids
-    else:
-        result_str = query_scenes.invoke({"limit": 500})
-        result = json.loads(result_str)
-        if not result.get("success"):
-            raise HTTPException(status_code=500, detail="获取场景列表失败")
-        
-        scenes = result.get("scenes", [])
-        scene_ids = [s["id"] for s in scenes]
+    session = get_db_session()
     
-    if not scene_ids:
+    try:
+        # 获取场景列表
+        if request.scene_ids:
+            scenes = session.query(Scene).filter(
+                Scene.id.in_(request.scene_ids),
+                Scene.is_visible == True
+            ).all()
+        else:
+            scenes = session.query(Scene).filter(
+                Scene.is_visible == True
+            ).limit(500).all()
+        
+        if not scenes:
+            return BatchTaskResponse(
+                success=True,
+                total_count=0,
+                message="没有需要生成的场景"
+            )
+        
+        # 构建任务列表（同时创建 Asset 记录）
+        tasks = []
+        for scene in scenes:
+            # 使用场景的 prompt 或基于 name + description 构建
+            prompt = scene.prompt or f"{scene.name}, {scene.description or 'high quality background'}"
+            
+            # 为每个场景创建 Asset 记录
+            asset_result_str = create_asset.invoke({
+                "owner_type": "scene",
+                "owner_id": scene.id,
+                "asset_type": "image",
+                "asset_category": "background",
+                "view_type": "wide",
+                "prompt_used": prompt,
+                "generation_mode": "txt2img",
+                "model_id": request.model,
+            })
+            asset_result = json.loads(asset_result_str)
+            
+            if not asset_result.get("success"):
+                # 创建 Asset 失败，跳过该场景
+                continue
+            
+            asset_id = asset_result["asset_id"]
+            
+            tasks.append({
+                "entity_type": "scene",
+                "entity_id": scene.id,
+                "task_subtype": "txt2img",
+                "input_params": {
+                    "prompt": prompt,
+                    "model": request.model,
+                    "size": request.size,
+                    "aspect_ratio": request.aspect_ratio,
+                    "asset_id": asset_id,  # 关联 Asset
+                }
+            })
+    finally:
+        session.close()
+    
+    if not tasks:
         return BatchTaskResponse(
             success=True,
             total_count=0,
-            message="没有需要生成的场景"
+            message="没有有效的场景任务"
         )
-    
-    tasks = []
-    for scene_id in scene_ids:
-        tasks.append({
-            "entity_type": "scene",
-            "entity_id": scene_id,
-            "task_subtype": "txt2img",
-            "input_params": {
-                "prompt": "Scene background, high quality, detailed",
-                "model": request.model,
-                "size": request.size,
-                "aspect_ratio": request.aspect_ratio,
-            }
-        })
     
     result_str = create_batch.invoke({
         "name": f"场景批量生成 {datetime.now().strftime('%Y%m%d_%H%M%S')}",
@@ -456,6 +614,30 @@ async def generate_prop_image(
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
     """生成单个道具的图片"""
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 设置项目上下文
+    if project_id:
+        set_project_context(project_id)
+    
+    # 创建 Asset 记录（无论同步还是异步都需要）
+    asset_result_str = create_asset.invoke({
+        "owner_type": "prop",
+        "owner_id": request.prop_id,
+        "asset_type": "image",
+        "asset_category": "item",
+        "view_type": request.view_type,
+        "prompt_used": request.prompt,
+        "generation_mode": "txt2img",
+        "model_id": request.model,
+    })
+    asset_result = json.loads(asset_result_str)
+    
+    if not asset_result.get("success"):
+        raise HTTPException(status_code=500, detail=asset_result.get("error", "创建素材记录失败"))
+    
+    asset_id = asset_result["asset_id"]
+    
     if request.sync:
         result = generate_image_sync(
             prompt=request.prompt,
@@ -463,6 +645,25 @@ async def generate_prop_image(
             size=request.size,
             aspect_ratio=request.aspect_ratio,
         )
+        
+        # 更新 Asset 状态
+        if result.get("success"):
+            urls = result.get("urls", [])
+            files = result.get("files", [])
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "completed",
+                "file_url": urls[0] if urls else "",
+                "file_path": files[0] if files else "",
+                "file_format": "png",
+            })
+        else:
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "failed",
+                "error_message": result.get("error", "生成失败"),
+            })
+        
         return ImageResultResponse(**result)
     
     result = _create_image_task(
@@ -473,8 +674,9 @@ async def generate_prop_image(
         size=request.size,
         aspect_ratio=request.aspect_ratio,
         priority=request.priority,
-        project_id=_get_project_id_from_query(analysis_id),
+        project_id=project_id,
         extra_params={"view_type": request.view_type},
+        asset_id=asset_id,
     )
     
     if not result.get("success"):
@@ -493,7 +695,8 @@ async def batch_generate_prop_images(
     analysis_id: str = Query(..., description="分析任务 ID"),
 ):
     """批量生成道具图片"""
-    from backend.db_tools.prop_tools import query_props
+    from backend.db_tools.base_tools import get_db_session
+    from backend.models.project_db import Prop
     
     project_id = _get_project_id_from_query(analysis_id)
     
@@ -501,37 +704,73 @@ async def batch_generate_prop_images(
     if project_id:
         set_project_context(project_id)
     
-    if request.prop_ids:
-        prop_ids = request.prop_ids
-    else:
-        result_str = query_props.invoke({"limit": 500})
-        result = json.loads(result_str)
-        if not result.get("success"):
-            raise HTTPException(status_code=500, detail="获取道具列表失败")
-        
-        props = result.get("props", [])
-        prop_ids = [p["id"] for p in props]
+    session = get_db_session()
     
-    if not prop_ids:
+    try:
+        # 获取道具列表
+        if request.prop_ids:
+            props = session.query(Prop).filter(
+                Prop.id.in_(request.prop_ids),
+                Prop.is_visible == True
+            ).all()
+        else:
+            props = session.query(Prop).filter(
+                Prop.is_visible == True
+            ).limit(500).all()
+        
+        if not props:
+            return BatchTaskResponse(
+                success=True,
+                total_count=0,
+                message="没有需要生成的道具"
+            )
+        
+        # 构建任务列表（同时创建 Asset 记录）
+        tasks = []
+        for prop in props:
+            # 使用道具的 prompt 或基于 name + description 构建
+            prompt = prop.prompt or f"{prop.name}, {prop.description or 'high quality item'}"
+            
+            # 为每个道具创建 Asset 记录
+            asset_result_str = create_asset.invoke({
+                "owner_type": "prop",
+                "owner_id": prop.id,
+                "asset_type": "image",
+                "asset_category": "item",
+                "view_type": "front",
+                "prompt_used": prompt,
+                "generation_mode": "txt2img",
+                "model_id": request.model,
+            })
+            asset_result = json.loads(asset_result_str)
+            
+            if not asset_result.get("success"):
+                # 创建 Asset 失败，跳过该道具
+                continue
+            
+            asset_id = asset_result["asset_id"]
+            
+            tasks.append({
+                "entity_type": "prop",
+                "entity_id": prop.id,
+                "task_subtype": "txt2img",
+                "input_params": {
+                    "prompt": prompt,
+                    "model": request.model,
+                    "size": request.size,
+                    "aspect_ratio": request.aspect_ratio,
+                    "asset_id": asset_id,  # 关联 Asset
+                }
+            })
+    finally:
+        session.close()
+    
+    if not tasks:
         return BatchTaskResponse(
             success=True,
             total_count=0,
-            message="没有需要生成的道具"
+            message="没有有效的道具任务"
         )
-    
-    tasks = []
-    for prop_id in prop_ids:
-        tasks.append({
-            "entity_type": "prop",
-            "entity_id": prop_id,
-            "task_subtype": "txt2img",
-            "input_params": {
-                "prompt": "Prop item, high quality, detailed",
-                "model": request.model,
-                "size": request.size,
-                "aspect_ratio": request.aspect_ratio,
-            }
-        })
     
     result_str = create_batch.invoke({
         "name": f"道具批量生成 {datetime.now().strftime('%Y%m%d_%H%M%S')}",
@@ -565,9 +804,33 @@ async def generate_shot_image(
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
     """生成单个分镜的图片"""
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 设置项目上下文
+    if project_id:
+        set_project_context(project_id)
+    
     full_prompt = request.prompt
     if request.camera_angle:
         full_prompt = f"{full_prompt}, {request.camera_angle} shot"
+    
+    # 创建 Asset 记录（无论同步还是异步都需要）
+    asset_result_str = create_asset.invoke({
+        "owner_type": "shot",
+        "owner_id": request.shot_id,
+        "asset_type": "image",
+        "asset_category": "keyframe",
+        "view_type": request.camera_angle or "wide",
+        "prompt_used": full_prompt,
+        "generation_mode": "txt2img",
+        "model_id": request.model,
+    })
+    asset_result = json.loads(asset_result_str)
+    
+    if not asset_result.get("success"):
+        raise HTTPException(status_code=500, detail=asset_result.get("error", "创建素材记录失败"))
+    
+    asset_id = asset_result["asset_id"]
     
     if request.sync:
         result = generate_image_sync(
@@ -576,6 +839,25 @@ async def generate_shot_image(
             size=request.size,
             aspect_ratio=request.aspect_ratio,
         )
+        
+        # 更新 Asset 状态
+        if result.get("success"):
+            urls = result.get("urls", [])
+            files = result.get("files", [])
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "completed",
+                "file_url": urls[0] if urls else "",
+                "file_path": files[0] if files else "",
+                "file_format": "png",
+            })
+        else:
+            set_asset_status.invoke({
+                "asset_id": asset_id,
+                "status": "failed",
+                "error_message": result.get("error", "生成失败"),
+            })
+        
         return ImageResultResponse(**result)
     
     result = _create_image_task(
@@ -586,8 +868,9 @@ async def generate_shot_image(
         size=request.size,
         aspect_ratio=request.aspect_ratio,
         priority=request.priority,
-        project_id=_get_project_id_from_query(analysis_id),
+        project_id=project_id,
         extra_params={"camera_angle": request.camera_angle},
+        asset_id=asset_id,
     )
     
     if not result.get("success"):
@@ -613,7 +896,7 @@ async def batch_generate_shot_images(
     - pending_only: 只生成待生成状态的分镜
     """
     from backend.db_tools.base_tools import get_db_session
-    from backend.models.project_db import Shot, Scene
+    from backend.models.project_db import Shot
     
     project_id = _get_project_id_from_query(analysis_id)
     
@@ -644,11 +927,30 @@ async def batch_generate_shot_images(
                 message="没有需要生成的分镜"
             )
         
-        # 构建任务
+        # 构建任务（同时创建 Asset 记录）
         tasks = []
         for shot in shots:
             # 使用分镜的 image_prompt 或 action_description 作为 prompt
             prompt = shot.image_prompt or shot.action_description or "A cinematic shot scene"
+            
+            # 为每个分镜创建 Asset 记录
+            asset_result_str = create_asset.invoke({
+                "owner_type": "shot",
+                "owner_id": shot.id,
+                "asset_type": "image",
+                "asset_category": "keyframe",
+                "view_type": shot.camera_movement or "wide",
+                "prompt_used": prompt,
+                "generation_mode": "txt2img",
+                "model_id": request.model,
+            })
+            asset_result = json.loads(asset_result_str)
+            
+            if not asset_result.get("success"):
+                # 创建 Asset 失败，跳过该分镜
+                continue
+            
+            asset_id = asset_result["asset_id"]
             
             tasks.append({
                 "entity_type": "shot",
@@ -659,6 +961,7 @@ async def batch_generate_shot_images(
                     "model": request.model,
                     "size": request.size,
                     "aspect_ratio": request.aspect_ratio,
+                    "asset_id": asset_id,  # 关联 Asset
                 }
             })
     finally:

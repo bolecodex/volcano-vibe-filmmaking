@@ -87,10 +87,15 @@ export default function CharactersTab({
     async (characterId: number) => {
       if (!analysisId || generatingIds.has(characterId)) return;
 
+      // 获取角色的 prompt
+      const character = characters.find((c) => c.id === characterId);
+      const characterPrompt = (character as any)?.prompt || character?.elementCtx?.prompt || '';
+
       setGeneratingIds((prev) => new Set(prev).add(characterId));
 
       try {
         const response = await api.generateCharacterImage(analysisId, characterId, {
+          prompt: characterPrompt || 'Character portrait, high quality, detailed, anime style',
           size: '2K',
         });
 
@@ -129,7 +134,7 @@ export default function CharactersTab({
         });
       }
     },
-    [analysisId, generatingIds, setCharacters]
+    [analysisId, generatingIds, setCharacters, characters]
   );
 
   // 批量生成

@@ -36,6 +36,7 @@ from backend.db_tools.queue_tools import (
     fetch_next_task,
     update_task_status,
     get_task,
+    recover_stale_tasks,
 )
 from backend.db_tools.asset_tools import set_asset_status
 
@@ -83,12 +84,35 @@ class ImageWorker:
             logger.warning("Worker 已在运行中")
             return
         
+        # 恢复之前被中断的任务
+        self._recover_interrupted_tasks()
+        
         self._running = True
         self._executor = ThreadPoolExecutor(max_workers=self.max_workers)
         self._poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
         self._poll_thread.start()
         
         logger.info(f"🚀 ImageWorker 已启动 (并发数: {self.max_workers})")
+    
+    def _recover_interrupted_tasks(self):
+        """恢复服务重启前被中断的任务"""
+        try:
+            result_str = recover_stale_tasks.invoke({
+                "stale_minutes": 5,
+                "task_type": "image"
+            })
+            result = json.loads(result_str)
+            
+            if result.get("success"):
+                recovered_count = result.get("recovered_count", 0)
+                if recovered_count > 0:
+                    logger.info(f"♻️ 已恢复 {recovered_count} 个中断的任务")
+                else:
+                    logger.info("✅ 没有需要恢复的中断任务")
+            else:
+                logger.warning(f"⚠️ 任务恢复失败: {result.get('error')}")
+        except Exception as e:
+            logger.error(f"❌ 恢复中断任务时出错: {e}")
     
     def stop(self, wait: bool = True):
         """

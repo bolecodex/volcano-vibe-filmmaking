@@ -523,11 +523,14 @@ class StyleAnchor(ProjectBase):
     project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), unique=True, nullable=False)
     template_id = Column(Integer, ForeignKey('style_templates.id', ondelete='SET NULL'), nullable=True, comment='来源模版ID (可选)')
     base_style = Column(String(128), nullable=True, comment='基础画风')
+    art_style = Column(String(256), nullable=True, comment='艺术风格描述')
     style_prompt = Column(Text, nullable=True, comment='风格提示词')
     negative_prompt = Column(Text, nullable=True, comment='负向提示词')
     reference_images_json = Column(Text, nullable=True, comment='参考图片列表 (JSON)')
     color_palette_json = Column(Text, nullable=True, comment='色彩方案 (JSON)')
     lighting_style = Column(String(128), nullable=True, comment='光影风格')
+    character_style_keywords = Column(Text, nullable=True, comment='角色风格关键词')
+    background_style_keywords = Column(Text, nullable=True, comment='背景风格关键词')
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
@@ -567,11 +570,14 @@ class StyleAnchor(ProjectBase):
             "project_id": self.project_id,
             "template_id": self.template_id,
             "base_style": self.base_style,
+            "art_style": self.art_style,
             "style_prompt": self.style_prompt,
             "negative_prompt": self.negative_prompt,
             "reference_images": self.reference_images,
             "color_palette": self.color_palette,
             "lighting_style": self.lighting_style,
+            "character_style_keywords": self.character_style_keywords,
+            "background_style_keywords": self.background_style_keywords,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
