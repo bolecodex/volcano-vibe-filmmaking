@@ -32,6 +32,7 @@ from backend.db_tools.base_tools import (
     Prop,
     Scene,
     Shot,
+    ProjectAsset,
 )
 
 router = APIRouter()
@@ -507,6 +508,8 @@ class CharacterItem(BaseModel):
     name_aliases: Optional[List[str]] = None
     voice_id: Optional[str] = None
     voice_description: Optional[str] = None
+    front_image_path: Optional[str] = None
+    front_image_url: Optional[str] = None
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -760,9 +763,26 @@ async def get_project_characters(
         query = query.order_by(Character.sort_order, Character.id).limit(limit)
         characters = query.all()
         
+        # 获取所有角色的 ID
+        char_ids = [c.id for c in characters]
+        
+        # 批量查询角色的正面图片
+        assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'character',
+            ProjectAsset.owner_id.in_(char_ids),
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'front',
+            ProjectAsset.status == 'completed',
+            ProjectAsset.is_current == True
+        ).all()
+        
+        # 构建 char_id -> asset 映射
+        asset_map = {a.owner_id: a for a in assets}
+        
         # 构建响应数据
         items = []
         for char in characters:
+            asset = asset_map.get(char.id)
             items.append(CharacterItem(
                 id=char.id,
                 name=char.name,
@@ -777,6 +797,8 @@ async def get_project_characters(
                 name_aliases=char.name_aliases,
                 voice_id=char.voice_id,
                 voice_description=char.voice_description,
+                front_image_path=asset.file_path if asset else None,
+                front_image_url=asset.file_url if asset else None,
                 sort_order=char.sort_order or 0,
                 is_visible=char.is_visible if char.is_visible is not None else True,
                 created_at=char.created_at.isoformat() if char.created_at else None,

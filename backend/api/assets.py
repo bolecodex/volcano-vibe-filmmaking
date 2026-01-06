@@ -38,6 +38,7 @@ from backend.db_tools.asset_tools import (
     create_asset,
     get_asset,
     set_asset_status,
+    query_assets,
 )
 from backend.db_tools.base_tools import set_project_context
 from backend.services.image_worker import (
@@ -198,6 +199,65 @@ def _get_project_id_from_query(analysis_id: str = "") -> str:
 
 
 # ============================================================================
+#                              素材查询
+# ============================================================================
+
+@router.get("/query", summary="查询素材列表")
+async def query_assets_api(
+    analysis_id: str = Query(..., description="分析任务 ID（项目 ID）"),
+    owner_type: Optional[str] = Query(None, description="实体类型: character/prop/scene/shot"),
+    owner_id: Optional[int] = Query(None, description="实体 ID"),
+    asset_type: Optional[str] = Query(None, description="素材类型: image/video/audio"),
+    status: Optional[str] = Query(None, description="状态: pending/generating/completed/failed"),
+    current_only: bool = Query(True, description="是否只返回当前版本"),
+    limit: int = Query(50, ge=1, le=200, description="返回数量限制"),
+):
+    """
+    查询素材列表
+    
+    - 支持按实体类型、实体ID、素材类型、状态筛选
+    - 默认只返回当前版本的素材
+    """
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 设置项目上下文
+    if project_id:
+        set_project_context(project_id)
+    
+    result_str = query_assets.invoke({
+        "owner_type": owner_type,
+        "owner_id": owner_id,
+        "asset_type": asset_type,
+        "status": status,
+        "current_only": current_only,
+        "limit": limit,
+    })
+    
+    result = json.loads(result_str)
+    return result
+
+
+@router.get("/{asset_id}", summary="获取素材详情")
+async def get_asset_api(
+    asset_id: str,
+    analysis_id: str = Query(..., description="分析任务 ID（项目 ID）"),
+):
+    """获取单个素材的详细信息"""
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    if project_id:
+        set_project_context(project_id)
+    
+    result_str = get_asset.invoke({"asset_id": asset_id})
+    result = json.loads(result_str)
+    
+    if not result.get("success", True):
+        raise HTTPException(status_code=404, detail=result.get("error", "素材不存在"))
+    
+    return result
+
+
+# ============================================================================
 #                              角色图片生成
 # ============================================================================
 
@@ -303,10 +363,12 @@ async def batch_generate_character_images(
     批量生成角色图片
     
     - 如果 character_ids 为空，则获取所有待生成的角色
+    - pending_only=True 时，只处理没有 completed 状态素材的角色
     - 返回批次 ID，通过 SSE 订阅进度
     """
     from backend.db_tools.base_tools import get_db_session
-    from backend.models.project_db import Character
+    from backend.models.project_db import Character, ProjectAsset
+    from sqlalchemy import and_, exists
     
     project_id = _get_project_id_from_query(analysis_id)
     
@@ -317,18 +379,30 @@ async def batch_generate_character_images(
     session = get_db_session()
     
     try:
-        # 获取角色列表
+        # 构建基础查询
+        query = session.query(Character).filter(Character.is_visible == True)
+        
+        # 如果指定了角色 ID，添加过滤条件
         if request.character_ids:
-            # 指定了角色 ID
-            characters = session.query(Character).filter(
-                Character.id.in_(request.character_ids),
-                Character.is_visible == True
-            ).all()
-        else:
-            # 获取所有角色
-            characters = session.query(Character).filter(
-                Character.is_visible == True
-            ).limit(500).all()
+            query = query.filter(Character.id.in_(request.character_ids))
+        
+        # 如果 pending_only=True，排除已有 completed 素材的角色
+        if request.pending_only:
+            # 子查询：查找已有 completed 状态素材的角色 ID
+            completed_asset_exists = exists().where(
+                and_(
+                    ProjectAsset.owner_type == 'character',
+                    ProjectAsset.owner_id == Character.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.view_type == request.view_type,
+                    ProjectAsset.status == 'completed',
+                    ProjectAsset.is_current == True
+                )
+            )
+            query = query.filter(~completed_asset_exists)
+        
+        # 限制数量
+        characters = query.limit(500).all()
         
         if not characters:
             return BatchTaskResponse(
@@ -504,9 +578,14 @@ async def batch_generate_scene_images(
     request: BatchSceneRequest,
     analysis_id: str = Query(..., description="分析任务 ID"),
 ):
-    """批量生成场景图片"""
+    """
+    批量生成场景图片
+    
+    - pending_only=True 时，只处理没有 completed 状态素材的场景
+    """
     from backend.db_tools.base_tools import get_db_session
-    from backend.models.project_db import Scene
+    from backend.models.project_db import Scene, ProjectAsset
+    from sqlalchemy import and_, exists
     
     project_id = _get_project_id_from_query(analysis_id)
     
@@ -517,16 +596,28 @@ async def batch_generate_scene_images(
     session = get_db_session()
     
     try:
-        # 获取场景列表
+        # 构建基础查询
+        query = session.query(Scene).filter(Scene.is_visible == True)
+        
+        # 如果指定了场景 ID，添加过滤条件
         if request.scene_ids:
-            scenes = session.query(Scene).filter(
-                Scene.id.in_(request.scene_ids),
-                Scene.is_visible == True
-            ).all()
-        else:
-            scenes = session.query(Scene).filter(
-                Scene.is_visible == True
-            ).limit(500).all()
+            query = query.filter(Scene.id.in_(request.scene_ids))
+        
+        # 如果 pending_only=True，排除已有 completed 素材的场景
+        if request.pending_only:
+            completed_asset_exists = exists().where(
+                and_(
+                    ProjectAsset.owner_type == 'scene',
+                    ProjectAsset.owner_id == Scene.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.status == 'completed',
+                    ProjectAsset.is_current == True
+                )
+            )
+            query = query.filter(~completed_asset_exists)
+        
+        # 限制数量
+        scenes = query.limit(500).all()
         
         if not scenes:
             return BatchTaskResponse(
@@ -694,9 +785,14 @@ async def batch_generate_prop_images(
     request: BatchPropRequest,
     analysis_id: str = Query(..., description="分析任务 ID"),
 ):
-    """批量生成道具图片"""
+    """
+    批量生成道具图片
+    
+    - pending_only=True 时，只处理没有 completed 状态素材的道具
+    """
     from backend.db_tools.base_tools import get_db_session
-    from backend.models.project_db import Prop
+    from backend.models.project_db import Prop, ProjectAsset
+    from sqlalchemy import and_, exists
     
     project_id = _get_project_id_from_query(analysis_id)
     
@@ -707,16 +803,28 @@ async def batch_generate_prop_images(
     session = get_db_session()
     
     try:
-        # 获取道具列表
+        # 构建基础查询
+        query = session.query(Prop).filter(Prop.is_visible == True)
+        
+        # 如果指定了道具 ID，添加过滤条件
         if request.prop_ids:
-            props = session.query(Prop).filter(
-                Prop.id.in_(request.prop_ids),
-                Prop.is_visible == True
-            ).all()
-        else:
-            props = session.query(Prop).filter(
-                Prop.is_visible == True
-            ).limit(500).all()
+            query = query.filter(Prop.id.in_(request.prop_ids))
+        
+        # 如果 pending_only=True，排除已有 completed 素材的道具
+        if request.pending_only:
+            completed_asset_exists = exists().where(
+                and_(
+                    ProjectAsset.owner_type == 'prop',
+                    ProjectAsset.owner_id == Prop.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.status == 'completed',
+                    ProjectAsset.is_current == True
+                )
+            )
+            query = query.filter(~completed_asset_exists)
+        
+        # 限制数量
+        props = query.limit(500).all()
         
         if not props:
             return BatchTaskResponse(
@@ -896,7 +1004,8 @@ async def batch_generate_shot_images(
     - pending_only: 只生成待生成状态的分镜
     """
     from backend.db_tools.base_tools import get_db_session
-    from backend.models.project_db import Shot
+    from backend.models.project_db import Shot, ProjectAsset
+    from sqlalchemy import and_, exists
     
     project_id = _get_project_id_from_query(analysis_id)
     
@@ -907,17 +1016,30 @@ async def batch_generate_shot_images(
     session = get_db_session()
     
     try:
-        # 获取分镜列表
-        if request.shot_ids:
-            shot_ids = request.shot_ids
-            shots_query = session.query(Shot).filter(Shot.id.in_(shot_ids))
-        else:
-            # 获取所有分镜
-            shots_query = session.query(Shot).filter(Shot.is_visible == True)
-            if request.scene_ids:
-                shots_query = shots_query.filter(Shot.scene_id.in_(request.scene_ids))
-            shots_query = shots_query.order_by(Shot.scene_id, Shot.shot_number).limit(1000)
+        # 构建基础查询
+        shots_query = session.query(Shot).filter(Shot.is_visible == True)
         
+        # 如果指定了分镜 ID，添加过滤条件
+        if request.shot_ids:
+            shots_query = shots_query.filter(Shot.id.in_(request.shot_ids))
+        elif request.scene_ids:
+            # 按场景筛选
+            shots_query = shots_query.filter(Shot.scene_id.in_(request.scene_ids))
+        
+        # 如果 pending_only=True，排除已有 completed 素材的分镜
+        if request.pending_only:
+            completed_asset_exists = exists().where(
+                and_(
+                    ProjectAsset.owner_type == 'shot',
+                    ProjectAsset.owner_id == Shot.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.status == 'completed',
+                    ProjectAsset.is_current == True
+                )
+            )
+            shots_query = shots_query.filter(~completed_asset_exists)
+        
+        shots_query = shots_query.order_by(Shot.scene_id, Shot.shot_number).limit(1000)
         shots = shots_query.all()
         
         if not shots:

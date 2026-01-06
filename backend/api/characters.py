@@ -16,6 +16,7 @@ from backend.db_tools.base_tools import (
     get_db_session,
     get_current_db_id,
     Character,
+    ProjectAsset,
     now_datetime,
 )
 from backend.db_tools.character_tools import (
@@ -102,8 +103,26 @@ class OperationResponse(BaseModel):
 
 # ========== 工具函数 ==========
 
-def character_to_response(char: Character) -> CharacterResponse:
-    """将 ORM 模型转换为响应模型"""
+def character_to_response(char: Character, session=None) -> CharacterResponse:
+    """将 ORM 模型转换为响应模型，包含图片资源"""
+    front_image_path = None
+    front_image_url = None
+    
+    # 从 ProjectAsset 查找角色的正面图片
+    if session:
+        asset = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'character',
+            ProjectAsset.owner_id == char.id,
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'front',
+            ProjectAsset.status == 'completed',
+            ProjectAsset.is_current == True
+        ).first()
+        
+        if asset:
+            front_image_path = asset.file_path
+            front_image_url = asset.file_url
+    
     return CharacterResponse(
         id=char.id,
         name=char.name,
@@ -119,8 +138,8 @@ def character_to_response(char: Character) -> CharacterResponse:
         voice_id=char.voice_id,
         voice_description=char.voice_description,
         voice_sample_url=char.voice_sample_url,
-        front_image_path=char.front_image_path,
-        front_image_url=char.front_image_url,
+        front_image_path=front_image_path,
+        front_image_url=front_image_url,
         sort_order=char.sort_order or 0,
         is_visible=char.is_visible if char.is_visible is not None else True,
         created_at=char.created_at.isoformat() if char.created_at else None,
@@ -166,7 +185,7 @@ async def get_project_characters(
         query = query.order_by(Character.sort_order, Character.id).limit(limit)
         results = query.all()
         
-        characters = [character_to_response(c) for c in results]
+        characters = [character_to_response(c, session) for c in results]
         
         return CharacterListResponse(
             success=True,
@@ -267,7 +286,7 @@ async def get_character_detail(
         return CharacterDetailResponse(
             success=True,
             message="查询成功",
-            character=character_to_response(character),
+            character=character_to_response(character, session),
         )
     finally:
         session.close()

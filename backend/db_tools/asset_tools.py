@@ -13,7 +13,7 @@ from langchain_core.tools import tool
 from .base_tools import (
     get_db_session, get_current_db_id,
     now_datetime, generate_uuid,
-    ProjectAsset, Character, Prop, Scene, Shot
+    ProjectAsset, Character, Prop, Scene, Shot, GenerationModel
 )
 
 
@@ -71,6 +71,30 @@ def create_asset(
         if not entity:
             return f"❌ 未找到 {owner_type} ID:{owner_id}"
         
+        # 如果提供了 model_id，确保模型存在（自动注册）
+        validated_model_id = None
+        if model_id:
+            existing_model = session.query(GenerationModel).filter(
+                GenerationModel.model_id == model_id
+            ).first()
+            
+            if existing_model:
+                validated_model_id = model_id
+            else:
+                # 自动注册新模型
+                new_model = GenerationModel(
+                    model_id=model_id,
+                    name=model_id,  # 使用 model_id 作为显示名称
+                    provider="unknown",  # 默认提供商
+                    model_type="txt2img",  # 默认类型
+                    is_available=True,
+                    created_at=now_datetime(),
+                    updated_at=now_datetime()
+                )
+                session.add(new_model)
+                session.flush()  # 确保模型创建成功
+                validated_model_id = model_id
+        
         asset_id = generate_uuid()
         now = now_datetime()
         
@@ -84,7 +108,7 @@ def create_asset(
             view_type=view_type if view_type else None,
             prompt_used=prompt_used if prompt_used else None,
             generation_mode=generation_mode,
-            model_id=model_id if model_id else None,
+            model_id=validated_model_id,
             version=1,
             is_current=True,
             status="pending",
@@ -115,7 +139,7 @@ def get_asset(asset_id: str) -> str:
         asset_id: 素材ID (UUID)
         
     Returns:
-        素材详情
+        JSON 格式的素材详情
     """
     session = get_db_session()
     
@@ -125,48 +149,45 @@ def get_asset(asset_id: str) -> str:
         ).first()
         
         if not asset:
-            return f"❌ 未找到ID为 {asset_id} 的素材"
+            return json.dumps({"success": False, "error": f"未找到ID为 {asset_id} 的素材"}, ensure_ascii=False)
         
-        type_emoji = {"image": "🖼️", "video": "🎬", "audio": "🔊"}
-        status_emoji = {"completed": "✅", "generating": "⏳", "pending": "⏸", "failed": "❌"}
+        result = {
+            "success": True,
+            "asset": {
+                "id": asset.id,
+                "project_id": asset.project_id,
+                "owner_type": asset.owner_type,
+                "owner_id": asset.owner_id,
+                "asset_type": asset.asset_type,
+                "asset_category": asset.asset_category,
+                "view_type": asset.view_type,
+                "file_path": asset.file_path,
+                "file_url": asset.file_url,
+                "file_format": asset.file_format,
+                "file_size": asset.file_size,
+                "thumbnail_path": asset.thumbnail_path,
+                "width": asset.width,
+                "height": asset.height,
+                "duration_ms": asset.duration_ms,
+                "generation_mode": asset.generation_mode,
+                "model_id": asset.model_id,
+                "prompt_used": asset.prompt_used,
+                "negative_prompt": asset.negative_prompt,
+                "generation_params": asset.generation_params,
+                "generation_time_ms": asset.generation_time_ms,
+                "version": asset.version,
+                "is_current": asset.is_current,
+                "parent_id": asset.parent_id,
+                "status": asset.status,
+                "error_message": asset.error_message,
+                "created_at": asset.created_at.isoformat() if asset.created_at else None,
+                "updated_at": asset.updated_at.isoformat() if asset.updated_at else None,
+            }
+        }
         
-        output = f"{type_emoji.get(asset.asset_type, '📦')} 素材详情\n"
-        output += "=" * 50 + "\n\n"
-        output += f"🔑 ID: {asset.id}\n"
-        output += f"📂 类型: {asset.asset_type} / {asset.asset_category or '未分类'}\n"
-        output += f"{status_emoji.get(asset.status, '❓')} 状态: {asset.status}\n"
-        output += f"🔢 版本: v{asset.version} {'(当前)' if asset.is_current else ''}\n"
-        output += f"\n🏷️ 所属: {asset.owner_type} #{asset.owner_id}\n"
-        
-        if asset.view_type:
-            output += f"👁️ 视角: {asset.view_type}\n"
-        
-        if asset.file_path:
-            output += f"\n📁 文件路径: {asset.file_path}\n"
-        if asset.file_url:
-            output += f"🔗 URL: {asset.file_url}\n"
-        if asset.width and asset.height:
-            output += f"📐 尺寸: {asset.width}x{asset.height}\n"
-        if asset.duration_ms:
-            output += f"⏱️ 时长: {asset.duration_ms}ms\n"
-        if asset.file_size:
-            output += f"💾 大小: {asset.file_size} bytes\n"
-        
-        output += f"\n🎯 生成信息:\n"
-        output += f"   模式: {asset.generation_mode or '未知'}\n"
-        output += f"   模型: {asset.model_id or '未知'}\n"
-        if asset.generation_time_ms:
-            output += f"   耗时: {asset.generation_time_ms}ms\n"
-        
-        if asset.prompt_used:
-            output += f"\n🎨 提示词:\n```\n{asset.prompt_used}\n```\n"
-        if asset.negative_prompt:
-            output += f"\n🚫 负向提示词:\n```\n{asset.negative_prompt}\n```\n"
-        
-        if asset.error_message:
-            output += f"\n❌ 错误信息: {asset.error_message}\n"
-        
-        return output
+        return json.dumps(result, ensure_ascii=False)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
     finally:
         session.close()
 
@@ -293,11 +314,11 @@ def query_assets(
         limit: 返回数量限制
         
     Returns:
-        素材列表
+        JSON 格式的素材列表
     """
     db_id = get_current_db_id()
     if not db_id:
-        return "❌ 未设置项目上下文"
+        return json.dumps({"success": False, "error": "未设置项目上下文"}, ensure_ascii=False)
     
     session = get_db_session()
     
@@ -320,25 +341,37 @@ def query_assets(
         query = query.order_by(ProjectAsset.created_at.desc()).limit(limit)
         results = query.all()
         
-        if not results:
-            return "📭 暂无素材数据"
-        
-        type_emoji = {"image": "🖼️", "video": "🎬", "audio": "🔊"}
-        status_emoji = {"completed": "✅", "generating": "⏳", "pending": "⏸", "failed": "❌"}
-        
-        output = f"📦 素材列表 (共 {len(results)} 个)\n"
-        output += "=" * 50 + "\n\n"
-        
+        assets = []
         for asset in results:
-            t_emoji = type_emoji.get(asset.asset_type, "📄")
-            s_emoji = status_emoji.get(asset.status, "❓")
-            output += f"{t_emoji} {s_emoji} {asset.id[:8]}...\n"
-            output += f"   {asset.owner_type}#{asset.owner_id} | {asset.asset_category or asset.asset_type} | v{asset.version}\n"
-            if asset.file_path:
-                output += f"   📁 {asset.file_path}\n"
-            output += "\n"
+            assets.append({
+                "id": asset.id,
+                "owner_type": asset.owner_type,
+                "owner_id": asset.owner_id,
+                "asset_type": asset.asset_type,
+                "asset_category": asset.asset_category,
+                "view_type": asset.view_type,
+                "file_path": asset.file_path,
+                "file_url": asset.file_url,
+                "file_format": asset.file_format,
+                "thumbnail_path": asset.thumbnail_path,
+                "width": asset.width,
+                "height": asset.height,
+                "status": asset.status,
+                "version": asset.version,
+                "is_current": asset.is_current,
+                "model_id": asset.model_id,
+                "prompt_used": asset.prompt_used,
+                "created_at": asset.created_at.isoformat() if asset.created_at else None,
+                "updated_at": asset.updated_at.isoformat() if asset.updated_at else None,
+            })
         
-        return output
+        return json.dumps({
+            "success": True,
+            "total": len(assets),
+            "assets": assets
+        }, ensure_ascii=False)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
     finally:
         session.close()
 
@@ -516,6 +549,30 @@ def create_asset_version(
         # 将旧版本设为非当前
         old_asset.is_current = False
         
+        # 如果提供了新的 model_id，确保模型存在（自动注册）
+        validated_model_id = old_asset.model_id  # 默认使用旧模型
+        if model_id:
+            existing_model = session.query(GenerationModel).filter(
+                GenerationModel.model_id == model_id
+            ).first()
+            
+            if existing_model:
+                validated_model_id = model_id
+            else:
+                # 自动注册新模型
+                new_model = GenerationModel(
+                    model_id=model_id,
+                    name=model_id,
+                    provider="unknown",
+                    model_type="txt2img",
+                    is_available=True,
+                    created_at=now_datetime(),
+                    updated_at=now_datetime()
+                )
+                session.add(new_model)
+                session.flush()
+                validated_model_id = model_id
+        
         new_asset_id = generate_uuid()
         now = now_datetime()
         
@@ -530,7 +587,7 @@ def create_asset_version(
             prompt_used=prompt_used if prompt_used else old_asset.prompt_used,
             negative_prompt=old_asset.negative_prompt,
             generation_mode=generation_mode if generation_mode else old_asset.generation_mode,
-            model_id=model_id if model_id else old_asset.model_id,
+            model_id=validated_model_id,
             version=old_asset.version + 1,
             is_current=True,
             parent_id=asset_id,
