@@ -27,6 +27,7 @@ from .models import (
     AnalysisPhase,
     OrchestratorState,
     NovelAnalysisResult,
+    ScreenplayResult,
     SummaryResult,
     EntityResult,
     SceneShotResult,
@@ -38,13 +39,15 @@ class NovelAnalyzerOrchestrator:
     """
     小说分析编排 Agent (重构版)
     
-    协调 ProjectSummaryAgent、EntityExtractorAgent、SceneShotExtractorAgent 完成综合分析。
+    协调 ScreenplayAgent、ProjectSummaryAgent、EntityExtractorAgent、SceneShotExtractorAgent 完成综合分析。
     
     工作流程:
+    0. Phase 0: ScreenplayAgent - 将小说改编为剧本（第一步，为后续分析提供结构化文本）
     1. Phase 1: ProjectSummaryAgent - 提取项目概要（名称、描述、类型、风格等）
-    2. Phase 2: EntityExtractorAgent - 提取实体（角色、道具）
-    3. Phase 3: SceneShotExtractorAgent - 提取场景和分镜头
-    4. Phase 4: 聚合结果并格式化输出
+    2. Phase 2: StylePromptAgent - 提取美术风格锚点
+    3. Phase 3: EntityExtractorAgent - 提取实体（角色、道具）
+    4. Phase 4: SceneShotExtractorAgent - 提取场景和分镜头
+    5. Phase 5: 聚合结果并格式化输出
     
     使用示例:
         # 基本使用
@@ -71,6 +74,7 @@ class NovelAnalyzerOrchestrator:
         verbose: bool = True,
         streaming: bool = False,
         on_token: Optional[Callable[[str], None]] = None,
+        on_screenplay_token: Optional[Callable[[str], None]] = None,
         on_progress: Optional[Callable[[str, str, int], None]] = None,
         on_log: Optional[Callable[[str], None]] = None,
         on_phase_start: Optional[Callable[[str, str], None]] = None,
@@ -86,7 +90,8 @@ class NovelAnalyzerOrchestrator:
             llm_config: LLM 配置（可选）
             verbose: 是否输出详细日志
             streaming: 是否启用流式输出
-            on_token: 流式输出时的 token 回调函数
+            on_token: 流式输出时的通用 token 回调函数
+            on_screenplay_token: 剧本改编时的 token 回调函数（用于流式显示剧本生成过程）
             on_progress: 进度回调函数 (phase: str, message: str, progress: int) -> None
             on_log: 日志回调函数 (message: str) -> None
             on_phase_start: 阶段开始回调函数 (phase: str, message: str) -> None
@@ -96,6 +101,7 @@ class NovelAnalyzerOrchestrator:
         self.verbose = verbose
         self.streaming = streaming
         self.on_token = on_token
+        self.on_screenplay_token = on_screenplay_token
         self.on_progress = on_progress
         self.on_log = on_log
         self.on_phase_start = on_phase_start
@@ -122,6 +128,7 @@ class NovelAnalyzerOrchestrator:
             self._llm_config = config
         
         # 子 Agents (延迟初始化)
+        self._screenplay_agent = None
         self._summary_agent = None
         self._entity_agent = None
         self._scene_shot_agent = None
@@ -164,6 +171,15 @@ class NovelAnalyzerOrchestrator:
     # ========================================================================
     
     @property
+    def screenplay_agent(self):
+        """获取 ScreenplayAgent 相关函数 (延迟初始化)"""
+        if self._screenplay_agent is None:
+            from agents.screenplay_agent import convert_novel_to_screenplay
+            # 返回函数引用，后续调用时使用
+            self._screenplay_agent = convert_novel_to_screenplay
+        return self._screenplay_agent
+    
+    @property
     def summary_agent(self):
         """获取 ProjectSummaryAgent (延迟初始化)"""
         if self._summary_agent is None:
@@ -202,6 +218,7 @@ class NovelAnalyzerOrchestrator:
     
     def _reset_agents(self):
         """重置所有子 Agent"""
+        self._screenplay_agent = None
         self._summary_agent = None
         self._entity_agent = None
         self._scene_shot_agent = None
@@ -234,6 +251,34 @@ class NovelAnalyzerOrchestrator:
         
         try:
             # ============================================================
+            # Phase 0: 剧本改编（第一步）
+            # ============================================================
+            self.state.current_phase = AnalysisPhase.PHASE0_SCREENPLAY
+            self._log("\n" + "-" * 40)
+            self._log("🎬 Phase 0: 剧本改编")
+            self._log("-" * 40)
+            self._emit_phase_start("phase0", "开始改编剧本")
+            self._emit_progress("phase0", "开始改编剧本", 2)
+            
+            screenplay_result = self._run_screenplay_agent(project_id)
+            self.state.screenplay_result = screenplay_result
+            
+            if screenplay_result.get("success"):
+                self._parse_screenplay_result(screenplay_result)
+                self.state.phase_status["phase0"] = "completed"
+                self._log("✅ Phase 0 完成")
+                self._emit_progress("phase0", "剧本改编完成", 15)
+                
+                # 推送 Phase 0 结果
+                self._emit_phase_result("screenplay", {
+                    "screenplay_length": screenplay_result.get("screenplay_length", 0),
+                    "project_name": screenplay_result.get("project_name", ""),
+                })
+            else:
+                self._log(f"⚠️ Phase 0 失败: {screenplay_result.get('error', '未知错误')}")
+                self.state.errors.append(f"剧本改编失败: {screenplay_result.get('error')}")
+            
+            # ============================================================
             # Phase 1: 项目概要分析
             # ============================================================
             self.state.current_phase = AnalysisPhase.PHASE1_SUMMARY
@@ -241,7 +286,7 @@ class NovelAnalyzerOrchestrator:
             self._log("📋 Phase 1: 项目概要分析")
             self._log("-" * 40)
             self._emit_phase_start("phase1", "开始分析项目概要")
-            self._emit_progress("phase1", "开始分析项目概要", 5)
+            self._emit_progress("phase1", "开始分析项目概要", 18)
             
             summary_result = self._run_summary_agent(project_id)
             self.state.summary_result = summary_result
@@ -250,7 +295,7 @@ class NovelAnalyzerOrchestrator:
                 self._parse_summary_result(summary_result)
                 self.state.phase_status["phase1"] = "completed"
                 self._log("✅ Phase 1 完成")
-                self._emit_progress("phase1", "概要分析完成", 25)
+                self._emit_progress("phase1", "概要分析完成", 28)
                 
                 # 推送 Phase 1 结果
                 self._emit_phase_result("summary", {
@@ -269,7 +314,7 @@ class NovelAnalyzerOrchestrator:
             self._log("🎨 Phase 2: 风格提取")
             self._log("-" * 40)
             self._emit_phase_start("phase2", "开始提取美术风格")
-            self._emit_progress("phase2", "开始提取美术风格", 30)
+            self._emit_progress("phase2", "开始提取美术风格", 32)
             
             style_result = self._run_style_agent(project_id)
             self.state.style_result = style_result
@@ -278,7 +323,7 @@ class NovelAnalyzerOrchestrator:
                 self._parse_style_result(style_result)
                 self.state.phase_status["phase2"] = "completed"
                 self._log("✅ Phase 2 完成")
-                self._emit_progress("phase2", "风格提取完成", 40)
+                self._emit_progress("phase2", "风格提取完成", 45)
                 
                 # 推送 Phase 2 结果
                 self._emit_phase_result("style", {
@@ -298,7 +343,7 @@ class NovelAnalyzerOrchestrator:
             self._log("🎭 Phase 3: 实体提取")
             self._log("-" * 40)
             self._emit_phase_start("phase3", "开始提取角色和道具")
-            self._emit_progress("phase3", "开始提取角色和道具", 45)
+            self._emit_progress("phase3", "开始提取角色和道具", 50)
             
             entity_result = self._run_entity_agent(project_id)
             self.state.entity_result = entity_result
@@ -337,7 +382,7 @@ class NovelAnalyzerOrchestrator:
                 self._parse_scene_shot_result(scene_shot_result)
                 self.state.phase_status["phase4"] = "completed"
                 self._log("✅ Phase 4 完成")
-                self._emit_progress("phase4", "场景分镜提取完成", 90)
+                self._emit_progress("phase4", "场景分镜提取完成", 92)
                 
                 # 推送 Phase 4 结果
                 self._emit_phase_result("scenes", {
@@ -406,8 +451,18 @@ class NovelAnalyzerOrchestrator:
             
         Yields:
             流式事件，包含:
-            - type: 事件类型 (phase_start, progress, log, phase_complete, token, error, complete)
+            - type: 事件类型 (phase_start, progress, log, phase_complete, token, screenplay_token, error, complete)
             - data: 事件数据
+            
+        事件类型说明:
+            - phase_start: 阶段开始 {"phase": str, "message": str}
+            - progress: 进度更新 {"phase": str, "message": str, "progress": int}
+            - log: 日志消息 {"message": str}
+            - phase_complete: 阶段完成 {"phase": str, "result": dict}
+            - token: 通用 LLM 生成的 token {"token": str}
+            - screenplay_token: 剧本生成的 token {"token": str}（用于流式显示剧本）
+            - error: 错误 {"error": str}
+            - complete: 完成 {完整结果}
         """
         # 设置流式回调
         events: List[Dict[str, Any]] = []
@@ -417,6 +472,7 @@ class NovelAnalyzerOrchestrator:
         original_on_phase_start = self.on_phase_start
         original_on_phase_complete = self.on_phase_complete
         original_on_token = self.on_token
+        original_on_screenplay_token = self.on_screenplay_token
         
         def on_progress(phase: str, message: str, progress: int):
             events.append({
@@ -458,12 +514,21 @@ class NovelAnalyzerOrchestrator:
             if original_on_token:
                 original_on_token(token)
         
+        def on_screenplay_token(token: str):
+            events.append({
+                "type": "screenplay_token",
+                "data": {"token": token}
+            })
+            if original_on_screenplay_token:
+                original_on_screenplay_token(token)
+        
         # 替换回调
         self.on_progress = on_progress
         self.on_log = on_log
         self.on_phase_start = on_phase_start
         self.on_phase_complete = on_phase_complete
         self.on_token = on_token
+        self.on_screenplay_token = on_screenplay_token
         self.streaming = True
         
         try:
@@ -526,6 +591,7 @@ class NovelAnalyzerOrchestrator:
             self.on_phase_start = original_on_phase_start
             self.on_phase_complete = original_on_phase_complete
             self.on_token = original_on_token
+            self.on_screenplay_token = original_on_screenplay_token
     
     async def run_stream_async(
         self, project_id: str
@@ -546,6 +612,114 @@ class NovelAnalyzerOrchestrator:
     # ========================================================================
     # 子Agent 执行
     # ========================================================================
+    
+    def _run_screenplay_agent(self, project_id: str) -> Dict[str, Any]:
+        """执行 ScreenplayAgent 进行剧本改编（支持流式输出）"""
+        self._log("   🎬 正在将小说改编为剧本...")
+        try:
+            # 流式模式
+            if self.streaming:
+                from agents.screenplay_agent import convert_novel_to_screenplay_stream
+                
+                collected_content = []
+                result = None
+                
+                # 使用流式生成器
+                gen = convert_novel_to_screenplay_stream(
+                    project_id=project_id,
+                    adaptation_requirements="按照影视剧本风格改编，保持原作精髓，突出场景和对话",
+                    verbose=False,  # 流式模式下禁用内部日志
+                )
+                
+                for chunk in gen:
+                    if isinstance(chunk, str):
+                        # 这是流式内容
+                        collected_content.append(chunk)
+                        # 优先使用专用的剧本 token 回调
+                        if self.on_screenplay_token:
+                            self.on_screenplay_token(chunk)
+                        # 也触发通用的 token 回调
+                        if self.on_token:
+                            self.on_token(chunk)
+                    elif isinstance(chunk, dict):
+                        # 这是最终结果
+                        result = chunk
+                
+                # 如果生成器没有返回结果字典，手动构建
+                if result is None:
+                    screenplay = "".join(collected_content).strip()
+                    result = {
+                        "success": True if screenplay else False,
+                        "screenplay": screenplay,
+                        "screenplay_length": len(screenplay),
+                        "project_name": "",
+                    }
+                
+                # 如果需要保存到数据库
+                if self.save_to_db and result.get("success") and result.get("screenplay"):
+                    self._save_screenplay_to_db(project_id, result["screenplay"])
+                
+                if result.get("success"):
+                    screenplay_len = result.get("screenplay_length", 0)
+                    project_name = result.get("project_name", "")
+                    self._log(f"   ✓ 剧本改编完成，共 {screenplay_len} 字符")
+                    if project_name:
+                        self._log(f"   ✓ 项目名称: {project_name}")
+                else:
+                    self._log(f"   ⚠️ 剧本改编未成功: {result.get('error', '未知原因')}")
+                
+                return result
+            
+            # 非流式模式
+            else:
+                from agents.screenplay_agent import convert_novel_to_screenplay
+                
+                result = convert_novel_to_screenplay(
+                    project_id=project_id,
+                    adaptation_requirements="按照影视剧本风格改编，保持原作精髓，突出场景和对话",
+                    save_to_db=self.save_to_db,
+                    verbose=self.verbose,
+                )
+                
+                if result.get("success"):
+                    screenplay_len = result.get("screenplay_length", 0)
+                    project_name = result.get("project_name", "")
+                    self._log(f"   ✓ 剧本改编完成，共 {screenplay_len} 字符")
+                    if project_name:
+                        self._log(f"   ✓ 项目名称: {project_name}")
+                else:
+                    self._log(f"   ⚠️ 剧本改编未成功: {result.get('error', '未知原因')}")
+                
+                return result
+            
+        except Exception as e:
+            self._log(f"   ❌ 剧本改编失败: {str(e)}")
+            self.state.errors.append(f"ScreenplayAgent 失败: {str(e)}")
+            return {"success": False, "error": str(e)}
+    
+    def _save_screenplay_to_db(self, project_id: str, screenplay: str):
+        """保存剧本到数据库"""
+        try:
+            from backend.models.project_db import Project, get_project_database
+            from datetime import datetime
+            
+            db = get_project_database()
+            session = db.get_session()
+            
+            try:
+                project = session.query(Project).filter(
+                    Project.project_id == project_id
+                ).first()
+                
+                if project:
+                    project.screenplay = screenplay
+                    project.updated_at = datetime.utcnow()
+                    session.commit()
+                    self._log(f"   💾 剧本已保存到数据库")
+            finally:
+                session.close()
+        except Exception as e:
+            self._log(f"   ⚠️ 保存剧本失败: {str(e)}")
     
     def _run_summary_agent(self, project_id: str) -> Dict[str, Any]:
         """执行 ProjectSummaryAgent"""
@@ -748,6 +922,19 @@ class NovelAnalyzerOrchestrator:
     # 结果解析
     # ========================================================================
     
+    def _parse_screenplay_result(self, result: Dict[str, Any]):
+        """解析 ScreenplayAgent 结果"""
+        if not result.get("success"):
+            return
+        
+        self.state.screenplay = ScreenplayResult(
+            screenplay=result.get("screenplay", ""),
+            screenplay_length=result.get("screenplay_length", 0),
+            project_name=result.get("project_name", ""),
+        )
+        
+        self._log(f"   📜 剧本长度: {self.state.screenplay.screenplay_length} 字符")
+    
     def _parse_summary_result(self, result: Dict[str, Any]):
         """解析 ProjectSummaryAgent 结果"""
         if not result.get("success"):
@@ -855,6 +1042,7 @@ class NovelAnalyzerOrchestrator:
         result = NovelAnalysisResult(
             success=len(self.state.errors) == 0,
             project_id=self._current_project_id,
+            screenplay=self.state.screenplay.to_dict() if self.state.screenplay else None,
             summary=self.state.summary.to_dict() if self.state.summary else None,
             entities=self.state.entities.to_dict() if self.state.entities else None,
             scene_shots=self.state.scene_shots.to_dict() if self.state.scene_shots else None,
@@ -871,6 +1059,23 @@ class NovelAnalyzerOrchestrator:
         lines.append("=" * 60)
         lines.append("📚 小说分析报告")
         lines.append("=" * 60)
+        
+        # 剧本改编
+        if self.state.screenplay:
+            lines.append(f"\n## 🎬 剧本改编")
+            lines.append(f"- 剧本长度: {self.state.screenplay.screenplay_length} 字符")
+            if self.state.screenplay.project_name:
+                lines.append(f"- 项目名称: {self.state.screenplay.project_name}")
+            
+            # 显示剧本预览（前500字符）
+            if self.state.screenplay.screenplay:
+                preview = self.state.screenplay.screenplay[:500]
+                if len(self.state.screenplay.screenplay) > 500:
+                    preview += "\n... [剧本内容已截断] ..."
+                lines.append(f"\n### 剧本预览")
+                lines.append(f"```")
+                lines.append(preview)
+                lines.append(f"```")
         
         # 项目概要
         if self.state.summary:
@@ -982,6 +1187,7 @@ def analyze_novel(
     verbose: bool = True,
     streaming: bool = False,
     on_token: Callable[[str], None] = None,
+    on_screenplay_token: Callable[[str], None] = None,
     on_progress: Callable[[str, str, int], None] = None,
     on_log: Callable[[str], None] = None,
     save_to_db: bool = True,
@@ -994,7 +1200,8 @@ def analyze_novel(
         model: 模型名称
         verbose: 是否输出日志
         streaming: 是否启用流式输出
-        on_token: 流式输出时的 token 回调函数
+        on_token: 流式输出时的通用 token 回调函数
+        on_screenplay_token: 剧本改编时的 token 回调函数（用于流式显示剧本生成过程）
         on_progress: 进度回调函数
         on_log: 日志回调函数
         save_to_db: 是否保存到数据库
@@ -1008,12 +1215,23 @@ def analyze_novel(
         print(result["entities"])      # 实体列表
         print(result["scene_shots"])   # 场景分镜
         print(result["formatted_output"])  # 格式化报告
+        
+        # 流式输出剧本
+        def print_screenplay(token):
+            print(token, end="", flush=True)
+        
+        result = analyze_novel(
+            "xxx-xxx-xxx",
+            streaming=True,
+            on_screenplay_token=print_screenplay
+        )
     """
     orchestrator = NovelAnalyzerOrchestrator(
         model=model,
         verbose=verbose,
         streaming=streaming,
         on_token=on_token,
+        on_screenplay_token=on_screenplay_token,
         on_progress=on_progress,
         on_log=on_log,
         save_to_db=save_to_db,

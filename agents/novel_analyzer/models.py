@@ -13,6 +13,7 @@ class AnalysisPhase(str, Enum):
     """分析阶段"""
     IDLE = "idle"
     LOADING = "loading"
+    PHASE0_SCREENPLAY = "phase0_screenplay"  # 剧本改编（第一步）
     PHASE1_SUMMARY = "phase1_summary"        # 概要分析
     PHASE2_STYLE = "phase2_style"            # 风格提取
     PHASE3_ENTITY = "phase3_entity"          # 实体提取
@@ -113,6 +114,29 @@ class SceneShotResult:
 
 
 @dataclass
+class ScreenplayResult:
+    """剧本改编结果"""
+    screenplay: str = ""
+    screenplay_length: int = 0
+    project_name: str = ""
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "screenplay": self.screenplay,
+            "screenplay_length": self.screenplay_length,
+            "project_name": self.project_name,
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "ScreenplayResult":
+        return cls(
+            screenplay=data.get("screenplay", ""),
+            screenplay_length=data.get("screenplay_length", 0),
+            project_name=data.get("project_name", ""),
+        )
+
+
+@dataclass
 class StyleResult:
     """风格提取结果"""
     base_style: str = ""
@@ -163,12 +187,14 @@ class OrchestratorState:
     content_length: int = 0
     
     # 子Agent结果 (原始)
+    screenplay_result: Optional[Dict[str, Any]] = None  # 剧本改编结果
     summary_result: Optional[Dict[str, Any]] = None
     entity_result: Optional[Dict[str, Any]] = None
     scene_shot_result: Optional[Dict[str, Any]] = None
     style_result: Optional[Dict[str, Any]] = None
     
     # 解析后的结果
+    screenplay: Optional["ScreenplayResult"] = None  # 剧本改编
     summary: Optional[SummaryResult] = None
     entities: Optional[EntityResult] = None
     scene_shots: Optional[SceneShotResult] = None
@@ -189,10 +215,12 @@ class OrchestratorState:
         self.project_id = None
         self.content = ""
         self.content_length = 0
+        self.screenplay_result = None
         self.summary_result = None
         self.entity_result = None
         self.scene_shot_result = None
         self.style_result = None
+        self.screenplay = None
         self.summary = None
         self.entities = None
         self.scene_shots = None
@@ -209,6 +237,7 @@ class OrchestratorState:
             "content_length": self.content_length,
             "current_phase": self.current_phase.value,
             "phase_status": self.phase_status,
+            "screenplay": self.screenplay.to_dict() if self.screenplay else None,
             "summary": self.summary.to_dict() if self.summary else None,
             "entities": self.entities.to_dict() if self.entities else None,
             "scene_shots": self.scene_shots.to_dict() if self.scene_shots else None,
@@ -221,10 +250,12 @@ class OrchestratorState:
         return {
             "phase": self.current_phase.value,
             "project_id": self.project_id,
+            "has_screenplay": self.screenplay is not None,
             "has_summary": self.summary is not None,
             "has_entities": self.entities is not None,
             "has_scene_shots": self.scene_shots is not None,
             "has_style": self.style is not None,
+            "screenplay_length": self.screenplay.screenplay_length if self.screenplay else 0,
             "characters_count": self.entities.characters_count if self.entities else 0,
             "items_count": self.entities.items_count if self.entities else 0,
             "scenes_count": self.scene_shots.total_scenes if self.scene_shots else 0,
@@ -235,6 +266,8 @@ class OrchestratorState:
     def get_completed_phases(self) -> List[str]:
         """获取已完成的阶段列表"""
         completed = []
+        if self.screenplay_result is not None:
+            completed.append("phase0")
         if self.summary_result is not None:
             completed.append("phase1")
         if self.style_result is not None:
@@ -256,6 +289,9 @@ class NovelAnalysisResult:
     
     # 元信息
     project_id: Optional[str] = None
+    
+    # 剧本改编
+    screenplay: Optional[Dict[str, Any]] = None
     
     # 项目概要
     summary: Optional[Dict[str, Any]] = None
@@ -279,6 +315,7 @@ class NovelAnalysisResult:
         return {
             "success": self.success,
             "project_id": self.project_id,
+            "screenplay": self.screenplay,
             "summary": self.summary,
             "entities": self.entities,
             "scene_shots": self.scene_shots,
@@ -292,6 +329,7 @@ class NovelAnalysisResult:
         return cls(
             success=data.get("success", False),
             project_id=data.get("project_id"),
+            screenplay=data.get("screenplay"),
             summary=data.get("summary"),
             entities=data.get("entities"),
             scene_shots=data.get("scene_shots"),

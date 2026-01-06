@@ -1,18 +1,28 @@
 """
 📚 NovelAnalyzerOrchestrator - 小说分析编排 Agent (重构版)
 
-协调四个子 Agent 完成小说综合分析:
+协调五个子 Agent 完成小说综合分析:
+- ScreenplayAgent: 剧本改编（第一步，为后续分析提供结构化文本）
 - ProjectSummaryAgent: 项目概要分析（名称、类型、风格、时代等）
+- StylePromptAgent: 风格提取（美术风格锚点）
 - EntityExtractorAgent: 实体提取（角色、道具）
 - SceneShotExtractorAgent: 场景和分镜头提取
-- StylePromptAgent: 风格提取（美术风格锚点）
+
+工作流程:
+0. Phase 0: ScreenplayAgent - 将小说改编为剧本（第一步）
+1. Phase 1: ProjectSummaryAgent - 提取项目概要
+2. Phase 2: StylePromptAgent - 提取美术风格锚点
+3. Phase 3: EntityExtractorAgent - 提取实体（角色、道具）
+4. Phase 4: SceneShotExtractorAgent - 提取场景和分镜头
+5. Phase 5: 聚合结果并格式化输出
 
 输入: 项目ID
 输出:
+- 剧本（Markdown 格式）
 - 项目概要（名称、描述、类型、基调、时代、世界观、主题等）
+- 风格锚点（基础风格、风格提示词、色彩方案等）
 - 实体列表（角色、道具）
 - 场景和分镜头
-- 风格锚点（基础风格、风格提示词、色彩方案等）
 
 支持流式输出。
 
@@ -26,19 +36,33 @@
     # 方式2: 使用便捷函数
     result = analyze_novel(project_id="xxx-xxx-xxx")
     
-    # 方式3: 流式分析
+    # 方式3: 流式分析（可实时查看剧本生成）
     from agents.novel_analyzer import analyze_novel_stream
     for event in analyze_novel_stream(project_id="xxx-xxx-xxx"):
         if event["type"] == "progress":
             print(f"进度: {event['data']['progress']}%")
+        elif event["type"] == "screenplay_token":
+            # 实时输出剧本生成的内容
+            print(event["data"]["token"], end="", flush=True)
         elif event["type"] == "complete":
             print("分析完成")
+    
+    # 方式3b: 使用回调函数流式输出剧本
+    def on_screenplay(token):
+        print(token, end="", flush=True)
+    
+    result = analyze_novel(
+        project_id="xxx-xxx-xxx",
+        streaming=True,
+        on_screenplay_token=on_screenplay
+    )
     
     # 方式4: 异步分析
     from agents.novel_analyzer import analyze_novel_async
     result = await analyze_novel_async(project_id="xxx-xxx-xxx")
     
     # 获取结果
+    print(result["screenplay"])     # 剧本改编
     print(result["summary"])        # 项目概要
     print(result["entities"])       # 实体列表
     print(result["scene_shots"])    # 场景分镜
@@ -49,6 +73,11 @@
     {
         "success": True,
         "project_id": "uuid-string",
+        "screenplay": {
+            "screenplay": "...(Markdown格式剧本)...",
+            "screenplay_length": N,
+            "project_name": "..."
+        },
         "summary": {
             "name": "...",
             "description": "...",
@@ -91,6 +120,7 @@ from .agent import (
 )
 from .models import (
     AnalysisPhase,
+    ScreenplayResult,
     SummaryResult,
     EntityResult,
     SceneShotResult,
@@ -112,6 +142,7 @@ __all__ = [
     "analyze_novel_stream_async",
     # Models
     "AnalysisPhase",
+    "ScreenplayResult",
     "SummaryResult",
     "EntityResult",
     "SceneShotResult",
