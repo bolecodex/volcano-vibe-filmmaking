@@ -321,9 +321,10 @@ export interface SceneWithImages extends SceneEntity {
  * 场景角度图片
  */
 export interface SceneAngleImage {
-  angle: 'main' | 'left_view' | 'right_view' | 'close_up' | string;
+  angle: 'wide' | 'main' | 'left_view' | 'right_view' | 'top_view' | 'depth_focus' | 'close_up' | string;
   url: string | null;
   path: string | null;
+  status?: 'pending' | 'generating' | 'completed' | 'failed';  // 添加 status 字段
 }
 
 /**

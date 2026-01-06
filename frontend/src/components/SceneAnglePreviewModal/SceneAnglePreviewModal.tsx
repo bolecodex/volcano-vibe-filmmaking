@@ -15,8 +15,9 @@ interface SceneAnglePreviewModalProps {
     onAnglesGenerated?: (images: SceneAngleImage[]) => void;
 }
 
-// 角度标签映射（与后端 angle_mapping 顺序一致）
+// 角度标签映射（与后端 SCENE_ALL_VIEWS 顺序一致）
 const ANGLE_LABELS: Record<string, string> = {
+    'wide': '主图',        // 主图
     'left_view': '左视图',
     'top_view': '俯视图',
     'right_view': '右视图',
