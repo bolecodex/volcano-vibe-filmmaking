@@ -60,6 +60,8 @@ export default function LogPanel({
         return 'text-amber-400';
       case 'success':
         return 'text-emerald-400';
+      case 'token':
+        return 'text-cyan-400/80';
       default:
         return 'text-violet-400/70';
     }

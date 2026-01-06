@@ -145,21 +145,27 @@ export default function StoryboardTab({
   }, [selectedShot, analysisId]);
 
   // 加载镜头图片历史
+  // 注意：后端暂未实现 shot image history 接口，此功能暂时禁用
   const loadShotHistory = async () => {
     if (!selectedShot || !analysisId) return;
 
-    setIsLoadingHistory(true);
-    try {
-      const response = await api.getShotImageHistory(analysisId, selectedShot.shot.id);
-      if (response.success) {
-        setImageHistory(response.history || []);
-        setSelectedVersion(response.current_version);
-      }
-    } catch (err) {
-      console.error('Failed to load shot history:', err);
-    } finally {
-      setIsLoadingHistory(false);
-    }
+    // TODO: 后端实现后启用
+    // setIsLoadingHistory(true);
+    // try {
+    //   const response = await api.getShotImageHistory(analysisId, selectedShot.shot.id);
+    //   if (response.success) {
+    //     setImageHistory(response.history || []);
+    //     setSelectedVersion(response.current_version);
+    //   }
+    // } catch (err) {
+    //   console.error('Failed to load shot history:', err);
+    // } finally {
+    //   setIsLoadingHistory(false);
+    // }
+    
+    // 暂时返回空数据
+    setImageHistory([]);
+    setSelectedVersion(null);
   };
 
   // 滚动到选中的镜头，使其保持在中间位置
@@ -245,34 +251,40 @@ export default function StoryboardTab({
   }, [analysisId, isBatchGenerating, allShots, onRefresh]);
 
   // 设置当前版本
+  // 注意：后端暂未实现此接口，功能暂时禁用
   const handleSetCurrentVersion = async (version: number) => {
     if (!analysisId || !selectedShot) return;
 
-    try {
-      const response = await api.setCurrentVersion(analysisId, selectedShot.shot.id, version);
-      if (response.success) {
-        setSelectedVersion(version);
-        loadShotHistory();
-        onRefresh();
-      }
-    } catch (err) {
-      console.error('Failed to set current version:', err);
-    }
+    // TODO: 后端实现后启用
+    console.log('handleSetCurrentVersion: 功能暂未实现', version);
+    // try {
+    //   const response = await api.setCurrentVersion(analysisId, selectedShot.shot.id, version);
+    //   if (response.success) {
+    //     setSelectedVersion(version);
+    //     loadShotHistory();
+    //     onRefresh();
+    //   }
+    // } catch (err) {
+    //   console.error('Failed to set current version:', err);
+    // }
   };
 
   // 删除版本
+  // 注意：后端暂未实现此接口，功能暂时禁用
   const handleDeleteVersion = async (version: number) => {
     if (!analysisId || !selectedShot) return;
 
-    try {
-      const response = await api.deleteShotVersion(analysisId, selectedShot.shot.id, version);
-      if (response.success) {
-        loadShotHistory();
-        onRefresh();
-      }
-    } catch (err) {
-      console.error('Failed to delete version:', err);
-    }
+    // TODO: 后端实现后启用
+    console.log('handleDeleteVersion: 功能暂未实现', version);
+    // try {
+    //   const response = await api.deleteShotVersion(analysisId, selectedShot.shot.id, version);
+    //   if (response.success) {
+    //     loadShotHistory();
+    //     onRefresh();
+    //   }
+    // } catch (err) {
+    //   console.error('Failed to delete version:', err);
+    // }
   };
 
   // 生成单个镜头图片

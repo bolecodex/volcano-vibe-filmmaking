@@ -20,9 +20,19 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from backend.api import api_router
-from backend.models.schemas import HealthResponse
+
+
+# ============ Pydantic 模型 ============
+
+class HealthResponse(BaseModel):
+    """健康检查响应"""
+    status: str
+    timestamp: str
+    version: str
+    python_backend: bool = True
 
 
 # ============ 生命周期管理 ============

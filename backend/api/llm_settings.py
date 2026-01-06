@@ -1,44 +1,53 @@
+# -*- coding: utf-8 -*-
 """
-LLM 模型配置 API
+🤖 LLM 设置 API
 
-提供 LLM 模型配置的查询和修改接口
+提供 LLM 模型配置的 RESTful API 接口
 """
+import json
+from typing import Optional, List
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from typing import Optional, List
-import json
-from pathlib import Path
 
-# 配置文件路径
-CONFIG_DIR = Path(__file__).parent.parent.parent / "data"
-CONFIG_FILE = CONFIG_DIR / "llm_config.json"
+from core.config import (
+    LLMConfig,
+    get_llm_config,
+    set_llm_config,
+    create_llm,
+    UNIFIED_BASE_URL,
+    UNIFIED_API_KEY,
+    AVAILABLE_MODELS,
+    DEFAULT_MODEL,
+)
+
+router = APIRouter()
 
 
-# ============ 请求/响应模型 ============
+# ============ Pydantic 模型 ============
 
 class LLMSettingsResponse(BaseModel):
     """LLM 设置响应"""
     success: bool
     base_url: str
-    api_key: str
+    api_key: str  # 返回掩码版本
     current_model: str
     available_models: List[str]
-    
+
 
 class LLMSettingsUpdateRequest(BaseModel):
-    """LLM 设置更新请求"""
+    """更新 LLM 设置请求"""
     base_url: Optional[str] = Field(None, description="API 地址")
     api_key: Optional[str] = Field(None, description="API 密钥")
     current_model: Optional[str] = Field(None, description="当前使用的模型")
 
 
 class LLMSettingsUpdateResponse(BaseModel):
-    """LLM 设置更新响应"""
+    """更新 LLM 设置响应"""
     success: bool
     message: str
     base_url: str
-    api_key: str
+    api_key: str  # 返回掩码版本
     current_model: str
     available_models: List[str]
 
@@ -46,8 +55,8 @@ class LLMSettingsUpdateResponse(BaseModel):
 class ModelTestRequest(BaseModel):
     """模型测试请求"""
     model: Optional[str] = Field(None, description="要测试的模型名称")
-    base_url: Optional[str] = Field(None, description="API 地址")
-    api_key: Optional[str] = Field(None, description="API 密钥")
+    base_url: Optional[str] = Field(None, description="API 地址（可选）")
+    api_key: Optional[str] = Field(None, description="API 密钥（可选）")
 
 
 class ModelTestResponse(BaseModel):
@@ -58,262 +67,251 @@ class ModelTestResponse(BaseModel):
     response: Optional[str] = None
 
 
-# ============ 配置文件管理 ============
-
-def get_default_config() -> dict:
-    """获取默认配置"""
-    return {
-        "base_url": "https://api.sora2.pub/v1",
-        "api_key": "sk-mkeEEZUSawkxaEdq15miP6txwQoPTexBdPgsEOUanWw1QBi1",
-        "current_model": "claude-sonnet-4-5-20250929",
-        "available_models": [
-            "gpt-5-nano",
-            "gpt-5-mini",
-            "claude-sonnet-4-5-20250929",
-            "doubao-seed-1-8-251215",
-        ],
-    }
+class AddModelRequest(BaseModel):
+    """添加模型请求"""
+    model_name: str = Field(..., description="模型名称")
 
 
-def load_config() -> dict:
-    """加载配置文件"""
-    # 确保配置目录存在
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    
-    if CONFIG_FILE.exists():
-        try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                config = json.load(f)
-                # 合并默认配置，确保所有字段都存在
-                default = get_default_config()
-                for key in default:
-                    if key not in config:
-                        config[key] = default[key]
-                return config
-        except Exception as e:
-            print(f"加载配置文件失败: {e}")
-            return get_default_config()
-    else:
-        # 首次使用，创建默认配置文件
-        default = get_default_config()
-        save_config(default)
-        return default
+class ModelsListResponse(BaseModel):
+    """模型列表响应"""
+    success: bool
+    message: str
+    available_models: List[str]
 
 
-def save_config(config: dict) -> bool:
-    """保存配置文件"""
-    try:
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(config, f, indent=2, ensure_ascii=False)
-        return True
-    except Exception as e:
-        print(f"保存配置文件失败: {e}")
-        return False
+# ============ 内部状态 ============
+
+# 自定义模型列表（用户添加的模型）
+_custom_models: List[str] = []
 
 
-def apply_config_to_llm():
-    """将配置应用到 LLM 模块"""
-    try:
-        config = load_config()
-        
-        # 更新 llm_config 模块的全局变量
-        from core.config.llm_config import (
-            set_llm_config, 
-            LLMConfig,
-            UNIFIED_BASE_URL,
-            UNIFIED_API_KEY,
-            DEFAULT_MODEL,
-            AVAILABLE_MODELS,
-        )
-        import core.config.llm_config as llm_module
-        
-        # 更新模块级别的常量
-        llm_module.UNIFIED_BASE_URL = config["base_url"]
-        llm_module.UNIFIED_API_KEY = config["api_key"]
-        llm_module.DEFAULT_MODEL = config["current_model"]
-        llm_module.AVAILABLE_MODELS = config["available_models"]
-        
-        # 创建新的配置并设置为全局配置
-        new_config = LLMConfig(
-            provider="custom",
-            model=config["current_model"],
-            base_url=config["base_url"],
-            api_key=config["api_key"],
-        )
-        set_llm_config(new_config)
-        
-        return True
-    except Exception as e:
-        print(f"应用配置失败: {e}")
-        return False
+def _mask_api_key(api_key: str) -> str:
+    """将 API 密钥转换为掩码形式"""
+    if not api_key:
+        return ""
+    if len(api_key) <= 8:
+        return "***"
+    return f"{api_key[:4]}...{api_key[-4:]}"
 
 
-# ============ 路由 ============
+def _get_all_available_models() -> List[str]:
+    """获取所有可用模型（内置 + 自定义）"""
+    return AVAILABLE_MODELS + _custom_models
 
-router = APIRouter()
 
+# ============ API 路由 ============
 
-@router.get("/settings", response_model=LLMSettingsResponse)
+@router.get("", response_model=LLMSettingsResponse, summary="获取 LLM 设置")
 async def get_llm_settings():
     """
-    获取 LLM 设置
+    获取当前 LLM 配置
     
-    返回当前的 LLM 配置，包括 API 地址、密钥、当前模型和可用模型列表
+    返回:
+    - base_url: API 地址
+    - api_key: API 密钥（掩码形式）
+    - current_model: 当前使用的模型
+    - available_models: 可用模型列表
     """
-    config = load_config()
-    
-    # 隐藏部分 API 密钥
-    api_key = config["api_key"]
-    masked_key = api_key[:10] + "..." + api_key[-4:] if len(api_key) > 14 else "***"
-    
-    return LLMSettingsResponse(
-        success=True,
-        base_url=config["base_url"],
-        api_key=masked_key,
-        current_model=config["current_model"],
-        available_models=config["available_models"],
-    )
+    try:
+        config = get_llm_config()
+        
+        return LLMSettingsResponse(
+            success=True,
+            base_url=config.base_url or UNIFIED_BASE_URL,
+            api_key=_mask_api_key(config.api_key or UNIFIED_API_KEY),
+            current_model=config.get_model_name(),
+            available_models=_get_all_available_models()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.put("/settings", response_model=LLMSettingsUpdateResponse)
+@router.put("", response_model=LLMSettingsUpdateResponse, summary="更新 LLM 设置")
 async def update_llm_settings(request: LLMSettingsUpdateRequest):
     """
-    更新 LLM 设置
+    更新 LLM 配置
     
-    可以更新 API 地址、密钥和当前使用的模型
+    - **base_url**: API 地址（可选）
+    - **api_key**: API 密钥（可选，如果是掩码形式则不更新）
+    - **current_model**: 当前使用的模型（可选）
     """
-    config = load_config()
-    
-    # 更新配置
-    if request.base_url is not None:
-        config["base_url"] = request.base_url
-    
-    if request.api_key is not None:
-        config["api_key"] = request.api_key
-    
-    if request.current_model is not None:
-        if request.current_model not in config["available_models"]:
-            raise HTTPException(
-                status_code=400,
-                detail=f"模型 {request.current_model} 不在可用模型列表中"
-            )
-        config["current_model"] = request.current_model
-    
-    # 保存配置
-    if not save_config(config):
-        raise HTTPException(status_code=500, detail="保存配置失败")
-    
-    # 应用配置到 LLM 模块
-    apply_config_to_llm()
-    
-    # 隐藏部分 API 密钥
-    api_key = config["api_key"]
-    masked_key = api_key[:10] + "..." + api_key[-4:] if len(api_key) > 14 else "***"
-    
-    return LLMSettingsUpdateResponse(
-        success=True,
-        message="配置更新成功",
-        base_url=config["base_url"],
-        api_key=masked_key,
-        current_model=config["current_model"],
-        available_models=config["available_models"],
-    )
-
-
-@router.post("/settings/test", response_model=ModelTestResponse)
-async def test_model(request: ModelTestRequest):
-    """
-    测试模型连接
-    
-    发送测试请求验证模型是否可用
-    """
-    config = load_config()
-    
-    # 使用请求中的参数或配置文件中的值
-    model = request.model or config["current_model"]
-    base_url = request.base_url or config["base_url"]
-    api_key = request.api_key or config["api_key"]
-    
     try:
-        from langchain_openai import ChatOpenAI
+        current_config = get_llm_config()
         
-        llm = ChatOpenAI(
-            model=model,
-            base_url=base_url,
-            api_key=api_key,
-            temperature=0.7,
-            max_tokens=100,
+        # 确定新的配置值
+        new_base_url = request.base_url if request.base_url else (current_config.base_url or UNIFIED_BASE_URL)
+        
+        # 如果 api_key 包含 "..." 则认为是掩码，不更新
+        if request.api_key and "..." not in request.api_key:
+            new_api_key = request.api_key
+        else:
+            new_api_key = current_config.api_key or UNIFIED_API_KEY
+        
+        new_model = request.current_model if request.current_model else current_config.get_model_name()
+        
+        # 创建新配置
+        new_config = LLMConfig(
+            provider="custom",
+            model=new_model,
+            base_url=new_base_url,
+            api_key=new_api_key,
+            temperature=current_config.temperature,
+            max_tokens=current_config.max_tokens,
         )
         
-        response = llm.invoke("你好，请用一句话回复。")
-        content = response.content if hasattr(response, 'content') else str(response)
+        # 设置全局配置
+        set_llm_config(new_config)
+        
+        return LLMSettingsUpdateResponse(
+            success=True,
+            message="设置已保存",
+            base_url=new_base_url,
+            api_key=_mask_api_key(new_api_key),
+            current_model=new_model,
+            available_models=_get_all_available_models()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/test", response_model=ModelTestResponse, summary="测试模型连接")
+async def test_llm_model(request: ModelTestRequest = None):
+    """
+    测试 LLM 模型是否可用
+    
+    - **model**: 要测试的模型名称（可选，默认使用当前模型）
+    - **base_url**: API 地址（可选）
+    - **api_key**: API 密钥（可选）
+    """
+    try:
+        current_config = get_llm_config()
+        
+        # 确定测试参数
+        test_model = request.model if request and request.model else current_config.get_model_name()
+        test_base_url = request.base_url if request and request.base_url else (current_config.base_url or UNIFIED_BASE_URL)
+        test_api_key = current_config.api_key or UNIFIED_API_KEY
+        
+        # 如果提供了新的 api_key 且不是掩码
+        if request and request.api_key and "..." not in request.api_key:
+            test_api_key = request.api_key
+        
+        # 创建临时配置进行测试
+        test_config = LLMConfig(
+            provider="custom",
+            model=test_model,
+            base_url=test_base_url,
+            api_key=test_api_key,
+            temperature=0.1,
+            max_tokens=50,
+        )
+        
+        # 创建 LLM 并测试
+        llm = test_config.create_llm()
+        response = llm.invoke("你好，请简单回复'连接成功'")
+        
+        # 提取响应内容
+        response_text = response.content if hasattr(response, 'content') else str(response)
         
         return ModelTestResponse(
             success=True,
             message="模型连接成功",
-            model=model,
-            response=content[:200] if len(content) > 200 else content,
+            model=test_model,
+            response=response_text[:100]  # 限制响应长度
         )
-        
     except Exception as e:
         return ModelTestResponse(
             success=False,
-            message=f"模型连接失败: {str(e)}",
-            model=model,
-            response=None,
+            message=f"连接失败: {str(e)}",
+            model=request.model if request and request.model else current_config.get_model_name(),
+            response=None
         )
 
 
-@router.post("/settings/add-model")
-async def add_model(model_name: str):
+@router.post("/add-model", response_model=ModelsListResponse, summary="添加新模型")
+async def add_llm_model(model_name: str):
     """
-    添加新模型到可用列表
+    添加自定义模型到可用列表
+    
+    - **model_name**: 模型名称
     """
-    config = load_config()
+    global _custom_models
     
-    if model_name in config["available_models"]:
-        return {"success": False, "message": "模型已存在"}
-    
-    config["available_models"].append(model_name)
-    
-    if not save_config(config):
-        raise HTTPException(status_code=500, detail="保存配置失败")
-    
-    return {
-        "success": True,
-        "message": f"模型 {model_name} 添加成功",
-        "available_models": config["available_models"],
-    }
+    try:
+        model_name = model_name.strip()
+        
+        if not model_name:
+            return ModelsListResponse(
+                success=False,
+                message="模型名称不能为空",
+                available_models=_get_all_available_models()
+            )
+        
+        # 检查是否已存在
+        all_models = _get_all_available_models()
+        if model_name in all_models:
+            return ModelsListResponse(
+                success=False,
+                message=f"模型 '{model_name}' 已存在",
+                available_models=all_models
+            )
+        
+        # 添加到自定义列表
+        _custom_models.append(model_name)
+        
+        return ModelsListResponse(
+            success=True,
+            message=f"已添加模型: {model_name}",
+            available_models=_get_all_available_models()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.delete("/settings/remove-model/{model_name}")
-async def remove_model(model_name: str):
+@router.delete("/remove-model/{model_name}", response_model=ModelsListResponse, summary="移除模型")
+async def remove_llm_model(model_name: str):
     """
-    从可用列表中移除模型
+    从可用列表中移除自定义模型
+    
+    - **model_name**: 模型名称
+    
+    注意：不能移除内置模型和当前正在使用的模型
     """
-    config = load_config()
+    global _custom_models
     
-    if model_name not in config["available_models"]:
-        return {"success": False, "message": "模型不存在"}
-    
-    if model_name == config["current_model"]:
-        return {"success": False, "message": "不能移除当前正在使用的模型"}
-    
-    config["available_models"].remove(model_name)
-    
-    if not save_config(config):
-        raise HTTPException(status_code=500, detail="保存配置失败")
-    
-    return {
-        "success": True,
-        "message": f"模型 {model_name} 已移除",
-        "available_models": config["available_models"],
-    }
-
-
-# 启动时加载配置
-def init_llm_config():
-    """初始化 LLM 配置（在应用启动时调用）"""
-    apply_config_to_llm()
+    try:
+        # 检查是否是内置模型
+        if model_name in AVAILABLE_MODELS:
+            return ModelsListResponse(
+                success=False,
+                message=f"不能移除内置模型: {model_name}",
+                available_models=_get_all_available_models()
+            )
+        
+        # 检查是否是当前模型
+        current_config = get_llm_config()
+        if model_name == current_config.get_model_name():
+            return ModelsListResponse(
+                success=False,
+                message=f"不能移除当前正在使用的模型: {model_name}",
+                available_models=_get_all_available_models()
+            )
+        
+        # 检查是否存在于自定义列表
+        if model_name not in _custom_models:
+            return ModelsListResponse(
+                success=False,
+                message=f"模型 '{model_name}' 不存在于自定义列表",
+                available_models=_get_all_available_models()
+            )
+        
+        # 移除
+        _custom_models.remove(model_name)
+        
+        return ModelsListResponse(
+            success=True,
+            message=f"已移除模型: {model_name}",
+            available_models=_get_all_available_models()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 

@@ -3,35 +3,34 @@
 🎬 NovelProjectAgent 主类
 
 小说项目助手 Agent 的核心实现:
-- 绑定特定项目的 analysis_id (UUID)
+- 绑定特定项目的 project_id (UUID)
 - 管理项目的风格、角色、场景、分镜等数据
 - 支持增删改查操作
+- 使用 backend/db_tools 和 backend/models/project_db
 """
 
 import uuid
-from typing import Optional, Dict, Any, Generator
+from typing import Optional, Dict, Any, Generator, Tuple
 
 from langgraph.checkpoint.memory import InMemorySaver
 
 from .prompts import get_system_prompt
-from .tools import create_all_tools, resolve_analysis_id, set_project_context
-from .tools.project_tools import get_db
 
 
 class NovelProjectAgent:
     """
     小说项目助手 Agent
     
-    绑定一个项目的 analysis_id (UUID)，对该项目的所有数据进行增删改查操作。
+    绑定一个项目的 project_id (UUID)，对该项目的所有数据进行增删改查操作。
     
     工作流程:
-    1. 初始化时绑定 analysis_id (UUID)
+    1. 初始化时绑定 project_id (UUID)
     2. 创建项目专属的工具集
     3. 接收用户指令，执行相应操作
     4. 返回操作结果
     
     使用示例:
-        agent = NovelProjectAgent(analysis_id="da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9")
+        agent = NovelProjectAgent(project_id="da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9")
         response = agent.chat("这个项目有多少角色？")
         print(response)
         
@@ -45,7 +44,7 @@ class NovelProjectAgent:
     
     def __init__(
         self,
-        analysis_id: str,
+        project_id: str,
         model: Optional[str] = None,
         checkpointer=None,
         verbose: bool = True,
@@ -54,22 +53,22 @@ class NovelProjectAgent:
         初始化小说项目助手 Agent
         
         Args:
-            analysis_id: 项目 UUID（必须，如 "da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9"）
+            project_id: 项目 UUID（必须，如 "da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9"）
             model: 模型名称（可选）
             checkpointer: LangGraph checkpointer 用于持久化对话状态（可选）
             verbose: 是否输出详细日志
         """
         self.verbose = verbose
         self.model_name = model
-        self._analysis_id = analysis_id
+        self._project_id = project_id
         self._db_id: Optional[int] = None
-        self._project_title: Optional[str] = None
+        self._project_name: Optional[str] = None
         
         # 验证项目存在并获取数据库ID
-        result = resolve_analysis_id(analysis_id)
+        result = self._resolve_project_id(project_id)
         if not result:
-            raise ValueError(f"项目不存在: {analysis_id}")
-        self._db_id, self._project_title = result
+            raise ValueError(f"项目不存在: {project_id}")
+        self._db_id, self._project_name = result
         
         # 创建 LLM（启用流式输出）
         from core.config import LLMConfig, get_llm_config
@@ -97,26 +96,41 @@ class NovelProjectAgent:
         self._create_agent()
         
         # 当前线程 ID
-        self._thread_id = f"project_{self._analysis_id[:8]}_session_{uuid.uuid4().hex[:8]}"
+        self._thread_id = f"project_{self._project_id[:8]}_session_{uuid.uuid4().hex[:8]}"
     
     def _log(self, message: str):
         """输出日志"""
         if self.verbose:
             print(message)
     
+    @staticmethod
+    def _resolve_project_id(project_id: str) -> Optional[Tuple[int, str]]:
+        """
+        将 project_id (UUID) 解析为数据库 ID
+        
+        Args:
+            project_id: UUID 字符串
+            
+        Returns:
+            (db_id, name) 元组，如果不存在返回 None
+        """
+        from backend.db_tools.base_tools import resolve_project_id
+        return resolve_project_id(project_id)
+    
     def _create_agent(self):
         """创建 DeepAgent"""
         try:
             from deepagents import create_deep_agent
+            from backend.db_tools import create_all_tools, set_project_context
             
             # 设置项目上下文
-            set_project_context(self._analysis_id)
+            set_project_context(self._project_id)
             
             # 创建绑定项目的工具集
-            self._tools = create_all_tools(self._analysis_id)
+            self._tools = create_all_tools(self._project_id)
             
             # 获取项目专属的系统提示词
-            system_prompt = get_system_prompt(self._analysis_id, self._project_title)
+            system_prompt = get_system_prompt(self._project_id, self._project_name)
             
             self._agent = create_deep_agent(
                 model=self.llm,
@@ -124,16 +138,16 @@ class NovelProjectAgent:
                 system_prompt=system_prompt,
                 checkpointer=self.checkpointer,
             )
-            title_display = f" - {self._project_title}" if self._project_title else ""
-            self._log(f"🚀 小说项目助手 Agent 已启动（{self._analysis_id[:8]}...{title_display}）")
+            name_display = f" - {self._project_name}" if self._project_name else ""
+            self._log(f"🚀 小说项目助手 Agent 已启动（{self._project_id[:8]}...{name_display}）")
         except ImportError as e:
-            self._log(f"⚠️ 无法导入 deepagents: {e}")
+            self._log(f"⚠️ 无法导入依赖: {e}")
             self._agent = None
     
     @property
-    def analysis_id(self) -> str:
-        """获取当前项目的 analysis_id (UUID)"""
-        return self._analysis_id
+    def project_id(self) -> str:
+        """获取当前项目的 project_id (UUID)"""
+        return self._project_id
     
     @property
     def db_id(self) -> Optional[int]:
@@ -141,9 +155,9 @@ class NovelProjectAgent:
         return self._db_id
     
     @property
-    def project_title(self) -> Optional[str]:
-        """获取当前项目标题"""
-        return self._project_title
+    def project_name(self) -> Optional[str]:
+        """获取当前项目名称"""
+        return self._project_name
     
     @property
     def agent(self):
@@ -167,30 +181,30 @@ class NovelProjectAgent:
         Returns:
             新的会话 ID
         """
-        self._thread_id = f"project_{self._analysis_id[:8]}_session_{uuid.uuid4().hex[:8]}"
+        self._thread_id = f"project_{self._project_id[:8]}_session_{uuid.uuid4().hex[:8]}"
         self._log(f"🗑️ 已开启新对话! 新对话 ID: {self._thread_id}")
         return self._thread_id
     
-    def switch_project(self, analysis_id: str) -> bool:
+    def switch_project(self, project_id: str) -> bool:
         """
         切换到另一个项目
         
         Args:
-            analysis_id: 新项目的 UUID
+            project_id: 新项目的 UUID
             
         Returns:
             是否切换成功
         """
-        result = resolve_analysis_id(analysis_id)
+        result = self._resolve_project_id(project_id)
         if not result:
-            self._log(f"❌ 项目不存在: {analysis_id}")
+            self._log(f"❌ 项目不存在: {project_id}")
             return False
         
-        self._analysis_id = analysis_id
-        self._db_id, self._project_title = result
+        self._project_id = project_id
+        self._db_id, self._project_name = result
         self._create_agent()
         self.new_session()
-        self._log(f"✅ 已切换到项目 {analysis_id[:8]}...")
+        self._log(f"✅ 已切换到项目 {project_id[:8]}...")
         return True
     
     def get_project_info(self) -> Optional[Dict[str, Any]]:
@@ -200,36 +214,20 @@ class NovelProjectAgent:
         Returns:
             项目信息字典
         """
-        conn = get_db()
-        cursor = conn.cursor()
+        from backend.db_tools.base_tools import get_db_session
+        from backend.models.project_db import Project
+        
+        session = get_db_session()
         try:
-            cursor.execute("""
-                SELECT na.id, na.analysis_id, na.source_file, na.import_status,
-                       na.created_at, na.updated_at, na.novel_title, na.author,
-                       s.title, s.genre
-                FROM novel_analyses na
-                LEFT JOIN synopses s ON na.id = s.analysis_id
-                WHERE na.analysis_id = ?
-            """, (self._analysis_id,))
-            row = cursor.fetchone()
-            conn.close()
+            project = session.query(Project).filter(
+                Project.project_id == self._project_id
+            ).first()
             
-            if row:
-                return {
-                    "id": row["id"],
-                    "analysis_id": row["analysis_id"],
-                    "source_file": row["source_file"],
-                    "title": row["novel_title"] or row["title"],
-                    "author": row["author"],
-                    "genre": row["genre"],
-                    "import_status": row["import_status"],
-                    "created_at": row["created_at"],
-                    "updated_at": row["updated_at"],
-                }
+            if project:
+                return project.to_dict(include_relations=True)
             return None
-        except Exception:
-            conn.close()
-            return None
+        finally:
+            session.close()
     
     # ========================================================================
     # 公共接口
@@ -316,12 +314,12 @@ class NovelProjectAgent:
 # 工厂函数
 # ============================================================================
 
-def create_novel_project_agent(analysis_id: str, checkpointer=None):
+def create_novel_project_agent(project_id: str, checkpointer=None):
     """
     创建小说项目助手 Agent
     
     Args:
-        analysis_id: 项目 UUID
+        project_id: 项目 UUID
         checkpointer: LangGraph checkpointer 用于持久化对话状态（可选）
     
     Returns:
@@ -329,12 +327,16 @@ def create_novel_project_agent(analysis_id: str, checkpointer=None):
     """
     from core.config import LLMConfig, get_llm_config
     from deepagents import create_deep_agent
+    from backend.db_tools import create_all_tools, set_project_context
+    from backend.db_tools.base_tools import resolve_project_id
+    
+    from .prompts import get_system_prompt
     
     # 验证项目存在
-    result = resolve_analysis_id(analysis_id)
+    result = resolve_project_id(project_id)
     if not result:
-        raise ValueError(f"项目不存在: {analysis_id}")
-    db_id, title = result
+        raise ValueError(f"项目不存在: {project_id}")
+    db_id, name = result
     
     # 获取当前配置并启用 streaming
     base_config = get_llm_config()
@@ -354,13 +356,13 @@ def create_novel_project_agent(analysis_id: str, checkpointer=None):
         checkpointer = InMemorySaver()
     
     # 设置项目上下文
-    set_project_context(analysis_id)
+    set_project_context(project_id)
     
     # 创建工具
-    tools = create_all_tools(analysis_id)
+    tools = create_all_tools(project_id)
     
     # 获取系统提示词
-    system_prompt = get_system_prompt(analysis_id, title)
+    system_prompt = get_system_prompt(project_id, name)
     
     agent = create_deep_agent(
         model=model,
@@ -368,8 +370,8 @@ def create_novel_project_agent(analysis_id: str, checkpointer=None):
         system_prompt=system_prompt,
         checkpointer=checkpointer,
     )
-    title_display = f" - {title}" if title else ""
-    print(f"🚀 小说项目助手 Agent 已启动（{analysis_id[:8]}...{title_display}）")
+    name_display = f" - {name}" if name else ""
+    print(f"🚀 小说项目助手 Agent 已启动（{project_id[:8]}...{name_display}）")
     return agent, checkpointer
 
 
@@ -377,13 +379,13 @@ def create_novel_project_agent(analysis_id: str, checkpointer=None):
 # 便捷函数
 # ============================================================================
 
-def run_agent(query: str, analysis_id: str, agent=None, thread_id: str = None, config: dict = None):
+def run_agent(query: str, project_id: str, agent=None, thread_id: str = None, config: dict = None):
     """
     运行 Agent 执行查询
     
     Args:
         query: 用户查询
-        analysis_id: 项目 UUID
+        project_id: 项目 UUID
         agent: Agent 实例
         thread_id: 对话线程 ID
         config: 自定义配置
@@ -392,12 +394,15 @@ def run_agent(query: str, analysis_id: str, agent=None, thread_id: str = None, c
         Agent 回复
     """
     if agent is None:
-        agent, _ = create_novel_project_agent(analysis_id)
+        agent, _ = create_novel_project_agent(project_id)
     
     if config is None:
         config = {}
-    if thread_id and "configurable" not in config:
-        config["configurable"] = {"thread_id": thread_id}
+    if "configurable" not in config:
+        # 确保总是设置 thread_id
+        config["configurable"] = {"thread_id": thread_id or f"session_{uuid.uuid4().hex[:8]}"}
+    elif thread_id:
+        config["configurable"]["thread_id"] = thread_id
     
     result = agent.invoke(
         {"messages": [{"role": "user", "content": query}]},
@@ -409,13 +414,13 @@ def run_agent(query: str, analysis_id: str, agent=None, thread_id: str = None, c
     return str(result)
 
 
-def run_agent_stream(query: str, analysis_id: str, agent=None, thread_id: str = None, config: dict = None):
+def run_agent_stream(query: str, project_id: str, agent=None, thread_id: str = None, config: dict = None):
     """
     流式运行 Agent
     
     Args:
         query: 用户查询
-        analysis_id: 项目 UUID
+        project_id: 项目 UUID
         agent: Agent 实例
         thread_id: 对话线程 ID
         config: 自定义配置
@@ -424,12 +429,15 @@ def run_agent_stream(query: str, analysis_id: str, agent=None, thread_id: str = 
         流式输出的内容块
     """
     if agent is None:
-        agent, _ = create_novel_project_agent(analysis_id)
+        agent, _ = create_novel_project_agent(project_id)
     
     if config is None:
         config = {}
-    if thread_id and "configurable" not in config:
-        config["configurable"] = {"thread_id": thread_id}
+    if "configurable" not in config:
+        # 确保总是设置 thread_id
+        config["configurable"] = {"thread_id": thread_id or f"session_{uuid.uuid4().hex[:8]}"}
+    elif thread_id:
+        config["configurable"]["thread_id"] = thread_id
     
     for chunk, metadata in agent.stream(
         {"messages": [{"role": "user", "content": query}]},
@@ -439,3 +447,5 @@ def run_agent_stream(query: str, analysis_id: str, agent=None, thread_id: str = 
         if hasattr(chunk, 'content') and chunk.content:
             if metadata.get("langgraph_node") in ["agent", "model"]:
                 yield chunk.content
+
+

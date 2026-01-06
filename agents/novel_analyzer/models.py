@@ -1,5 +1,5 @@
 """
-📦 NovelAnalyzer 领域模型
+📦 NovelAnalyzer 领域模型 (重构版)
 
 编排器的数据结构定义。
 """
@@ -13,104 +13,144 @@ class AnalysisPhase(str, Enum):
     """分析阶段"""
     IDLE = "idle"
     LOADING = "loading"
-    PHASE1_PARALLEL = "phase1_parallel"  # 并行: highlight + style
-    PHASE2_ENTITY = "phase2_entity"       # 串行: entity
-    PHASE3_AGGREGATE = "phase3_aggregate" # 聚合
-    PHASE4_STORYBOARD = "phase4_storyboard"  # 分镜生成（可选）
+    PHASE1_SUMMARY = "phase1_summary"        # 概要分析
+    PHASE2_STYLE = "phase2_style"            # 风格提取
+    PHASE3_ENTITY = "phase3_entity"          # 实体提取
+    PHASE4_SCENE_SHOT = "phase4_scene_shot"  # 场景分镜提取
+    PHASE5_AGGREGATE = "phase5_aggregate"    # 聚合
     COMPLETED = "completed"
     FAILED = "failed"
 
 
 @dataclass
-class ArtStyleResult:
-    """美术风格结果"""
-    base_style: str = ""                    # 基础画风
-    style_keywords: List[str] = field(default_factory=list)  # 风格关键词
-    detailed_prompt: str = ""               # 详细风格描述
-    mood: str = ""                          # 情绪基调
-    genre: str = ""                         # 题材类型
-    
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "base_style": self.base_style,
-            "style_keywords": self.style_keywords,
-            "detailed_prompt": self.detailed_prompt,
-            "mood": self.mood,
-            "genre": self.genre,
-        }
-    
-    @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "ArtStyleResult":
-        return cls(
-            base_style=data.get("base_style", ""),
-            style_keywords=data.get("style_keywords", []),
-            detailed_prompt=data.get("detailed_prompt", ""),
-            mood=data.get("mood", ""),
-            genre=data.get("genre", ""),
-        )
-
-
-@dataclass
-class SynopsisResult:
-    """故事梗概结果"""
-    title: str = ""
+class SummaryResult:
+    """项目概要结果"""
+    name: str = ""
+    description: str = ""
     genre: str = ""
-    summary: str = ""
-    core_conflict: str = ""
+    target_audience: str = ""
+    tone: str = ""
+    era: str = ""
+    world_setting: str = ""
+    synopsis: str = ""
     themes: List[str] = field(default_factory=list)
     
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "title": self.title,
+            "name": self.name,
+            "description": self.description,
             "genre": self.genre,
-            "summary": self.summary,
-            "core_conflict": self.core_conflict,
+            "target_audience": self.target_audience,
+            "tone": self.tone,
+            "era": self.era,
+            "world_setting": self.world_setting,
+            "synopsis": self.synopsis,
             "themes": self.themes,
         }
     
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "SynopsisResult":
+    def from_dict(cls, data: Dict[str, Any]) -> "SummaryResult":
         return cls(
-            title=data.get("title", ""),
+            name=data.get("name", ""),
+            description=data.get("description", ""),
             genre=data.get("genre", ""),
-            summary=data.get("summary", ""),
-            core_conflict=data.get("core_conflict", ""),
+            target_audience=data.get("target_audience", ""),
+            tone=data.get("tone", ""),
+            era=data.get("era", ""),
+            world_setting=data.get("world_setting", ""),
+            synopsis=data.get("synopsis", ""),
             themes=data.get("themes", []),
         )
-
-
-@dataclass
-class HighlightItem:
-    """亮点条目"""
-    index: int = 0
-    title: str = ""
-    description: str = ""
-    highlight_type: str = ""
-    
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "index": self.index,
-            "title": self.title,
-            "description": self.description,
-            "type": self.highlight_type,
-        }
 
 
 @dataclass
 class EntityResult:
     """实体提取结果"""
     characters: List[Dict[str, Any]] = field(default_factory=list)
-    scenes: List[Dict[str, Any]] = field(default_factory=list)
-    character_count: int = 0
-    scene_count: int = 0
+    items: List[Dict[str, Any]] = field(default_factory=list)
+    characters_count: int = 0
+    items_count: int = 0
     
     def to_dict(self) -> Dict[str, Any]:
         return {
             "characters": self.characters,
-            "scenes": self.scenes,
-            "character_count": self.character_count,
-            "scene_count": self.scene_count,
+            "items": self.items,
+            "characters_count": self.characters_count,
+            "items_count": self.items_count,
         }
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "EntityResult":
+        return cls(
+            characters=data.get("characters", []),
+            items=data.get("items", []),
+            characters_count=data.get("characters_count", 0),
+            items_count=data.get("items_count", 0),
+        )
+
+
+@dataclass
+class SceneShotResult:
+    """场景分镜提取结果"""
+    scenes: List[Dict[str, Any]] = field(default_factory=list)
+    total_scenes: int = 0
+    total_shots: int = 0
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "scenes": self.scenes,
+            "total_scenes": self.total_scenes,
+            "total_shots": self.total_shots,
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "SceneShotResult":
+        return cls(
+            scenes=data.get("scenes", []),
+            total_scenes=data.get("total_scenes", 0),
+            total_shots=data.get("total_shots", 0),
+        )
+
+
+@dataclass
+class StyleResult:
+    """风格提取结果"""
+    base_style: str = ""
+    style_prompt: str = ""
+    negative_prompt: str = ""
+    lighting_style: str = ""
+    color_palette: List[str] = field(default_factory=list)
+    reference_images: List[str] = field(default_factory=list)
+    matched_style_id: Optional[int] = None
+    matched_style_name: str = ""
+    confidence: float = 0.0
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "base_style": self.base_style,
+            "style_prompt": self.style_prompt,
+            "negative_prompt": self.negative_prompt,
+            "lighting_style": self.lighting_style,
+            "color_palette": self.color_palette,
+            "reference_images": self.reference_images,
+            "matched_style_id": self.matched_style_id,
+            "matched_style_name": self.matched_style_name,
+            "confidence": self.confidence,
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "StyleResult":
+        return cls(
+            base_style=data.get("base_style", ""),
+            style_prompt=data.get("style_prompt", ""),
+            negative_prompt=data.get("negative_prompt", ""),
+            lighting_style=data.get("lighting_style", ""),
+            color_palette=data.get("color_palette", []),
+            reference_images=data.get("reference_images", []),
+            matched_style_id=data.get("matched_style_id"),
+            matched_style_name=data.get("matched_style_name", ""),
+            confidence=data.get("confidence", 0.0),
+        )
 
 
 @dataclass
@@ -118,24 +158,21 @@ class OrchestratorState:
     """编排器状态"""
     
     # 输入
+    project_id: Optional[str] = None
     content: str = ""
-    source_file: Optional[str] = None
     content_length: int = 0
     
     # 子Agent结果 (原始)
-    highlight_result: Optional[Dict[str, Any]] = None
-    style_result: Optional[Dict[str, Any]] = None
+    summary_result: Optional[Dict[str, Any]] = None
     entity_result: Optional[Dict[str, Any]] = None
-    storyboard_result: Optional[Dict[str, Any]] = None  # 分镜生成结果
+    scene_shot_result: Optional[Dict[str, Any]] = None
+    style_result: Optional[Dict[str, Any]] = None
     
     # 解析后的结果
-    synopsis: Optional[SynopsisResult] = None
-    highlights: List[HighlightItem] = field(default_factory=list)
-    art_style: Optional[ArtStyleResult] = None
+    summary: Optional[SummaryResult] = None
     entities: Optional[EntityResult] = None
-    
-    # 中间状态
-    derived_style: Optional[str] = None  # 从 StyleAgent 提取的画风
+    scene_shots: Optional[SceneShotResult] = None
+    style: Optional["StyleResult"] = None
     
     # 进度
     current_phase: AnalysisPhase = AnalysisPhase.IDLE
@@ -149,18 +186,17 @@ class OrchestratorState:
     
     def reset(self):
         """重置状态"""
+        self.project_id = None
         self.content = ""
-        self.source_file = None
         self.content_length = 0
-        self.highlight_result = None
-        self.style_result = None
+        self.summary_result = None
         self.entity_result = None
-        self.storyboard_result = None
-        self.synopsis = None
-        self.highlights = []
-        self.art_style = None
+        self.scene_shot_result = None
+        self.style_result = None
+        self.summary = None
         self.entities = None
-        self.derived_style = None
+        self.scene_shots = None
+        self.style = None
         self.current_phase = AnalysisPhase.IDLE
         self.phase_status = {}
         self.errors = []
@@ -169,16 +205,14 @@ class OrchestratorState:
     def to_dict(self) -> Dict[str, Any]:
         """转为字典"""
         return {
-            "source_file": self.source_file,
+            "project_id": self.project_id,
             "content_length": self.content_length,
             "current_phase": self.current_phase.value,
             "phase_status": self.phase_status,
-            "derived_style": self.derived_style,
-            "synopsis": self.synopsis.to_dict() if self.synopsis else None,
-            "highlights": [h.to_dict() for h in self.highlights],
-            "art_style": self.art_style.to_dict() if self.art_style else None,
+            "summary": self.summary.to_dict() if self.summary else None,
             "entities": self.entities.to_dict() if self.entities else None,
-            "storyboard": self.storyboard_result,
+            "scene_shots": self.scene_shots.to_dict() if self.scene_shots else None,
+            "style": self.style.to_dict() if self.style else None,
             "errors": self.errors,
         }
     
@@ -186,44 +220,32 @@ class OrchestratorState:
         """获取状态摘要"""
         return {
             "phase": self.current_phase.value,
-            "content_length": self.content_length,
-            "has_synopsis": self.synopsis is not None,
-            "has_art_style": self.art_style is not None,
+            "project_id": self.project_id,
+            "has_summary": self.summary is not None,
             "has_entities": self.entities is not None,
-            "highlight_count": len(self.highlights),
-            "character_count": self.entities.character_count if self.entities else 0,
-            "scene_count": self.entities.scene_count if self.entities else 0,
+            "has_scene_shots": self.scene_shots is not None,
+            "has_style": self.style is not None,
+            "characters_count": self.entities.characters_count if self.entities else 0,
+            "items_count": self.entities.items_count if self.entities else 0,
+            "scenes_count": self.scene_shots.total_scenes if self.scene_shots else 0,
+            "shots_count": self.scene_shots.total_shots if self.scene_shots else 0,
             "error_count": len(self.errors),
         }
     
     def get_completed_phases(self) -> List[str]:
         """获取已完成的阶段列表"""
         completed = []
-        if self.highlight_result is not None and self.style_result is not None:
+        if self.summary_result is not None:
             completed.append("phase1")
-        if self.entity_result is not None:
+        if self.style_result is not None:
             completed.append("phase2")
-        if self.synopsis is not None or self.art_style is not None or self.entities is not None:
+        if self.entity_result is not None:
             completed.append("phase3")
-        if self.storyboard_result is not None:
+        if self.scene_shot_result is not None:
             completed.append("phase4")
+        if self.summary is not None or self.entities is not None or self.scene_shots is not None:
+            completed.append("phase5")
         return completed
-    
-    def get_phase_results_snapshot(self) -> Dict[str, Any]:
-        """获取各阶段结果的快照（用于检查点保存）"""
-        return {
-            "phase1_highlight": self.highlight_result,
-            "phase1_style": self.style_result,
-            "phase2_entity": self.entity_result,
-            "phase4_storyboard": self.storyboard_result,
-        }
-    
-    def restore_from_phase_results(self, phase_results: Dict[str, Any]):
-        """从阶段结果快照恢复状态（用于检查点恢复）"""
-        self.highlight_result = phase_results.get("phase1_highlight")
-        self.style_result = phase_results.get("phase1_style")
-        self.entity_result = phase_results.get("phase2_entity")
-        self.storyboard_result = phase_results.get("phase4_storyboard")
 
 
 @dataclass
@@ -233,21 +255,19 @@ class NovelAnalysisResult:
     success: bool = False
     
     # 元信息
-    source_file: Optional[str] = None
-    content_length: int = 0
+    project_id: Optional[str] = None
     
-    # 故事梗概
-    synopsis: Optional[Dict[str, Any]] = None
-    highlights: List[Dict[str, Any]] = field(default_factory=list)
+    # 项目概要
+    summary: Optional[Dict[str, Any]] = None
     
-    # 美术风格
-    art_style: Optional[Dict[str, Any]] = None
-    
-    # 主体列表
+    # 实体列表
     entities: Optional[Dict[str, Any]] = None
     
-    # 分镜数据（可选）
-    storyboard: Optional[Dict[str, Any]] = None
+    # 场景分镜
+    scene_shots: Optional[Dict[str, Any]] = None
+    
+    # 风格锚点
+    style_anchor: Optional[Dict[str, Any]] = None
     
     # 格式化输出
     formatted_output: str = ""
@@ -258,14 +278,50 @@ class NovelAnalysisResult:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "success": self.success,
-            "source_file": self.source_file,
-            "content_length": self.content_length,
-            "synopsis": self.synopsis,
-            "highlights": self.highlights,
-            "art_style": self.art_style,
+            "project_id": self.project_id,
+            "summary": self.summary,
             "entities": self.entities,
-            "storyboard": self.storyboard,
+            "scene_shots": self.scene_shots,
+            "style_anchor": self.style_anchor,
             "formatted_output": self.formatted_output,
             "errors": self.errors,
         }
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "NovelAnalysisResult":
+        return cls(
+            success=data.get("success", False),
+            project_id=data.get("project_id"),
+            summary=data.get("summary"),
+            entities=data.get("entities"),
+            scene_shots=data.get("scene_shots"),
+            style_anchor=data.get("style_anchor"),
+            formatted_output=data.get("formatted_output", ""),
+            errors=data.get("errors", []),
+        )
 
+
+# ============================================================================
+# 兼容性别名 (保留旧的模型名称)
+# ============================================================================
+
+# 保留旧的模型用于向后兼容
+ArtStyleResult = SummaryResult  # 旧名称别名
+SynopsisResult = SummaryResult  # 旧名称别名
+
+
+@dataclass
+class HighlightItem:
+    """亮点条目 (保留用于兼容性)"""
+    index: int = 0
+    title: str = ""
+    description: str = ""
+    highlight_type: str = ""
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "index": self.index,
+            "title": self.title,
+            "description": self.description,
+            "type": self.highlight_type,
+        }

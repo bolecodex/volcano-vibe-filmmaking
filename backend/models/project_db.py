@@ -1,0 +1,1530 @@
+# -*- coding: utf-8 -*-
+"""
+项目数据库 SQLAlchemy ORM 模型定义
+
+基于 docs/database_refactor_proposal.md 设计文档实现
+
+包含:
+- 公共库: style_templates, public_characters, public_props, public_scenes
+- 项目层: projects, project_meta, style_anchors
+- 实体层: characters, props, scenes, shots
+- 关联层: shot_characters, shot_props, scene_characters, character_relations
+- 素材层: assets
+- 模型层: generation_models
+"""
+import json
+import uuid
+from datetime import datetime
+from typing import Optional, List, Dict, Any
+
+from sqlalchemy import (
+    create_engine, Column, Integer, String, Text, Float, DateTime,
+    ForeignKey, Index, UniqueConstraint, Boolean, event, Numeric
+)
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, relationship, Session
+from sqlalchemy.pool import StaticPool
+from pathlib import Path
+
+# 创建新的 Base，与旧的分析数据库分开
+ProjectBase = declarative_base()
+
+
+def generate_uuid() -> str:
+    """生成 UUID 字符串"""
+    return str(uuid.uuid4())
+
+
+# ============================================================================
+#                              公共库 (4张表)
+# ============================================================================
+
+class StyleTemplate(ProjectBase):
+    """
+    公共风格模版库
+    
+    全局共享的风格模版，不属于任何项目。可复制到项目的 style_anchors 使用。
+    """
+    __tablename__ = 'style_templates'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(128), unique=True, nullable=False, comment='风格名称 (如: 新海诚风)')
+    category = Column(String(32), nullable=True, comment='anime/realistic/comic/watercolor/3d/pixel/sketch')
+    description = Column(Text, nullable=True, comment='风格描述')
+    style_prompt = Column(Text, nullable=True, comment='风格提示词')
+    negative_prompt = Column(Text, nullable=True, comment='负向提示词')
+    reference_images_json = Column(Text, nullable=True, comment='参考图片列表 (JSON)')
+    preview_image_path = Column(String(512), nullable=True, comment='预览图路径')
+    color_palette_json = Column(Text, nullable=True, comment='推荐色彩方案 (JSON)')
+    lighting_style = Column(String(128), nullable=True, comment='推荐光影风格')
+    tags_json = Column(Text, nullable=True, comment='标签 (JSON): ["日系", "清新"]')
+    is_builtin = Column(Boolean, default=False, comment='是否内置模版')
+    is_public = Column(Boolean, default=True, comment='是否公开')
+    usage_count = Column(Integer, default=0, comment='使用次数统计')
+    created_by = Column(String(100), nullable=True, comment='创建者')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_style_templates_category', 'category'),
+        Index('idx_style_templates_builtin', 'is_builtin'),
+    )
+    
+    @property
+    def reference_images(self) -> List[str]:
+        if self.reference_images_json:
+            try:
+                return json.loads(self.reference_images_json)
+            except:
+                return []
+        return []
+    
+    @reference_images.setter
+    def reference_images(self, value: List[str]):
+        self.reference_images_json = json.dumps(value) if value else None
+    
+    @property
+    def tags(self) -> List[str]:
+        if self.tags_json:
+            try:
+                return json.loads(self.tags_json)
+            except:
+                return []
+        return []
+    
+    @tags.setter
+    def tags(self, value: List[str]):
+        self.tags_json = json.dumps(value) if value else None
+    
+    @property
+    def color_palette(self) -> Optional[Dict]:
+        if self.color_palette_json:
+            try:
+                return json.loads(self.color_palette_json)
+            except:
+                return None
+        return None
+    
+    @color_palette.setter
+    def color_palette(self, value: Dict):
+        self.color_palette_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "category": self.category,
+            "description": self.description,
+            "style_prompt": self.style_prompt,
+            "negative_prompt": self.negative_prompt,
+            "reference_images": self.reference_images,
+            "preview_image_path": self.preview_image_path,
+            "color_palette": self.color_palette,
+            "lighting_style": self.lighting_style,
+            "tags": self.tags,
+            "is_builtin": self.is_builtin,
+            "is_public": self.is_public,
+            "usage_count": self.usage_count,
+            "created_by": self.created_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class PublicCharacter(ProjectBase):
+    """
+    公共角色库
+    
+    全局共享的角色资产，可从项目发布或导入到项目。
+    """
+    __tablename__ = 'public_characters'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(128), nullable=False, comment='角色名称')
+    gender = Column(String(32), nullable=True, comment='性别')
+    age = Column(String(64), nullable=True, comment='年龄/年龄段')
+    personality = Column(Text, nullable=True, comment='性格特点')
+    appearance = Column(Text, nullable=True, comment='外貌描述')
+    background = Column(Text, nullable=True, comment='背景故事')
+    abilities = Column(Text, nullable=True, comment='能力/技能')
+    prompt = Column(Text, nullable=True, comment='绘画提示词')
+    voice_description = Column(Text, nullable=True, comment='声音描述')
+    images_json = Column(Text, nullable=True, comment='角色图片列表 (JSON) [{url, view_type, category}]')
+    preview_image_path = Column(String(512), nullable=True, comment='预览图路径')
+    tags_json = Column(Text, nullable=True, comment='标签 (JSON): ["男主", "热血"]')
+    category = Column(String(32), nullable=True, comment='分类: protagonist/supporting/villain/...')
+    source_project_id = Column(Integer, nullable=True, comment='来源项目ID (可选)')
+    source_character_id = Column(Integer, nullable=True, comment='来源角色ID (可选)')
+    is_builtin = Column(Boolean, default=False, comment='是否内置')
+    is_public = Column(Boolean, default=True, comment='是否公开')
+    usage_count = Column(Integer, default=0, comment='使用次数')
+    created_by = Column(String(100), nullable=True, comment='创建者')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_public_characters_category', 'category'),
+        Index('idx_public_characters_public', 'is_public'),
+    )
+    
+    @property
+    def images(self) -> List[Dict]:
+        if self.images_json:
+            try:
+                return json.loads(self.images_json)
+            except:
+                return []
+        return []
+    
+    @images.setter
+    def images(self, value: List[Dict]):
+        self.images_json = json.dumps(value) if value else None
+    
+    @property
+    def tags(self) -> List[str]:
+        if self.tags_json:
+            try:
+                return json.loads(self.tags_json)
+            except:
+                return []
+        return []
+    
+    @tags.setter
+    def tags(self, value: List[str]):
+        self.tags_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "gender": self.gender,
+            "age": self.age,
+            "personality": self.personality,
+            "appearance": self.appearance,
+            "background": self.background,
+            "abilities": self.abilities,
+            "prompt": self.prompt,
+            "voice_description": self.voice_description,
+            "images": self.images,
+            "preview_image_path": self.preview_image_path,
+            "tags": self.tags,
+            "category": self.category,
+            "source_project_id": self.source_project_id,
+            "source_character_id": self.source_character_id,
+            "is_builtin": self.is_builtin,
+            "is_public": self.is_public,
+            "usage_count": self.usage_count,
+            "created_by": self.created_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class PublicProp(ProjectBase):
+    """
+    公共道具库
+    
+    全局共享的道具资产。
+    """
+    __tablename__ = 'public_props'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(128), nullable=False, comment='道具名称')
+    category = Column(String(64), nullable=True, comment='weapon/tool/artifact/vehicle/...')
+    description = Column(Text, nullable=True, comment='描述')
+    significance = Column(Text, nullable=True, comment='重要性说明')
+    prompt = Column(Text, nullable=True, comment='绘画提示词')
+    images_json = Column(Text, nullable=True, comment='道具图片列表 (JSON)')
+    preview_image_path = Column(String(512), nullable=True, comment='预览图路径')
+    tags_json = Column(Text, nullable=True, comment='标签 (JSON)')
+    source_project_id = Column(Integer, nullable=True, comment='来源项目ID')
+    source_prop_id = Column(Integer, nullable=True, comment='来源道具ID')
+    is_builtin = Column(Boolean, default=False, comment='是否内置')
+    is_public = Column(Boolean, default=True, comment='是否公开')
+    usage_count = Column(Integer, default=0, comment='使用次数')
+    created_by = Column(String(100), nullable=True, comment='创建者')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_public_props_category', 'category'),
+    )
+    
+    @property
+    def images(self) -> List[Dict]:
+        if self.images_json:
+            try:
+                return json.loads(self.images_json)
+            except:
+                return []
+        return []
+    
+    @images.setter
+    def images(self, value: List[Dict]):
+        self.images_json = json.dumps(value) if value else None
+    
+    @property
+    def tags(self) -> List[str]:
+        if self.tags_json:
+            try:
+                return json.loads(self.tags_json)
+            except:
+                return []
+        return []
+    
+    @tags.setter
+    def tags(self, value: List[str]):
+        self.tags_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "category": self.category,
+            "description": self.description,
+            "significance": self.significance,
+            "prompt": self.prompt,
+            "images": self.images,
+            "preview_image_path": self.preview_image_path,
+            "tags": self.tags,
+            "source_project_id": self.source_project_id,
+            "source_prop_id": self.source_prop_id,
+            "is_builtin": self.is_builtin,
+            "is_public": self.is_public,
+            "usage_count": self.usage_count,
+            "created_by": self.created_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class PublicScene(ProjectBase):
+    """
+    公共场景库
+    
+    全局共享的场景资产。
+    """
+    __tablename__ = 'public_scenes'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(256), nullable=False, comment='场景名称')
+    location = Column(Text, nullable=True, comment='地点描述')
+    category = Column(String(64), nullable=True, comment='indoor/outdoor/urban/nature/fantasy/...')
+    time_of_day = Column(String(32), nullable=True, comment='时段: day/night/dawn/dusk')
+    weather = Column(String(32), nullable=True, comment='天气: sunny/rainy/snowy/...')
+    atmosphere = Column(Text, nullable=True, comment='氛围描述')
+    description = Column(Text, nullable=True, comment='详细描述')
+    prompt = Column(Text, nullable=True, comment='绘画提示词')
+    images_json = Column(Text, nullable=True, comment='场景图片列表 (JSON) [{url, view_type}]')
+    preview_image_path = Column(String(512), nullable=True, comment='预览图路径')
+    tags_json = Column(Text, nullable=True, comment='标签 (JSON)')
+    source_project_id = Column(Integer, nullable=True, comment='来源项目ID')
+    source_scene_id = Column(Integer, nullable=True, comment='来源场景ID')
+    is_builtin = Column(Boolean, default=False, comment='是否内置')
+    is_public = Column(Boolean, default=True, comment='是否公开')
+    usage_count = Column(Integer, default=0, comment='使用次数')
+    created_by = Column(String(100), nullable=True, comment='创建者')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_public_scenes_category', 'category'),
+    )
+    
+    @property
+    def images(self) -> List[Dict]:
+        if self.images_json:
+            try:
+                return json.loads(self.images_json)
+            except:
+                return []
+        return []
+    
+    @images.setter
+    def images(self, value: List[Dict]):
+        self.images_json = json.dumps(value) if value else None
+    
+    @property
+    def tags(self) -> List[str]:
+        if self.tags_json:
+            try:
+                return json.loads(self.tags_json)
+            except:
+                return []
+        return []
+    
+    @tags.setter
+    def tags(self, value: List[str]):
+        self.tags_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "location": self.location,
+            "category": self.category,
+            "time_of_day": self.time_of_day,
+            "weather": self.weather,
+            "atmosphere": self.atmosphere,
+            "description": self.description,
+            "prompt": self.prompt,
+            "images": self.images,
+            "preview_image_path": self.preview_image_path,
+            "tags": self.tags,
+            "source_project_id": self.source_project_id,
+            "source_scene_id": self.source_scene_id,
+            "is_builtin": self.is_builtin,
+            "is_public": self.is_public,
+            "usage_count": self.usage_count,
+            "created_by": self.created_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+# ============================================================================
+#                              项目层 (3张表)
+# ============================================================================
+
+class Project(ProjectBase):
+    """
+    项目主表
+    
+    以项目为核心的顶层结构
+    """
+    __tablename__ = 'projects'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(String(64), unique=True, nullable=False, default=generate_uuid, comment='UUID，唯一标识')
+    name = Column(String(256), nullable=False, comment='项目名称')
+    description = Column(Text, nullable=True, comment='项目描述/概要')
+    cover_image_url = Column(String(1024), nullable=True, comment='封面图URL')
+    cover_image_path = Column(String(512), nullable=True, comment='封面图本地路径')
+    source_type = Column(String(32), default='original', comment='novel/original/import')
+    source_file = Column(String(512), nullable=True, comment='源文件路径')
+    source_content = Column(Text, nullable=True, comment='原始内容')
+    status = Column(String(32), default='draft', comment='draft/active/completed/archived')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    meta = relationship("ProjectMeta", back_populates="project", uselist=False, cascade="all, delete-orphan")
+    style_anchor = relationship("StyleAnchor", back_populates="project", uselist=False, cascade="all, delete-orphan")
+    characters = relationship("Character", back_populates="project", cascade="all, delete-orphan")
+    props = relationship("Prop", back_populates="project", cascade="all, delete-orphan")
+    scenes = relationship("Scene", back_populates="project", cascade="all, delete-orphan")
+    assets = relationship("ProjectAsset", back_populates="project", cascade="all, delete-orphan")
+    character_relations = relationship("CharacterRelation", back_populates="project", cascade="all, delete-orphan")
+    
+    def to_dict(self, include_relations: bool = False) -> Dict[str, Any]:
+        result = {
+            "id": self.id,
+            "project_id": self.project_id,
+            "name": self.name,
+            "description": self.description,
+            "cover_image_url": self.cover_image_url,
+            "cover_image_path": self.cover_image_path,
+            "source_type": self.source_type,
+            "source_file": self.source_file,
+            "status": self.status,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+        if include_relations:
+            result["meta"] = self.meta.to_dict() if self.meta else None
+            result["style_anchor"] = self.style_anchor.to_dict() if self.style_anchor else None
+            result["characters_count"] = len(self.characters) if self.characters else 0
+            result["scenes_count"] = len(self.scenes) if self.scenes else 0
+        return result
+
+
+class ProjectMeta(ProjectBase):
+    """
+    项目元数据
+    
+    与项目 1:1 关联
+    """
+    __tablename__ = 'project_meta'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), unique=True, nullable=False)
+    genre = Column(String(128), nullable=True, comment='题材类型')
+    target_audience = Column(String(256), nullable=True, comment='目标受众')
+    tone = Column(String(128), nullable=True, comment='基调')
+    era = Column(String(128), nullable=True, comment='时代背景')
+    world_setting = Column(Text, nullable=True, comment='世界观设定')
+    synopsis = Column(Text, nullable=True, comment='故事概要')
+    themes_json = Column(Text, nullable=True, comment='主题标签 (JSON)')
+    default_aspect_ratio = Column(String(16), default='16:9', comment='默认画面比例 (16:9/9:16/1:1/4:3/3:4)')
+    settings_json = Column(Text, nullable=True, comment='其他设置 (JSON)')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    project = relationship("Project", back_populates="meta")
+    
+    @property
+    def themes(self) -> List[str]:
+        if self.themes_json:
+            try:
+                return json.loads(self.themes_json)
+            except:
+                return []
+        return []
+    
+    @themes.setter
+    def themes(self, value: List[str]):
+        self.themes_json = json.dumps(value) if value else None
+    
+    @property
+    def settings(self) -> Optional[Dict]:
+        if self.settings_json:
+            try:
+                return json.loads(self.settings_json)
+            except:
+                return None
+        return None
+    
+    @settings.setter
+    def settings(self, value: Dict):
+        self.settings_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "genre": self.genre,
+            "target_audience": self.target_audience,
+            "tone": self.tone,
+            "era": self.era,
+            "world_setting": self.world_setting,
+            "synopsis": self.synopsis,
+            "themes": self.themes,
+            "default_aspect_ratio": self.default_aspect_ratio,
+            "settings": self.settings,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class StyleAnchor(ProjectBase):
+    """
+    风格锚点
+    
+    与项目 1:1 关联
+    """
+    __tablename__ = 'style_anchors'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), unique=True, nullable=False)
+    template_id = Column(Integer, ForeignKey('style_templates.id', ondelete='SET NULL'), nullable=True, comment='来源模版ID (可选)')
+    base_style = Column(String(128), nullable=True, comment='基础画风')
+    style_prompt = Column(Text, nullable=True, comment='风格提示词')
+    negative_prompt = Column(Text, nullable=True, comment='负向提示词')
+    reference_images_json = Column(Text, nullable=True, comment='参考图片列表 (JSON)')
+    color_palette_json = Column(Text, nullable=True, comment='色彩方案 (JSON)')
+    lighting_style = Column(String(128), nullable=True, comment='光影风格')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    project = relationship("Project", back_populates="style_anchor")
+    template = relationship("StyleTemplate")
+    
+    @property
+    def reference_images(self) -> List[str]:
+        if self.reference_images_json:
+            try:
+                return json.loads(self.reference_images_json)
+            except:
+                return []
+        return []
+    
+    @reference_images.setter
+    def reference_images(self, value: List[str]):
+        self.reference_images_json = json.dumps(value) if value else None
+    
+    @property
+    def color_palette(self) -> Optional[Dict]:
+        if self.color_palette_json:
+            try:
+                return json.loads(self.color_palette_json)
+            except:
+                return None
+        return None
+    
+    @color_palette.setter
+    def color_palette(self, value: Dict):
+        self.color_palette_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "template_id": self.template_id,
+            "base_style": self.base_style,
+            "style_prompt": self.style_prompt,
+            "negative_prompt": self.negative_prompt,
+            "reference_images": self.reference_images,
+            "color_palette": self.color_palette,
+            "lighting_style": self.lighting_style,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+# ============================================================================
+#                              实体层 (4张表)
+# ============================================================================
+
+class Character(ProjectBase):
+    """
+    角色表
+    
+    项目内的角色实体
+    """
+    __tablename__ = 'project_characters'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), nullable=False)
+    source_public_id = Column(Integer, ForeignKey('public_characters.id', ondelete='SET NULL'), nullable=True, comment='公共库来源ID')
+    name = Column(String(128), nullable=False, comment='角色名称')
+    name_aliases_json = Column(Text, nullable=True, comment='别名列表 (JSON)')
+    gender = Column(String(32), nullable=True, comment='性别')
+    age = Column(String(64), nullable=True, comment='年龄/年龄段')
+    role_type = Column(String(32), nullable=True, comment='protagonist/supporting/minor/extra')
+    personality = Column(Text, nullable=True, comment='性格特点')
+    appearance = Column(Text, nullable=True, comment='外貌描述')
+    background = Column(Text, nullable=True, comment='背景故事')
+    abilities = Column(Text, nullable=True, comment='能力/技能')
+    prompt = Column(Text, nullable=True, comment='绘画提示词')
+    voice_description = Column(Text, nullable=True, comment='声音描述 (如: 低沉沙哑/清脆甜美)')
+    voice_id = Column(String(128), nullable=True, comment='语音合成ID')
+    voice_sample_url = Column(String(1024), nullable=True, comment='语音样本URL')
+    extra_data_json = Column(Text, nullable=True, comment='扩展数据 (JSON)')
+    sort_order = Column(Integer, default=0, comment='排序顺序')
+    is_visible = Column(Boolean, default=True, comment='是否显示')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    project = relationship("Project", back_populates="characters")
+    source_public = relationship("PublicCharacter")
+    shot_characters = relationship("ShotCharacter", back_populates="character", cascade="all, delete-orphan")
+    scene_characters = relationship("SceneCharacter", back_populates="character", cascade="all, delete-orphan")
+    owned_props = relationship("Prop", back_populates="owner_character")
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_characters_project', 'project_id'),
+        Index('idx_characters_role', 'role_type'),
+    )
+    
+    @property
+    def name_aliases(self) -> List[str]:
+        if self.name_aliases_json:
+            try:
+                return json.loads(self.name_aliases_json)
+            except:
+                return []
+        return []
+    
+    @name_aliases.setter
+    def name_aliases(self, value: List[str]):
+        self.name_aliases_json = json.dumps(value) if value else None
+    
+    @property
+    def extra_data(self) -> Optional[Dict]:
+        if self.extra_data_json:
+            try:
+                return json.loads(self.extra_data_json)
+            except:
+                return None
+        return None
+    
+    @extra_data.setter
+    def extra_data(self, value: Dict):
+        self.extra_data_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "source_public_id": self.source_public_id,
+            "name": self.name,
+            "name_aliases": self.name_aliases,
+            "gender": self.gender,
+            "age": self.age,
+            "role_type": self.role_type,
+            "personality": self.personality,
+            "appearance": self.appearance,
+            "background": self.background,
+            "abilities": self.abilities,
+            "prompt": self.prompt,
+            "voice_description": self.voice_description,
+            "voice_id": self.voice_id,
+            "voice_sample_url": self.voice_sample_url,
+            "extra_data": self.extra_data,
+            "sort_order": self.sort_order,
+            "is_visible": self.is_visible,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class Prop(ProjectBase):
+    """
+    道具表
+    
+    项目内的道具实体
+    """
+    __tablename__ = 'project_props'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), nullable=False)
+    source_public_id = Column(Integer, ForeignKey('public_props.id', ondelete='SET NULL'), nullable=True, comment='公共库来源ID')
+    name = Column(String(128), nullable=False, comment='道具名称')
+    category = Column(String(64), nullable=True, comment='weapon/equipment/item/vehicle/other')
+    description = Column(Text, nullable=True, comment='道具描述')
+    significance = Column(String(32), default='normal', comment='key/important/normal')
+    owner_character_id = Column(Integer, ForeignKey('project_characters.id', ondelete='SET NULL'), nullable=True, comment='所属角色')
+    prompt = Column(Text, nullable=True, comment='绘画提示词')
+    extra_data_json = Column(Text, nullable=True, comment='扩展数据 (JSON)')
+    sort_order = Column(Integer, default=0, comment='排序顺序')
+    is_visible = Column(Boolean, default=True, comment='是否显示')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    project = relationship("Project", back_populates="props")
+    source_public = relationship("PublicProp")
+    owner_character = relationship("Character", back_populates="owned_props")
+    shot_props = relationship("ShotProp", back_populates="prop", cascade="all, delete-orphan")
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_props_project', 'project_id'),
+        Index('idx_props_category', 'category'),
+    )
+    
+    @property
+    def extra_data(self) -> Optional[Dict]:
+        if self.extra_data_json:
+            try:
+                return json.loads(self.extra_data_json)
+            except:
+                return None
+        return None
+    
+    @extra_data.setter
+    def extra_data(self, value: Dict):
+        self.extra_data_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "source_public_id": self.source_public_id,
+            "name": self.name,
+            "category": self.category,
+            "description": self.description,
+            "significance": self.significance,
+            "owner_character_id": self.owner_character_id,
+            "prompt": self.prompt,
+            "extra_data": self.extra_data,
+            "sort_order": self.sort_order,
+            "is_visible": self.is_visible,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class Scene(ProjectBase):
+    """
+    场景表
+    
+    项目内的场景实体
+    """
+    __tablename__ = 'project_scenes'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), nullable=False)
+    source_public_id = Column(Integer, ForeignKey('public_scenes.id', ondelete='SET NULL'), nullable=True, comment='公共库来源ID')
+    scene_number = Column(Integer, nullable=False, comment='场景序号')
+    name = Column(String(256), nullable=False, comment='场景名称')
+    location = Column(Text, nullable=True, comment='地点描述')
+    time_period = Column(String(128), nullable=True, comment='时代背景')
+    time_of_day = Column(String(64), nullable=True, comment='时间段')
+    weather = Column(String(64), nullable=True, comment='天气')
+    atmosphere = Column(String(256), nullable=True, comment='氛围')
+    description = Column(Text, nullable=True, comment='场景描述')
+    prompt = Column(Text, nullable=True, comment='绘画提示词')
+    extra_data_json = Column(Text, nullable=True, comment='扩展数据 (JSON)')
+    is_visible = Column(Boolean, default=True, comment='是否显示')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    project = relationship("Project", back_populates="scenes")
+    source_public = relationship("PublicScene")
+    shots = relationship("Shot", back_populates="scene", cascade="all, delete-orphan", order_by="Shot.shot_number")
+    scene_characters = relationship("SceneCharacter", back_populates="scene", cascade="all, delete-orphan")
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_scenes_project', 'project_id'),
+        Index('idx_scenes_number', 'project_id', 'scene_number'),
+    )
+    
+    @property
+    def extra_data(self) -> Optional[Dict]:
+        if self.extra_data_json:
+            try:
+                return json.loads(self.extra_data_json)
+            except:
+                return None
+        return None
+    
+    @extra_data.setter
+    def extra_data(self, value: Dict):
+        self.extra_data_json = json.dumps(value) if value else None
+    
+    def to_dict(self, include_shots: bool = False) -> Dict[str, Any]:
+        result = {
+            "id": self.id,
+            "project_id": self.project_id,
+            "source_public_id": self.source_public_id,
+            "scene_number": self.scene_number,
+            "name": self.name,
+            "location": self.location,
+            "time_period": self.time_period,
+            "time_of_day": self.time_of_day,
+            "weather": self.weather,
+            "atmosphere": self.atmosphere,
+            "description": self.description,
+            "prompt": self.prompt,
+            "extra_data": self.extra_data,
+            "is_visible": self.is_visible,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+        if include_shots:
+            result["shots"] = [shot.to_dict() for shot in self.shots]
+        return result
+
+
+class Shot(ProjectBase):
+    """
+    分镜头表
+    
+    场景下的分镜头
+    """
+    __tablename__ = 'project_shots'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    scene_id = Column(Integer, ForeignKey('project_scenes.id', ondelete='CASCADE'), nullable=False)
+    shot_number = Column(Integer, nullable=False, comment='镜头序号')
+    duration_seconds = Column(Float, default=3.0, comment='时长（秒）')
+    shot_type = Column(String(64), nullable=True, comment='镜头类型')
+    camera_angle = Column(String(64), nullable=True, comment='相机角度')
+    camera_movement = Column(String(64), nullable=True, comment='相机运动')
+    composition = Column(Text, nullable=True, comment='构图描述')
+    action_description = Column(Text, nullable=True, comment='动作描述')
+    dialogue = Column(Text, nullable=True, comment='台词/旁白')
+    dialogue_speaker = Column(String(128), nullable=True, comment='说话人')
+    dialogue_type = Column(String(32), nullable=True, comment='narration/inner/dialogue')
+    sound_effects = Column(Text, nullable=True, comment='音效描述')
+    bgm_hint = Column(String(256), nullable=True, comment='背景音乐提示')
+    image_prompt = Column(Text, nullable=True, comment='图片提示词')
+    video_prompt = Column(Text, nullable=True, comment='视频提示词')
+    extra_data_json = Column(Text, nullable=True, comment='扩展数据 (JSON)')
+    is_visible = Column(Boolean, default=True, comment='是否显示')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    scene = relationship("Scene", back_populates="shots")
+    shot_characters = relationship("ShotCharacter", back_populates="shot", cascade="all, delete-orphan")
+    shot_props = relationship("ShotProp", back_populates="shot", cascade="all, delete-orphan")
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_shots_scene', 'scene_id'),
+        Index('idx_shots_number', 'scene_id', 'shot_number'),
+    )
+    
+    @property
+    def extra_data(self) -> Optional[Dict]:
+        if self.extra_data_json:
+            try:
+                return json.loads(self.extra_data_json)
+            except:
+                return None
+        return None
+    
+    @extra_data.setter
+    def extra_data(self, value: Dict):
+        self.extra_data_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "scene_id": self.scene_id,
+            "shot_number": self.shot_number,
+            "duration_seconds": self.duration_seconds,
+            "shot_type": self.shot_type,
+            "camera_angle": self.camera_angle,
+            "camera_movement": self.camera_movement,
+            "composition": self.composition,
+            "action_description": self.action_description,
+            "dialogue": self.dialogue,
+            "dialogue_speaker": self.dialogue_speaker,
+            "dialogue_type": self.dialogue_type,
+            "sound_effects": self.sound_effects,
+            "bgm_hint": self.bgm_hint,
+            "image_prompt": self.image_prompt,
+            "video_prompt": self.video_prompt,
+            "extra_data": self.extra_data,
+            "is_visible": self.is_visible,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+# ============================================================================
+#                              关联层 (4张表)
+# ============================================================================
+
+class ShotCharacter(ProjectBase):
+    """
+    镜头-角色关联表
+    """
+    __tablename__ = 'project_shot_characters'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    shot_id = Column(Integer, ForeignKey('project_shots.id', ondelete='CASCADE'), nullable=False)
+    character_id = Column(Integer, ForeignKey('project_characters.id', ondelete='CASCADE'), nullable=False)
+    position_hint = Column(String(64), nullable=True, comment='left/center/right/background')
+    action = Column(Text, nullable=True, comment='角色动作')
+    expression = Column(String(64), nullable=True, comment='表情')
+    is_main_focus = Column(Boolean, default=False, comment='是否主焦点')
+    
+    # 关系
+    shot = relationship("Shot", back_populates="shot_characters")
+    character = relationship("Character", back_populates="shot_characters")
+    
+    # 唯一约束
+    __table_args__ = (
+        UniqueConstraint('shot_id', 'character_id', name='uq_shot_character'),
+    )
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "shot_id": self.shot_id,
+            "character_id": self.character_id,
+            "position_hint": self.position_hint,
+            "action": self.action,
+            "expression": self.expression,
+            "is_main_focus": self.is_main_focus,
+        }
+
+
+class ShotProp(ProjectBase):
+    """
+    镜头-道具关联表
+    """
+    __tablename__ = 'project_shot_props'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    shot_id = Column(Integer, ForeignKey('project_shots.id', ondelete='CASCADE'), nullable=False)
+    prop_id = Column(Integer, ForeignKey('project_props.id', ondelete='CASCADE'), nullable=False)
+    position_hint = Column(String(64), nullable=True, comment='位置提示')
+    state = Column(Text, nullable=True, comment='道具状态描述')
+    is_main_focus = Column(Boolean, default=False, comment='是否主焦点')
+    
+    # 关系
+    shot = relationship("Shot", back_populates="shot_props")
+    prop = relationship("Prop", back_populates="shot_props")
+    
+    # 唯一约束
+    __table_args__ = (
+        UniqueConstraint('shot_id', 'prop_id', name='uq_shot_prop'),
+    )
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "shot_id": self.shot_id,
+            "prop_id": self.prop_id,
+            "position_hint": self.position_hint,
+            "state": self.state,
+            "is_main_focus": self.is_main_focus,
+        }
+
+
+class SceneCharacter(ProjectBase):
+    """
+    场景-角色关联表
+    """
+    __tablename__ = 'project_scene_characters'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    scene_id = Column(Integer, ForeignKey('project_scenes.id', ondelete='CASCADE'), nullable=False)
+    character_id = Column(Integer, ForeignKey('project_characters.id', ondelete='CASCADE'), nullable=False)
+    role_in_scene = Column(Text, nullable=True, comment='角色在场景中的作用')
+    
+    # 关系
+    scene = relationship("Scene", back_populates="scene_characters")
+    character = relationship("Character", back_populates="scene_characters")
+    
+    # 唯一约束
+    __table_args__ = (
+        UniqueConstraint('scene_id', 'character_id', name='uq_scene_character'),
+    )
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "scene_id": self.scene_id,
+            "character_id": self.character_id,
+            "role_in_scene": self.role_in_scene,
+        }
+
+
+class CharacterRelation(ProjectBase):
+    """
+    角色关系表
+    """
+    __tablename__ = 'project_character_relations'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), nullable=False)
+    character_id_1 = Column(Integer, ForeignKey('project_characters.id', ondelete='CASCADE'), nullable=False)
+    character_id_2 = Column(Integer, ForeignKey('project_characters.id', ondelete='CASCADE'), nullable=False)
+    relation_type = Column(String(64), nullable=True, comment='family/friend/lover/rival/enemy')
+    relation_label = Column(String(128), nullable=True, comment='关系标签')
+    description = Column(Text, nullable=True, comment='关系描述')
+    is_bidirectional = Column(Boolean, default=True, comment='是否双向')
+    
+    # 关系
+    project = relationship("Project", back_populates="character_relations")
+    character_1 = relationship("Character", foreign_keys=[character_id_1])
+    character_2 = relationship("Character", foreign_keys=[character_id_2])
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "character_id_1": self.character_id_1,
+            "character_id_2": self.character_id_2,
+            "relation_type": self.relation_type,
+            "relation_label": self.relation_label,
+            "description": self.description,
+            "is_bidirectional": self.is_bidirectional,
+        }
+
+
+# ============================================================================
+#                              素材层 (1张表)
+# ============================================================================
+
+class ProjectAsset(ProjectBase):
+    """
+    统一素材表
+    
+    统一管理所有类型素材：图片、视频、音频。通过 owner_type + owner_id 关联到各实体。
+    """
+    __tablename__ = 'project_assets'
+    
+    id = Column(String(64), primary_key=True, default=generate_uuid)
+    project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), nullable=False)
+    owner_type = Column(String(32), nullable=False, comment='character/prop/scene/shot')
+    owner_id = Column(Integer, nullable=False, comment='所属实体ID')
+    asset_type = Column(String(20), nullable=False, comment='image/video/audio')
+    asset_category = Column(String(32), nullable=True, comment='portrait/full_body/keyframe/dialogue...')
+    view_type = Column(String(32), nullable=True, comment='视角类型 (front/side/back/aerial/...)')
+    file_path = Column(Text, nullable=True, comment='本地文件路径')
+    file_url = Column(Text, nullable=True, comment='远程URL')
+    file_format = Column(String(20), nullable=True, comment='png/jpg/mp4/mp3')
+    file_size = Column(Integer, nullable=True, comment='文件大小(bytes)')
+    thumbnail_path = Column(Text, nullable=True, comment='缩略图路径')
+    width = Column(Integer, nullable=True, comment='宽度')
+    height = Column(Integer, nullable=True, comment='高度')
+    duration_ms = Column(Integer, nullable=True, comment='时长(毫秒)')
+    generation_mode = Column(String(32), nullable=True, comment='txt2img/img2img/txt2video')
+    model_id = Column(String(128), ForeignKey('generation_models.model_id', ondelete='SET NULL'), nullable=True, comment='使用的模型')
+    prompt_used = Column(Text, nullable=True, comment='使用的提示词')
+    negative_prompt = Column(Text, nullable=True, comment='负向提示词')
+    generation_params_json = Column(Text, nullable=True, comment='生成参数 (JSON)')
+    generation_time_ms = Column(Integer, nullable=True, comment='生成耗时')
+    version = Column(Integer, default=1, comment='版本号')
+    is_current = Column(Boolean, default=True, comment='是否当前版本')
+    parent_id = Column(String(64), nullable=True, comment='父版本ID')
+    status = Column(String(20), default='pending', comment='pending/generating/completed/failed')
+    error_message = Column(Text, nullable=True, comment='错误信息')
+    metadata_json = Column(Text, nullable=True, comment='扩展元数据 (JSON)')
+    tags_json = Column(Text, nullable=True, comment='标签 (JSON)')
+    created_by = Column(String(100), nullable=True, comment='创建者')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关系
+    project = relationship("Project", back_populates="assets")
+    generation_model = relationship("GenerationModel")
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_project_assets_project', 'project_id'),
+        Index('idx_project_assets_owner', 'owner_type', 'owner_id'),
+        Index('idx_project_assets_type', 'asset_type', 'asset_category'),
+        Index('idx_project_assets_status', 'status'),
+        Index('idx_project_assets_current', 'is_current'),
+        Index('idx_project_assets_model', 'model_id'),
+    )
+    
+    @property
+    def generation_params(self) -> Optional[Dict]:
+        if self.generation_params_json:
+            try:
+                return json.loads(self.generation_params_json)
+            except:
+                return None
+        return None
+    
+    @generation_params.setter
+    def generation_params(self, value: Dict):
+        self.generation_params_json = json.dumps(value) if value else None
+    
+    @property
+    def extra_metadata(self) -> Optional[Dict]:
+        if self.metadata_json:
+            try:
+                return json.loads(self.metadata_json)
+            except:
+                return None
+        return None
+    
+    @extra_metadata.setter
+    def extra_metadata(self, value: Dict):
+        self.metadata_json = json.dumps(value) if value else None
+    
+    @property
+    def tags(self) -> List[str]:
+        if self.tags_json:
+            try:
+                return json.loads(self.tags_json)
+            except:
+                return []
+        return []
+    
+    @tags.setter
+    def tags(self, value: List[str]):
+        self.tags_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "owner_type": self.owner_type,
+            "owner_id": self.owner_id,
+            "asset_type": self.asset_type,
+            "asset_category": self.asset_category,
+            "view_type": self.view_type,
+            "file_path": self.file_path,
+            "file_url": self.file_url,
+            "file_format": self.file_format,
+            "file_size": self.file_size,
+            "thumbnail_path": self.thumbnail_path,
+            "width": self.width,
+            "height": self.height,
+            "duration_ms": self.duration_ms,
+            "generation_mode": self.generation_mode,
+            "model_id": self.model_id,
+            "prompt_used": self.prompt_used,
+            "negative_prompt": self.negative_prompt,
+            "generation_params": self.generation_params,
+            "generation_time_ms": self.generation_time_ms,
+            "version": self.version,
+            "is_current": self.is_current,
+            "parent_id": self.parent_id,
+            "status": self.status,
+            "error_message": self.error_message,
+            "metadata": self.extra_metadata,
+            "tags": self.tags,
+            "created_by": self.created_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+# ============================================================================
+#                              模型层 (1张表)
+# ============================================================================
+
+class GenerationModel(ProjectBase):
+    """
+    生成模型记录表
+    
+    记录所有可用的 AI 生成模型信息，供素材生成时选择和追溯。
+    """
+    __tablename__ = 'generation_models'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    model_id = Column(String(128), unique=True, nullable=False, comment='模型唯一标识 (如: flux-pro-v1.1)')
+    name = Column(String(128), nullable=False, comment='模型显示名称')
+    provider = Column(String(64), nullable=False, comment='服务商 (fal/replicate/comfyui/local)')
+    model_type = Column(String(32), nullable=False, comment='模型类型 (txt2img/img2img/txt2video/tts/...)')
+    version = Column(String(64), nullable=True, comment='模型版本号')
+    api_endpoint = Column(Text, nullable=True, comment='API 端点地址')
+    base_model = Column(String(128), nullable=True, comment='基础模型 (如: SDXL/SD1.5/Flux)')
+    capabilities_json = Column(Text, nullable=True, comment='能力描述 (JSON): {"max_resolution": 2048, "supports_lora": true}')
+    default_params_json = Column(Text, nullable=True, comment='默认参数 (JSON): {"steps": 30, "cfg_scale": 7.5}')
+    supported_aspect_ratios = Column(Text, nullable=True, comment='支持的宽高比 (JSON): ["1:1", "16:9", "9:16"]')
+    max_resolution = Column(Integer, nullable=True, comment='最大分辨率')
+    avg_generation_time_ms = Column(Integer, nullable=True, comment='平均生成时间(毫秒)')
+    cost_per_generation = Column(Numeric(10, 4), nullable=True, comment='每次生成成本(USD)')
+    quality_score = Column(Numeric(3, 2), nullable=True, comment='质量评分 (0-5)')
+    speed_score = Column(Numeric(3, 2), nullable=True, comment='速度评分 (0-5)')
+    is_available = Column(Boolean, default=True, comment='是否可用')
+    is_default = Column(Boolean, default=False, comment='是否为默认模型')
+    priority = Column(Integer, default=0, comment='优先级（越高越优先）')
+    usage_count = Column(Integer, default=0, comment='使用次数统计')
+    success_rate = Column(Numeric(5, 2), nullable=True, comment='成功率(%)')
+    last_used_at = Column(DateTime, nullable=True, comment='最后使用时间')
+    tags_json = Column(Text, nullable=True, comment='标签 (JSON): ["anime", "realistic", "fast"]')
+    notes = Column(Text, nullable=True, comment='备注说明')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_models_provider', 'provider'),
+        Index('idx_models_type', 'model_type'),
+        Index('idx_models_available', 'is_available', 'is_default'),
+    )
+    
+    @property
+    def capabilities(self) -> Optional[Dict]:
+        if self.capabilities_json:
+            try:
+                return json.loads(self.capabilities_json)
+            except:
+                return None
+        return None
+    
+    @capabilities.setter
+    def capabilities(self, value: Dict):
+        self.capabilities_json = json.dumps(value) if value else None
+    
+    @property
+    def default_params(self) -> Optional[Dict]:
+        if self.default_params_json:
+            try:
+                return json.loads(self.default_params_json)
+            except:
+                return None
+        return None
+    
+    @default_params.setter
+    def default_params(self, value: Dict):
+        self.default_params_json = json.dumps(value) if value else None
+    
+    @property
+    def aspect_ratios(self) -> List[str]:
+        if self.supported_aspect_ratios:
+            try:
+                return json.loads(self.supported_aspect_ratios)
+            except:
+                return []
+        return []
+    
+    @aspect_ratios.setter
+    def aspect_ratios(self, value: List[str]):
+        self.supported_aspect_ratios = json.dumps(value) if value else None
+    
+    @property
+    def tags(self) -> List[str]:
+        if self.tags_json:
+            try:
+                return json.loads(self.tags_json)
+            except:
+                return []
+        return []
+    
+    @tags.setter
+    def tags(self, value: List[str]):
+        self.tags_json = json.dumps(value) if value else None
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "model_id": self.model_id,
+            "name": self.name,
+            "provider": self.provider,
+            "model_type": self.model_type,
+            "version": self.version,
+            "api_endpoint": self.api_endpoint,
+            "base_model": self.base_model,
+            "capabilities": self.capabilities,
+            "default_params": self.default_params,
+            "supported_aspect_ratios": self.aspect_ratios,
+            "max_resolution": self.max_resolution,
+            "avg_generation_time_ms": self.avg_generation_time_ms,
+            "cost_per_generation": float(self.cost_per_generation) if self.cost_per_generation else None,
+            "quality_score": float(self.quality_score) if self.quality_score else None,
+            "speed_score": float(self.speed_score) if self.speed_score else None,
+            "is_available": self.is_available,
+            "is_default": self.is_default,
+            "priority": self.priority,
+            "usage_count": self.usage_count,
+            "success_rate": float(self.success_rate) if self.success_rate else None,
+            "last_used_at": self.last_used_at.isoformat() if self.last_used_at else None,
+            "tags": self.tags,
+            "notes": self.notes,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+# ============================================================================
+#                              数据库管理器
+# ============================================================================
+
+class ProjectDatabase:
+    """
+    项目数据库管理器
+    
+    用于管理 SQLite 数据库连接和操作
+    """
+    
+    DEFAULT_DB_PATH = Path(__file__).parent.parent.parent / "data" / "project.db"
+    
+    def __init__(self, db_path: Optional[str] = None):
+        """
+        初始化数据库管理器
+        
+        Args:
+            db_path: 数据库文件路径，默认为 data/project.db
+        """
+        self.db_path = Path(db_path) if db_path else self.DEFAULT_DB_PATH
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        
+        # 创建数据库引擎
+        self.engine = create_engine(
+            f"sqlite:///{self.db_path}",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+            echo=False  # 设为 True 可以看到 SQL 语句
+        )
+        
+        # 启用外键约束
+        @event.listens_for(self.engine, "connect")
+        def set_sqlite_pragma(dbapi_connection, connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+        
+        # 创建所有表
+        ProjectBase.metadata.create_all(self.engine)
+        
+        # 创建会话工厂
+        self.SessionLocal = sessionmaker(bind=self.engine, autoflush=False, autocommit=False)
+    
+    def get_session(self) -> Session:
+        """获取数据库会话"""
+        return self.SessionLocal()
+    
+    def close(self):
+        """关闭数据库连接"""
+        self.engine.dispose()
+    
+    def init_default_models(self):
+        """初始化默认的生成模型"""
+        session = self.get_session()
+        try:
+            # 检查是否已有模型
+            existing = session.query(GenerationModel).first()
+            if existing:
+                return
+            
+            # 添加默认模型
+            default_models = [
+                GenerationModel(
+                    model_id='fal-ai/flux-pro/v1.1',
+                    name='Flux Pro 1.1',
+                    provider='fal',
+                    model_type='txt2img',
+                    base_model='Flux',
+                    is_default=True,
+                    is_available=True,
+                ),
+                GenerationModel(
+                    model_id='fal-ai/flux/dev',
+                    name='Flux Dev',
+                    provider='fal',
+                    model_type='txt2img',
+                    base_model='Flux',
+                    is_available=True,
+                ),
+                GenerationModel(
+                    model_id='fal-ai/kling-video/v1.6/pro',
+                    name='Kling 1.6 Pro',
+                    provider='fal',
+                    model_type='txt2video',
+                    base_model='Kling',
+                    is_default=True,
+                    is_available=True,
+                ),
+                GenerationModel(
+                    model_id='fal-ai/f5-tts',
+                    name='F5 TTS',
+                    provider='fal',
+                    model_type='tts',
+                    base_model='F5',
+                    is_default=True,
+                    is_available=True,
+                ),
+            ]
+            
+            for model in default_models:
+                session.add(model)
+            
+            session.commit()
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+    
+    def init_default_style_templates(self):
+        """初始化默认的风格模版"""
+        session = self.get_session()
+        try:
+            # 检查是否已有模版
+            existing = session.query(StyleTemplate).first()
+            if existing:
+                return
+            
+            # 添加默认模版
+            default_templates = [
+                StyleTemplate(
+                    name='新海诚风',
+                    category='anime',
+                    description='日本动画导演新海诚的标志性画风，以细腻光影和唯美场景著称',
+                    style_prompt='makoto shinkai style, dramatic lighting, lens flare, detailed clouds, vibrant colors, anime style',
+                    negative_prompt='low quality, blurry, distorted',
+                    is_builtin=True,
+                ),
+                StyleTemplate(
+                    name='吉卜力风',
+                    category='anime',
+                    description='宫崎骏吉卜力工作室风格，温暖治愈的手绘画风',
+                    style_prompt='studio ghibli style, soft colors, hand-drawn, warm atmosphere, detailed background, anime style',
+                    negative_prompt='low quality, blurry, 3d, realistic',
+                    is_builtin=True,
+                ),
+                StyleTemplate(
+                    name='赛博朋克',
+                    category='realistic',
+                    description='未来科幻赛博朋克风格，霓虹灯光和高科技城市',
+                    style_prompt='cyberpunk style, neon lights, futuristic city, dark atmosphere, high tech, low life',
+                    negative_prompt='low quality, blurry, cartoon, anime',
+                    is_builtin=True,
+                ),
+                StyleTemplate(
+                    name='国风水墨',
+                    category='watercolor',
+                    description='中国传统水墨画风格，意境悠远',
+                    style_prompt='chinese ink painting style, traditional, brush strokes, elegant, misty atmosphere',
+                    negative_prompt='low quality, western style, modern',
+                    is_builtin=True,
+                ),
+            ]
+            
+            for template in default_templates:
+                session.add(template)
+            
+            session.commit()
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
+
+
+# 全局数据库实例
+_project_db_instance: Optional[ProjectDatabase] = None
+
+
+def get_project_database() -> ProjectDatabase:
+    """获取全局项目数据库实例"""
+    global _project_db_instance
+    if _project_db_instance is None:
+        _project_db_instance = ProjectDatabase()
+        # 初始化默认数据
+        _project_db_instance.init_default_models()
+        _project_db_instance.init_default_style_templates()
+    return _project_db_instance
+
+
+def get_project_db_session() -> Session:
+    """获取项目数据库会话（用于 FastAPI 依赖注入）"""
+    db = get_project_database()
+    session = db.get_session()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+# ============================================================================
+#                              导出
+# ============================================================================
+
+__all__ = [
+    # Base
+    'ProjectBase',
+    
+    # 公共库
+    'StyleTemplate',
+    'PublicCharacter',
+    'PublicProp',
+    'PublicScene',
+    
+    # 项目层
+    'Project',
+    'ProjectMeta',
+    'StyleAnchor',
+    
+    # 实体层
+    'Character',
+    'Prop',
+    'Scene',
+    'Shot',
+    
+    # 关联层
+    'ShotCharacter',
+    'ShotProp',
+    'SceneCharacter',
+    'CharacterRelation',
+    
+    # 素材层
+    'ProjectAsset',
+    
+    # 模型层
+    'GenerationModel',
+    
+    # 数据库管理
+    'ProjectDatabase',
+    'get_project_database',
+    'get_project_db_session',
+    
+    # 工具函数
+    'generate_uuid',
+]
+

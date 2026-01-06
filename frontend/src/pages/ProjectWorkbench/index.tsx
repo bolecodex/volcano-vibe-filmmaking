@@ -19,13 +19,17 @@ import {
   Users,
   MapPin,
   Film,
+  Package,
   Check,
   AlertCircle,
   Bot,
+  RotateCcw,
+  X,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
-  ExecutionRecordDetail,
   NovelAnalysisResult,
   CharacterWithImages,
   SceneWithImages,
@@ -38,11 +42,12 @@ import StyleTab from './components/tabs/StyleTab';
 import CharactersTab from './components/tabs/CharactersTab';
 import ScenesTab from './components/tabs/ScenesTab';
 import StoryboardTab from './components/tabs/StoryboardTab';
+import PropsTab from './components/tabs/PropsTab';
 
 // ========== 类型定义 ==========
 
 // Tab 类型
-type TabType = 'style' | 'characters' | 'scenes' | 'storyboard';
+type TabType = 'style' | 'characters' | 'props' | 'scenes' | 'storyboard';
 
 // Tab 状态
 type TabStatus = 'pending' | 'running' | 'completed' | 'error';
@@ -88,6 +93,7 @@ interface StyleData {
 const TAB_CONFIG: TabConfig[] = [
   { id: 'style', label: '美术风格', icon: <Palette size={16} />, phase: 'phase1' },
   { id: 'characters', label: '角色列表', icon: <Users size={16} />, phase: 'phase2' },
+  { id: 'props', label: '道具列表', icon: <Package size={16} />, phase: 'phase2' },
   { id: 'scenes', label: '场景列表', icon: <MapPin size={16} />, phase: 'phase2' },
   { id: 'storyboard', label: '分镜头列表', icon: <Film size={16} />, phase: 'phase4' },
 ];
@@ -120,6 +126,7 @@ export default function ProjectWorkbenchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const taskIdFromUrl = searchParams.get('taskId');
   const tabFromUrl = searchParams.get('tab') as TabType | null;
+  const autoAnalyze = searchParams.get('autoAnalyze') === 'true';
 
   // ========== 基础状态 ==========
   const [isLoading, setIsLoading] = useState(true);
@@ -135,7 +142,7 @@ export default function ProjectWorkbenchPage() {
 
   // ========== Tab 状态 ==========
   // 从 URL 参数初始化 tab，如果无效则默认为 'style'
-  const validTabs: TabType[] = ['style', 'characters', 'scenes', 'storyboard'];
+  const validTabs: TabType[] = ['style', 'characters', 'props', 'scenes', 'storyboard'];
   const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'style';
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
 
@@ -151,6 +158,7 @@ export default function ProjectWorkbenchPage() {
   const [tabStatus, setTabStatus] = useState<Record<TabType, TabStatus>>({
     style: 'pending',
     characters: 'pending',
+    props: 'pending',
     scenes: 'pending',
     storyboard: 'pending',
   });
@@ -174,7 +182,10 @@ export default function ProjectWorkbenchPage() {
 
   // ========== Refs ==========
   const eventSourceRef = useRef<EventSource | null>(null);
+  const analysisAbortRef = useRef<AbortController | null>(null);
   const lastLoadedIdRef = useRef<string | null>(null);
+  const hasStartedAnalysis = useRef(false);
+  const tokenBufferRef = useRef<string>('');  // 用于累积 token 输出
 
   // ========== 添加日志 ==========
   const addLog = useCallback((message: string, level: string = 'info') => {
@@ -201,25 +212,77 @@ export default function ProjectWorkbenchPage() {
   // ========== 加载实体数据 ==========
   const loadEntities = useCallback(async (id: string) => {
     try {
-      const [entitiesResponse, storyboardResponse] = await Promise.all([
-        api.getEntitiesList(id),
-        api.getStoryboardList(id).catch(() => ({ success: false, data: { scenes: [] } })),
+      // 使用新的项目资源 API
+      const [charactersResponse, scenesResponse, storyboardResponse] = await Promise.all([
+        api.getProjectCharacters(id).catch(() => ({ success: false, data: [], total: 0 })),
+        api.getProjectScenes(id).catch(() => ({ success: false, data: [], total: 0 })),
+        api.getProjectStoryboard(id).catch(() => ({ success: false, data: { scenes: [] } })),
       ]);
 
-      if (entitiesResponse.success && entitiesResponse.data) {
-        setCharacters(entitiesResponse.data.characters || []);
-        setScenes(entitiesResponse.data.scenes || []);
+      // 处理角色数据 - API 返回 data 字段而不是 characters
+      if (charactersResponse.success && charactersResponse.data) {
+        // 转换为 CharacterWithImages 格式
+        const characterData = charactersResponse.data.map((c: any) => ({
+          id: c.id,
+          elementCtx: {
+            name: c.name,
+            gender: c.gender,
+            ageGroup: c.age,
+            prompt: c.prompt,
+          },
+          name: c.name,
+          gender: c.gender,
+          age_group: c.age,
+          prompt: c.prompt,
+          front_image_path: c.front_image_path,
+          front_image_url: c.front_image_url,
+          images: c.front_image_path || c.front_image_url ? [{
+            id: 1,
+            path: c.front_image_path || '',
+            url: c.front_image_url || '',
+            is_current: true,
+            created_at: c.created_at,
+          }] : [],
+        }));
+        setCharacters(characterData);
         
-        // 更新 Tab 状态
-        if (entitiesResponse.data.characters?.length > 0) {
+        if (characterData.length > 0) {
           updateTabStatus('characters', 'completed');
         }
-        if (entitiesResponse.data.scenes?.length > 0) {
+      }
+
+      // 处理场景数据 - API 返回 data 字段而不是 scenes
+      if (scenesResponse.success && scenesResponse.data) {
+        // 转换为 SceneWithImages 格式
+        const sceneData = scenesResponse.data.map((s: any) => ({
+          id: s.id,
+          elementCtx: {
+            name: s.name,
+            style: s.atmosphere,
+            prompt: s.prompt,
+          },
+          name: s.name,
+          style: s.atmosphere,
+          prompt: s.prompt,
+          image_path: s.image_path,
+          image_url: s.image_url,
+          images: s.image_path || s.image_url ? [{
+            id: 1,
+            path: s.image_path || '',
+            url: s.image_url || '',
+            is_current: true,
+            created_at: s.created_at,
+          }] : [],
+        }));
+        setScenes(sceneData);
+        
+        if (sceneData.length > 0) {
           updateTabStatus('scenes', 'completed');
         }
       }
 
-      if (storyboardResponse.success && storyboardResponse.data) {
+      // 处理分镜头数据
+      if (storyboardResponse.success && storyboardResponse.data?.scenes) {
         setStoryboardScenes(storyboardResponse.data.scenes || []);
         if (storyboardResponse.data.scenes?.length > 0) {
           updateTabStatus('storyboard', 'completed');
@@ -230,66 +293,178 @@ export default function ProjectWorkbenchPage() {
     }
   }, [updateTabStatus]);
 
-  // ========== 从检查点构建数据 ==========
-  const buildDataFromCheckpoint = useCallback((checkpointData: ExecutionRecordDetail) => {
-    const phaseResults = checkpointData.phase_results as Record<string, any> || {};
+  // ========== 启动流式分析 ==========
+  const startNovelAnalysis = useCallback((pid: string) => {
+    // 不再自动取消之前的请求，因为 StrictMode 会导致问题
+    // 如果需要取消，应该由用户明确触发
+    console.log('[ANALYSIS] Starting novel analysis for project:', pid);
+    setIsLiveMode(true);
+    setProgress(0);
+    setIsCompleted(false);
+    clearLogs();
+    updateTabStatus('style', 'running');
+    addLog('🚀 开始分析小说...', 'info');
 
-    // Phase 1: 风格和梗概 - 兼容两种数据结构
-    // 结构1: phase_results.phase1.phase1_highlight
-    // 结构2: phase_results.phase1_highlight (直接在 phase_results 下)
-    const phase1 = phaseResults.phase1 || {};
-    const highlightData = phase1.phase1_highlight || phaseResults.phase1_highlight || {};
-    const styleDataFromCheckpoint = phase1.phase1_style || phaseResults.phase1_style || {};
+    // 注意：不要在这里移除 autoAnalyze 参数，否则会触发 useEffect 重新执行并取消请求
+    // autoAnalyze 参数会在分析完成后的 onComplete 回调中移除
 
-    // 尝试从多个位置获取 synopsis
-    const synopsis = highlightData.analysis?.synopsis 
-      || highlightData.synopsis 
-      || phaseResults.synopsis
-      || (checkpointData as any).synopsis;
-    
-    const styleResult = styleDataFromCheckpoint.result 
-      || styleDataFromCheckpoint.style_prompt 
-      || styleDataFromCheckpoint
-      || {};
+    analysisAbortRef.current = api.runNovelAnalysisStream(pid, true, {
+      onPhaseStart: (phase, message) => {
+        console.log('[PHASE_START]', phase, message);
+        // 清空 token buffer，为新阶段做准备
+        tokenBufferRef.current = '';
+        addLog(`开始阶段: ${phase} - ${message}`, 'info');
+        setCurrentPhase(phase);
 
-    // 尝试从多个位置获取标题
-    const title = (checkpointData as any).story_title 
-      || synopsis?.title 
-      || highlightData.title
-      || (checkpointData as any).title;
+        if (phase === 'phase1') {
+          handleTabChange('style');
+          updateTabStatus('style', 'running');
+        } else if (phase === 'phase2') {
+          updateTabStatus('style', 'completed');
+          handleTabChange('characters');
+          updateTabStatus('characters', 'running');
+        } else if (phase === 'phase3') {
+          updateTabStatus('characters', 'completed');
+          handleTabChange('scenes');
+          updateTabStatus('scenes', 'running');
+        } else if (phase === 'phase4') {
+          updateTabStatus('scenes', 'completed');
+          handleTabChange('storyboard');
+          updateTabStatus('storyboard', 'running');
+        }
+      },
 
-    if (title) {
-      setStoryTitle(title);
-    }
+      onProgress: (phase, message, prog) => {
+        setProgress(prog);
+        setCurrentPhase(phase);
+        addLog(`[${phase}] ${message} (${prog}%)`, 'info');
+      },
 
-    if (synopsis || styleResult.base_style) {
-      setStyleData({
-        synopsis,
-        style: styleResult,
-      });
-      updateTabStatus('style', 'completed');
-    }
+      onLog: (message) => {
+        addLog(message, 'info');
 
-    // Phase 2: 实体 - 兼容两种数据结构
-    const phase2 = phaseResults.phase2 || {};
-    const entityData = phase2.phase2_entity || phaseResults.phase2_entity || phaseResults.phase2_entities || {};
-    const chars = entityData.characters || entityData.characters_json?.data || [];
-    const scns = entityData.scenes || entityData.scenes_json?.data || [];
+        // 解析日志中的标题
+        if (message.includes('项目名称:') || message.includes('识别到项目名称:')) {
+          const match = message.match(/项目名称[:：]\s*(.+)/);
+          if (match) {
+            setStoryTitle(match[1].trim());
+          }
+        }
+      },
 
-    if (chars.length > 0) {
-      updateTabStatus('characters', 'completed');
-    }
-    if (scns.length > 0) {
-      updateTabStatus('scenes', 'completed');
-    }
+      onPhaseComplete: (phase, result) => {
+        console.log('[PHASE_COMPLETE]', phase, result);
 
-    // Phase 4: 分镜
-    const phase4 = phaseResults.phase4 || {};
-    const storyboardData = phase4.phase4_storyboard || {};
-    if (storyboardData.success && storyboardData.storyboard) {
-      updateTabStatus('storyboard', 'completed');
-    }
-  }, [updateTabStatus]);
+        if (phase === 'summary') {
+          // 处理概要结果
+          const project = result.project || {};
+          const meta = result.meta || {};
+          if (project.name) {
+            setStoryTitle(project.name);
+          }
+          setStyleData((prev) => ({
+            ...prev,
+            synopsis: {
+              title: project.name,
+              summary: project.description,
+              genre: meta.genre,
+              themes: meta.themes,
+            },
+          }));
+          updateTabStatus('style', 'completed');
+        }
+
+        if (phase === 'entities') {
+          updateTabStatus('characters', 'completed');
+          updateTabStatus('props', 'completed');
+          updateTabStatus('scenes', 'completed');
+        }
+
+        if (phase === 'scenes') {
+          updateTabStatus('storyboard', 'completed');
+        }
+      },
+
+      onRefresh: (scope, message) => {
+        console.log('[REFRESH]', scope, message);
+        addLog(`📝 ${message}`, 'info');
+
+        // 根据 scope 刷新数据
+        if (scope === 'entities' && pid) {
+          loadEntities(pid);
+        }
+        if (scope === 'scenes' && pid) {
+          loadEntities(pid);
+        }
+      },
+
+      onToken: (token) => {
+        // 累积 token 到 buffer
+        tokenBufferRef.current += token;
+        
+        // 更新日志 - 追加或更新最后一条 token 日志
+        setLogs((prev) => {
+          const lastLog = prev[prev.length - 1];
+          
+          // 如果最后一条是 token 类型，直接更新它
+          if (lastLog && lastLog.level === 'token') {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              ...lastLog,
+              message: tokenBufferRef.current,
+            };
+            return updated;
+          }
+          
+          // 否则创建新的 token 日志
+          return [...prev, {
+            id: `token-${logIdCounter.current++}`,
+            message: tokenBufferRef.current,
+            level: 'token',
+            timestamp: new Date(),
+          }];
+        });
+      },
+
+      onComplete: (result) => {
+        console.log('[COMPLETE]', result);
+
+        setIsLiveMode(false);
+        setIsCompleted(true);
+        setProgress(100);
+
+        // 更新所有 Tab 状态
+        updateTabStatus('style', 'completed');
+        updateTabStatus('characters', 'completed');
+        updateTabStatus('props', 'completed');
+        updateTabStatus('scenes', 'completed');
+        updateTabStatus('storyboard', 'completed');
+
+        // 加载最终数据
+        if (pid) {
+          setAnalysisId(pid);
+          loadEntities(pid);
+          lastLoadedIdRef.current = pid;
+        }
+
+        // 移除 URL 中的 autoAnalyze 参数（分析完成后才移除，避免触发 effect 取消请求）
+        setSearchParams((prev) => {
+          const newParams = new URLSearchParams(prev);
+          newParams.delete('autoAnalyze');
+          return newParams;
+        }, { replace: true });
+
+        addLog('✅ 分析完成!', 'success');
+      },
+
+      onError: (err) => {
+        console.error('[ERROR]', err);
+        setError(err);
+        setIsLiveMode(false);
+        addLog(`❌ 错误: ${err}`, 'error');
+      },
+    });
+  }, [addLog, clearLogs, handleTabChange, loadEntities, setSearchParams, updateTabStatus]);
 
   // ========== 订阅任务进度 ==========
   const subscribeToTask = useCallback((taskId: string) => {
@@ -417,6 +592,7 @@ export default function ProjectWorkbenchPage() {
         // 更新所有 Tab 状态
         updateTabStatus('style', 'completed');
         updateTabStatus('characters', 'completed');
+        updateTabStatus('props', 'completed');
         updateTabStatus('scenes', 'completed');
         updateTabStatus('storyboard', 'completed');
 
@@ -448,9 +624,31 @@ export default function ProjectWorkbenchPage() {
     eventSourceRef.current = eventSource;
   }, [addLog, loadEntities, navigate, projectId, updateTabStatus]);
 
-  // ========== 初始化 ==========
+  // ========== 自动分析（单独 effect，避免 cleanup 取消请求）==========
+  useEffect(() => {
+    // 只在组件首次挂载且有 autoAnalyze 参数时触发
+    if (autoAnalyze && projectId && !hasStartedAnalysis.current) {
+      console.log('[INIT] Auto analyze mode for project:', projectId);
+      hasStartedAnalysis.current = true;
+      setAnalysisId(projectId);
+      setIsLoading(false);
+      
+      // 直接启动分析（不使用定时器，避免被 cleanup 取消）
+      startNovelAnalysis(projectId);
+    }
+    // 注意：这里故意不在 cleanup 中取消分析请求
+    // 分析请求应该在组件卸载时由下面的 effect 处理
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, autoAnalyze]);
+
+  // ========== 初始化（加载数据）==========
   useEffect(() => {
     const initialize = async () => {
+      // 如果正在自动分析中，不需要加载数据
+      if (hasStartedAnalysis.current && autoAnalyze) {
+        return;
+      }
+
       // 避免重复加载
       if (projectId && lastLoadedIdRef.current === projectId) {
         return;
@@ -468,45 +666,24 @@ export default function ProjectWorkbenchPage() {
           return;
         }
 
-        // 如果有 projectId，加载检查点详情
+        // 如果有 projectId，加载项目信息
         if (projectId) {
-          console.log('[INIT] Loading checkpoint:', projectId);
-          const response = await api.getCheckpointDetail(projectId);
-
-          if (response.success && response.data) {
-            const checkpointData = response.data;
-            setAnalysisId(projectId);
-
-            // 构建数据
-            buildDataFromCheckpoint(checkpointData);
-
-            // 检查是否正在运行
-            const isRunning =
-              checkpointData.current_phase &&
-              checkpointData.current_phase !== 'completed' &&
-              checkpointData.current_phase !== 'failed';
-
-            if (isRunning) {
-              // 尝试获取运行中的任务
-              try {
-                const runningTask = await api.getRunningTask('novel_analysis');
-                if (runningTask.success && runningTask.task_id) {
-                  setIsLoading(false);
-                  subscribeToTask(runningTask.task_id);
-                  return;
-                }
-              } catch (e) {
-                console.log('[INIT] No running task found');
-              }
+          console.log('[INIT] Loading project:', projectId);
+          
+          // 尝试获取项目信息
+          try {
+            const projectResponse = await api.selectProject(projectId);
+            if (projectResponse.success) {
+              setAnalysisId(projectId);
             }
-
-            // 任务已完成，加载实体数据
-            setIsCompleted(checkpointData.is_completed);
-            await loadEntities(projectId);
-            lastLoadedIdRef.current = projectId;
-          } else {
-            setError(response.message || '加载失败');
+          } catch (e) {
+            console.log('[INIT] Project select failed');
           }
+
+          // 加载实体数据
+          setAnalysisId(projectId);
+          await loadEntities(projectId);
+          lastLoadedIdRef.current = projectId;
         }
       } catch (err) {
         console.error('[INIT] Error:', err);
@@ -523,7 +700,22 @@ export default function ProjectWorkbenchPage() {
         eventSourceRef.current.close();
       }
     };
-  }, [projectId, taskIdFromUrl, buildDataFromCheckpoint, subscribeToTask, loadEntities]);
+  }, [projectId, taskIdFromUrl, autoAnalyze, subscribeToTask, loadEntities]);
+
+  // ========== 组件卸载时取消分析请求 ==========
+  // 注意：在开发模式下 React StrictMode 会双重挂载组件
+  // 为避免请求被意外取消，我们延迟 abort 操作
+  useEffect(() => {
+    return () => {
+      // 延迟取消请求，避免 StrictMode 的双重挂载问题
+      const abortRef = analysisAbortRef.current;
+      setTimeout(() => {
+        if (abortRef) {
+          abortRef.abort();
+        }
+      }, 200);
+    };
+  }, []);
 
   // ========== 刷新数据 ==========
   const handleRefresh = useCallback(async () => {
@@ -719,6 +911,7 @@ export default function ProjectWorkbenchPage() {
               <StyleTab
                 styleData={styleData}
                 isLoading={tabStatus.style === 'running'}
+                projectId={projectId}
               />
             </motion.div>
           )}
@@ -737,6 +930,23 @@ export default function ProjectWorkbenchPage() {
                 characters={characters}
                 setCharacters={setCharacters}
                 isLoading={tabStatus.characters === 'running'}
+                onRefresh={handleRefresh}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'props' && (
+            <motion.div
+              key="props"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              transition={{ duration: 0.2 }}
+              className="h-full"
+            >
+              <PropsTab
+                analysisId={analysisId}
+                isLoading={tabStatus.props === 'running'}
                 onRefresh={handleRefresh}
               />
             </motion.div>
@@ -1160,6 +1370,50 @@ function NovelProjectChatPanel({
       className={`${panelStyle} bg-[#0a0a0c] border-l border-white/[0.04] 
                  flex flex-col overflow-hidden`}
     >
+      {/* 头部工具栏 */}
+      <div className="flex-shrink-0 flex items-center justify-between px-4 py-3 border-b border-white/[0.04] bg-white/[0.01]">
+        <div className="flex items-center gap-2">
+          <Bot size={18} className="text-violet-400" />
+          <span className="text-sm font-medium text-white/80">项目助手</span>
+        </div>
+        <div className="flex items-center gap-1">
+          {/* 新建会话按钮 */}
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={startNewSession}
+            disabled={isLoading || !sessionId}
+            title="新建会话"
+            className="p-1.5 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
+                     transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <RotateCcw size={16} />
+          </motion.button>
+          {/* 最大化/最小化按钮 */}
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={onMaximize}
+            title={isMaximized ? '还原' : '最大化'}
+            className="p-1.5 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
+                     transition-all cursor-pointer"
+          >
+            {isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </motion.button>
+          {/* 关闭按钮 */}
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={onClose}
+            title="关闭"
+            className="p-1.5 rounded-lg text-white/40 hover:text-red-400 hover:bg-red-500/10
+                     transition-all cursor-pointer"
+          >
+            <X size={16} />
+          </motion.button>
+        </div>
+      </div>
+
       {/* 消息区域 */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3 storyboard-scrollbar">
         {isCreatingSession ? (

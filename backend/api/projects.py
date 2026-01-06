@@ -1,303 +1,1625 @@
+# -*- coding: utf-8 -*-
 """
-项目管理 API
-"""
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Query, Path as PathParam
-from typing import Optional
-from pathlib import Path
+📁 项目管理 API
 
-from ..models.schemas import (
-    ProjectOpen,
-    ProjectStatus,
-    ProjectInfo,
-    ProjectResponse,
-    RecentProjectsResponse,
-    UploadResponse,
+基于 db_tools.project_tools 提供 RESTful API 接口
+"""
+import json
+from typing import Optional, List, Any
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from backend.db_tools.project_tools import (
+    create_project as db_create_project,
+    get_project_info as db_get_project_info,
+    update_project as db_update_project,
+    delete_project as db_delete_project,
+    list_projects as db_list_projects,
+    get_project_stats as db_get_project_stats,
+    update_project_meta as db_update_project_meta,
 )
-from ..services.project_service import get_project_service
+from backend.db_tools.base_tools import (
+    set_project_context,
+    get_db_session,
+    resolve_project_id,
+    Project,
+    ProjectMeta,
+    StyleAnchor,
+    StyleTemplate,
+    Character,
+    Prop,
+    Scene,
+    Shot,
+)
 
 router = APIRouter()
 
 
-def _verify_current_project(project_path: str) -> Path:
+# ============ Pydantic 模型 ============
+
+class CreateProjectRequest(BaseModel):
+    """创建项目请求"""
+    name: str = Field(..., description="项目名称", min_length=1, max_length=128)
+    description: str = Field("", description="项目描述/概要")
+    source_type: str = Field("original", description="来源类型: novel/original/import")
+    source_file: str = Field("", description="源文件路径（仅 novel/import 类型需要）")
+    source_content: str = Field("", description="原始内容（小说文本等）")
+
+
+class UpdateProjectRequest(BaseModel):
+    """更新项目请求"""
+    name: Optional[str] = Field(None, description="新名称", max_length=128)
+    description: Optional[str] = Field(None, description="新描述")
+    status: Optional[str] = Field(None, description="新状态: draft/active/completed/archived")
+    cover_image_url: Optional[str] = Field(None, description="封面图 URL")
+    cover_image_path: Optional[str] = Field(None, description="封面图本地路径")
+
+
+class UpdateProjectMetaRequest(BaseModel):
+    """更新项目元数据请求"""
+    genre: Optional[str] = Field(None, description="题材类型（如：玄幻/武侠/都市/科幻）")
+    target_audience: Optional[str] = Field(None, description="目标受众")
+    tone: Optional[str] = Field(None, description="基调（如：热血/轻松/黑暗/治愈）")
+    era: Optional[str] = Field(None, description="时代背景")
+    world_setting: Optional[str] = Field(None, description="世界观设定")
+    synopsis: Optional[str] = Field(None, description="故事概要")
+    themes: Optional[str] = Field(None, description="主题标签（逗号分隔）")
+    default_aspect_ratio: Optional[str] = Field(None, description="默认画面比例: 16:9/9:16/1:1/4:3/3:4")
+
+
+class ProjectResponse(BaseModel):
+    """项目响应"""
+    success: bool
+    message: str
+    project_id: Optional[str] = None
+    db_id: Optional[int] = None
+    data: Optional[str] = None
+
+
+class ApiResponse(BaseModel):
+    """通用 API 响应"""
+    success: bool
+    message: str
+    data: Optional[str] = None
+
+
+class ProjectItem(BaseModel):
+    """项目列表项"""
+    project_id: str
+    name: str
+    description: Optional[str] = None
+    source_type: str
+    source_file: Optional[str] = None
+    status: str
+    cover_image_url: Optional[str] = None
+    cover_image_path: Optional[str] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+    # 统计信息
+    character_count: int = 0
+    scene_count: int = 0
+    shot_count: int = 0
+    # 元数据
+    genre: Optional[str] = None
+    synopsis: Optional[str] = None
+
+
+class ProjectListResponse(BaseModel):
+    """项目列表响应"""
+    success: bool
+    message: str
+    total: int
+    data: List[ProjectItem]
+
+
+# ============ API 路由 ============
+
+@router.post("", response_model=ProjectResponse, summary="创建项目")
+async def create_project(request: CreateProjectRequest):
     """
-    验证项目路径是否是当前打开的项目（项目隔离）
+    创建新项目
     
-    Args:
-        project_path: 项目路径
-        
-    Returns:
-        解析后的项目路径
-        
-    Raises:
-        HTTPException: 如果不是当前打开的项目
+    - **name**: 项目名称（必填）
+    - **description**: 项目描述
+    - **source_type**: 来源类型 (novel/original/import)
+    - **source_file**: 源文件路径
+    
+    创建成功后会自动设置为当前项目上下文。
     """
-    from urllib.parse import unquote
-    from pathlib import Path
-    
-    decoded_path = Path(unquote(project_path)).resolve()
-    service = get_project_service()
-    current_project = service.get_current_project()
-    
-    if current_project is None:
-        raise HTTPException(
-            status_code=400,
-            detail="没有打开的项目，请先打开项目"
-        )
-    
-    current_path = Path(current_project["project_path"]).resolve()
-    if decoded_path != current_path:
-        raise HTTPException(
-            status_code=403,
-            detail=f"项目隔离：只能操作当前打开的项目 ({current_path})，不能操作其他项目 ({decoded_path})"
-        )
-    
-    return decoded_path
-
-
-@router.get("/check", response_model=ProjectStatus, summary="检查项目状态")
-async def check_project_status(
-    path: str = Query(..., description="项目文件夹路径")
-):
-    """
-    检查指定路径是否为有效的项目文件夹
-    
-    - **path**: 要检查的文件夹路径
-    
-    返回项目状态信息，包括是否存在、是否有配置文件等
-    """
-    service = get_project_service()
-    status = service.check_project_status(path)
-    return ProjectStatus(**status)
-
-
-@router.post("/open", response_model=ProjectResponse, summary="打开项目")
-async def open_project(data: ProjectOpen):
-    """
-    打开项目文件夹（支持自动切换项目）
-    
-    - **path**: 项目文件夹路径
-    
-    行为：
-    - 如果已有其他项目打开，自动关闭当前项目并打开新项目
-    - 检查目录是否存在
-    - 如果目录已有 manifest.json → 加载已有项目
-    - 如果目录为空或没有 manifest.json → 返回目录状态
-    - 将目录设置为当前工作目录
-    
-    返回项目信息和目录状态
-    """
-    service = get_project_service()
-    result = service.open_project_directory(path=data.path)
-    
-    if not result["success"]:
-        raise HTTPException(status_code=400, detail=result["message"])
-    
-    return ProjectResponse(
-        success=True,
-        message=result["message"],
-        project=ProjectInfo(**result["project"]) if result.get("project") else None,
-        project_path=result.get("project_path")
-    )
-
-
-@router.post("/close", response_model=ProjectResponse, summary="关闭当前项目")
-async def close_project():
-    """
-    关闭当前打开的项目
-    
-    关闭后可以打开其他项目
-    """
-    service = get_project_service()
-    result = service.close_project()
-    
-    if not result["success"]:
-        raise HTTPException(status_code=400, detail=result["message"])
-    
-    return ProjectResponse(
-        success=True,
-        message=result["message"],
-        project=None,
-        project_path=result.get("closed_project_path")
-    )
-
-
-@router.get("/current", response_model=ProjectResponse, summary="获取当前项目")
-async def get_current_project():
-    """
-    获取当前打开的项目信息
-    
-    如果没有打开的项目，返回空
-    """
-    service = get_project_service()
-    result = service.get_current_project()
-    
-    if result is None:
-        return ProjectResponse(
-            success=True,
-            message="没有打开的项目",
-            project=None,
-            project_path=None
-        )
-    
-    return ProjectResponse(
-        success=result["success"],
-        message=result["message"],
-        project=ProjectInfo(**result["project"]) if result.get("project") else None,
-        project_path=result.get("project_path")
-    )
-
-
-@router.get("/recent", response_model=RecentProjectsResponse, summary="获取最近项目")
-async def get_recent_projects(limit: int = Query(10, ge=1, le=50)):
-    """
-    获取最近打开的项目列表
-    
-    - **limit**: 返回数量限制，默认10，最大50
-    """
-    service = get_project_service()
-    projects = service.get_recent_projects(limit=limit)
-    
-    return RecentProjectsResponse(
-        projects=[ProjectInfo(**p) for p in projects],
-        total=len(projects)
-    )
-
-
-@router.post("/upload", response_model=UploadResponse, summary="上传小说文件")
-async def upload_novel(
-    file: UploadFile = File(..., description="小说文件 (.txt, .md)"),
-    encoding: str = Form("utf-8", description="文件编码")
-):
-    """
-    上传小说文件到当前打开的项目（项目隔离：只能操作当前打开的项目）
-    
-    - **file**: 小说文件
-    - **encoding**: 文件编码，默认 utf-8
-    
-    支持的文件格式: .txt, .md
-    """
-    # 验证文件类型
-    filename = file.filename or "novel.txt"
-    if not filename.lower().endswith(('.txt', '.md')):
-        raise HTTPException(
-            status_code=400,
-            detail="不支持的文件格式，请上传 .txt 或 .md 文件"
-        )
-    
-    # 读取文件内容
-    content = await file.read()
-    
-    if len(content) == 0:
-        raise HTTPException(status_code=400, detail="文件为空")
-    
-    # 文件大小限制 (50MB)
-    if len(content) > 50 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="文件太大，最大支持 50MB")
-    
-    service = get_project_service()
-    result = service.upload_novel(
-        file_content=content,
-        filename=filename,
-        encoding=encoding
-    )
-    
-    if not result["success"]:
-        raise HTTPException(status_code=400, detail=result["message"])
-    
-    return UploadResponse(
-        success=True,
-        message=result["message"],
-        file_path=result.get("file_path"),
-        file_size=result.get("file_size"),
-        encoding=result.get("encoding"),
-        project_path=result.get("project_path")
-    )
-
-
-from pydantic import BaseModel
-
-class UploadByPathRequest(BaseModel):
-    file_path: str
-    encoding: str = "utf-8"
-
-
-@router.post("/upload-by-path", response_model=UploadResponse, summary="通过路径上传小说文件")
-async def upload_novel_by_path(request: UploadByPathRequest):
-    """
-    通过文件路径上传小说文件到当前打开的项目
-    
-    - **file_path**: 小说文件的完整路径
-    - **encoding**: 文件编码，默认 utf-8
-    
-    支持的文件格式: .txt, .md
-    """
-    file_path = Path(request.file_path)
-    
-    # 验证文件存在
-    if not file_path.exists():
-        raise HTTPException(status_code=400, detail=f"文件不存在: {request.file_path}")
-    
-    # 验证文件类型
-    if not file_path.name.lower().endswith(('.txt', '.md')):
-        raise HTTPException(
-            status_code=400,
-            detail="不支持的文件格式，请选择 .txt 或 .md 文件"
-        )
-    
-    # 读取文件内容
     try:
-        with open(file_path, 'rb') as f:
-            content = f.read()
+        result = db_create_project.invoke({
+            "name": request.name,
+            "description": request.description,
+            "source_type": request.source_type,
+            "source_file": request.source_file,
+            "source_content": request.source_content
+        })
+        
+        result_data = json.loads(result)
+        
+        return ProjectResponse(
+            success=result_data.get("success", False),
+            message=result_data.get("message", result_data.get("error", "未知错误")),
+            project_id=result_data.get("project_id"),
+            db_id=result_data.get("db_id")
+        )
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"读取文件失败: {str(e)}")
-    
-    if len(content) == 0:
-        raise HTTPException(status_code=400, detail="文件为空")
-    
-    # 文件大小限制 (50MB)
-    if len(content) > 50 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="文件太大，最大支持 50MB")
-    
-    service = get_project_service()
-    result = service.upload_novel(
-        file_content=content,
-        filename=file_path.name,
-        encoding=request.encoding
-    )
-    
-    if not result["success"]:
-        raise HTTPException(status_code=400, detail=result["message"])
-    
-    return UploadResponse(
-        success=True,
-        message=result["message"],
-        file_path=result.get("file_path"),
-        file_size=result.get("file_size"),
-        encoding=result.get("encoding"),
-        project_path=result.get("project_path")
-    )
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-# 注意：这个通配符路由必须放在最后，否则会拦截其他路由
-@router.get("/{project_path:path}", response_model=ProjectResponse, summary="获取项目详情")
-async def get_project(project_path: str):
+@router.get("", response_model=ProjectListResponse, summary="列出项目")
+async def list_projects(
+    status: Optional[str] = Query(None, description="状态筛选: draft/active/completed/archived"),
+    limit: int = Query(20, ge=1, le=100, description="返回数量限制")
+):
     """
-    获取项目详细信息（项目隔离：只能查询当前打开的项目）
+    获取项目列表（返回结构化 JSON 数据）
     
-    - **project_path**: 项目路径（必须与当前打开的项目一致）
+    - **status**: 可选状态筛选
+    - **limit**: 返回数量限制（1-100）
+    
+    返回项目基本信息，包括统计数据（角色数、场景数、分镜数）
     """
-    # 验证项目路径是否是当前打开的项目
-    decoded_path = _verify_current_project(project_path)
+    session = get_db_session()
     
-    service = get_project_service()
-    result = service.get_current_project()
+    try:
+        # 构建查询
+        query = session.query(Project)
+        
+        if status:
+            query = query.filter(Project.status == status)
+        
+        query = query.order_by(Project.updated_at.desc()).limit(limit)
+        projects = query.all()
+        
+        # 构建响应数据
+        items = []
+        for project in projects:
+            # 获取统计信息
+            char_count = session.query(Character).filter(
+                Character.project_id == project.id
+            ).count()
+            
+            scene_count = session.query(Scene).filter(
+                Scene.project_id == project.id
+            ).count()
+            
+            shot_count = session.query(Shot).join(Scene).filter(
+                Scene.project_id == project.id
+            ).count()
+            
+            # 获取元数据
+            meta = session.query(ProjectMeta).filter(
+                ProjectMeta.project_id == project.id
+            ).first()
+            
+            items.append(ProjectItem(
+                project_id=project.project_id,
+                name=project.name,
+                description=project.description,
+                source_type=project.source_type,
+                source_file=project.source_file,
+                status=project.status,
+                cover_image_url=project.cover_image_url,
+                cover_image_path=project.cover_image_path,
+                created_at=project.created_at.isoformat() if project.created_at else None,
+                updated_at=project.updated_at.isoformat() if project.updated_at else None,
+                character_count=char_count,
+                scene_count=scene_count,
+                shot_count=shot_count,
+                genre=meta.genre if meta else None,
+                synopsis=meta.synopsis if meta else None,
+            ))
+        
+        return ProjectListResponse(
+            success=True,
+            message="获取成功",
+            total=len(items),
+            data=items
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.get("/{project_id}", response_model=ApiResponse, summary="获取项目信息")
+async def get_project_info(project_id: str):
+    """
+    获取指定项目的详细信息
     
-    if result is None:
-        raise HTTPException(status_code=404, detail="没有打开的项目")
+    - **project_id**: 项目 UUID
+    """
+    try:
+        result = db_get_project_info.invoke({"project_id": project_id})
+        
+        if result.startswith("❌"):
+            raise HTTPException(status_code=404, detail=result)
+        
+        return ApiResponse(
+            success=True,
+            message="获取成功",
+            data=result
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/{project_id}/stats", response_model=ApiResponse, summary="获取项目统计")
+async def get_project_stats(project_id: str):
+    """
+    获取项目统计信息（角色数、道具数、场景数、分镜数、素材统计等）
     
-    return ProjectResponse(
-        success=True,
-        message="获取成功",
-        project=ProjectInfo(**result["project"]) if result.get("project") else None,
-        project_path=result.get("project_path")
-    )
+    - **project_id**: 项目 UUID
+    """
+    try:
+        # 先设置项目上下文
+        set_project_context(project_id)
+        
+        result = db_get_project_stats.invoke({})
+        
+        if result.startswith("❌"):
+            raise HTTPException(status_code=400, detail=result)
+        
+        return ApiResponse(
+            success=True,
+            message="获取成功",
+            data=result
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.put("/{project_id}", response_model=ApiResponse, summary="更新项目")
+async def update_project(project_id: str, request: UpdateProjectRequest):
+    """
+    更新项目基本信息
+    
+    - **project_id**: 项目 UUID
+    - **name**: 新名称（可选）
+    - **description**: 新描述（可选）
+    - **status**: 新状态（可选）
+    - **cover_image_url**: 封面图 URL（可选）
+    - **cover_image_path**: 封面图本地路径（可选）
+    """
+    try:
+        # 先设置项目上下文
+        set_project_context(project_id)
+        
+        # 构建更新参数，只包含非 None 的字段
+        params = {}
+        if request.name is not None:
+            params["name"] = request.name
+        if request.description is not None:
+            params["description"] = request.description
+        if request.status is not None:
+            params["status"] = request.status
+        if request.cover_image_url is not None:
+            params["cover_image_url"] = request.cover_image_url
+        if request.cover_image_path is not None:
+            params["cover_image_path"] = request.cover_image_path
+        
+        if not params:
+            return ApiResponse(
+                success=False,
+                message="没有提供要更新的字段"
+            )
+        
+        result = db_update_project.invoke(params)
+        
+        success = result.startswith("✅")
+        
+        return ApiResponse(
+            success=success,
+            message=result
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.put("/{project_id}/meta", response_model=ApiResponse, summary="更新项目元数据")
+async def update_project_meta(project_id: str, request: UpdateProjectMetaRequest):
+    """
+    更新项目元数据（题材、时代、世界观等）
+    
+    - **project_id**: 项目 UUID
+    - **genre**: 题材类型
+    - **target_audience**: 目标受众
+    - **tone**: 基调
+    - **era**: 时代背景
+    - **world_setting**: 世界观设定
+    - **synopsis**: 故事概要
+    - **themes**: 主题标签（逗号分隔）
+    - **default_aspect_ratio**: 默认画面比例
+    """
+    try:
+        # 先设置项目上下文
+        set_project_context(project_id)
+        
+        # 构建更新参数
+        params = {}
+        if request.genre is not None:
+            params["genre"] = request.genre
+        if request.target_audience is not None:
+            params["target_audience"] = request.target_audience
+        if request.tone is not None:
+            params["tone"] = request.tone
+        if request.era is not None:
+            params["era"] = request.era
+        if request.world_setting is not None:
+            params["world_setting"] = request.world_setting
+        if request.synopsis is not None:
+            params["synopsis"] = request.synopsis
+        if request.themes is not None:
+            params["themes"] = request.themes
+        if request.default_aspect_ratio is not None:
+            params["default_aspect_ratio"] = request.default_aspect_ratio
+        
+        if not params:
+            return ApiResponse(
+                success=False,
+                message="没有提供要更新的字段"
+            )
+        
+        result = db_update_project_meta.invoke(params)
+        
+        success = result.startswith("✅")
+        
+        return ApiResponse(
+            success=success,
+            message=result
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/{project_id}", response_model=ApiResponse, summary="删除项目")
+async def delete_project(
+    project_id: str,
+    confirm: bool = Query(False, description="确认删除（必须为 True 才能删除）")
+):
+    """
+    删除项目（会同时删除所有关联数据）
+    
+    - **project_id**: 项目 UUID
+    - **confirm**: 确认删除标志，必须设置为 True 才能执行删除
+    
+    ⚠️ 此操作不可逆！
+    """
+    try:
+        result = db_delete_project.invoke({
+            "project_id": project_id,
+            "confirm": confirm
+        })
+        
+        success = result.startswith("✅")
+        
+        return ApiResponse(
+            success=success,
+            message=result
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{project_id}/select", response_model=ApiResponse, summary="选择当前项目")
+async def select_project(project_id: str):
+    """
+    设置当前操作的项目上下文
+    
+    - **project_id**: 项目 UUID
+    
+    后续的操作（如获取统计、更新信息）都会基于此项目。
+    """
+    try:
+        set_project_context(project_id)
+        
+        # 验证项目是否存在
+        result = db_get_project_info.invoke({"project_id": project_id})
+        
+        if result.startswith("❌"):
+            raise HTTPException(status_code=404, detail=result)
+        
+        return ApiResponse(
+            success=True,
+            message=f"已选择项目: {project_id}"
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============ 项目详情响应模型 ============
+
+class ProjectMetaDetail(BaseModel):
+    """项目元数据详情"""
+    genre: Optional[str] = None
+    target_audience: Optional[str] = None
+    tone: Optional[str] = None
+    era: Optional[str] = None
+    world_setting: Optional[str] = None
+    synopsis: Optional[str] = None
+    themes: Optional[List[str]] = None
+    default_aspect_ratio: Optional[str] = None
+
+
+class StyleAnchorDetail(BaseModel):
+    """风格锚点详情"""
+    base_style: Optional[str] = None
+    style_prompt: Optional[str] = None
+    negative_prompt: Optional[str] = None
+    lighting_style: Optional[str] = None
+    color_palette: Optional[Any] = None
+    reference_images: Optional[List[str]] = None
+
+
+class ProjectDetailData(BaseModel):
+    """项目完整详情数据"""
+    project_id: str
+    name: str
+    description: Optional[str] = None
+    source_type: str
+    source_file: Optional[str] = None
+    status: str
+    cover_image_url: Optional[str] = None
+    cover_image_path: Optional[str] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+    # 统计信息
+    character_count: int = 0
+    prop_count: int = 0
+    scene_count: int = 0
+    shot_count: int = 0
+    # 元数据
+    meta: Optional[ProjectMetaDetail] = None
+    # 风格锚点
+    style_anchor: Optional[StyleAnchorDetail] = None
+
+
+class ProjectDetailResponse(BaseModel):
+    """项目详情响应"""
+    success: bool
+    message: str
+    data: Optional[ProjectDetailData] = None
+
+
+# ============ 资源列表响应模型 ============
+
+class CharacterItem(BaseModel):
+    """角色列表项"""
+    id: int
+    name: str
+    gender: Optional[str] = None
+    age: Optional[str] = None
+    role_type: Optional[str] = None
+    personality: Optional[str] = None
+    appearance: Optional[str] = None
+    background: Optional[str] = None
+    abilities: Optional[str] = None
+    prompt: Optional[str] = None
+    name_aliases: Optional[List[str]] = None
+    voice_id: Optional[str] = None
+    voice_description: Optional[str] = None
+    sort_order: int = 0
+    is_visible: bool = True
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class CharacterListResponse(BaseModel):
+    """角色列表响应"""
+    success: bool
+    message: str
+    total: int
+    data: List[CharacterItem]
+
+
+class PropItem(BaseModel):
+    """道具列表项"""
+    id: int
+    name: str
+    category: Optional[str] = None
+    description: Optional[str] = None
+    significance: Optional[str] = None
+    prompt: Optional[str] = None
+    owner_character_id: Optional[int] = None
+    owner_character_name: Optional[str] = None
+    sort_order: int = 0
+    is_visible: bool = True
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class PropListResponse(BaseModel):
+    """道具列表响应"""
+    success: bool
+    message: str
+    total: int
+    data: List[PropItem]
+
+
+class SceneItem(BaseModel):
+    """场景列表项"""
+    id: int
+    scene_number: int
+    name: str
+    location: Optional[str] = None
+    time_period: Optional[str] = None
+    time_of_day: Optional[str] = None
+    weather: Optional[str] = None
+    atmosphere: Optional[str] = None
+    description: Optional[str] = None
+    prompt: Optional[str] = None
+    shot_count: int = 0
+    is_visible: bool = True
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class SceneListResponse(BaseModel):
+    """场景列表响应"""
+    success: bool
+    message: str
+    total: int
+    data: List[SceneItem]
+
+
+class ShotItem(BaseModel):
+    """分镜列表项"""
+    id: int
+    scene_id: int
+    shot_number: int
+    shot_type: Optional[str] = None
+    camera_angle: Optional[str] = None
+    camera_movement: Optional[str] = None
+    composition: Optional[str] = None
+    action_description: Optional[str] = None
+    dialogue: Optional[str] = None
+    dialogue_speaker: Optional[str] = None
+    dialogue_type: Optional[str] = None
+    image_prompt: Optional[str] = None
+    video_prompt: Optional[str] = None
+    duration_seconds: float = 3.0
+    sound_effects: Optional[str] = None
+    bgm_hint: Optional[str] = None
+    is_visible: bool = True
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class ShotListResponse(BaseModel):
+    """分镜列表响应"""
+    success: bool
+    message: str
+    total: int
+    scene_name: Optional[str] = None
+    data: List[ShotItem]
+
+
+# ============ 项目详情 API ============
+
+@router.get("/{project_id}/detail", response_model=ProjectDetailResponse, summary="获取项目完整详情")
+async def get_project_detail(project_id: str):
+    """
+    获取项目完整详情，包括元数据、风格锚点、统计信息
+    
+    - **project_id**: 项目 UUID
+    
+    返回项目的所有详细信息，包括：
+    - 基本信息（名称、描述、状态等）
+    - 元数据（题材、时代、世界观等）
+    - 风格锚点（基础风格、色调等）
+    - 统计信息（角色数、道具数、场景数、分镜数）
+    """
+    session = get_db_session()
+    
+    try:
+        # 查找项目
+        project = session.query(Project).filter(
+            Project.project_id == project_id
+        ).first()
+        
+        if not project:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        # 获取统计信息
+        char_count = session.query(Character).filter(
+            Character.project_id == project.id
+        ).count()
+        
+        prop_count = session.query(Prop).filter(
+            Prop.project_id == project.id
+        ).count()
+        
+        scene_count = session.query(Scene).filter(
+            Scene.project_id == project.id
+        ).count()
+        
+        shot_count = session.query(Shot).join(Scene).filter(
+            Scene.project_id == project.id
+        ).count()
+        
+        # 获取元数据
+        meta = session.query(ProjectMeta).filter(
+            ProjectMeta.project_id == project.id
+        ).first()
+        
+        meta_detail = None
+        if meta:
+            meta_detail = ProjectMetaDetail(
+                genre=meta.genre,
+                target_audience=meta.target_audience,
+                tone=meta.tone,
+                era=meta.era,
+                world_setting=meta.world_setting,
+                synopsis=meta.synopsis,
+                themes=meta.themes,
+                default_aspect_ratio=meta.default_aspect_ratio,
+            )
+        
+        # 获取风格锚点
+        style_anchor = session.query(StyleAnchor).filter(
+            StyleAnchor.project_id == project.id
+        ).first()
+        
+        style_detail = None
+        if style_anchor:
+            style_detail = StyleAnchorDetail(
+                base_style=style_anchor.base_style,
+                style_prompt=style_anchor.style_prompt,
+                negative_prompt=style_anchor.negative_prompt,
+                lighting_style=style_anchor.lighting_style,
+                color_palette=style_anchor.color_palette,
+                reference_images=style_anchor.reference_images,
+            )
+        
+        # 构建响应数据
+        data = ProjectDetailData(
+            project_id=project.project_id,
+            name=project.name,
+            description=project.description,
+            source_type=project.source_type,
+            source_file=project.source_file,
+            status=project.status,
+            cover_image_url=project.cover_image_url,
+            cover_image_path=project.cover_image_path,
+            created_at=project.created_at.isoformat() if project.created_at else None,
+            updated_at=project.updated_at.isoformat() if project.updated_at else None,
+            character_count=char_count,
+            prop_count=prop_count,
+            scene_count=scene_count,
+            shot_count=shot_count,
+            meta=meta_detail,
+            style_anchor=style_detail,
+        )
+        
+        return ProjectDetailResponse(
+            success=True,
+            message="获取成功",
+            data=data
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 角色列表 API ============
+
+@router.get("/{project_id}/characters", response_model=CharacterListResponse, summary="获取项目角色列表")
+async def get_project_characters(
+    project_id: str,
+    role_type: Optional[str] = Query(None, description="角色类型筛选: protagonist/supporting/minor/extra"),
+    gender: Optional[str] = Query(None, description="性别筛选: 男/女/未知"),
+    name: Optional[str] = Query(None, description="角色名模糊搜索"),
+    limit: int = Query(100, ge=1, le=500, description="返回数量限制")
+):
+    """
+    获取项目的角色列表
+    
+    - **project_id**: 项目 UUID
+    - **role_type**: 角色类型筛选（可选）
+    - **gender**: 性别筛选（可选）
+    - **name**: 角色名模糊搜索（可选）
+    - **limit**: 返回数量限制（1-500）
+    """
+    session = get_db_session()
+    
+    try:
+        # 解析 project_id 获取数据库 ID
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 构建查询
+        query = session.query(Character).filter(
+            Character.project_id == db_id,
+            Character.is_visible == True
+        )
+        
+        if role_type:
+            query = query.filter(Character.role_type == role_type)
+        if gender:
+            query = query.filter(Character.gender == gender)
+        if name:
+            query = query.filter(Character.name.like(f"%{name}%"))
+        
+        query = query.order_by(Character.sort_order, Character.id).limit(limit)
+        characters = query.all()
+        
+        # 构建响应数据
+        items = []
+        for char in characters:
+            items.append(CharacterItem(
+                id=char.id,
+                name=char.name,
+                gender=char.gender,
+                age=char.age,
+                role_type=char.role_type,
+                personality=char.personality,
+                appearance=char.appearance,
+                background=char.background,
+                abilities=char.abilities,
+                prompt=char.prompt,
+                name_aliases=char.name_aliases,
+                voice_id=char.voice_id,
+                voice_description=char.voice_description,
+                sort_order=char.sort_order or 0,
+                is_visible=char.is_visible if char.is_visible is not None else True,
+                created_at=char.created_at.isoformat() if char.created_at else None,
+                updated_at=char.updated_at.isoformat() if char.updated_at else None,
+            ))
+        
+        return CharacterListResponse(
+            success=True,
+            message="获取成功",
+            total=len(items),
+            data=items
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 道具列表 API ============
+
+@router.get("/{project_id}/props", response_model=PropListResponse, summary="获取项目道具列表")
+async def get_project_props(
+    project_id: str,
+    category: Optional[str] = Query(None, description="类型筛选: weapon/equipment/artifact/tool/consumable/vehicle/other"),
+    significance: Optional[str] = Query(None, description="重要程度筛选: key/important/normal"),
+    owner_character_id: Optional[int] = Query(None, description="持有者角色ID筛选"),
+    name: Optional[str] = Query(None, description="道具名模糊搜索"),
+    limit: int = Query(100, ge=1, le=500, description="返回数量限制")
+):
+    """
+    获取项目的道具列表
+    
+    - **project_id**: 项目 UUID
+    - **category**: 类型筛选（可选）
+    - **significance**: 重要程度筛选（可选）
+    - **owner_character_id**: 持有者角色ID筛选（可选）
+    - **name**: 道具名模糊搜索（可选）
+    - **limit**: 返回数量限制（1-500）
+    """
+    session = get_db_session()
+    
+    try:
+        # 解析 project_id 获取数据库 ID
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 构建查询
+        query = session.query(Prop).filter(
+            Prop.project_id == db_id,
+            Prop.is_visible == True
+        )
+        
+        if category:
+            query = query.filter(Prop.category == category)
+        if significance:
+            query = query.filter(Prop.significance == significance)
+        if owner_character_id:
+            query = query.filter(Prop.owner_character_id == owner_character_id)
+        if name:
+            query = query.filter(Prop.name.like(f"%{name}%"))
+        
+        query = query.order_by(Prop.sort_order, Prop.id).limit(limit)
+        props = query.all()
+        
+        # 获取所有持有者的名称
+        owner_ids = [p.owner_character_id for p in props if p.owner_character_id]
+        owner_names = {}
+        if owner_ids:
+            owners = session.query(Character.id, Character.name).filter(
+                Character.id.in_(owner_ids)
+            ).all()
+            owner_names = {o.id: o.name for o in owners}
+        
+        # 构建响应数据
+        items = []
+        for prop in props:
+            items.append(PropItem(
+                id=prop.id,
+                name=prop.name,
+                category=prop.category,
+                description=prop.description,
+                significance=prop.significance,
+                prompt=prop.prompt,
+                owner_character_id=prop.owner_character_id,
+                owner_character_name=owner_names.get(prop.owner_character_id) if prop.owner_character_id else None,
+                sort_order=prop.sort_order or 0,
+                is_visible=prop.is_visible if prop.is_visible is not None else True,
+                created_at=prop.created_at.isoformat() if prop.created_at else None,
+                updated_at=prop.updated_at.isoformat() if prop.updated_at else None,
+            ))
+        
+        return PropListResponse(
+            success=True,
+            message="获取成功",
+            total=len(items),
+            data=items
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 场景列表 API ============
+
+@router.get("/{project_id}/scenes", response_model=SceneListResponse, summary="获取项目场景列表")
+async def get_project_scenes(
+    project_id: str,
+    time_of_day: Optional[str] = Query(None, description="时间段筛选: dawn/morning/noon/afternoon/dusk/night"),
+    weather: Optional[str] = Query(None, description="天气筛选"),
+    name: Optional[str] = Query(None, description="场景名模糊搜索"),
+    limit: int = Query(100, ge=1, le=500, description="返回数量限制")
+):
+    """
+    获取项目的场景列表
+    
+    - **project_id**: 项目 UUID
+    - **time_of_day**: 时间段筛选（可选）
+    - **weather**: 天气筛选（可选）
+    - **name**: 场景名模糊搜索（可选）
+    - **limit**: 返回数量限制（1-500）
+    
+    返回的场景包含 shot_count 字段表示该场景下的分镜数量。
+    """
+    session = get_db_session()
+    
+    try:
+        # 解析 project_id 获取数据库 ID
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 构建查询
+        query = session.query(Scene).filter(
+            Scene.project_id == db_id,
+            Scene.is_visible == True
+        )
+        
+        if time_of_day:
+            query = query.filter(Scene.time_of_day == time_of_day)
+        if weather:
+            query = query.filter(Scene.weather == weather)
+        if name:
+            query = query.filter(Scene.name.like(f"%{name}%"))
+        
+        query = query.order_by(Scene.scene_number).limit(limit)
+        scenes = query.all()
+        
+        # 构建响应数据
+        items = []
+        for scene in scenes:
+            # 计算每个场景的分镜数
+            shot_count = session.query(Shot).filter(
+                Shot.scene_id == scene.id
+            ).count()
+            
+            items.append(SceneItem(
+                id=scene.id,
+                scene_number=scene.scene_number,
+                name=scene.name,
+                location=scene.location,
+                time_period=scene.time_period,
+                time_of_day=scene.time_of_day,
+                weather=scene.weather,
+                atmosphere=scene.atmosphere,
+                description=scene.description,
+                prompt=scene.prompt,
+                shot_count=shot_count,
+                is_visible=scene.is_visible if scene.is_visible is not None else True,
+                created_at=scene.created_at.isoformat() if scene.created_at else None,
+                updated_at=scene.updated_at.isoformat() if scene.updated_at else None,
+            ))
+        
+        return SceneListResponse(
+            success=True,
+            message="获取成功",
+            total=len(items),
+            data=items
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 分镜列表 API ============
+
+@router.get("/{project_id}/scenes/{scene_id}/shots", response_model=ShotListResponse, summary="获取场景分镜列表")
+async def get_scene_shots(
+    project_id: str,
+    scene_id: int,
+    shot_type: Optional[str] = Query(None, description="镜头类型筛选: extreme_wide/wide/full/medium/medium_close/close_up/extreme_close/insert/pov"),
+    has_dialogue: Optional[bool] = Query(None, description="是否有台词"),
+    limit: int = Query(200, ge=1, le=1000, description="返回数量限制")
+):
+    """
+    获取指定场景的分镜列表
+    
+    - **project_id**: 项目 UUID
+    - **scene_id**: 场景 ID（数据库主键）
+    - **shot_type**: 镜头类型筛选（可选）
+    - **has_dialogue**: 是否有台词（可选）
+    - **limit**: 返回数量限制（1-1000）
+    """
+    session = get_db_session()
+    
+    try:
+        # 解析 project_id 获取数据库 ID
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 验证场景属于该项目
+        scene = session.query(Scene).filter(
+            Scene.id == scene_id,
+            Scene.project_id == db_id
+        ).first()
+        
+        if not scene:
+            raise HTTPException(status_code=404, detail=f"场景不存在或不属于该项目: {scene_id}")
+        
+        # 构建查询
+        query = session.query(Shot).filter(
+            Shot.scene_id == scene_id,
+            Shot.is_visible == True
+        )
+        
+        if shot_type:
+            query = query.filter(Shot.shot_type == shot_type)
+        if has_dialogue is not None:
+            if has_dialogue:
+                query = query.filter(Shot.dialogue != None, Shot.dialogue != "")
+            else:
+                query = query.filter((Shot.dialogue == None) | (Shot.dialogue == ""))
+        
+        query = query.order_by(Shot.shot_number).limit(limit)
+        shots = query.all()
+        
+        # 构建响应数据
+        items = []
+        for shot in shots:
+            items.append(ShotItem(
+                id=shot.id,
+                scene_id=shot.scene_id,
+                shot_number=shot.shot_number,
+                shot_type=shot.shot_type,
+                camera_angle=shot.camera_angle,
+                camera_movement=shot.camera_movement,
+                composition=shot.composition,
+                action_description=shot.action_description,
+                dialogue=shot.dialogue,
+                dialogue_speaker=shot.dialogue_speaker,
+                dialogue_type=shot.dialogue_type,
+                image_prompt=shot.image_prompt,
+                video_prompt=shot.video_prompt,
+                duration_seconds=shot.duration_seconds or 3.0,
+                sound_effects=shot.sound_effects,
+                bgm_hint=shot.bgm_hint,
+                is_visible=shot.is_visible if shot.is_visible is not None else True,
+                created_at=shot.created_at.isoformat() if shot.created_at else None,
+                updated_at=shot.updated_at.isoformat() if shot.updated_at else None,
+            ))
+        
+        return ShotListResponse(
+            success=True,
+            message="获取成功",
+            total=len(items),
+            scene_name=scene.name,
+            data=items
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.get("/{project_id}/shots", response_model=ShotListResponse, summary="获取项目所有分镜列表")
+async def get_project_all_shots(
+    project_id: str,
+    shot_type: Optional[str] = Query(None, description="镜头类型筛选"),
+    has_dialogue: Optional[bool] = Query(None, description="是否有台词"),
+    limit: int = Query(500, ge=1, le=2000, description="返回数量限制")
+):
+    """
+    获取项目的所有分镜列表（跨场景）
+    
+    - **project_id**: 项目 UUID
+    - **shot_type**: 镜头类型筛选（可选）
+    - **has_dialogue**: 是否有台词（可选）
+    - **limit**: 返回数量限制（1-2000）
+    
+    分镜按场景序号和分镜序号排序。
+    """
+    session = get_db_session()
+    
+    try:
+        # 解析 project_id 获取数据库 ID
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 构建查询：通过 Scene 关联获取项目的所有分镜
+        query = session.query(Shot).join(Scene).filter(
+            Scene.project_id == db_id,
+            Shot.is_visible == True
+        )
+        
+        if shot_type:
+            query = query.filter(Shot.shot_type == shot_type)
+        if has_dialogue is not None:
+            if has_dialogue:
+                query = query.filter(Shot.dialogue != None, Shot.dialogue != "")
+            else:
+                query = query.filter((Shot.dialogue == None) | (Shot.dialogue == ""))
+        
+        query = query.order_by(Scene.scene_number, Shot.shot_number).limit(limit)
+        shots = query.all()
+        
+        # 构建响应数据
+        items = []
+        for shot in shots:
+            items.append(ShotItem(
+                id=shot.id,
+                scene_id=shot.scene_id,
+                shot_number=shot.shot_number,
+                shot_type=shot.shot_type,
+                camera_angle=shot.camera_angle,
+                camera_movement=shot.camera_movement,
+                composition=shot.composition,
+                action_description=shot.action_description,
+                dialogue=shot.dialogue,
+                dialogue_speaker=shot.dialogue_speaker,
+                dialogue_type=shot.dialogue_type,
+                image_prompt=shot.image_prompt,
+                video_prompt=shot.video_prompt,
+                duration_seconds=shot.duration_seconds or 3.0,
+                sound_effects=shot.sound_effects,
+                bgm_hint=shot.bgm_hint,
+                is_visible=shot.is_visible if shot.is_visible is not None else True,
+                created_at=shot.created_at.isoformat() if shot.created_at else None,
+                updated_at=shot.updated_at.isoformat() if shot.updated_at else None,
+            ))
+        
+        return ShotListResponse(
+            success=True,
+            message="获取成功",
+            total=len(items),
+            scene_name=None,
+            data=items
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 风格详情响应模型 ============
+
+class StyleAnchorData(BaseModel):
+    """风格锚点完整数据"""
+    id: int
+    project_id: int
+    template_id: Optional[int] = None
+    template_name: Optional[str] = None
+    base_style: Optional[str] = None
+    art_style: Optional[str] = None
+    style_prompt: Optional[str] = None
+    negative_prompt: Optional[str] = None
+    lighting_style: Optional[str] = None
+    color_palette: Optional[List[str]] = None
+    character_style_keywords: Optional[str] = None
+    background_style_keywords: Optional[str] = None
+    reference_images: Optional[List[str]] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class StyleAnchorResponse(BaseModel):
+    """风格锚点响应"""
+    success: bool
+    message: str
+    data: Optional[StyleAnchorData] = None
+
+
+class UpdateStyleAnchorRequest(BaseModel):
+    """更新风格锚点请求"""
+    base_style: Optional[str] = Field(None, description="基础画风: anime/realistic/comic/watercolor/3d/pixel/sketch")
+    art_style: Optional[str] = Field(None, description="艺术风格描述")
+    style_prompt: Optional[str] = Field(None, description="风格提示词")
+    negative_prompt: Optional[str] = Field(None, description="负向提示词")
+    lighting_style: Optional[str] = Field(None, description="光影风格: dramatic/soft/natural/neon")
+    color_palette: Optional[List[str]] = Field(None, description="色彩方案列表")
+    character_style_keywords: Optional[str] = Field(None, description="角色风格关键词")
+    background_style_keywords: Optional[str] = Field(None, description="背景风格关键词")
+    reference_images: Optional[List[str]] = Field(None, description="参考图片URL列表")
+
+
+class StyleTemplateItem(BaseModel):
+    """风格模版列表项"""
+    id: int
+    name: str
+    category: Optional[str] = None
+    description: Optional[str] = None
+    style_prompt: Optional[str] = None
+    negative_prompt: Optional[str] = None
+    lighting_style: Optional[str] = None
+    color_palette: Optional[List[str]] = None
+    tags: Optional[List[str]] = None
+    reference_images: Optional[List[str]] = None
+    is_builtin: bool = False
+    is_public: bool = True
+    usage_count: int = 0
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class StyleTemplateListResponse(BaseModel):
+    """风格模版列表响应"""
+    success: bool
+    message: str
+    total: int
+    data: List[StyleTemplateItem]
+
+
+class StyleTemplateResponse(BaseModel):
+    """风格模版详情响应"""
+    success: bool
+    message: str
+    data: Optional[StyleTemplateItem] = None
+
+
+# ============ 风格详情 API ============
+
+@router.get("/{project_id}/style", response_model=StyleAnchorResponse, summary="获取项目风格详情")
+async def get_project_style(project_id: str):
+    """
+    获取项目的风格锚点详情
+    
+    - **project_id**: 项目 UUID
+    
+    返回项目的完整风格设置，包括：
+    - 基础风格、艺术风格
+    - 风格提示词、负向提示词
+    - 光影风格、色彩方案
+    - 角色/背景风格关键词
+    - 参考图片列表
+    - 关联的风格模版信息
+    """
+    session = get_db_session()
+    
+    try:
+        # 解析 project_id 获取数据库 ID
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 获取风格锚点
+        style_anchor = session.query(StyleAnchor).filter(
+            StyleAnchor.project_id == db_id
+        ).first()
+        
+        if not style_anchor:
+            return StyleAnchorResponse(
+                success=True,
+                message="项目暂无风格设置",
+                data=None
+            )
+        
+        # 获取关联的模版名称
+        template_name = None
+        if style_anchor.template_id:
+            template = session.query(StyleTemplate).filter(
+                StyleTemplate.id == style_anchor.template_id
+            ).first()
+            template_name = template.name if template else None
+        
+        # 构建响应数据
+        data = StyleAnchorData(
+            id=style_anchor.id,
+            project_id=style_anchor.project_id,
+            template_id=style_anchor.template_id,
+            template_name=template_name,
+            base_style=style_anchor.base_style,
+            art_style=style_anchor.art_style,
+            style_prompt=style_anchor.style_prompt,
+            negative_prompt=style_anchor.negative_prompt,
+            lighting_style=style_anchor.lighting_style,
+            color_palette=style_anchor.color_palette,
+            character_style_keywords=style_anchor.character_style_keywords,
+            background_style_keywords=style_anchor.background_style_keywords,
+            reference_images=style_anchor.reference_images,
+            created_at=style_anchor.created_at.isoformat() if style_anchor.created_at else None,
+            updated_at=style_anchor.updated_at.isoformat() if style_anchor.updated_at else None,
+        )
+        
+        return StyleAnchorResponse(
+            success=True,
+            message="获取成功",
+            data=data
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.put("/{project_id}/style", response_model=StyleAnchorResponse, summary="更新项目风格")
+async def update_project_style(project_id: str, request: UpdateStyleAnchorRequest):
+    """
+    更新项目的风格锚点
+    
+    - **project_id**: 项目 UUID
+    
+    可更新的字段：
+    - **base_style**: 基础画风（anime/realistic/comic/watercolor/3d/pixel/sketch）
+    - **art_style**: 艺术风格描述
+    - **style_prompt**: 风格提示词
+    - **negative_prompt**: 负向提示词
+    - **lighting_style**: 光影风格（dramatic/soft/natural/neon）
+    - **color_palette**: 色彩方案列表
+    - **character_style_keywords**: 角色风格关键词
+    - **background_style_keywords**: 背景风格关键词
+    - **reference_images**: 参考图片URL列表
+    """
+    session = get_db_session()
+    
+    try:
+        # 解析 project_id 获取数据库 ID
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 获取或创建风格锚点
+        style_anchor = session.query(StyleAnchor).filter(
+            StyleAnchor.project_id == db_id
+        ).first()
+        
+        if not style_anchor:
+            style_anchor = StyleAnchor(project_id=db_id)
+            session.add(style_anchor)
+            session.flush()
+        
+        updated = False
+        
+        if request.base_style is not None:
+            style_anchor.base_style = request.base_style
+            updated = True
+        if request.art_style is not None:
+            style_anchor.art_style = request.art_style
+            updated = True
+        if request.style_prompt is not None:
+            style_anchor.style_prompt = request.style_prompt
+            updated = True
+        if request.negative_prompt is not None:
+            style_anchor.negative_prompt = request.negative_prompt
+            updated = True
+        if request.lighting_style is not None:
+            style_anchor.lighting_style = request.lighting_style
+            updated = True
+        if request.color_palette is not None:
+            style_anchor.color_palette = request.color_palette
+            updated = True
+        if request.character_style_keywords is not None:
+            style_anchor.character_style_keywords = request.character_style_keywords
+            updated = True
+        if request.background_style_keywords is not None:
+            style_anchor.background_style_keywords = request.background_style_keywords
+            updated = True
+        if request.reference_images is not None:
+            style_anchor.reference_images = request.reference_images
+            updated = True
+        
+        if not updated:
+            return StyleAnchorResponse(
+                success=False,
+                message="没有提供要更新的字段",
+                data=None
+            )
+        
+        from datetime import datetime
+        style_anchor.updated_at = datetime.utcnow()
+        session.commit()
+        
+        # 获取关联的模版名称
+        template_name = None
+        if style_anchor.template_id:
+            template = session.query(StyleTemplate).filter(
+                StyleTemplate.id == style_anchor.template_id
+            ).first()
+            template_name = template.name if template else None
+        
+        # 构建响应数据
+        data = StyleAnchorData(
+            id=style_anchor.id,
+            project_id=style_anchor.project_id,
+            template_id=style_anchor.template_id,
+            template_name=template_name,
+            base_style=style_anchor.base_style,
+            art_style=style_anchor.art_style,
+            style_prompt=style_anchor.style_prompt,
+            negative_prompt=style_anchor.negative_prompt,
+            lighting_style=style_anchor.lighting_style,
+            color_palette=style_anchor.color_palette,
+            character_style_keywords=style_anchor.character_style_keywords,
+            background_style_keywords=style_anchor.background_style_keywords,
+            reference_images=style_anchor.reference_images,
+            created_at=style_anchor.created_at.isoformat() if style_anchor.created_at else None,
+            updated_at=style_anchor.updated_at.isoformat() if style_anchor.updated_at else None,
+        )
+        
+        return StyleAnchorResponse(
+            success=True,
+            message="风格更新成功",
+            data=data
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.post("/{project_id}/style/apply-template/{template_id}", response_model=StyleAnchorResponse, summary="应用风格模版")
+async def apply_style_template(project_id: str, template_id: int):
+    """
+    将风格模版应用到项目
+    
+    - **project_id**: 项目 UUID
+    - **template_id**: 风格模版 ID
+    
+    应用模版后，模版的所有风格设置将覆盖项目当前的风格锚点。
+    """
+    session = get_db_session()
+    
+    try:
+        # 解析 project_id 获取数据库 ID
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 获取模版
+        template = session.query(StyleTemplate).filter(
+            StyleTemplate.id == template_id
+        ).first()
+        
+        if not template:
+            raise HTTPException(status_code=404, detail=f"风格模版不存在: {template_id}")
+        
+        # 获取或创建风格锚点
+        style_anchor = session.query(StyleAnchor).filter(
+            StyleAnchor.project_id == db_id
+        ).first()
+        
+        if not style_anchor:
+            style_anchor = StyleAnchor(project_id=db_id)
+            session.add(style_anchor)
+        
+        # 应用模版内容
+        style_anchor.template_id = template_id
+        style_anchor.base_style = template.category
+        style_anchor.style_prompt = template.style_prompt
+        style_anchor.negative_prompt = template.negative_prompt
+        style_anchor.lighting_style = template.lighting_style
+        style_anchor.color_palette = template.color_palette
+        style_anchor.reference_images = template.reference_images
+        
+        from datetime import datetime
+        style_anchor.updated_at = datetime.utcnow()
+        
+        # 更新模版使用次数
+        template.usage_count = (template.usage_count or 0) + 1
+        
+        session.commit()
+        
+        # 构建响应数据
+        data = StyleAnchorData(
+            id=style_anchor.id,
+            project_id=style_anchor.project_id,
+            template_id=style_anchor.template_id,
+            template_name=template.name,
+            base_style=style_anchor.base_style,
+            art_style=style_anchor.art_style,
+            style_prompt=style_anchor.style_prompt,
+            negative_prompt=style_anchor.negative_prompt,
+            lighting_style=style_anchor.lighting_style,
+            color_palette=style_anchor.color_palette,
+            character_style_keywords=style_anchor.character_style_keywords,
+            background_style_keywords=style_anchor.background_style_keywords,
+            reference_images=style_anchor.reference_images,
+            created_at=style_anchor.created_at.isoformat() if style_anchor.created_at else None,
+            updated_at=style_anchor.updated_at.isoformat() if style_anchor.updated_at else None,
+        )
+        
+        return StyleAnchorResponse(
+            success=True,
+            message=f"已应用风格模版 '{template.name}'",
+            data=data
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 风格模版 API ============
+
+@router.get("/style-templates", response_model=StyleTemplateListResponse, summary="获取风格模版列表")
+async def get_style_templates(
+    category: Optional[str] = Query(None, description="分类筛选: anime/realistic/comic/watercolor/3d/pixel/sketch"),
+    builtin_only: bool = Query(False, description="是否只显示内置模版"),
+    limit: int = Query(50, ge=1, le=200, description="返回数量限制")
+):
+    """
+    获取可用的风格模版列表
+    
+    - **category**: 分类筛选（可选）
+    - **builtin_only**: 是否只显示内置模版
+    - **limit**: 返回数量限制（1-200）
+    
+    返回按使用次数降序排列的模版列表。
+    """
+    session = get_db_session()
+    
+    try:
+        query = session.query(StyleTemplate).filter(
+            StyleTemplate.is_public == True
+        )
+        
+        if category:
+            query = query.filter(StyleTemplate.category == category)
+        if builtin_only:
+            query = query.filter(StyleTemplate.is_builtin == True)
+        
+        query = query.order_by(StyleTemplate.usage_count.desc()).limit(limit)
+        templates = query.all()
+        
+        # 构建响应数据
+        items = []
+        for template in templates:
+            items.append(StyleTemplateItem(
+                id=template.id,
+                name=template.name,
+                category=template.category,
+                description=template.description,
+                style_prompt=template.style_prompt,
+                negative_prompt=template.negative_prompt,
+                lighting_style=template.lighting_style,
+                color_palette=template.color_palette,
+                tags=template.tags,
+                reference_images=template.reference_images,
+                is_builtin=template.is_builtin if template.is_builtin is not None else False,
+                is_public=template.is_public if template.is_public is not None else True,
+                usage_count=template.usage_count or 0,
+                created_at=template.created_at.isoformat() if template.created_at else None,
+                updated_at=template.updated_at.isoformat() if template.updated_at else None,
+            ))
+        
+        return StyleTemplateListResponse(
+            success=True,
+            message="获取成功",
+            total=len(items),
+            data=items
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.get("/style-templates/{template_id}", response_model=StyleTemplateResponse, summary="获取风格模版详情")
+async def get_style_template_detail(template_id: int):
+    """
+    获取指定风格模版的详细信息
+    
+    - **template_id**: 模版 ID
+    """
+    session = get_db_session()
+    
+    try:
+        template = session.query(StyleTemplate).filter(
+            StyleTemplate.id == template_id
+        ).first()
+        
+        if not template:
+            raise HTTPException(status_code=404, detail=f"风格模版不存在: {template_id}")
+        
+        data = StyleTemplateItem(
+            id=template.id,
+            name=template.name,
+            category=template.category,
+            description=template.description,
+            style_prompt=template.style_prompt,
+            negative_prompt=template.negative_prompt,
+            lighting_style=template.lighting_style,
+            color_palette=template.color_palette,
+            tags=template.tags,
+            reference_images=template.reference_images,
+            is_builtin=template.is_builtin if template.is_builtin is not None else False,
+            is_public=template.is_public if template.is_public is not None else True,
+            usage_count=template.usage_count or 0,
+            created_at=template.created_at.isoformat() if template.created_at else None,
+            updated_at=template.updated_at.isoformat() if template.updated_at else None,
+        )
+        
+        return StyleTemplateResponse(
+            success=True,
+            message="获取成功",
+            data=data
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+

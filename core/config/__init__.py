@@ -17,6 +17,11 @@ from .llm_config import (
     MODEL_PRESETS,
     register_model_preset,
     list_model_presets,
+    # 配置常量
+    UNIFIED_BASE_URL,
+    UNIFIED_API_KEY,
+    AVAILABLE_MODELS,
+    DEFAULT_MODEL,
 )
 
 from .streaming import (
@@ -27,6 +32,11 @@ from .streaming import (
 )
 
 __all__ = [
+    # 配置常量
+    "UNIFIED_BASE_URL",
+    "UNIFIED_API_KEY",
+    "AVAILABLE_MODELS",
+    "DEFAULT_MODEL",
     # LLM 配置
     "LLMConfig",
     "get_llm_config",

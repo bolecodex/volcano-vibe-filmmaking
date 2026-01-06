@@ -1,65 +1,55 @@
+# -*- coding: utf-8 -*-
 """
 状态管理模块
 
-提供：
-- OutputManager: 统一输出管理器
-- 工作流状态定义
+TODO: 实现 OutputManager 等状态管理功能
 """
 
-from .output_manager import (
-    OutputManager,
-    ArtifactType,
-    OutputPhase,
-    ReviewStatus,
-    Artifact,
-    ProjectManifest,
-    create_output_manager,
-    get_output_manager,
-)
+from enum import Enum
+from typing import Any, Dict, Optional
 
-from .workflow_state import (
-    WorkflowPhase,
-    NovelToAnimeState,
-    AnalysisState,
-    ScreenplayState,
-    VisualState,
-    create_initial_state,
-    create_analysis_state,
-    create_screenplay_state,
-    create_visual_state,
-    add_message,
-    add_error,
-    add_warning,
-    update_phase,
-    request_review,
-    complete_review,
-)
+
+class ArtifactType(Enum):
+    """产物类型"""
+    IMAGE = "image"
+    VIDEO = "video"
+    AUDIO = "audio"
+    TEXT = "text"
+    JSON = "json"
+
+
+class OutputPhase(Enum):
+    """输出阶段"""
+    PENDING = "pending"
+    GENERATING = "generating"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class ReviewStatus(Enum):
+    """审核状态"""
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class OutputManager:
+    """输出管理器（占位实现）"""
+    
+    def __init__(self):
+        self.outputs: Dict[str, Any] = {}
+    
+    def add_output(self, key: str, value: Any):
+        self.outputs[key] = value
+    
+    def get_output(self, key: str) -> Optional[Any]:
+        return self.outputs.get(key)
+
 
 __all__ = [
-    # Output Manager
     "OutputManager",
     "ArtifactType",
     "OutputPhase",
     "ReviewStatus",
-    "Artifact",
-    "ProjectManifest",
-    "create_output_manager",
-    "get_output_manager",
-    # Workflow State
-    "WorkflowPhase",
-    "NovelToAnimeState",
-    "AnalysisState",
-    "ScreenplayState",
-    "VisualState",
-    "create_initial_state",
-    "create_analysis_state",
-    "create_screenplay_state",
-    "create_visual_state",
-    "add_message",
-    "add_error",
-    "add_warning",
-    "update_phase",
-    "request_review",
-    "complete_review",
 ]
 
