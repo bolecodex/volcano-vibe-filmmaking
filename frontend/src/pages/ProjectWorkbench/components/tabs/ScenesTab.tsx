@@ -3,7 +3,7 @@
  * 
  * 展示场景列表，支持生成图片、编辑场景信息等功能
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
@@ -11,10 +11,12 @@ import {
   Plus,
   Image as ImageIcon,
   Sparkles,
+  ChevronDown,
 } from 'lucide-react';
 import { api } from '@/services/api';
-import type { SceneWithImages } from '@/types/novelAnalyzer';
+import type { SceneWithImages, SceneAngleImage } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
+import SceneAnglePreviewModal from '@/components/SceneAnglePreviewModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -65,11 +67,30 @@ export default function ScenesTab({
   const [searchQuery, setSearchQuery] = useState('');
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
+  const [showBatchMenu, setShowBatchMenu] = useState(false);
+  const batchMenuRef = useRef<HTMLDivElement>(null);
 
   // 弹窗状态
   const [showModal, setShowModal] = useState(false);
   const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
   const [modalMessage, setModalMessage] = useState('');
+
+  // 多角度预览弹窗状态
+  const [showAnglePreview, setShowAnglePreview] = useState(false);
+  const [previewScene, setPreviewScene] = useState<SceneWithImages | null>(null);
+  const [angleImages, setAngleImages] = useState<SceneAngleImage[]>([]);
+  const [loadingAngleImages, setLoadingAngleImages] = useState(false);
+
+  // 点击外部关闭下拉菜单
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (batchMenuRef.current && !batchMenuRef.current.contains(event.target as Node)) {
+        setShowBatchMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // 过滤场景（兼容两种数据格式）
   const filteredScenes = scenes.filter((scene) => {
@@ -101,17 +122,17 @@ export default function ScenesTab({
             prev.map((s) =>
               s.id === sceneId
                 ? {
-                    ...s,
-                    images: [
-                      {
-                        id: Date.now(),
-                        path: response.image_path || '',
-                        url: response.image_url || '',
-                        is_current: true,
-                        created_at: new Date().toISOString(),
-                      },
-                    ],
-                  }
+                  ...s,
+                  images: [
+                    {
+                      id: Date.now(),
+                      path: response.image_path || '',
+                      url: response.image_url || '',
+                      is_current: true,
+                      created_at: new Date().toISOString(),
+                    },
+                  ],
+                }
                 : s
             )
           );
@@ -129,9 +150,106 @@ export default function ScenesTab({
     [analysisId, generatingIds, setScenes]
   );
 
+  // 轮询刷新角度图片的引用
+  const angleRefreshIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 清理轮询
+  const clearAngleRefresh = useCallback(() => {
+    if (angleRefreshIntervalRef.current) {
+      clearInterval(angleRefreshIntervalRef.current);
+      angleRefreshIntervalRef.current = null;
+    }
+  }, []);
+
+  // 点击图片查看多角度预览
+  const handleImageClick = useCallback(
+    async (scene: SceneWithImages) => {
+      console.log('🖼️ 点击场景图片:', scene.id, (scene as any).name || scene.elementCtx?.name);
+
+      if (!analysisId) {
+        console.error('❌ analysisId 为空');
+        return;
+      }
+
+      console.log('📋 analysisId:', analysisId);
+      setPreviewScene(scene);
+      setShowAnglePreview(true);
+      setLoadingAngleImages(true);
+
+      // 清理之前的轮询
+      clearAngleRefresh();
+
+      const fetchAngleImages = async () => {
+        try {
+          const response = await api.getSceneAngleImages(analysisId, scene.id);
+          console.log('📥 API响应:', response);
+
+          if (response.success && response.images) {
+            setAngleImages(response.images);
+
+            // 如果已经有4张图片（4个角度图），停止轮询
+            if (response.images.length >= 4) {
+              console.log('✅ 所有角度图片已加载完成');
+              clearAngleRefresh();
+            }
+            return response.images.length;
+          } else {
+            // 如果没有多角度图片，尝试用场景主图作为左视图（兼容旧数据）
+            const imagePath = (scene as any).image_path;
+            const imageUrl = (scene as any).image_url;
+            const currentImage = scene.images?.find((img) => img.is_current);
+            const mainImageUrl = imagePath || imageUrl || currentImage?.path || currentImage?.url;
+
+            if (mainImageUrl) {
+              setAngleImages([{
+                angle: 'left_view',  // 使用 left_view 作为默认视角
+                url: mainImageUrl,
+                path: imagePath || currentImage?.path || null,
+              }]);
+            } else {
+              setAngleImages([]);
+            }
+            return 1;
+          }
+        } catch (err) {
+          console.error('❌ 获取多角度图片失败:', err);
+          return 0;
+        }
+      };
+
+      // 首次加载
+      const initialCount = await fetchAngleImages();
+      setLoadingAngleImages(false);
+
+      // 如果图片不足4张，启动轮询刷新（每3秒刷新一次，最多刷新60秒）
+      if (initialCount < 4) {
+        let pollCount = 0;
+        const maxPolls = 20; // 最多轮询20次（60秒）
+
+        angleRefreshIntervalRef.current = setInterval(async () => {
+          pollCount++;
+          console.log(`🔄 轮询刷新角度图片 (${pollCount}/${maxPolls})...`);
+
+          const count = await fetchAngleImages();
+
+          if (count >= 4 || pollCount >= maxPolls) {
+            clearAngleRefresh();
+            if (pollCount >= maxPolls) {
+              console.log('⏰ 轮询超时，停止刷新');
+            }
+          }
+        }, 3000);
+      }
+    },
+    [analysisId, clearAngleRefresh]
+  );
+
   // 批量生成
-  const handleBatchGenerate = useCallback(async () => {
+  const handleBatchGenerate = useCallback(async (regenerateAll: boolean = false) => {
     if (!analysisId || isBatchGenerating) return;
+
+    // 关闭下拉菜单
+    setShowBatchMenu(false);
 
     // 显示提交中弹窗
     setShowModal(true);
@@ -139,42 +257,78 @@ export default function ScenesTab({
     setModalMessage('正在提交生成任务...');
     setIsBatchGenerating(true);
 
-    // 标记所有待生成的场景为生成中
-    const pendingIds = scenes
-      .filter((s) => {
-        const imagePath = (s as any).image_path;
-        const imageUrlDirect = (s as any).image_url;
-        const currentImage = s.images?.find((img) => img.is_current);
-        const hasImage = imagePath || imageUrlDirect || currentImage?.path || currentImage?.url;
-        return !hasImage;
-      })
-      .map((s) => s.id);
+    // 根据模式选择要生成的场景
+    let targetIds: number[];
+    if (regenerateAll) {
+      // 重新生成全部：所有场景
+      targetIds = scenes.map((s) => s.id);
+    } else {
+      // 仅生成待处理：没有图片的场景
+      targetIds = scenes
+        .filter((s) => {
+          const imagePath = (s as any).image_path;
+          const imageUrlDirect = (s as any).image_url;
+          const currentImage = s.images?.find((img) => img.is_current);
+          const hasImage = imagePath || imageUrlDirect || currentImage?.path || currentImage?.url;
+          return !hasImage;
+        })
+        .map((s) => s.id);
+    }
 
-    setGeneratingIds(new Set(pendingIds));
+    // 设置所有目标场景为生成中状态
+    setGeneratingIds(new Set(targetIds));
 
     try {
       const response = await api.batchGenerateSceneImages(analysisId, {
-        pending_only: true,
+        pending_only: !regenerateAll,
         size: '2K',
         aspect_ratio: '16:9',
       });
 
       if (response.success) {
         setModalStatus('success');
-        setModalMessage(`已提交 ${pendingIds.length} 个场景图片生成任务`);
-        // 刷新数据
-        setTimeout(() => onRefresh(), 1500);
+        setModalMessage(`已提交 ${targetIds.length} 个场景图片生成任务，后台正在处理...`);
+
+        // 关闭弹窗
+        setTimeout(() => {
+          setShowModal(false);
+        }, 1500);
+
+        // 使用轮询刷新来检测完成状态（每5秒刷新一次）
+        let pollCount = 0;
+        const maxPolls = 60; // 最多轮询5分钟
+
+        const pollInterval = setInterval(() => {
+          pollCount++;
+          console.log(`🔄 刷新场景数据 (${pollCount}/${maxPolls})...`);
+          onRefresh();
+
+          // 超时后停止轮询并清除状态
+          if (pollCount >= maxPolls) {
+            console.log('⏰ 轮询超时，停止刷新');
+            clearInterval(pollInterval);
+            setGeneratingIds(new Set());
+            setIsBatchGenerating(false);
+          }
+        }, 5000);
+
+        // 30秒后清除加载状态（让用户知道可以继续操作）
+        setTimeout(() => {
+          setGeneratingIds(new Set());
+          setIsBatchGenerating(false);
+        }, 30000);
+
       } else {
         setModalStatus('error');
         setModalMessage('提交失败，请重试');
         setGeneratingIds(new Set());
+        setIsBatchGenerating(false);
       }
     } catch (err) {
       console.error('批量生成失败:', err);
       setModalStatus('error');
       setModalMessage('提交失败，请重试');
       setGeneratingIds(new Set());
-    } finally {
       setIsBatchGenerating(false);
     }
   }, [analysisId, isBatchGenerating, scenes, onRefresh]);
@@ -226,24 +380,62 @@ export default function ScenesTab({
           共 <span className="text-white/70">{scenes.length}</span> 个场景
         </span>
 
-        <motion.button
-          whileHover={{ scale: 1.02, y: -1 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={handleBatchGenerate}
-          disabled={isBatchGenerating || pendingCount === 0}
-          className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
-        >
-          {isBatchGenerating ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 size={12} className="animate-spin" />
-              正在急速生成...
-            </span>
-          ) : (
-            <span>
-              批量生成 {pendingCount > 0 && `(${pendingCount})`}
-            </span>
-          )}
-        </motion.button>
+        <div className="relative" ref={batchMenuRef}>
+          <motion.button
+            whileHover={{ scale: 1.02, y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => setShowBatchMenu(!showBatchMenu)}
+            disabled={isBatchGenerating || scenes.length === 0}
+            className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20 flex items-center gap-1.5"
+          >
+            {isBatchGenerating ? (
+              <span className="flex items-center gap-1.5">
+                <Loader2 size={12} className="animate-spin" />
+                生成中...
+              </span>
+            ) : (
+              <>
+                <span>批量生成</span>
+                <ChevronDown size={12} className={`transition-transform ${showBatchMenu ? 'rotate-180' : ''}`} />
+              </>
+            )}
+          </motion.button>
+
+          {/* 下拉菜单 */}
+          <AnimatePresence>
+            {showBatchMenu && !isBatchGenerating && (
+              <motion.div
+                initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                transition={{ duration: 0.15 }}
+                className="absolute right-0 mt-2 w-48 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
+              >
+                <button
+                  onClick={() => handleBatchGenerate(false)}
+                  disabled={pendingCount === 0}
+                  className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                >
+                  <span>仅生成待处理</span>
+                  {pendingCount > 0 && (
+                    <span className="text-xs text-violet-400 bg-violet-500/20 px-2 py-0.5 rounded-full">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={() => handleBatchGenerate(true)}
+                  className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between border-t border-white/5"
+                >
+                  <span>重新生成全部</span>
+                  <span className="text-xs text-fuchsia-400 bg-fuchsia-500/20 px-2 py-0.5 rounded-full">
+                    {scenes.length}
+                  </span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       {/* 场景网格 */}
@@ -272,6 +464,7 @@ export default function ScenesTab({
                 variants={cardVariants}
                 whileHover={{ y: -4 }}
                 className="group cursor-pointer"
+                onClick={() => imageUrl && handleImageClick(scene)}
               >
                 <div className="relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-purple-500/30 transition-all">
                   {/* 图片 */}
@@ -279,7 +472,7 @@ export default function ScenesTab({
                     <img
                       src={imageUrl}
                       alt={name}
-                      className="absolute inset-0 w-full h-full object-cover"
+                      className="absolute inset-0 w-full h-full object-cover cursor-zoom-in"
                     />
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -302,7 +495,7 @@ export default function ScenesTab({
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
                           className="w-10 h-10 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
                         />
-                        <span className="text-white/80 text-xs font-medium">正在急速生成...</span>
+                        <span className="text-white/80 text-xs font-medium">图片生成中</span>
                         <div className="flex items-center gap-1 mt-1.5">
                           {[0, 1, 2].map((i) => (
                             <motion.div
@@ -317,8 +510,8 @@ export default function ScenesTab({
                     )}
                   </AnimatePresence>
 
-                  {/* 悬浮操作层 */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3">
+                  {/* 悬浮操作层 - 默认不拦截点击，悬停时才启用 */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3 pointer-events-none group-hover:pointer-events-auto">
                     <div className="flex gap-2 w-full">
                       <motion.button
                         whileHover={{ scale: 1.1 }}
@@ -380,6 +573,25 @@ export default function ScenesTab({
         title={modalStatus === 'submitting' ? '提交任务' : modalStatus === 'success' ? '提交成功' : '提交失败'}
         message={modalMessage}
         onClose={() => setShowModal(false)}
+      />
+
+      {/* 多角度预览弹窗 */}
+      <SceneAnglePreviewModal
+        isOpen={showAnglePreview}
+        onClose={() => {
+          clearAngleRefresh();  // 清理轮询
+          setShowAnglePreview(false);
+          setPreviewScene(null);
+          setAngleImages([]);
+        }}
+        sceneName={(previewScene as any)?.name || previewScene?.elementCtx?.name || '场景预览'}
+        sceneId={previewScene?.id}
+        analysisId={analysisId || undefined}
+        images={angleImages}
+        loadingAngleImages={loadingAngleImages}
+        onAnglesGenerated={(newImages) => {
+          setAngleImages(newImages);
+        }}
       />
     </div>
   );

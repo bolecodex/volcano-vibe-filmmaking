@@ -95,22 +95,26 @@ export default function CharactersTab({
         });
 
         if (response.success) {
-          // 更新角色图片
+          // 更新角色图片（同时更新 front_image_path/url 和 images 数组）
           setCharacters((prev) =>
             prev.map((c) =>
               c.id === characterId
                 ? {
-                    ...c,
-                    images: [
-                      {
-                        id: Date.now(),
-                        path: response.image_path || '',
-                        url: response.image_url || '',
-                        is_current: true,
-                        created_at: new Date().toISOString(),
-                      },
-                    ],
-                  }
+                  ...c,
+                  // 更新直接字段，确保优先显示新图片
+                  front_image_path: response.image_path || (c as any).front_image_path,
+                  front_image_url: response.image_url || (c as any).front_image_url,
+                  // 同时更新 images 数组
+                  images: [
+                    {
+                      id: Date.now(),
+                      path: response.image_path || '',
+                      url: response.image_url || '',
+                      is_current: true,
+                      created_at: new Date().toISOString(),
+                    },
+                  ],
+                }
                 : c
             )
           );

@@ -9,6 +9,13 @@ import type {
   NovelAnalysisResultResponse,
   NovelAnalysisStatusResponse,
   NovelAnalysisResult,
+  CheckpointsListResponse,
+  CheckpointDetailResponse,
+  CheckpointResumeRequest,
+  CheckpointResumeResponse,
+  CheckpointDeleteResponse,
+  CheckpointCleanupRequest,
+  CheckpointCleanupResponse,
   ImportAnalysisRequest,
   ImportAnalysisResponse,
   EntitiesListResponse,
@@ -66,26 +73,7 @@ import type {
   NovelProjectSessionResponse,
   NovelProjectChatRequest,
   NovelProjectChatResponse,
-  ProjectListResponse,
-  CreateProjectRequest,
-  CreateProjectResponse,
-  DeleteProjectResponse,
-  // 公共资源库类型
-  PublicLibraryStatsResponse,
-  PublicCharacterListResponse,
-  PublicPropListResponse,
-  PublicSceneListResponse,
-  PublicStyleListResponse,
-  PublicResourceDetailResponse,
-  PopularResourcesResponse,
-  // 项目资源列表类型（新接口）
-  ProjectDetailResponse,
-  ProjectCharacterListResponse,
-  ProjectPropListResponse,
-  ProjectSceneListResponse,
-  ProjectShotListResponse,
-  ProjectStyleResponse,
-  StyleTemplateListResponse,
+  SceneAngleImagesResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -103,61 +91,6 @@ class ApiService {
         'Content-Type': 'application/json',
       },
     });
-  }
-
-  // ========== 项目管理 ==========
-
-  /**
-   * 获取项目列表
-   * 
-   * @param status 可选状态筛选 (draft/active/completed/archived)
-   * @param limit 返回数量限制 (1-100)
-   * @returns 项目列表
-   */
-  async getProjectsList(status?: string, limit: number = 20): Promise<ProjectListResponse> {
-    const params: Record<string, any> = { limit };
-    if (status) {
-      params.status = status;
-    }
-    const { data } = await this.client.get<ProjectListResponse>('/projects', { params });
-    return data;
-  }
-
-  /**
-   * 创建新项目
-   * 
-   * @param request 创建项目请求
-   * @returns 创建结果
-   */
-  async createProject(request: CreateProjectRequest): Promise<CreateProjectResponse> {
-    const { data } = await this.client.post<CreateProjectResponse>('/projects', request);
-    return data;
-  }
-
-  /**
-   * 删除项目
-   * 
-   * @param projectId 项目 UUID
-   * @param confirm 确认删除
-   * @returns 删除结果
-   */
-  async deleteProject(projectId: string, confirm: boolean = true): Promise<DeleteProjectResponse> {
-    const { data } = await this.client.delete<DeleteProjectResponse>(
-      `/projects/${projectId}`,
-      { params: { confirm } }
-    );
-    return data;
-  }
-
-  /**
-   * 选择当前项目
-   * 
-   * @param projectId 项目 UUID
-   * @returns 操作结果
-   */
-  async selectProject(projectId: string): Promise<{ success: boolean; message: string }> {
-    const { data } = await this.client.post(`/projects/${projectId}/select`);
-    return data;
   }
 
   // ========== 任务管理 ==========
@@ -282,146 +215,6 @@ class ApiService {
   }
 
   /**
-   * 流式运行小说分析（SSE）
-   * 
-   * 通过 SSE 流式返回分析进度和结果
-   * 
-   * @param projectId 项目 UUID
-   * @param saveToDb 是否保存到数据库
-   * @param callbacks 回调函数
-   * @returns 用于取消请求的 AbortController
-   */
-  runNovelAnalysisStream(
-    projectId: string,
-    saveToDb: boolean,
-    callbacks: {
-      onPhaseStart?: (phase: string, message: string) => void;
-      onProgress?: (phase: string, message: string, progress: number) => void;
-      onLog?: (message: string) => void;
-      onPhaseComplete?: (phase: string, result: Record<string, any>) => void;
-      onRefresh?: (scope: string, message: string) => void;
-      onToken?: (token: string) => void;
-      onComplete?: (result: NovelAnalysisResult) => void;
-      onError?: (error: string) => void;
-    }
-  ): AbortController {
-    const abortController = new AbortController();
-
-    fetch(`${API_BASE}/api/novel-analyzer/run/stream`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        project_id: projectId,
-        save_to_db: saveToDb,
-      }),
-      signal: abortController.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const reader = response.body?.getReader();
-        if (!reader) {
-          throw new Error('No response body');
-        }
-
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        // 解析 SSE 事件
-        const parseEvent = (eventText: string): void => {
-          const lines = eventText.split('\n');
-          
-          for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              const content = line.slice(6);
-              if (!content) continue;
-
-              try {
-                const event = JSON.parse(content);
-                const eventType = event.type;
-                const eventData = event.data || {};
-
-                switch (eventType) {
-                  case 'phase_start':
-                    callbacks.onPhaseStart?.(eventData.phase, eventData.message);
-                    break;
-                  case 'progress':
-                    callbacks.onProgress?.(eventData.phase, eventData.message, eventData.progress);
-                    break;
-                  case 'log':
-                    callbacks.onLog?.(eventData.message);
-                    break;
-                  case 'phase_complete':
-                    callbacks.onPhaseComplete?.(eventData.phase, eventData.result);
-                    break;
-                  case 'refresh':
-                    callbacks.onRefresh?.(eventData.scope, eventData.message);
-                    break;
-                  case 'token':
-                    callbacks.onToken?.(eventData.token);
-                    break;
-                  case 'complete':
-                    callbacks.onComplete?.(eventData as NovelAnalysisResult);
-                    break;
-                  case 'error':
-                    callbacks.onError?.(eventData.error || '分析失败');
-                    break;
-                }
-              } catch (e) {
-                // 忽略解析错误
-              }
-            }
-          }
-        };
-
-        console.log('[SSE] Starting to read stream...');
-        while (true) {
-          const { done, value } = await reader.read();
-
-          if (value) {
-            const chunk = decoder.decode(value, { stream: true });
-            buffer += chunk;
-            console.log('[SSE] Received chunk:', chunk.length, 'bytes');
-          }
-
-          // SSE 事件以 \n\n 分隔
-          let eventEnd = buffer.indexOf('\n\n');
-          while (eventEnd !== -1) {
-            const eventText = buffer.slice(0, eventEnd);
-            buffer = buffer.slice(eventEnd + 2);
-
-            if (eventText.trim()) {
-              console.log('[SSE] Parsing event:', eventText.slice(0, 100));
-              parseEvent(eventText);
-            }
-
-            eventEnd = buffer.indexOf('\n\n');
-          }
-
-          if (done) {
-            console.log('[SSE] Stream done');
-            // 流结束，处理 buffer 中剩余的内容
-            if (buffer.trim()) {
-              parseEvent(buffer);
-            }
-            break;
-          }
-        }
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError') {
-          callbacks.onError?.(error.message || '请求失败');
-        }
-      });
-
-    return abortController;
-  }
-
-  /**
    * 获取分析结果
    */
   async getNovelAnalysisResult(taskId: string): Promise<NovelAnalysisResultResponse> {
@@ -538,6 +331,53 @@ class ApiService {
     return eventSource;
   }
 
+  // ========== 检查点/执行记录管理 ==========
+
+  /**
+   * 列出执行记录
+   */
+  async getCheckpointsList(includeCompleted: boolean = false, checkpointDir?: string): Promise<CheckpointsListResponse> {
+    const { data } = await this.client.get<CheckpointsListResponse>('/novel-analyzer/checkpoints/list', {
+      params: {
+        include_completed: includeCompleted,
+        checkpoint_dir: checkpointDir,
+      },
+    });
+    return data;
+  }
+
+  /**
+   * 获取执行记录详情
+   */
+  async getCheckpointDetail(executionId: string): Promise<CheckpointDetailResponse> {
+    const { data } = await this.client.get<CheckpointDetailResponse>(`/novel-analyzer/checkpoints/${executionId}`);
+    return data;
+  }
+
+  /**
+   * 恢复中断执行
+   */
+  async resumeCheckpoint(request: CheckpointResumeRequest): Promise<CheckpointResumeResponse> {
+    const { data } = await this.client.post<CheckpointResumeResponse>('/novel-analyzer/checkpoints/resume', request);
+    return data;
+  }
+
+  /**
+   * 删除执行记录
+   */
+  async deleteCheckpoint(executionId: string): Promise<CheckpointDeleteResponse> {
+    const { data } = await this.client.delete<CheckpointDeleteResponse>(`/novel-analyzer/checkpoints/${executionId}`);
+    return data;
+  }
+
+  /**
+   * 清理旧记录
+   */
+  async cleanupCheckpoints(request: CheckpointCleanupRequest): Promise<CheckpointCleanupResponse> {
+    const { data } = await this.client.post<CheckpointCleanupResponse>('/novel-analyzer/checkpoints/cleanup', request);
+    return data;
+  }
+
   // ========== 分析结果导入 ==========
 
   /**
@@ -643,6 +483,24 @@ class ApiService {
       image_url: data.asset?.file_url,
       image_path: data.asset?.file_path,
     };
+  }
+
+  /**
+   * 获取场景多角度图片
+   * 
+   * @param analysisId 分析任务 ID
+   * @param sceneId 场景 ID
+   * @returns 场景多角度图片响应（主图 + 3张角度图）
+   */
+  async getSceneAngleImages(
+    analysisId: string,
+    sceneId: number
+  ): Promise<SceneAngleImagesResponse> {
+    const { data } = await this.client.get<SceneAngleImagesResponse>(
+      `/assets/images/scene/${sceneId}/angles`,
+      { params: { analysis_id: analysisId } }
+    );
+    return data;
   }
 
   /**
@@ -1304,141 +1162,10 @@ class ApiService {
     return eventSource;
   }
 
-  // ========== 公共资源库 ==========
+  // ========== 角色库 ==========
 
   /**
-   * 获取公共资源库统计信息
-   */
-  async getPublicLibraryStats(): Promise<PublicLibraryStatsResponse> {
-    const { data } = await this.client.get<PublicLibraryStatsResponse>('/public-library/stats');
-    return data;
-  }
-
-  /**
-   * 获取公共角色列表
-   */
-  async getPublicCharacters(params: {
-    page?: number;
-    page_size?: number;
-    search?: string;
-    category?: string;
-    gender?: string;
-    tags?: string;
-    builtin_only?: boolean;
-  } = {}): Promise<PublicCharacterListResponse> {
-    const { data } = await this.client.get<PublicCharacterListResponse>('/public-library/characters', {
-      params,
-    });
-    return data;
-  }
-
-  /**
-   * 获取公共角色详情
-   */
-  async getPublicCharacter(characterId: number): Promise<PublicResourceDetailResponse> {
-    const { data } = await this.client.get<PublicResourceDetailResponse>(`/public-library/characters/${characterId}`);
-    return data;
-  }
-
-  /**
-   * 获取公共道具列表
-   */
-  async getPublicProps(params: {
-    page?: number;
-    page_size?: number;
-    search?: string;
-    category?: string;
-    tags?: string;
-    builtin_only?: boolean;
-  } = {}): Promise<PublicPropListResponse> {
-    const { data } = await this.client.get<PublicPropListResponse>('/public-library/props', {
-      params,
-    });
-    return data;
-  }
-
-  /**
-   * 获取公共道具详情
-   */
-  async getPublicProp(propId: number): Promise<PublicResourceDetailResponse> {
-    const { data } = await this.client.get<PublicResourceDetailResponse>(`/public-library/props/${propId}`);
-    return data;
-  }
-
-  /**
-   * 获取公共场景列表
-   */
-  async getPublicScenes(params: {
-    page?: number;
-    page_size?: number;
-    search?: string;
-    category?: string;
-    time_of_day?: string;
-    weather?: string;
-    tags?: string;
-    builtin_only?: boolean;
-  } = {}): Promise<PublicSceneListResponse> {
-    const { data } = await this.client.get<PublicSceneListResponse>('/public-library/scenes', {
-      params,
-    });
-    return data;
-  }
-
-  /**
-   * 获取公共场景详情
-   */
-  async getPublicScene(sceneId: number): Promise<PublicResourceDetailResponse> {
-    const { data } = await this.client.get<PublicResourceDetailResponse>(`/public-library/scenes/${sceneId}`);
-    return data;
-  }
-
-  /**
-   * 获取公共风格模板列表
-   */
-  async getPublicStyles(params: {
-    page?: number;
-    page_size?: number;
-    search?: string;
-    category?: string;
-    tags?: string;
-    builtin_only?: boolean;
-  } = {}): Promise<PublicStyleListResponse> {
-    const { data } = await this.client.get<PublicStyleListResponse>('/public-library/styles', {
-      params,
-    });
-    return data;
-  }
-
-  /**
-   * 获取公共风格模板详情
-   */
-  async getPublicStyle(styleId: number): Promise<PublicResourceDetailResponse> {
-    const { data } = await this.client.get<PublicResourceDetailResponse>(`/public-library/styles/${styleId}`);
-    return data;
-  }
-
-  /**
-   * 获取热门资源
-   * 
-   * @param resourceType 资源类型 characters/props/scenes/styles
-   * @param limit 返回数量限制
-   */
-  async getPopularResources(
-    resourceType: 'characters' | 'props' | 'scenes' | 'styles',
-    limit: number = 10
-  ): Promise<PopularResourcesResponse> {
-    const { data } = await this.client.get<PopularResourcesResponse>(
-      `/public-library/popular/${resourceType}`,
-      { params: { limit } }
-    );
-    return data;
-  }
-
-  // ========== 角色库（兼容旧接口） ==========
-
-  /**
-   * 获取角色库列表（兼容旧接口，内部调用公共角色库）
-   * @deprecated 请使用 getPublicCharacters
+   * 获取角色库列表
    */
   async getCharacterLibrary(params: {
     page?: number;
@@ -1449,69 +1176,26 @@ class ApiService {
     character_type?: string;
     has_image?: boolean;
   } = {}): Promise<CharacterLibraryListResponse> {
-    // 转换参数格式
-    const result = await this.getPublicCharacters({
-      page: params.page,
-      page_size: params.page_size,
-      search: params.search,
-      gender: params.gender,
-      category: params.character_type,
+    const { data } = await this.client.get<CharacterLibraryListResponse>('/character-library', {
+      params,
     });
-    
-    // 转换响应格式以兼容旧接口
-    return {
-      success: result.success,
-      message: result.message,
-      total: result.total,
-      page: result.page,
-      page_size: result.page_size,
-      characters: result.characters.map(char => ({
-        id: char.id,
-        name: char.name,
-        gender: char.gender,
-        age_group: char.age,
-        character_type: char.category,
-        prompt: char.prompt,
-        image_url: char.preview_image_path,
-        image_path: char.preview_image_path,
-        image_status: char.preview_image_path ? 'completed' : 'pending',
-        project: {
-          id: 0,
-          name: '公共资源库',
-        },
-      })),
-    };
+    return data;
   }
 
   /**
-   * 获取角色库统计信息（兼容旧接口）
-   * @deprecated 请使用 getPublicLibraryStats
+   * 获取角色库统计信息
    */
   async getCharacterLibraryStats(): Promise<CharacterLibraryStatsResponse> {
-    const stats = await this.getPublicLibraryStats();
-    return {
-      success: stats.success,
-      total_characters: stats.characters,
-      total_projects: 1, // 公共资源库视为一个项目
-      with_image_count: 0, // 需要额外查询
-      gender_distribution: {},
-      type_distribution: {},
-    };
+    const { data } = await this.client.get<CharacterLibraryStatsResponse>('/character-library/stats');
+    return data;
   }
 
   /**
-   * 获取有角色的项目列表（兼容旧接口）
-   * @deprecated 公共资源库不再按项目分组
+   * 获取有角色的项目列表
    */
   async getCharacterLibraryProjects(): Promise<CharacterLibraryProjectsResponse> {
-    return {
-      success: true,
-      projects: [{
-        id: 0,
-        name: '公共资源库',
-        character_count: 0,
-      }],
-    };
+    const { data } = await this.client.get<CharacterLibraryProjectsResponse>('/character-library/projects');
+    return data;
   }
 
   /**
@@ -1530,7 +1214,7 @@ class ApiService {
       character_ids: characterIds,
     };
     const { data } = await this.client.post<BatchImportCharactersResponse>(
-      '/public-library/characters/batch-import',
+      '/character-library/batch-import',
       request
     );
     return data;
@@ -1954,219 +1638,6 @@ class ApiService {
    */
   async newNovelProjectConversation(sessionId: string): Promise<{ success: boolean; message: string; thread_id: string }> {
     const { data } = await this.client.post(`/novel-project/sessions/${sessionId}/new`);
-    return data;
-  }
-
-  // ========== 项目资源列表 API（新接口） ==========
-
-  /**
-   * 获取项目完整详情
-   * 
-   * @param projectId 项目 UUID
-   * @returns 项目详情，包括元数据、风格锚点、统计信息
-   */
-  async getProjectDetail(projectId: string): Promise<ProjectDetailResponse> {
-    const { data } = await this.client.get<ProjectDetailResponse>(`/projects/${projectId}/detail`);
-    return data;
-  }
-
-  /**
-   * 获取项目角色列表
-   * 
-   * @param projectId 项目 UUID
-   * @param params 查询参数
-   * @returns 角色列表
-   */
-  async getProjectCharacters(
-    projectId: string,
-    params: {
-      role_type?: string;
-      gender?: string;
-      name?: string;
-      limit?: number;
-    } = {}
-  ): Promise<ProjectCharacterListResponse> {
-    const { data } = await this.client.get<ProjectCharacterListResponse>(
-      `/projects/${projectId}/characters`,
-      { params }
-    );
-    return data;
-  }
-
-  /**
-   * 获取项目道具列表
-   * 
-   * @param projectId 项目 UUID
-   * @param params 查询参数
-   * @returns 道具列表
-   */
-  async getProjectProps(
-    projectId: string,
-    params: {
-      category?: string;
-      significance?: string;
-      owner_character_id?: number;
-      name?: string;
-      limit?: number;
-    } = {}
-  ): Promise<ProjectPropListResponse> {
-    const { data } = await this.client.get<ProjectPropListResponse>(
-      `/projects/${projectId}/props`,
-      { params }
-    );
-    return data;
-  }
-
-  /**
-   * 获取项目场景列表
-   * 
-   * @param projectId 项目 UUID
-   * @param params 查询参数
-   * @returns 场景列表
-   */
-  async getProjectScenes(
-    projectId: string,
-    params: {
-      time_of_day?: string;
-      weather?: string;
-      name?: string;
-      limit?: number;
-    } = {}
-  ): Promise<ProjectSceneListResponse> {
-    const { data } = await this.client.get<ProjectSceneListResponse>(
-      `/projects/${projectId}/scenes`,
-      { params }
-    );
-    return data;
-  }
-
-  /**
-   * 获取场景分镜列表
-   * 
-   * @param projectId 项目 UUID
-   * @param sceneId 场景 ID
-   * @param params 查询参数
-   * @returns 分镜列表
-   */
-  async getSceneShots(
-    projectId: string,
-    sceneId: number,
-    params: {
-      shot_type?: string;
-      has_dialogue?: boolean;
-      limit?: number;
-    } = {}
-  ): Promise<ProjectShotListResponse> {
-    const { data } = await this.client.get<ProjectShotListResponse>(
-      `/projects/${projectId}/scenes/${sceneId}/shots`,
-      { params }
-    );
-    return data;
-  }
-
-  /**
-   * 获取项目所有分镜列表
-   * 
-   * @param projectId 项目 UUID
-   * @param params 查询参数
-   * @returns 分镜列表
-   */
-  async getProjectAllShots(
-    projectId: string,
-    params: {
-      shot_type?: string;
-      has_dialogue?: boolean;
-      limit?: number;
-    } = {}
-  ): Promise<ProjectShotListResponse> {
-    const { data } = await this.client.get<ProjectShotListResponse>(
-      `/projects/${projectId}/shots`,
-      { params }
-    );
-    return data;
-  }
-
-  /**
-   * 获取项目完整分镜头列表（按场景分组）
-   * 
-   * @param projectId 项目 UUID
-   * @returns 分镜头列表响应（按场景分组）
-   */
-  async getProjectStoryboard(projectId: string): Promise<StoryboardListResponse> {
-    const { data } = await this.client.get<StoryboardListResponse>(
-      `/projects/${projectId}/storyboard`
-    );
-    return data;
-  }
-
-  /**
-   * 获取项目风格详情
-   * 
-   * @param projectId 项目 UUID
-   * @returns 风格锚点详情
-   */
-  async getProjectStyle(projectId: string): Promise<ProjectStyleResponse> {
-    const { data } = await this.client.get<ProjectStyleResponse>(`/projects/${projectId}/style`);
-    return data;
-  }
-
-  /**
-   * 更新项目风格
-   * 
-   * @param projectId 项目 UUID
-   * @param styleData 风格数据
-   * @returns 更新后的风格
-   */
-  async updateProjectStyle(
-    projectId: string,
-    styleData: {
-      base_style?: string;
-      art_style?: string;
-      style_prompt?: string;
-      negative_prompt?: string;
-      lighting_style?: string;
-      color_palette?: string[];
-      character_style_keywords?: string;
-      background_style_keywords?: string;
-      reference_images?: string[];
-    }
-  ): Promise<ProjectStyleResponse> {
-    const { data } = await this.client.put<ProjectStyleResponse>(
-      `/projects/${projectId}/style`,
-      styleData
-    );
-    return data;
-  }
-
-  /**
-   * 应用风格模版
-   * 
-   * @param projectId 项目 UUID
-   * @param templateId 模版 ID
-   * @returns 应用后的风格
-   */
-  async applyStyleTemplate(projectId: string, templateId: number): Promise<ProjectStyleResponse> {
-    const { data } = await this.client.post<ProjectStyleResponse>(
-      `/projects/${projectId}/style/apply-template/${templateId}`
-    );
-    return data;
-  }
-
-  /**
-   * 获取风格模版列表
-   * 
-   * @param params 查询参数
-   * @returns 风格模版列表
-   */
-  async getStyleTemplates(params: {
-    category?: string;
-    builtin_only?: boolean;
-    limit?: number;
-  } = {}): Promise<StyleTemplateListResponse> {
-    const { data } = await this.client.get<StyleTemplateListResponse>(
-      `/projects/style-templates`,
-      { params }
-    );
     return data;
   }
 }

@@ -314,6 +314,27 @@ export interface SceneWithImages extends SceneEntity {
   id: number;
   analysis_id: string;
   images: EntityImage[];
+  angle_images?: SceneAngleImage[];  // 多角度图片
+}
+
+/**
+ * 场景角度图片
+ */
+export interface SceneAngleImage {
+  angle: 'main' | 'left_view' | 'right_view' | 'close_up' | string;
+  url: string | null;
+  path: string | null;
+}
+
+/**
+ * 获取场景多角度图片响应
+ */
+export interface SceneAngleImagesResponse {
+  success: boolean;
+  message: string;
+  scene_id: number;
+  scene_name: string;
+  images: SceneAngleImage[];
 }
 
 /**

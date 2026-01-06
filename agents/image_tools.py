@@ -419,7 +419,7 @@ def _generate_image_core(
             url,
             headers=headers,
             json=request_body,
-            timeout=120,
+            timeout=300,  # 增加超时到300秒以支持组图生成
         )
         response.raise_for_status()
         
