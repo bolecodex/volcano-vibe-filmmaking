@@ -30,7 +30,7 @@ class LLMSettingsResponse(BaseModel):
     """LLM 设置响应"""
     success: bool
     base_url: str
-    api_key: str  # 返回掩码版本
+    api_key: str  # 返回完整密钥
     current_model: str
     available_models: List[str]
 
@@ -47,7 +47,7 @@ class LLMSettingsUpdateResponse(BaseModel):
     success: bool
     message: str
     base_url: str
-    api_key: str  # 返回掩码版本
+    api_key: str  # 返回完整密钥
     current_model: str
     available_models: List[str]
 
@@ -83,6 +83,28 @@ class ModelsListResponse(BaseModel):
 
 # 自定义模型列表（用户添加的模型）
 _custom_models: List[str] = []
+_initialized: bool = False
+
+
+def _init_custom_models_from_config():
+    """从配置文件初始化自定义模型列表"""
+    global _custom_models, _initialized
+    if _initialized:
+        return
+    
+    try:
+        from pathlib import Path
+        config_path = Path(__file__).parent.parent.parent / "data" / "llm_config.json"
+        if config_path.exists():
+            with open(config_path, 'r', encoding='utf-8') as f:
+                config_data = json.load(f)
+                saved_models = config_data.get("available_models", [])
+                # 找出不在内置列表中的模型作为自定义模型
+                _custom_models = [m for m in saved_models if m not in AVAILABLE_MODELS]
+    except Exception as e:
+        print(f"[LLMSettings] 加载自定义模型失败: {e}")
+    
+    _initialized = True
 
 
 def _mask_api_key(api_key: str) -> str:
@@ -96,6 +118,7 @@ def _mask_api_key(api_key: str) -> str:
 
 def _get_all_available_models() -> List[str]:
     """获取所有可用模型（内置 + 自定义）"""
+    _init_custom_models_from_config()
     return AVAILABLE_MODELS + _custom_models
 
 
@@ -108,7 +131,7 @@ async def get_llm_settings():
     
     返回:
     - base_url: API 地址
-    - api_key: API 密钥（掩码形式）
+    - api_key: API 密钥（完整形式）
     - current_model: 当前使用的模型
     - available_models: 可用模型列表
     """
@@ -118,7 +141,7 @@ async def get_llm_settings():
         return LLMSettingsResponse(
             success=True,
             base_url=config.base_url or UNIFIED_BASE_URL,
-            api_key=_mask_api_key(config.api_key or UNIFIED_API_KEY),
+            api_key=config.api_key or UNIFIED_API_KEY,
             current_model=config.get_model_name(),
             available_models=_get_all_available_models()
         )
@@ -132,7 +155,7 @@ async def update_llm_settings(request: LLMSettingsUpdateRequest):
     更新 LLM 配置
     
     - **base_url**: API 地址（可选）
-    - **api_key**: API 密钥（可选，如果是掩码形式则不更新）
+    - **api_key**: API 密钥（可选）
     - **current_model**: 当前使用的模型（可选）
     """
     try:
@@ -141,8 +164,8 @@ async def update_llm_settings(request: LLMSettingsUpdateRequest):
         # 确定新的配置值
         new_base_url = request.base_url if request.base_url else (current_config.base_url or UNIFIED_BASE_URL)
         
-        # 如果 api_key 包含 "..." 则认为是掩码，不更新
-        if request.api_key and "..." not in request.api_key:
+        # 更新 API 密钥
+        if request.api_key:
             new_api_key = request.api_key
         else:
             new_api_key = current_config.api_key or UNIFIED_API_KEY
@@ -159,16 +182,17 @@ async def update_llm_settings(request: LLMSettingsUpdateRequest):
             max_tokens=current_config.max_tokens,
         )
         
-        # 设置全局配置
-        set_llm_config(new_config)
+        # 设置全局配置（同时保存到配置文件）
+        all_models = _get_all_available_models()
+        set_llm_config(new_config, save_to_file=True, available_models=all_models)
         
         return LLMSettingsUpdateResponse(
             success=True,
             message="设置已保存",
             base_url=new_base_url,
-            api_key=_mask_api_key(new_api_key),
+            api_key=new_api_key,
             current_model=new_model,
-            available_models=_get_all_available_models()
+            available_models=all_models
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
