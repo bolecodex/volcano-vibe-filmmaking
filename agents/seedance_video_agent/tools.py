@@ -65,6 +65,17 @@ SEEDANCE_LITE_I2V_ENDPOINT = "fal-ai/bytedance/seedance/v1/lite/image-to-video"
 # ByteDance 请求 URL 前缀 (用于状态查询和结果获取)
 BYTEDANCE_REQUESTS_BASE = "fal-ai/bytedance/requests"
 
+# ============================================================================
+# 图片生成端点 (Seedream 和 FLUX)
+# ============================================================================
+
+# Seedream v4 (ByteDance 最新图片生成模型)
+SEEDREAM_V4_T2I_ENDPOINT = "fal-ai/bytedance/seedream/v4/text-to-image"
+
+# FLUX Pro (高质量图片生成)
+FLUX_PRO_T2I_ENDPOINT = "fal-ai/flux-pro/v1.1"
+FLUX_DEV_T2I_ENDPOINT = "fal-ai/flux/dev"
+
 
 # ============================================================================
 # 辅助函数
@@ -115,6 +126,209 @@ def _submit_request(endpoint: str, data: Dict[str, Any]) -> Dict[str, Any]:
         return {"success": False, "error": error_msg}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+# ============================================================================
+# 图片生成辅助函数
+# ============================================================================
+
+# 同步 API URL（直接运行，非队列模式）
+FAL_RUN_API_URL = "https://fal.run"
+
+def _run_sync_image(
+    endpoint: str,
+    data: Dict[str, Any],
+    timeout: int = 120,
+    max_retries: int = 3,
+) -> Dict[str, Any]:
+    """
+    同步调用图片生成 API（直接运行模式，带重试机制）
+    
+    Args:
+        endpoint: API 端点
+        data: 请求数据
+        timeout: 超时时间（秒）
+        max_retries: 最大重试次数
+        
+    Returns:
+        包含结果的字典，包含 images 列表
+    """
+    if not FAL_API_KEY:
+        return {"success": False, "error": "未设置 FAL_KEY 环境变量"}
+    
+    # 使用 Session 增加连接稳定性
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.retry import Retry
+    
+    session = requests.Session()
+    retry_strategy = Retry(
+        total=max_retries,
+        backoff_factor=1,
+        status_forcelist=[429, 500, 502, 503, 504],
+    )
+    adapter = HTTPAdapter(max_retries=retry_strategy)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    
+    url = f"{FAL_RUN_API_URL}/{endpoint}"
+    
+    for attempt in range(max_retries):
+        try:
+            print(f"  正在生成图片..." + (f" (重试 {attempt + 1}/{max_retries})" if attempt > 0 else ""))
+            start_time = time.time()
+            
+            response = session.post(
+                url,
+                headers=_get_headers(),
+                json=data,
+                timeout=timeout,
+            )
+            response.raise_for_status()
+            result_data = response.json()
+            
+            # 提取图片URL
+            images = result_data.get("images", [])
+            image_urls = [img.get("url", "") for img in images if isinstance(img, dict)]
+            
+            elapsed = round(time.time() - start_time, 1)
+            print(f"  [{elapsed}s] 图片生成完成!")
+            
+            return {
+                "success": True,
+                "status": "completed",
+                "images": images,
+                "image_urls": image_urls,
+                "image_url": image_urls[0] if image_urls else "",
+                "seed": result_data.get("seed"),
+                "elapsed_time": elapsed,
+            }
+            
+        except requests.exceptions.Timeout:
+            if attempt < max_retries - 1:
+                print(f"  请求超时，正在重试...")
+                time.sleep(2)
+                continue
+            return {"success": False, "error": f"请求超时 ({timeout}秒)"}
+        except requests.exceptions.SSLError as e:
+            if attempt < max_retries - 1:
+                print(f"  SSL 连接错误，正在重试...")
+                time.sleep(2)
+                continue
+            return {"success": False, "error": f"SSL 连接错误: {str(e)[:100]}"}
+        except requests.exceptions.HTTPError as e:
+            error_msg = f"HTTP 错误: {e.response.status_code}"
+            try:
+                error_detail = e.response.json()
+                error_msg += f" - {json.dumps(error_detail, ensure_ascii=False)}"
+            except Exception:
+                error_msg += f" - {e.response.text[:200]}"
+            return {"success": False, "error": error_msg}
+        except Exception as e:
+            if attempt < max_retries - 1:
+                print(f"  发生错误，正在重试: {str(e)[:50]}")
+                time.sleep(2)
+                continue
+            return {"success": False, "error": str(e)}
+    
+    return {"success": False, "error": "达到最大重试次数"}
+
+
+# ============================================================================
+# 图片生成工具 (Text-to-Image Tools)
+# ============================================================================
+
+@tool
+def seedream_text_to_image(
+    prompt: str,
+    image_size: str = "landscape_16_9",
+    num_images: int = 1,
+    enable_safety_checker: bool = True,
+    enhance_prompt_mode: str = "standard",
+    timeout: int = 120,
+) -> str:
+    """
+    Seedream v4 文生图 - 使用 ByteDance Seedream 4.0 生成高质量图片
+    
+    这是字节跳动最新的图片生成模型，支持中英文双语提示词，
+    特别擅长人物肖像、场景渲染和文字生成。
+    
+    ⚠️ 重要：当用户需要创建视频时，应该先使用此工具生成图片，
+    然后使用图生视频工具将图片转换为视频。这样可以获得更好的角色一致性。
+    
+    Args:
+        prompt: 图片描述提示词，支持中英文，建议详细描述主体、风格、光影等
+               例如: "A fashionable young woman with vibrant red hair, street style outfit"
+        image_size: 图片尺寸 - 
+                   "square_hd" (1024x1024), 
+                   "square" (512x512),
+                   "portrait_4_3" (竖版4:3),
+                   "portrait_16_9" (竖版16:9，适合短视频),
+                   "landscape_4_3" (横版4:3),
+                   "landscape_16_9" (横版16:9，适合视频)
+        num_images: 生成图片数量，默认1张
+        enable_safety_checker: 是否启用安全检查
+        enhance_prompt_mode: 提示词增强模式 - "standard"(高质量) 或 "fast"(快速)
+        timeout: 超时时间（秒）
+        
+    Returns:
+        JSON格式结果，包含 image_url 图片地址，用于后续图生视频
+        
+    Example:
+        >>> seedream_text_to_image("A fashionable young woman with red hair, modern street style")
+    """
+    data = {
+        "prompt": prompt,
+        "image_size": image_size,
+        "num_images": num_images,
+        "enable_safety_checker": enable_safety_checker,
+        "enhance_prompt_mode": enhance_prompt_mode,
+    }
+    
+    result = _run_sync_image(SEEDREAM_V4_T2I_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def flux_pro_text_to_image(
+    prompt: str,
+    image_size: str = "landscape_16_9",
+    num_images: int = 1,
+    enable_safety_checker: bool = True,
+    timeout: int = 120,
+) -> str:
+    """
+    FLUX Pro 1.1 文生图 - 使用 Black Forest Labs FLUX 生成高质量图片
+    
+    FLUX 是业界领先的图片生成模型，以高保真度和精确的细节著称。
+    
+    ⚠️ 重要：当用户需要创建视频时，应该先使用此工具或 seedream_text_to_image 生成图片，
+    然后使用图生视频工具将图片转换为视频。
+    
+    Args:
+        prompt: 图片描述提示词，建议使用详细的英文描述
+        image_size: 图片尺寸 - 
+                   "square_hd", "square", 
+                   "portrait_4_3", "portrait_16_9",
+                   "landscape_4_3", "landscape_16_9"
+        num_images: 生成图片数量
+        enable_safety_checker: 是否启用安全检查
+        timeout: 超时时间（秒）
+        
+    Returns:
+        JSON格式结果，包含 image_url 图片地址
+        
+    Example:
+        >>> flux_pro_text_to_image("A stunning portrait of a woman with red hair")
+    """
+    data = {
+        "prompt": prompt,
+        "image_size": image_size,
+        "num_images": num_images,
+        "safety_tolerance": "5" if not enable_safety_checker else "2",
+    }
+    
+    result = _run_sync_image(FLUX_PRO_T2I_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
 
 
 # ============================================================================
@@ -640,6 +854,14 @@ def _submit_and_wait(
             status_data = response.json()
             
             status = status_data.get("status", "")
+            queue_position = status_data.get("queue_position")
+            elapsed = round(time.time() - start_time, 0)
+            
+            # 打印进度
+            if queue_position is not None:
+                print(f"  [{elapsed}s] 状态: {status}, 队列位置: {queue_position}")
+            else:
+                print(f"  [{elapsed}s] 状态: {status}")
             
             if status == "COMPLETED":
                 # 获取结果
@@ -1052,6 +1274,12 @@ def seedance_lite_reference_to_video_sync(
 # 工具列表
 # ============================================================================
 
+# 图片生成工具
+IMAGE_GENERATION_TOOLS = [
+    seedream_text_to_image,
+    flux_pro_text_to_image,
+]
+
 SEEDANCE_VIDEO_TOOLS = [
     # 1.5 Pro (最高质量) - 异步
     seedance_text_to_video,
@@ -1088,9 +1316,28 @@ SEEDANCE_SYNC_TOOLS = [
     seedance_lite_image_to_video_sync,
 ]
 
-ALL_TOOLS = SEEDANCE_VIDEO_TOOLS + SEEDANCE_SYNC_TOOLS
+# 完整工具列表（包含图片和视频生成）
+ALL_TOOLS = IMAGE_GENERATION_TOOLS + SEEDANCE_VIDEO_TOOLS + SEEDANCE_SYNC_TOOLS
+
+# 推荐的工作流工具集（先图后视频）
+# 这个工具集只包含图片生成和图生视频工具，不包含文生视频
+# 用于强制 Agent 遵循 "先生成图片，再用图片生成视频" 的工作流
+IMAGE_TO_VIDEO_WORKFLOW_TOOLS = [
+    # 图片生成
+    seedream_text_to_image,
+    flux_pro_text_to_image,
+    # 同步图生视频（推荐使用）
+    seedance_image_to_video_sync,
+    seedance_v1_pro_image_to_video_sync,
+    seedance_fast_image_to_video_sync,
+    seedance_lite_image_to_video_sync,
+    seedance_lite_reference_to_video_sync,
+]
 
 __all__ = [
+    # 图片生成
+    "seedream_text_to_image",
+    "flux_pro_text_to_image",
     # 1.5 Pro - 异步
     "seedance_text_to_video",
     "seedance_image_to_video",
@@ -1121,7 +1368,10 @@ __all__ = [
     "seedance_lite_reference_to_video_sync",
     "seedance_lite_image_to_video_sync",
     # 工具集合
+    "IMAGE_GENERATION_TOOLS",
     "SEEDANCE_VIDEO_TOOLS",
     "SEEDANCE_SYNC_TOOLS",
     "ALL_TOOLS",
+    "IMAGE_TO_VIDEO_WORKFLOW_TOOLS",
 ]
+

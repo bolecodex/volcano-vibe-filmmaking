@@ -109,6 +109,64 @@ def test_agent_video_generation():
     print(f"\n🤖 Agent 回复:\n{response}")
 
 
+def test_sync_video_generation():
+    """测试同步工具：直接调用同步 API 生成视频（会阻塞等待结果）"""
+    
+    print("=" * 60)
+    print("🎬 测试同步视频生成工具")
+    print("=" * 60)
+    
+    # 检查 API 密钥
+    fal_key = os.environ.get("TEST_API_KEY") or os.environ.get("FAL_KEY")
+    if not fal_key:
+        print("❌ 错误: 未设置 API 密钥")
+        print("   请在 .env 文件中设置 TEST_API_KEY 或 FAL_KEY")
+        return
+    
+    print(f"✅ API Key 已设置 (前8位: {fal_key[:8]}...)")
+    
+    from agents.seedance_video_agent.tools import (
+        seedance_fast_text_to_video_sync,
+        seedance_lite_text_to_video_sync,
+    )
+    import json
+    
+    # 测试提示词
+    prompt = "A cute orange cat walking leisurely in a sunny garden with butterflies flying around. Smooth camera movement, cinematic lighting."
+    
+    print(f"\n📝 测试提示词: {prompt}")
+    print("\n" + "-" * 40)
+    print("⏳ 使用 Lite 模型同步生成视频（约1-3分钟）...")
+    print("-" * 40)
+    
+    # 使用 Lite 模型（更快）
+    result = seedance_lite_text_to_video_sync.invoke({
+        "prompt": prompt,
+        "aspect_ratio": "16:9",
+        "resolution": "720p",
+        "duration": "5",
+        "timeout": 300,  # 5分钟超时
+    })
+    
+    # 解析结果
+    result_data = json.loads(result)
+    
+    if result_data.get("success"):
+        print("\n✅ 视频生成成功!")
+        print(f"   耗时: {result_data.get('elapsed_time', 'N/A')} 秒")
+        print(f"   视频URL: {result_data.get('video_url', 'N/A')}")
+        print(f"   Request ID: {result_data.get('request_id', 'N/A')}")
+    else:
+        print(f"\n❌ 视频生成失败: {result_data.get('error', '未知错误')}")
+        print(f"   状态: {result_data.get('status', 'N/A')}")
+    
+    print("\n" + "=" * 60)
+    print("✅ 同步测试完成!")
+    print("=" * 60)
+    
+    return result_data
+
+
 def test_agent_interactive():
     """交互式测试：与 Agent 进行多轮对话"""
     
@@ -167,9 +225,9 @@ def main():
     parser = argparse.ArgumentParser(description="Seedance Video Agent 测试工具")
     parser.add_argument(
         "--mode", "-m",
-        choices=["simple", "video", "interactive"],
+        choices=["simple", "video", "sync", "interactive"],
         default="simple",
-        help="测试模式: simple(对话测试), video(视频生成), interactive(交互式)"
+        help="测试模式: simple(对话测试), video(异步视频生成), sync(同步视频生成), interactive(交互式)"
     )
     
     args = parser.parse_args()
@@ -178,6 +236,8 @@ def main():
         test_agent_simple()
     elif args.mode == "video":
         test_agent_video_generation()
+    elif args.mode == "sync":
+        test_sync_video_generation()
     elif args.mode == "interactive":
         test_agent_interactive()
 
