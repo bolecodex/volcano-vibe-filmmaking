@@ -1725,7 +1725,7 @@ export interface ProjectListResponse {
  * 创建项目请求
  */
 export interface CreateProjectRequest {
-  name: string;
+  name?: string;  // 可选，不填则后端自动生成
   description?: string;
   source_type?: string;
   source_file?: string;

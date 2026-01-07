@@ -4,11 +4,14 @@
 
 提供小说分析的流式执行接口。
 支持 SSE (Server-Sent Events) 流式输出。
+
+使用 asyncio.run_in_executor 在线程池中运行同步代码，
+避免阻塞 FastAPI 的事件循环，让其他接口可以正常响应。
 """
 import json
 import asyncio
 import queue
-import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
@@ -21,13 +24,84 @@ router = APIRouter()
 # 特殊标记：表示生成器结束
 _STREAM_END = object()
 
+# 创建专用的线程池执行器，用于运行小说分析任务
+# max_workers=3 意味着最多同时运行 3 个分析任务
+_analysis_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="novel_analyzer_")
+
+
 def _sse_data(event: dict) -> str:
     """将事件包装为 SSE data 行。"""
     return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
 
+def _run_analysis_in_thread(project_id: str, save_to_db: bool, event_queue: queue.Queue):
+    """
+    在线程池中运行小说分析。
+    
+    这个函数会在单独的线程中执行，不会阻塞主事件循环。
+    所有事件通过 event_queue 传递给异步生成器。
+    """
+    try:
+        # 直接使用 run 方法而不是 run_stream
+        # run_stream 内部有嵌套线程，会导致问题
+        orchestrator = NovelAnalyzerOrchestrator(
+            verbose=False,
+            streaming=True,
+            save_to_db=save_to_db,
+            # 设置回调函数，将事件推送到队列
+            on_progress=lambda phase, msg, prog: event_queue.put({
+                "type": "progress",
+                "data": {"phase": phase, "message": msg, "progress": prog}
+            }),
+            on_phase_start=lambda phase, msg: event_queue.put({
+                "type": "phase_start",
+                "data": {"phase": phase, "message": msg}
+            }),
+            on_phase_complete=lambda phase, result: event_queue.put({
+                "type": "phase_complete",
+                "data": {"phase": phase, "result": result}
+            }),
+            on_log=lambda msg: event_queue.put({
+                "type": "log",
+                "data": {"message": msg}
+            }),
+            on_token=lambda token: event_queue.put({
+                "type": "token",
+                "data": {"token": token}
+            }),
+            on_screenplay_token=lambda token: event_queue.put({
+                "type": "screenplay_token",
+                "data": {"token": token}
+            }),
+        )
+
+        # 运行分析（同步方法，在线程中执行不会阻塞事件循环）
+        result = orchestrator.run(project_id)
+        
+        # 推送完成事件
+        event_queue.put({
+            "type": "complete",
+            "data": result
+        })
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        event_queue.put({
+            "type": "error",
+            "data": {"error": str(e)}
+        })
+    finally:
+        event_queue.put(_STREAM_END)
+
+
 def _build_streaming_response(project_id: str, save_to_db: bool) -> StreamingResponse:
-    """构建 StreamingResponse，用线程运行同步生成器，避免阻塞事件循环。"""
+    """
+    构建 StreamingResponse。
+    
+    使用 run_in_executor 在线程池中运行同步分析任务，
+    确保不会阻塞 FastAPI 的事件循环。
+    """
 
     async def event_generator():
         # 发送一条注释行，帮助部分客户端/代理尽快开始处理流
@@ -36,32 +110,28 @@ def _build_streaming_response(project_id: str, save_to_db: bool) -> StreamingRes
         # 使用线程安全的队列在同步线程和异步代码之间传递事件
         event_queue: queue.Queue = queue.Queue()
 
-        def run_sync_generator():
-            """在单独的线程中运行同步生成器"""
-            try:
-                orchestrator = NovelAnalyzerOrchestrator(
-                    verbose=False,
-                    streaming=True,
-                    save_to_db=save_to_db,
-                )
-
-                for event in orchestrator.run_stream(project_id):
-                    event_queue.put(event)
-
-            except Exception as e:
-                error_event = {"type": "error", "data": {"error": str(e)}}
-                event_queue.put(error_event)
-            finally:
-                event_queue.put(_STREAM_END)
-
-        threading.Thread(target=run_sync_generator, daemon=True).start()
+        # 获取当前事件循环
+        loop = asyncio.get_running_loop()
+        
+        # 在线程池中启动分析任务（非阻塞）
+        # 使用 run_in_executor 正确地将同步代码放到线程池执行
+        analysis_future = loop.run_in_executor(
+            _analysis_executor,
+            _run_analysis_in_thread,
+            project_id,
+            save_to_db,
+            event_queue
+        )
 
         try:
             while True:
+                # 非阻塞地检查队列
                 try:
                     event = event_queue.get_nowait()
                 except queue.Empty:
-                    await asyncio.sleep(0.01)
+                    # 队列为空，让出控制权给其他协程
+                    # 使用较短的等待时间以保持响应性
+                    await asyncio.sleep(0.02)
                     continue
 
                 if event is _STREAM_END:
@@ -117,10 +187,16 @@ def _build_streaming_response(project_id: str, save_to_db: bool) -> StreamingRes
                     yield _sse_data(event)
 
         except asyncio.CancelledError:
-            # 客户端断开连接时，直接结束生成器
+            # 客户端断开连接时，取消正在运行的分析任务
+            analysis_future.cancel()
             return
         except Exception as e:
             yield _sse_data({"type": "error", "data": {"error": str(e)}})
+        finally:
+            # 确保线程任务完成（可选：等待一小段时间让线程清理）
+            if not analysis_future.done():
+                # 不强制等待，让线程自然结束
+                pass
 
     return StreamingResponse(
         event_generator(),
