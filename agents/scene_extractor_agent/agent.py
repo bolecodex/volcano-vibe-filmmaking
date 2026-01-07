@@ -145,8 +145,11 @@ class SceneExtractorAgent:
                 if anchor:
                     style_info = f"风格名称: {anchor.base_style or '自定义风格'}\n"
                     
+                    # 构建 style_description：优先使用 art_style，其次 style_prompt
                     if anchor.art_style:
-                        style_info += f"艺术风格: {anchor.art_style}\n"
+                        style_info += f"style_description: {anchor.art_style}\n"
+                    elif anchor.style_prompt:
+                        style_info += f"style_description: {anchor.style_prompt}\n"
                     
                     if anchor.style_prompt:
                         style_info += f"提示词: {anchor.style_prompt}\n"
