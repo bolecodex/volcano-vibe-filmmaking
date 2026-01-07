@@ -879,6 +879,9 @@ class NovelAnalyzerOrchestrator:
                         "total_camera_angles": 0,
                     }
                 
+                # 调试日志：检查 result 结构
+                self._log(f"   🔍 DEBUG: result.success={result.get('success')}, scenes_count={result.get('scenes_count')}, has_scenes={bool(result.get('scenes'))}")
+                
                 # 如果需要保存到数据库
                 if self.save_to_db and result.get("success"):
                     try:
