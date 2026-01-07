@@ -17,8 +17,9 @@ class AnalysisPhase(str, Enum):
     PHASE1_SUMMARY = "phase1_summary"        # 概要分析
     PHASE2_STYLE = "phase2_style"            # 风格提取
     PHASE3_ENTITY = "phase3_entity"          # 实体提取
-    PHASE4_SCENE_SHOT = "phase4_scene_shot"  # 场景分镜提取
-    PHASE5_AGGREGATE = "phase5_aggregate"    # 聚合
+    PHASE4_SCENE = "phase4_scene"            # 场景提取
+    PHASE5_SHOT = "phase5_shot"              # 分镜头提取
+    PHASE6_AGGREGATE = "phase6_aggregate"    # 聚合
     COMPLETED = "completed"
     FAILED = "failed"
 
@@ -178,6 +179,55 @@ class StyleResult:
 
 
 @dataclass
+class SceneResult:
+    """场景提取结果"""
+    scenes: List[Dict[str, Any]] = field(default_factory=list)
+    total_scenes: int = 0
+    total_camera_angles: int = 0
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "scenes": self.scenes,
+            "total_scenes": self.total_scenes,
+            "total_camera_angles": self.total_camera_angles,
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "SceneResult":
+        return cls(
+            scenes=data.get("scenes", []),
+            total_scenes=data.get("total_scenes", 0),
+            total_camera_angles=data.get("total_camera_angles", 0),
+        )
+
+
+@dataclass
+class ShotResult:
+    """分镜提取结果"""
+    shots: List[Dict[str, Any]] = field(default_factory=list)
+    scenes_with_shots: List[Dict[str, Any]] = field(default_factory=list)
+    total_shots: int = 0
+    total_duration_seconds: float = 0.0
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "shots": self.shots,
+            "scenes_with_shots": self.scenes_with_shots,
+            "total_shots": self.total_shots,
+            "total_duration_seconds": self.total_duration_seconds,
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "ShotResult":
+        return cls(
+            shots=data.get("shots", []),
+            scenes_with_shots=data.get("scenes_with_shots", []),
+            total_shots=data.get("total_shots", 0),
+            total_duration_seconds=data.get("total_duration_seconds", 0.0),
+        )
+
+
+@dataclass
 class OrchestratorState:
     """编排器状态"""
     
@@ -190,14 +240,18 @@ class OrchestratorState:
     screenplay_result: Optional[Dict[str, Any]] = None  # 剧本改编结果
     summary_result: Optional[Dict[str, Any]] = None
     entity_result: Optional[Dict[str, Any]] = None
-    scene_shot_result: Optional[Dict[str, Any]] = None
+    scene_result: Optional[Dict[str, Any]] = None      # 场景提取结果
+    shot_result: Optional[Dict[str, Any]] = None       # 分镜提取结果
+    scene_shot_result: Optional[Dict[str, Any]] = None  # 兼容旧版合并结果
     style_result: Optional[Dict[str, Any]] = None
     
     # 解析后的结果
     screenplay: Optional["ScreenplayResult"] = None  # 剧本改编
     summary: Optional[SummaryResult] = None
     entities: Optional[EntityResult] = None
-    scene_shots: Optional[SceneShotResult] = None
+    scenes: Optional["SceneResult"] = None           # 场景
+    shots: Optional["ShotResult"] = None             # 分镜
+    scene_shots: Optional[SceneShotResult] = None    # 兼容旧版
     style: Optional["StyleResult"] = None
     
     # 进度
@@ -218,11 +272,15 @@ class OrchestratorState:
         self.screenplay_result = None
         self.summary_result = None
         self.entity_result = None
+        self.scene_result = None
+        self.shot_result = None
         self.scene_shot_result = None
         self.style_result = None
         self.screenplay = None
         self.summary = None
         self.entities = None
+        self.scenes = None
+        self.shots = None
         self.scene_shots = None
         self.style = None
         self.current_phase = AnalysisPhase.IDLE
@@ -240,6 +298,8 @@ class OrchestratorState:
             "screenplay": self.screenplay.to_dict() if self.screenplay else None,
             "summary": self.summary.to_dict() if self.summary else None,
             "entities": self.entities.to_dict() if self.entities else None,
+            "scenes": self.scenes.to_dict() if self.scenes else None,
+            "shots": self.shots.to_dict() if self.shots else None,
             "scene_shots": self.scene_shots.to_dict() if self.scene_shots else None,
             "style": self.style.to_dict() if self.style else None,
             "errors": self.errors,
@@ -247,19 +307,24 @@ class OrchestratorState:
     
     def get_summary(self) -> Dict[str, Any]:
         """获取状态摘要"""
+        scenes_count = self.scenes.total_scenes if self.scenes else (self.scene_shots.total_scenes if self.scene_shots else 0)
+        shots_count = self.shots.total_shots if self.shots else (self.scene_shots.total_shots if self.scene_shots else 0)
+        
         return {
             "phase": self.current_phase.value,
             "project_id": self.project_id,
             "has_screenplay": self.screenplay is not None,
             "has_summary": self.summary is not None,
             "has_entities": self.entities is not None,
+            "has_scenes": self.scenes is not None,
+            "has_shots": self.shots is not None,
             "has_scene_shots": self.scene_shots is not None,
             "has_style": self.style is not None,
             "screenplay_length": self.screenplay.screenplay_length if self.screenplay else 0,
             "characters_count": self.entities.characters_count if self.entities else 0,
             "items_count": self.entities.items_count if self.entities else 0,
-            "scenes_count": self.scene_shots.total_scenes if self.scene_shots else 0,
-            "shots_count": self.scene_shots.total_shots if self.scene_shots else 0,
+            "scenes_count": scenes_count,
+            "shots_count": shots_count,
             "error_count": len(self.errors),
         }
     
@@ -274,10 +339,12 @@ class OrchestratorState:
             completed.append("phase2")
         if self.entity_result is not None:
             completed.append("phase3")
-        if self.scene_shot_result is not None:
+        if self.scene_result is not None:
             completed.append("phase4")
-        if self.summary is not None or self.entities is not None or self.scene_shots is not None:
+        if self.shot_result is not None:
             completed.append("phase5")
+        if self.summary is not None or self.entities is not None or self.scenes is not None or self.shots is not None:
+            completed.append("phase6")
         return completed
 
 
@@ -299,7 +366,13 @@ class NovelAnalysisResult:
     # 实体列表
     entities: Optional[Dict[str, Any]] = None
     
-    # 场景分镜
+    # 场景（新版分离）
+    scenes: Optional[Dict[str, Any]] = None
+    
+    # 分镜（新版分离）
+    shots: Optional[Dict[str, Any]] = None
+    
+    # 场景分镜（兼容旧版合并结果）
     scene_shots: Optional[Dict[str, Any]] = None
     
     # 风格锚点
@@ -318,6 +391,8 @@ class NovelAnalysisResult:
             "screenplay": self.screenplay,
             "summary": self.summary,
             "entities": self.entities,
+            "scenes": self.scenes,
+            "shots": self.shots,
             "scene_shots": self.scene_shots,
             "style_anchor": self.style_anchor,
             "formatted_output": self.formatted_output,
@@ -332,6 +407,8 @@ class NovelAnalysisResult:
             screenplay=data.get("screenplay"),
             summary=data.get("summary"),
             entities=data.get("entities"),
+            scenes=data.get("scenes"),
+            shots=data.get("shots"),
             scene_shots=data.get("scene_shots"),
             style_anchor=data.get("style_anchor"),
             formatted_output=data.get("formatted_output", ""),

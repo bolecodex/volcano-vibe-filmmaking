@@ -770,6 +770,7 @@ class Scene(ProjectBase):
     weather = Column(String(64), nullable=True, comment='天气')
     atmosphere = Column(String(256), nullable=True, comment='氛围')
     description = Column(Text, nullable=True, comment='场景描述')
+    source_text = Column(Text, nullable=True, comment='场景原文（剧本片段）')
     prompt = Column(Text, nullable=True, comment='绘画提示词')
     extra_data_json = Column(Text, nullable=True, comment='扩展数据 (JSON)')
     is_visible = Column(Boolean, default=True, comment='是否显示')
@@ -815,6 +816,7 @@ class Scene(ProjectBase):
             "weather": self.weather,
             "atmosphere": self.atmosphere,
             "description": self.description,
+            "source_text": self.source_text,
             "prompt": self.prompt,
             "extra_data": self.extra_data,
             "is_visible": self.is_visible,

@@ -1,20 +1,22 @@
 """
 📚 NovelAnalyzerOrchestrator - 小说分析编排 Agent (重构版)
 
-协调五个子 Agent 完成小说综合分析:
+协调六个子 Agent 完成小说综合分析:
 - ScreenplayAgent: 剧本改编（第一步，为后续分析提供结构化文本）
 - ProjectSummaryAgent: 项目概要分析（名称、类型、风格、时代等）
 - StylePromptAgent: 风格提取（美术风格锚点）
 - EntityExtractorAgent: 实体提取（角色、道具）
-- SceneShotExtractorAgent: 场景和分镜头提取
+- SceneExtractorAgent: 场景提取（从剧本提取场景，生成多角度镜头）
+- ShotExtractorAgent: 分镜头提取（从场景生成分镜序列）
 
 工作流程:
 0. Phase 0: ScreenplayAgent - 将小说改编为剧本（第一步）
 1. Phase 1: ProjectSummaryAgent - 提取项目概要
 2. Phase 2: StylePromptAgent - 提取美术风格锚点
 3. Phase 3: EntityExtractorAgent - 提取实体（角色、道具）
-4. Phase 4: SceneShotExtractorAgent - 提取场景和分镜头
-5. Phase 5: 聚合结果并格式化输出
+4. Phase 4: SceneExtractorAgent - 提取场景
+5. Phase 5: ShotExtractorAgent - 提取分镜头
+6. Phase 6: 聚合结果并格式化输出
 
 输入: 项目ID
 输出:
@@ -65,7 +67,9 @@
     print(result["screenplay"])     # 剧本改编
     print(result["summary"])        # 项目概要
     print(result["entities"])       # 实体列表
-    print(result["scene_shots"])    # 场景分镜
+    print(result["scenes"])         # 场景列表（新版分离）
+    print(result["shots"])          # 分镜头列表（新版分离）
+    print(result["scene_shots"])    # 场景分镜（兼容旧版合并结果）
     print(result["style_anchor"])   # 风格锚点
     print(result["formatted_output"])  # 格式化报告
 
@@ -93,6 +97,17 @@
             "items": [...],
             "characters_count": N,
             "items_count": N
+        },
+        "scenes": {
+            "scenes": [...],
+            "total_scenes": N,
+            "total_camera_angles": N
+        },
+        "shots": {
+            "shots": [...],
+            "scenes_with_shots": [...],
+            "total_shots": N,
+            "total_duration_seconds": N
         },
         "scene_shots": {
             "scenes": [...],
@@ -123,6 +138,8 @@ from .models import (
     ScreenplayResult,
     SummaryResult,
     EntityResult,
+    SceneResult,
+    ShotResult,
     SceneShotResult,
     StyleResult,
     OrchestratorState,
@@ -145,6 +162,8 @@ __all__ = [
     "ScreenplayResult",
     "SummaryResult",
     "EntityResult",
+    "SceneResult",
+    "ShotResult",
     "SceneShotResult",
     "StyleResult",
     "OrchestratorState",

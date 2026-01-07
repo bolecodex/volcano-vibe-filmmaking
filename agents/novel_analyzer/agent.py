@@ -1,13 +1,21 @@
 """
 🤖 NovelAnalyzerOrchestrator - 小说分析编排 Agent (重构版)
 
-协调 ProjectSummaryAgent、EntityExtractorAgent、SceneShotExtractorAgent 完成小说综合分析。
+协调多个子 Agent 完成小说综合分析:
+- ScreenplayAgent: 剧本改编
+- ProjectSummaryAgent: 项目概要分析
+- StylePromptAgent: 风格提取
+- EntityExtractorAgent: 实体提取
+- SceneExtractorAgent: 场景提取
+- ShotExtractorAgent: 分镜头提取
 
 输入: 项目ID
 输出:
+- 剧本（Markdown 格式）
 - 故事梗概和元数据（风格、类型、时代等）
 - 实体列表（角色 + 道具）
-- 场景和分镜头
+- 场景列表（带多角度镜头）
+- 分镜头列表
 
 支持流式输出。
 """
@@ -39,15 +47,16 @@ class NovelAnalyzerOrchestrator:
     """
     小说分析编排 Agent (重构版)
     
-    协调 ScreenplayAgent、ProjectSummaryAgent、EntityExtractorAgent、SceneShotExtractorAgent 完成综合分析。
+    协调多个子 Agent 完成小说综合分析。
     
     工作流程:
     0. Phase 0: ScreenplayAgent - 将小说改编为剧本（第一步，为后续分析提供结构化文本）
     1. Phase 1: ProjectSummaryAgent - 提取项目概要（名称、描述、类型、风格等）
     2. Phase 2: StylePromptAgent - 提取美术风格锚点
     3. Phase 3: EntityExtractorAgent - 提取实体（角色、道具）
-    4. Phase 4: SceneShotExtractorAgent - 提取场景和分镜头
-    5. Phase 5: 聚合结果并格式化输出
+    4. Phase 4: SceneExtractorAgent - 提取场景（从剧本提取场景，生成多角度镜头）
+    5. Phase 5: ShotExtractorAgent - 提取分镜头（从场景生成分镜序列）
+    6. Phase 6: 聚合结果并格式化输出
     
     使用示例:
         # 基本使用
@@ -128,10 +137,10 @@ class NovelAnalyzerOrchestrator:
             self._llm_config = config
         
         # 子 Agents (延迟初始化)
+        # 注意: SceneExtractorAgent 和 ShotExtractorAgent 通过便捷函数调用
         self._screenplay_agent = None
         self._summary_agent = None
         self._entity_agent = None
-        self._scene_shot_agent = None
         
         # 状态
         self.state = OrchestratorState()
@@ -207,21 +216,24 @@ class NovelAnalyzerOrchestrator:
             )
         return self._entity_agent
     
-    @property
-    def scene_shot_agent(self):
-        """获取 SceneShotExtractor (延迟初始化)"""
-        if self._scene_shot_agent is None:
-            from agents.scene_shot_extractor_agent import extract_scenes
-            # 返回函数引用，后续调用时使用
-            self._scene_shot_agent = extract_scenes
-        return self._scene_shot_agent
-    
     def _reset_agents(self):
         """重置所有子 Agent"""
         self._screenplay_agent = None
         self._summary_agent = None
         self._entity_agent = None
-        self._scene_shot_agent = None
+        
+        # 重置单例上下文
+        try:
+            from agents.scene_extractor_agent import SceneExtractorContext
+            SceneExtractorContext.reset()
+        except ImportError:
+            pass
+        
+        try:
+            from agents.shot_extractor_agent import ShotExtractorContext
+            ShotExtractorContext.reset()
+        except ImportError:
+            pass
     
     # ========================================================================
     # 公共接口
@@ -366,46 +378,74 @@ class NovelAnalyzerOrchestrator:
                 self.state.errors.append(f"实体提取失败: {entity_result.get('error')}")
             
             # ============================================================
-            # Phase 4: 场景和分镜提取
+            # Phase 4: 场景提取
             # ============================================================
-            self.state.current_phase = AnalysisPhase.PHASE4_SCENE_SHOT
+            self.state.current_phase = AnalysisPhase.PHASE4_SCENE
             self._log("\n" + "-" * 40)
-            self._log("🎬 Phase 4: 场景和分镜提取")
+            self._log("🎬 Phase 4: 场景提取")
             self._log("-" * 40)
-            self._emit_phase_start("phase4", "开始提取场景和分镜")
-            self._emit_progress("phase4", "开始提取场景和分镜", 70)
+            self._emit_phase_start("phase4", "开始提取场景")
+            self._emit_progress("phase4", "开始提取场景", 68)
             
-            scene_shot_result = self._run_scene_shot_agent(project_id)
-            self.state.scene_shot_result = scene_shot_result
+            scene_result = self._run_scene_agent(project_id)
+            self.state.scene_result = scene_result
             
-            if scene_shot_result.get("success"):
-                self._parse_scene_shot_result(scene_shot_result)
+            if scene_result.get("success"):
+                self._parse_scene_result(scene_result)
                 self.state.phase_status["phase4"] = "completed"
                 self._log("✅ Phase 4 完成")
-                self._emit_progress("phase4", "场景分镜提取完成", 92)
+                self._emit_progress("phase4", "场景提取完成", 78)
                 
                 # 推送 Phase 4 结果
                 self._emit_phase_result("scenes", {
-                    "scenes": scene_shot_result.get("scenes", []),
-                    "total_scenes": scene_shot_result.get("metadata", {}).get("total_scenes", 0),
-                    "total_shots": scene_shot_result.get("metadata", {}).get("total_shots", 0),
+                    "scenes": scene_result.get("scenes", []),
+                    "total_scenes": scene_result.get("scenes_count", 0),
+                    "total_camera_angles": scene_result.get("total_camera_angles", 0),
                 })
             else:
-                self._log(f"⚠️ Phase 4 失败: {scene_shot_result.get('error', '未知错误')}")
-                self.state.errors.append(f"场景分镜提取失败: {scene_shot_result.get('error')}")
+                self._log(f"⚠️ Phase 4 失败: {scene_result.get('error', '未知错误')}")
+                self.state.errors.append(f"场景提取失败: {scene_result.get('error')}")
             
             # ============================================================
-            # Phase 5: 聚合结果
+            # Phase 5: 分镜头提取
             # ============================================================
-            self.state.current_phase = AnalysisPhase.PHASE5_AGGREGATE
+            self.state.current_phase = AnalysisPhase.PHASE5_SHOT
             self._log("\n" + "-" * 40)
-            self._log("📦 Phase 5: 结果聚合")
+            self._log("🎞️ Phase 5: 分镜头提取")
             self._log("-" * 40)
-            self._emit_progress("phase5", "聚合分析结果", 95)
+            self._emit_phase_start("phase5", "开始提取分镜头")
+            self._emit_progress("phase5", "开始提取分镜头", 80)
+            
+            shot_result = self._run_shot_agent(project_id)
+            self.state.shot_result = shot_result
+            
+            if shot_result.get("success"):
+                self._parse_shot_result(shot_result)
+                self.state.phase_status["phase5"] = "completed"
+                self._log("✅ Phase 5 完成")
+                self._emit_progress("phase5", "分镜头提取完成", 92)
+                
+                # 推送 Phase 5 结果
+                self._emit_phase_result("shots", {
+                    "total_shots": shot_result.get("total_shots", 0),
+                    "scenes_with_shots": shot_result.get("scenes_with_shots", []),
+                })
+            else:
+                self._log(f"⚠️ Phase 5 失败: {shot_result.get('error', '未知错误')}")
+                self.state.errors.append(f"分镜头提取失败: {shot_result.get('error')}")
+            
+            # ============================================================
+            # Phase 6: 聚合结果
+            # ============================================================
+            self.state.current_phase = AnalysisPhase.PHASE6_AGGREGATE
+            self._log("\n" + "-" * 40)
+            self._log("📦 Phase 6: 结果聚合")
+            self._log("-" * 40)
+            self._emit_progress("phase6", "聚合分析结果", 95)
             
             final_result = self._aggregate_all_results()
             
-            self.state.phase_status["phase5"] = "completed"
+            self.state.phase_status["phase6"] = "completed"
             self.state.current_phase = AnalysisPhase.COMPLETED
             
             self._log("\n" + "=" * 60)
@@ -794,56 +834,178 @@ class NovelAnalyzerOrchestrator:
             self.state.errors.append(f"EntityExtractorAgent 失败: {str(e)}")
             return {"success": False, "error": str(e)}
     
-    def _run_scene_shot_agent(self, project_id: str) -> Dict[str, Any]:
-        """执行 SceneShotExtractorAgent"""
-        self._log("   🎬 正在提取场景和分镜...")
+    def _run_scene_agent(self, project_id: str) -> Dict[str, Any]:
+        """执行 SceneExtractorAgent 提取场景（支持流式输出）"""
+        self._log("   🎬 正在提取场景...")
         try:
-            # 从项目加载内容
-            from backend.db_tools.base_tools import (
-                set_project_context,
-                get_current_db_id,
-                get_db_session,
-                Project,
-            )
-            
-            set_project_context(project_id)
-            db_id = get_current_db_id()
-            session = get_db_session()
-            
-            try:
-                project = session.query(Project).filter(Project.id == db_id).first()
-                if not project or not project.source_content:
-                    return {"success": False, "error": "项目内容不存在"}
+            # 流式模式
+            if self.streaming:
+                from agents.scene_extractor_agent import extract_scenes_from_project_stream
                 
-                content = project.source_content
-            finally:
-                session.close()
+                collected_content = []
+                result = None
+                
+                # 使用流式生成器
+                gen = extract_scenes_from_project_stream(
+                    project_id=project_id,
+                    batch_mode=True,
+                    verbose=False,  # 流式模式下禁用内部日志
+                )
+                
+                # 使用 try/except 正确获取生成器的返回值
+                try:
+                    while True:
+                        chunk = next(gen)
+                        if isinstance(chunk, str):
+                            # 这是流式内容
+                            collected_content.append(chunk)
+                            # 触发 token 回调
+                            if self.on_token:
+                                self.on_token(chunk)
+                        elif isinstance(chunk, dict):
+                            # 某些实现可能 yield 结果字典
+                            result = chunk
+                except StopIteration as e:
+                    # 生成器 return 的值在 StopIteration.value 中
+                    if hasattr(e, 'value') and e.value:
+                        result = e.value
+                
+                # 如果仍然没有结果，手动构建
+                if not result:
+                    result = {
+                        "success": True if collected_content else False,
+                        "raw_response": "".join(collected_content),
+                    }
+                
+                # 如果需要保存到数据库
+                if self.save_to_db and result.get("success"):
+                    try:
+                        from agents.scene_extractor_agent import save_scenes_to_db
+                        save_scenes_to_db.invoke({})
+                    except Exception:
+                        pass
+                
+                if result.get("success"):
+                    scenes_count = result.get("scenes_count", 0)
+                    angles_count = result.get("total_camera_angles", 0)
+                    self._log(f"   ✓ 提取到 {scenes_count} 个场景")
+                    self._log(f"   ✓ 生成了 {angles_count} 个镜头角度")
+                else:
+                    self._log(f"   ⚠️ 场景提取未成功: {result.get('error', '未知原因')}")
+                
+                return result
             
-            # 调用场景分镜提取
-            from agents.scene_shot_extractor_agent import extract_scenes
-            
-            result = extract_scenes(
-                novel_content=content,
-                project_id=project_id,
-                batch_mode=True,
-                verbose=self.verbose,
-                save_to_db=self.save_to_db,
-                streaming=self.streaming,
-                on_token=self.on_token,
-            )
-            
-            if result.get("success"):
-                metadata = result.get("metadata", {})
-                self._log(f"   ✓ 提取到 {metadata.get('total_scenes', 0)} 个场景")
-                self._log(f"   ✓ 提取到 {metadata.get('total_shots', 0)} 个分镜")
+            # 非流式模式
             else:
-                self._log(f"   ⚠️ 场景分镜提取未成功: {result.get('error', '未知原因')}")
-            
-            return result
+                from agents.scene_extractor_agent import extract_scenes_from_project
+                
+                result = extract_scenes_from_project(
+                    project_id=project_id,
+                    batch_mode=True,
+                    verbose=self.verbose,
+                    save_to_db=self.save_to_db,
+                )
+                
+                if result.get("success"):
+                    scenes_count = result.get("scenes_count", 0)
+                    angles_count = result.get("total_camera_angles", 0)
+                    self._log(f"   ✓ 提取到 {scenes_count} 个场景")
+                    self._log(f"   ✓ 生成了 {angles_count} 个镜头角度")
+                else:
+                    self._log(f"   ⚠️ 场景提取未成功: {result.get('error', '未知原因')}")
+                
+                return result
             
         except Exception as e:
-            self._log(f"   ❌ 场景分镜提取失败: {str(e)}")
-            self.state.errors.append(f"SceneShotExtractorAgent 失败: {str(e)}")
+            self._log(f"   ❌ 场景提取失败: {str(e)}")
+            self.state.errors.append(f"SceneExtractorAgent 失败: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            return {"success": False, "error": str(e)}
+    
+    def _run_shot_agent(self, project_id: str) -> Dict[str, Any]:
+        """执行 ShotExtractorAgent 提取分镜头（支持流式输出）"""
+        self._log("   🎞️ 正在提取分镜头...")
+        try:
+            # 流式模式
+            if self.streaming:
+                from agents.shot_extractor_agent import extract_shots_from_project_stream
+                
+                collected_content = []
+                result = None
+                
+                # 使用流式生成器
+                gen = extract_shots_from_project_stream(
+                    project_id=project_id,
+                    verbose=False,  # 流式模式下禁用内部日志
+                    generate_prompts=True,
+                )
+                
+                # 使用 try/except 正确获取生成器的返回值
+                try:
+                    while True:
+                        chunk = next(gen)
+                        if isinstance(chunk, str):
+                            # 这是流式内容
+                            collected_content.append(chunk)
+                            # 触发 token 回调
+                            if self.on_token:
+                                self.on_token(chunk)
+                        elif isinstance(chunk, dict):
+                            # 某些实现可能 yield 结果字典
+                            result = chunk
+                except StopIteration as e:
+                    # 生成器 return 的值在 StopIteration.value 中
+                    if hasattr(e, 'value') and e.value:
+                        result = e.value
+                
+                # 如果仍然没有结果，手动构建
+                if not result:
+                    result = {
+                        "success": True if collected_content else False,
+                        "raw_response": "".join(collected_content),
+                    }
+                
+                # 如果需要保存到数据库
+                if self.save_to_db and result.get("success"):
+                    try:
+                        from agents.shot_extractor_agent import save_shots_to_db
+                        save_shots_to_db.invoke({})
+                    except Exception:
+                        pass
+                
+                if result.get("success"):
+                    shots_count = result.get("shots_count", result.get("total_shots", 0))
+                    self._log(f"   ✓ 提取到 {shots_count} 个分镜头")
+                else:
+                    self._log(f"   ⚠️ 分镜头提取未成功: {result.get('error', '未知原因')}")
+                
+                return result
+            
+            # 非流式模式
+            else:
+                from agents.shot_extractor_agent import extract_shots_from_project
+                
+                result = extract_shots_from_project(
+                    project_id=project_id,
+                    verbose=self.verbose,
+                    save_to_db=self.save_to_db,
+                    generate_prompts=True,
+                )
+                
+                if result.get("success"):
+                    shots_count = result.get("total_shots", 0)
+                    self._log(f"   ✓ 提取到 {shots_count} 个分镜头")
+                else:
+                    self._log(f"   ⚠️ 分镜头提取未成功: {result.get('error', '未知原因')}")
+                
+                return result
+            
+        except Exception as e:
+            self._log(f"   ❌ 分镜头提取失败: {str(e)}")
+            self.state.errors.append(f"ShotExtractorAgent 失败: {str(e)}")
+            import traceback
+            traceback.print_exc()
             return {"success": False, "error": str(e)}
     
     def _run_style_agent(self, project_id: str) -> Dict[str, Any]:
@@ -992,8 +1154,66 @@ class NovelAnalyzerOrchestrator:
         self._log(f"   👤 角色数: {self.state.entities.characters_count}")
         self._log(f"   🗡️ 道具数: {self.state.entities.items_count}")
     
+    def _parse_scene_result(self, result: Dict[str, Any]):
+        """解析 SceneExtractorAgent 结果"""
+        if not result.get("success"):
+            return
+        
+        from .models import SceneResult
+        
+        scenes = result.get("scenes", [])
+        # 转换场景对象为字典
+        scene_dicts = []
+        for scene in scenes:
+            if hasattr(scene, "to_dict"):
+                scene_dicts.append(scene.to_dict())
+            elif isinstance(scene, dict):
+                scene_dicts.append(scene)
+            else:
+                scene_dicts.append({"data": str(scene)})
+        
+        self.state.scenes = SceneResult(
+            scenes=scene_dicts,
+            total_scenes=result.get("scenes_count", len(scene_dicts)),
+            total_camera_angles=result.get("total_camera_angles", 0),
+        )
+        
+        self._log(f"   🎬 场景数: {self.state.scenes.total_scenes}")
+        self._log(f"   📐 镜头角度数: {self.state.scenes.total_camera_angles}")
+    
+    def _parse_shot_result(self, result: Dict[str, Any]):
+        """解析 ShotExtractorAgent 结果"""
+        if not result.get("success"):
+            return
+        
+        from .models import ShotResult
+        
+        all_shots = result.get("all_shots", [])
+        # 转换分镜对象为字典
+        shot_dicts = []
+        for shot in all_shots:
+            if hasattr(shot, "to_dict"):
+                shot_dicts.append(shot.to_dict())
+            elif isinstance(shot, dict):
+                shot_dicts.append(shot)
+            else:
+                shot_dicts.append({"data": str(shot)})
+        
+        scenes_with_shots = result.get("scenes_with_shots", [])
+        metadata = result.get("metadata", {})
+        
+        self.state.shots = ShotResult(
+            shots=shot_dicts,
+            scenes_with_shots=scenes_with_shots,
+            total_shots=metadata.get("total_shots", len(shot_dicts)),
+            total_duration_seconds=metadata.get("total_duration_seconds", 0.0),
+        )
+        
+        self._log(f"   🎞️ 分镜数: {self.state.shots.total_shots}")
+        self._log(f"   ⏱️ 总时长: {self.state.shots.total_duration_seconds:.1f}秒")
+    
     def _parse_scene_shot_result(self, result: Dict[str, Any]):
-        """解析 SceneShotExtractorAgent 结果"""
+        """解析 SceneShotExtractorAgent 结果 (兼容旧版)"""
         if not result.get("success"):
             return
         
@@ -1038,6 +1258,17 @@ class NovelAnalyzerOrchestrator:
         # 生成格式化输出
         formatted_output = self._generate_formatted_output()
         
+        # 构建兼容的 scene_shots 结果（合并场景和分镜）
+        scene_shots_dict = None
+        if self.state.scenes and self.state.shots:
+            scene_shots_dict = {
+                "scenes": self.state.shots.scenes_with_shots,
+                "total_scenes": self.state.scenes.total_scenes,
+                "total_shots": self.state.shots.total_shots,
+            }
+        elif self.state.scene_shots:
+            scene_shots_dict = self.state.scene_shots.to_dict()
+        
         # 构建最终结果
         result = NovelAnalysisResult(
             success=len(self.state.errors) == 0,
@@ -1045,7 +1276,9 @@ class NovelAnalyzerOrchestrator:
             screenplay=self.state.screenplay.to_dict() if self.state.screenplay else None,
             summary=self.state.summary.to_dict() if self.state.summary else None,
             entities=self.state.entities.to_dict() if self.state.entities else None,
-            scene_shots=self.state.scene_shots.to_dict() if self.state.scene_shots else None,
+            scenes=self.state.scenes.to_dict() if self.state.scenes else None,
+            shots=self.state.shots.to_dict() if self.state.shots else None,
+            scene_shots=scene_shots_dict,
             style_anchor=self.state.style.to_dict() if self.state.style else None,
             formatted_output=formatted_output,
             errors=self.state.errors,
@@ -1110,8 +1343,41 @@ class NovelAnalyzerOrchestrator:
                 if len(self.state.entities.characters) > 10:
                     lines.append(f"... 还有 {len(self.state.entities.characters) - 10} 个角色")
         
-        # 场景分镜
-        if self.state.scene_shots:
+        # 场景
+        if self.state.scenes:
+            lines.append(f"\n## 🎬 场景")
+            lines.append(f"- 场景数: {self.state.scenes.total_scenes}")
+            lines.append(f"- 镜头角度数: {self.state.scenes.total_camera_angles}")
+            
+            if self.state.scenes.scenes:
+                lines.append("\n### 场景列表")
+                for i, scene in enumerate(self.state.scenes.scenes[:5], 1):
+                    name = scene.get("name", f"场景 {i}")
+                    location = scene.get("location", "")
+                    angles_count = len(scene.get("camera_angles", []))
+                    lines.append(f"{i}. **{name}** ({location}) - {angles_count} 个镜头角度")
+                
+                if len(self.state.scenes.scenes) > 5:
+                    lines.append(f"... 还有 {len(self.state.scenes.scenes) - 5} 个场景")
+        
+        # 分镜头
+        if self.state.shots:
+            lines.append(f"\n## 🎞️ 分镜头")
+            lines.append(f"- 分镜数: {self.state.shots.total_shots}")
+            lines.append(f"- 总时长: {self.state.shots.total_duration_seconds:.1f} 秒")
+            
+            if self.state.shots.scenes_with_shots:
+                lines.append("\n### 场景分镜概览")
+                for i, scene in enumerate(self.state.shots.scenes_with_shots[:5], 1):
+                    name = scene.get("name", f"场景 {i}")
+                    shots = scene.get("shots", [])
+                    lines.append(f"{i}. **{name}** - {len(shots)} 个分镜")
+                
+                if len(self.state.shots.scenes_with_shots) > 5:
+                    lines.append(f"... 还有 {len(self.state.shots.scenes_with_shots) - 5} 个场景")
+        
+        # 兼容旧版 scene_shots
+        elif self.state.scene_shots:
             lines.append(f"\n## 🎬 场景和分镜")
             lines.append(f"- 场景数: {self.state.scene_shots.total_scenes}")
             lines.append(f"- 分镜数: {self.state.scene_shots.total_shots}")

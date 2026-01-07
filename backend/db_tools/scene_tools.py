@@ -26,6 +26,7 @@ def create_scene(
     weather: str = "",
     atmosphere: str = "",
     description: str = "",
+    source_text: str = "",
     prompt: str = ""
 ) -> str:
     """
@@ -40,6 +41,7 @@ def create_scene(
         weather: 天气
         atmosphere: 氛围
         description: 场景描述
+        source_text: 场景原文（剧本片段）
         prompt: 绘画提示词
         
     Returns:
@@ -71,6 +73,7 @@ def create_scene(
             weather=weather if weather else None,
             atmosphere=atmosphere if atmosphere else None,
             description=description if description else None,
+            source_text=source_text if source_text else None,
             prompt=prompt if prompt else None,
             is_visible=True,
             created_at=now,
@@ -155,6 +158,7 @@ def update_scene(
     weather: Optional[str] = None,
     atmosphere: Optional[str] = None,
     description: Optional[str] = None,
+    source_text: Optional[str] = None,
     prompt: Optional[str] = None
 ) -> str:
     """
@@ -170,6 +174,7 @@ def update_scene(
         weather: 新天气（可选）
         atmosphere: 新氛围（可选）
         description: 新描述（可选）
+        source_text: 新场景原文（可选）
         prompt: 新提示词（可选）
         
     Returns:
@@ -209,6 +214,9 @@ def update_scene(
             updated = True
         if description is not None:
             scene.description = description
+            updated = True
+        if source_text is not None:
+            scene.source_text = source_text
             updated = True
         if prompt is not None:
             scene.prompt = prompt
