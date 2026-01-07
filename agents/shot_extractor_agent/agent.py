@@ -1214,10 +1214,47 @@ def extract_shots_stream(
         if ctx.extractor.state.style_anchor.style_prompt:
             style_info += f"风格提示: {ctx.extractor.state.style_anchor.style_prompt}\n"
     
+    # 构建角色和道具 JSON
+    characters_json = "[]"
+    if ctx.extractor.state.characters:
+        chars = []
+        for char in ctx.extractor.state.characters:
+            chars.append({
+                "id": char.id,
+                "name": char.name,
+                "aliases": char.name_aliases,
+                "gender": char.gender,
+                "role_type": char.role_type,
+            })
+        characters_json = json.dumps(chars, ensure_ascii=False, indent=2)
+    
+    props_json = "[]"
+    if ctx.extractor.state.props:
+        props = []
+        for prop in ctx.extractor.state.props:
+            props.append({
+                "id": prop.id,
+                "name": prop.name,
+                "category": prop.category,
+            })
+        props_json = json.dumps(props, ensure_ascii=False, indent=2)
+    
+    # 为每个场景分别生成分镜（批量模式下合并场景信息）
+    # 使用正确的 prompt 参数
+    all_scenes_text = ""
+    for scene in scenes:
+        all_scenes_text += f"\n### 场景 {scene.scene_number}: {scene.name}\n"
+        all_scenes_text += scene.source_text or scene.description or ""
+        all_scenes_text += "\n"
+    
     prompt = BATCH_SHOT_EXTRACTION_PROMPT.format(
-        scenes_json=json.dumps(scenes_summary, ensure_ascii=False, indent=2),
-        style_info=style_info,
-        generate_prompts="是" if generate_prompts else "否",
+        scene_info_json=json.dumps(scenes_summary, ensure_ascii=False, indent=2),
+        characters_json=characters_json,
+        props_json=props_json,
+        style_info=style_info or "写实电影风格",
+        dialogue_strategy="shot_reverse",
+        scene_number=scenes[0].scene_number if scenes else 1,
+        scene_text=all_scenes_text,
     )
     
     messages = [
@@ -1244,19 +1281,56 @@ def extract_shots_stream(
             else:
                 json_str = full_response
             
-            shots_data = json.loads(json_str)
-            if isinstance(shots_data, dict) and "shots" in shots_data:
-                shots_data = shots_data["shots"]
+            parsed_data = json.loads(json_str)
             
-            ctx.log(f"✅ 提取完成，共 {len(shots_data)} 个分镜")
+            # 处理不同的返回格式
+            all_shots = []
+            scenes_with_shots = []
+            
+            if isinstance(parsed_data, dict):
+                # 单个场景格式: {"scene_number": X, "shots": [...]}
+                if "shots" in parsed_data:
+                    scene_number = parsed_data.get("scene_number", 1)
+                    shots_list = parsed_data.get("shots", [])
+                    for shot in shots_list:
+                        if isinstance(shot, dict):
+                            shot["scene_number"] = scene_number
+                            all_shots.append(shot)
+                    scenes_with_shots.append(parsed_data)
+                # 其他字典格式，尝试当作单个 shot
+                elif "shot_number" in parsed_data:
+                    all_shots.append(parsed_data)
+            elif isinstance(parsed_data, list):
+                # 可能是多场景列表或直接的 shots 列表
+                for item in parsed_data:
+                    if isinstance(item, dict):
+                        if "shots" in item:
+                            # 场景对象: {"scene_number": X, "shots": [...]}
+                            scene_number = item.get("scene_number", 1)
+                            shots_list = item.get("shots", [])
+                            for shot in shots_list:
+                                if isinstance(shot, dict):
+                                    shot["scene_number"] = scene_number
+                                    all_shots.append(shot)
+                            scenes_with_shots.append(item)
+                        elif "shot_number" in item or "shot_type" in item:
+                            # 直接的 shot 对象
+                            all_shots.append(item)
+                    elif isinstance(item, str):
+                        ctx.log(f"⚠️ 跳过非字典元素: {item[:50]}...")
+            
+            ctx.log(f"✅ 提取完成，共 {len(all_shots)} 个分镜")
             
             # 将解析的分镜数据存储到 extractor 中，以便后续保存到数据库
-            if ctx.extractor and shots_data:
+            if ctx.extractor and all_shots:
                 from agents.shared_models import ExtractedShot
                 ctx.extractor.state.shots_by_scene = {}
                 shot_count = 0
                 
-                for shot_data in shots_data:
+                for shot_data in all_shots:
+                    if not isinstance(shot_data, dict):
+                        continue
+                    
                     scene_number = shot_data.get("scene_number", 1)
                     shot_count += 1
                     
@@ -1271,7 +1345,7 @@ def extract_shots_stream(
                         dialogue=shot_data.get("dialogue"),
                         sound_effects=shot_data.get("sound_effects"),
                         transition=shot_data.get("transition"),
-                        prompt=shot_data.get("prompt"),
+                        prompt=shot_data.get("prompt") or shot_data.get("image_prompt"),
                         video_prompt=shot_data.get("video_prompt"),
                         appearing_character_ids=shot_data.get("appearing_character_ids", []),
                         matched_props=shot_data.get("matched_props", []),
@@ -1287,9 +1361,10 @@ def extract_shots_stream(
             
             result = {
                 "success": True,
-                "shots": shots_data,
-                "shots_count": len(shots_data),
-                "total_shots": len(shots_data),
+                "shots": all_shots,
+                "scenes_with_shots": scenes_with_shots,
+                "shots_count": len(all_shots),
+                "total_shots": len(all_shots),
             }
         except json.JSONDecodeError as e:
             ctx.log(f"⚠️ JSON 解析失败: {str(e)}")
