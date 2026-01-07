@@ -82,19 +82,21 @@ def download_image_to_local(
     url: str,
     save_dir: Path,
     filename: str,
-    timeout: int = 60
+    timeout: int = 60,
+    generate_thumbnail: bool = True
 ) -> Optional[str]:
     """
-    下载图片到本地
+    下载图片到本地（保留原图，不做压缩）
     
     Args:
         url: 图片URL
         save_dir: 保存目录
         filename: 文件名（不含扩展名）
         timeout: 下载超时时间
+        generate_thumbnail: 是否生成缩略图用于预览
     
     Returns:
-        成功返回本地文件路径，失败返回 None
+        成功返回本地文件路径（原图路径），失败返回 None
     """
     try:
         response = requests.get(url, timeout=timeout)
@@ -129,52 +131,68 @@ def download_image_to_local(
         with open(file_path, "wb") as f:
             f.write(response.content)
         
-        logger.info(f"📥 图片已下载: {file_path}")
+        logger.info(f"📥 图片已下载（原图）: {file_path}")
         
-        # 自动优化图片：转换为 webp 并生成缩略图
-        optimized_path = _optimize_image(file_path)
+        # 只生成缩略图用于前端预览，不压缩原图
+        if generate_thumbnail:
+            _generate_thumbnail(file_path)
         
-        return optimized_path if optimized_path else str(file_path)
+        # 返回原图路径
+        return str(file_path)
         
     except Exception as e:
         logger.error(f"❌ 下载图片失败: {url} - {e}")
         return None
 
 
-def _optimize_image(file_path: Path) -> Optional[str]:
+def _generate_thumbnail(file_path: Path) -> Optional[str]:
     """
-    优化图片：转换为 WebP 并生成缩略图
+    只生成缩略图，不修改原图
+    
+    缩略图用于前端快速预览，原图保持不变。
+    
+    Args:
+        file_path: 原图路径
+    
+    Returns:
+        缩略图路径，失败返回 None
     """
     try:
         from PIL import Image
         
         # 打开原图
         with Image.open(file_path) as img:
-            # 1. 转换为 WebP (如果原图不是 webp)
-            webp_path = file_path.with_suffix(".webp")
-            if file_path.suffix.lower() != ".webp":
-                img.save(webp_path, "WEBP", quality=80)
-                logger.debug(f"⚡ 已转换为 WebP: {webp_path}")
-                
-            # 2. 生成缩略图 (固定宽度 400px，保持比例)
+            # 生成缩略图 (固定宽度 400px，保持比例)
             thumb_path = file_path.parent / f"{file_path.stem}_thumb.webp"
             
-            # 计算比例
             w, h = img.size
             if w > 400:
                 thumb_w = 400
                 thumb_h = int(h * (400 / w))
                 thumb_img = img.resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
                 thumb_img.save(thumb_path, "WEBP", quality=70)
-                logger.debug(f"🖼️ 已生成缩略图: {thumb_path}")
             else:
+                # 小图也转成 webp 缩略图
                 img.save(thumb_path, "WEBP", quality=70)
             
-            return str(webp_path)
+            logger.debug(f"🖼️ 已生成缩略图: {thumb_path}")
+            return str(thumb_path)
             
     except Exception as e:
-        logger.error(f"❌ 优化图片失败: {e}")
+        logger.error(f"❌ 生成缩略图失败: {e}")
         return None
+
+
+def _optimize_image(file_path: Path) -> Optional[str]:
+    """
+    [已废弃] 优化图片：转换为 WebP 并生成缩略图
+    
+    注意：此函数已废弃，现在使用 _generate_thumbnail 只生成缩略图。
+    保留此函数是为了向后兼容，但它现在只生成缩略图并返回原图路径。
+    """
+    _generate_thumbnail(file_path)
+    # 返回原图路径，不再返回 webp 转换后的路径
+    return str(file_path)
 
 
 class ImageWorker:
@@ -606,38 +624,31 @@ class ImageWorker:
         return local_files
     
     def _update_asset_completed(self, asset_id: str, result: Dict[str, Any]):
-        """更新素材为完成状态"""
+        """更新素材为完成状态（保存原图路径）"""
         try:
             urls = result.get("urls", [])
             files = result.get("files", [])
             
-            # 获取文件格式
+            # 获取原图文件格式
             file_format = "png"
             if files:
-                file_path = files[0]
-                if file_path.endswith(".jpg") or file_path.endswith(".jpeg"):
+                file_path_str = files[0]
+                if file_path_str.endswith(".jpg") or file_path_str.endswith(".jpeg"):
                     file_format = "jpg"
-                elif file_path.endswith(".webp"):
+                elif file_path_str.endswith(".webp"):
                     file_format = "webp"
-                elif file_path.endswith(".gif"):
+                elif file_path_str.endswith(".gif"):
                     file_format = "gif"
+                elif file_path_str.endswith(".png"):
+                    file_format = "png"
             
-            # 更新素材状态
+            # 使用原图路径
             file_path = files[0] if files else ""
-            webp_path = ""
             thumb_path = ""
             
             if file_path:
                 p = Path(file_path)
-                if p.suffix.lower() != ".webp":
-                    # 如果原图不是 webp，尝试找转换后的 webp
-                    check_webp = p.with_suffix(".webp")
-                    if check_webp.exists():
-                        webp_path = str(check_webp)
-                else:
-                    webp_path = file_path
-                
-                # 检查缩略图
+                # 检查缩略图（缩略图用于前端快速预览）
                 check_thumb = p.parent / f"{p.stem}_thumb.webp"
                 if check_thumb.exists():
                     thumb_path = str(check_thumb)
@@ -646,13 +657,13 @@ class ImageWorker:
                 "asset_id": asset_id,
                 "status": "completed",
                 "file_url": urls[0] if urls else "",
-                "file_path": webp_path or file_path, # 优先使用 webp
-                "file_format": "webp" if webp_path else file_format,
-                "thumbnail_path": thumb_path, # 传递缩略图路径
+                "file_path": file_path,  # 使用原图路径
+                "file_format": file_format,  # 使用原图格式
+                "thumbnail_path": thumb_path,  # 缩略图用于预览
             })
             
             if files:
-                logger.info(f"✅ 素材已保存到本地: {files[0]}")
+                logger.info(f"✅ 素材已保存到本地（原图）: {files[0]}")
         except Exception as e:
             logger.error(f"更新素材状态失败: {e}")
     

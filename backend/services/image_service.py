@@ -221,6 +221,125 @@ class ImageGenerationService:
             extra_params=extra_params,
         )
     
+    async def generate_single_async(
+        self,
+        entity_type: str,
+        entity_id: int,
+        prompt: str = "",
+        view_type: str = "",
+        model: str = "seedream-4.5",
+        size: str = "2K",
+        aspect_ratio: str = "",
+        sync: bool = False,
+        project_id: str = "",
+        priority: int = 5,
+        extra_params: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        异步版本的单实体图片生成
+        
+        当 sync=True 时，使用 asyncio.to_thread 在线程池中执行同步操作，
+        避免阻塞 FastAPI 事件循环。
+        
+        Args:
+            entity_type: 实体类型 (character/scene/shot/prop)
+            entity_id: 实体 ID
+            prompt: 生成提示词（可选，留空则自动构建）
+            view_type: 视角类型（可选，使用默认值）
+            model: 模型名称
+            size: 尺寸 (2K/4K)
+            aspect_ratio: 宽高比（可选，使用默认值）
+            sync: 是否同步执行
+            project_id: 项目 ID（用于设置上下文）
+            priority: 优先级 (1-10)
+            extra_params: 额外参数 (style_prompt, time_of_day, weather, camera_angle 等)
+        
+        Returns:
+            生成结果字典
+        """
+        import asyncio
+        
+        # 验证实体类型
+        config = ENTITY_CONFIG.get(entity_type)
+        if not config:
+            return {"success": False, "error": f"不支持的实体类型: {entity_type}"}
+        
+        # 设置项目上下文
+        if project_id:
+            set_project_context(project_id)
+        
+        db_id = get_current_db_id()
+        if not db_id:
+            return {"success": False, "error": "未设置项目上下文"}
+        
+        # 使用默认值
+        if not view_type:
+            view_type = config["default_view_type"]
+        if not aspect_ratio:
+            aspect_ratio = config["default_aspect_ratio"]
+        
+        extra_params = extra_params or {}
+        
+        # 获取实体信息并构建提示词
+        entity_info = self._get_entity_info(entity_type, entity_id)
+        if not entity_info:
+            return {"success": False, "error": f"未找到 {entity_type} ID:{entity_id}"}
+        
+        # 构建完整提示词
+        full_prompt = self._build_prompt(
+            entity_type=entity_type,
+            entity_info=entity_info,
+            user_prompt=prompt,
+            view_type=view_type,
+            extra_params=extra_params,
+        )
+        
+        # 创建 Asset 记录
+        asset_result = self._create_asset_record(
+            entity_type=entity_type,
+            entity_id=entity_id,
+            asset_category=config["asset_category"],
+            view_type=view_type,
+            prompt=full_prompt,
+            generation_mode=extra_params.get("generation_mode", "txt2img"),
+            model=model,
+        )
+        
+        if not asset_result.get("success"):
+            return asset_result
+        
+        asset_id = asset_result["asset_id"]
+        current_project_id = get_current_project_id() or project_id
+        
+        if sync:
+            # 同步执行 - 使用 asyncio.to_thread 避免阻塞事件循环
+            return await asyncio.to_thread(
+                self._handle_sync_generation,
+                prompt=full_prompt,
+                model=model,
+                size=size,
+                aspect_ratio=aspect_ratio,
+                asset_id=asset_id,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                project_id=current_project_id,
+            )
+        
+        # 异步执行 - 创建任务（本身不阻塞，返回 task_id）
+        return self._create_async_task(
+            entity_type=entity_type,
+            entity_id=entity_id,
+            prompt=full_prompt,
+            model=model,
+            size=size,
+            aspect_ratio=aspect_ratio,
+            view_type=view_type,
+            asset_id=asset_id,
+            project_id=current_project_id,
+            priority=priority,
+            extra_params=extra_params,
+        )
+    
     def generate_batch(
         self,
         entity_type: str,
@@ -682,6 +801,9 @@ class ImageGenerationService:
         2. 下载到本地
         3. 更新 Asset 状态
         4. 返回结果
+        
+        注意：此函数内部的耗时操作是同步的，调用方应使用
+        asyncio.to_thread() 或 run_in_executor() 来避免阻塞事件循环。
         """
         try:
             from backend.services.image_worker import (
@@ -750,6 +872,37 @@ class ImageGenerationService:
                 "error_message": str(e),
             })
             return {"success": False, "error": f"同步生成失败: {str(e)}"}
+    
+    async def handle_sync_generation_async(
+        self,
+        prompt: str,
+        model: str,
+        size: str,
+        aspect_ratio: str,
+        asset_id: str,
+        entity_type: str,
+        entity_id: int,
+        project_id: str,
+    ) -> Dict[str, Any]:
+        """
+        异步包装的同步生成处理
+        
+        将同步的图片生成和下载操作放到线程池中执行，
+        避免阻塞 FastAPI 的事件循环。
+        """
+        import asyncio
+        
+        return await asyncio.to_thread(
+            self._handle_sync_generation,
+            prompt=prompt,
+            model=model,
+            size=size,
+            aspect_ratio=aspect_ratio,
+            asset_id=asset_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            project_id=project_id,
+        )
     
     def _detect_file_format(self, files: List[str]) -> str:
         """检测文件格式"""

@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from pathlib import Path
 from typing import Any, AsyncGenerator, Callable, Dict, Generator, List, Optional
@@ -41,6 +42,23 @@ from .models import (
     SceneShotResult,
     StyleResult,
 )
+
+# SSE 广播函数（延迟导入，避免循环依赖）
+def _get_broadcast_sync():
+    """获取 SSE 广播同步函数（延迟导入）"""
+    try:
+        from backend.services.notification_service import broadcast_sync
+        return broadcast_sync
+    except ImportError:
+        return None
+
+def _get_sse_events():
+    """获取 SSE 事件类型常量（延迟导入）"""
+    try:
+        from backend.services.message_registry import SSEEvents
+        return SSEEvents
+    except ImportError:
+        return None
 
 
 class NovelAnalyzerOrchestrator:
@@ -150,6 +168,108 @@ class NovelAnalyzerOrchestrator:
         
         # 当前项目ID
         self._current_project_id: Optional[str] = None
+        
+        # 分析开始时间（用于计算总耗时）
+        self._start_time: Optional[float] = None
+        
+        # 阶段名称映射
+        self._phase_names = {
+            "phase0": "screenplay",
+            "phase1": "summary",
+            "phase2": "style",
+            "phase3": "entities",
+            "phase4": "scenes",
+            "phase5": "shots",
+            "phase6": "aggregate",
+        }
+    
+    def _broadcast_sse(self, event_type: str, payload: Dict[str, Any]):
+        """
+        发送 SSE 广播消息
+        
+        Args:
+            event_type: 事件类型（如 SSEEvents.ANALYSIS_STARTED）
+            payload: 消息内容
+        """
+        broadcast_sync = _get_broadcast_sync()
+        if broadcast_sync:
+            try:
+                broadcast_sync(
+                    event_type=event_type,
+                    payload=payload,
+                    project_id=self._current_project_id,
+                )
+            except Exception as e:
+                if self.verbose:
+                    print(f"⚠️ SSE 广播失败: {e}")
+    
+    def _broadcast_analysis_started(self):
+        """广播分析开始事件"""
+        SSEEvents = _get_sse_events()
+        if SSEEvents:
+            self._broadcast_sse(SSEEvents.ANALYSIS_STARTED, {
+                "project_id": self._current_project_id,
+                "phases": ["screenplay", "summary", "style", "entities", "scenes", "shots"],
+            })
+    
+    def _broadcast_phase_start(self, phase_key: str, message: str):
+        """广播阶段开始事件"""
+        SSEEvents = _get_sse_events()
+        if SSEEvents:
+            phase_name = self._phase_names.get(phase_key, phase_key)
+            phase_index = list(self._phase_names.keys()).index(phase_key) if phase_key in self._phase_names else -1
+            self._broadcast_sse(SSEEvents.ANALYSIS_PHASE_START, {
+                "project_id": self._current_project_id,
+                "phase": phase_name,
+                "phase_index": phase_index,
+                "message": message,
+            })
+    
+    def _broadcast_phase_complete(self, phase_key: str, result: Dict[str, Any]):
+        """广播阶段完成事件"""
+        SSEEvents = _get_sse_events()
+        if SSEEvents:
+            phase_name = self._phase_names.get(phase_key, phase_key)
+            phase_index = list(self._phase_names.keys()).index(phase_key) if phase_key in self._phase_names else -1
+            self._broadcast_sse(SSEEvents.ANALYSIS_PHASE_COMPLETE, {
+                "project_id": self._current_project_id,
+                "phase": phase_name,
+                "phase_index": phase_index,
+                "result": result,
+            })
+    
+    def _broadcast_progress(self, phase_key: str, message: str, progress: int):
+        """广播进度更新事件"""
+        SSEEvents = _get_sse_events()
+        if SSEEvents:
+            phase_name = self._phase_names.get(phase_key, phase_key)
+            self._broadcast_sse(SSEEvents.ANALYSIS_PROGRESS, {
+                "project_id": self._current_project_id,
+                "phase": phase_name,
+                "progress": progress,
+                "message": message,
+            })
+    
+    def _broadcast_analysis_completed(self, summary: Dict[str, Any]):
+        """广播分析完成事件"""
+        SSEEvents = _get_sse_events()
+        if SSEEvents:
+            duration = time.time() - self._start_time if self._start_time else 0
+            self._broadcast_sse(SSEEvents.ANALYSIS_COMPLETED, {
+                "project_id": self._current_project_id,
+                "duration": round(duration, 2),
+                "summary": summary,
+            })
+    
+    def _broadcast_analysis_failed(self, error: str, phase: Optional[str] = None):
+        """广播分析失败事件"""
+        SSEEvents = _get_sse_events()
+        if SSEEvents:
+            self._broadcast_sse(SSEEvents.ANALYSIS_FAILED, {
+                "project_id": self._current_project_id,
+                "error": error,
+                "phase": phase,
+            })
     
     def _log(self, message: str):
         """输出日志"""
@@ -260,6 +380,10 @@ class NovelAnalyzerOrchestrator:
         self.messages = []
         self._current_project_id = project_id
         self._reset_agents()
+        self._start_time = time.time()
+        
+        # 🔔 SSE: 广播分析开始
+        self._broadcast_analysis_started()
         
         try:
             # ============================================================
@@ -272,6 +396,10 @@ class NovelAnalyzerOrchestrator:
             self._emit_phase_start("phase0", "开始改编剧本")
             self._emit_progress("phase0", "开始改编剧本", 2)
             
+            # 🔔 SSE: 阶段开始
+            self._broadcast_phase_start("phase0", "开始将小说改编为剧本")
+            self._broadcast_progress("phase0", "开始改编剧本", 2)
+            
             screenplay_result = self._run_screenplay_agent(project_id)
             self.state.screenplay_result = screenplay_result
             
@@ -282,10 +410,15 @@ class NovelAnalyzerOrchestrator:
                 self._emit_progress("phase0", "剧本改编完成", 15)
                 
                 # 推送 Phase 0 结果
-                self._emit_phase_result("screenplay", {
+                phase0_result = {
                     "screenplay_length": screenplay_result.get("screenplay_length", 0),
                     "project_name": screenplay_result.get("project_name", ""),
-                })
+                }
+                self._emit_phase_result("screenplay", phase0_result)
+                
+                # 🔔 SSE: 阶段完成
+                self._broadcast_phase_complete("phase0", phase0_result)
+                self._broadcast_progress("phase0", "剧本改编完成", 15)
             else:
                 self._log(f"⚠️ Phase 0 失败: {screenplay_result.get('error', '未知错误')}")
                 self.state.errors.append(f"剧本改编失败: {screenplay_result.get('error')}")
@@ -300,6 +433,10 @@ class NovelAnalyzerOrchestrator:
             self._emit_phase_start("phase1", "开始分析项目概要")
             self._emit_progress("phase1", "开始分析项目概要", 18)
             
+            # 🔔 SSE: 阶段开始
+            self._broadcast_phase_start("phase1", "开始分析项目概要信息")
+            self._broadcast_progress("phase1", "开始分析项目概要", 18)
+            
             summary_result = self._run_summary_agent(project_id)
             self.state.summary_result = summary_result
             
@@ -310,10 +447,16 @@ class NovelAnalyzerOrchestrator:
                 self._emit_progress("phase1", "概要分析完成", 28)
                 
                 # 推送 Phase 1 结果
-                self._emit_phase_result("summary", {
-                    "project": summary_result.get("project", {}),
-                    "meta": summary_result.get("meta", {}),
-                })
+                phase1_result = {
+                    "project_name": summary_result.get("project", {}).get("name", ""),
+                    "genre": summary_result.get("meta", {}).get("genre", ""),
+                    "tone": summary_result.get("meta", {}).get("tone", ""),
+                }
+                self._emit_phase_result("summary", phase1_result)
+                
+                # 🔔 SSE: 阶段完成
+                self._broadcast_phase_complete("phase1", phase1_result)
+                self._broadcast_progress("phase1", "概要分析完成", 28)
             else:
                 self._log(f"⚠️ Phase 1 失败: {summary_result.get('error', '未知错误')}")
                 self.state.errors.append(f"概要分析失败: {summary_result.get('error')}")
@@ -328,6 +471,10 @@ class NovelAnalyzerOrchestrator:
             self._emit_phase_start("phase2", "开始提取美术风格")
             self._emit_progress("phase2", "开始提取美术风格", 32)
             
+            # 🔔 SSE: 阶段开始
+            self._broadcast_phase_start("phase2", "开始提取美术风格锚点")
+            self._broadcast_progress("phase2", "开始提取美术风格", 32)
+            
             style_result = self._run_style_agent(project_id)
             self.state.style_result = style_result
             
@@ -338,11 +485,16 @@ class NovelAnalyzerOrchestrator:
                 self._emit_progress("phase2", "风格提取完成", 45)
                 
                 # 推送 Phase 2 结果
-                self._emit_phase_result("style", {
+                phase2_result = {
                     "base_style": style_result.get("base_style", ""),
-                    "style_prompt": style_result.get("style_prompt", ""),
                     "matched_style_name": style_result.get("matched_style_name", ""),
-                })
+                    "confidence": style_result.get("confidence", 0),
+                }
+                self._emit_phase_result("style", phase2_result)
+                
+                # 🔔 SSE: 阶段完成
+                self._broadcast_phase_complete("phase2", phase2_result)
+                self._broadcast_progress("phase2", "风格提取完成", 45)
             else:
                 self._log(f"⚠️ Phase 2 失败: {style_result.get('error', '未知错误')}")
                 self.state.errors.append(f"风格提取失败: {style_result.get('error')}")
@@ -357,6 +509,10 @@ class NovelAnalyzerOrchestrator:
             self._emit_phase_start("phase3", "开始提取角色和道具")
             self._emit_progress("phase3", "开始提取角色和道具", 50)
             
+            # 🔔 SSE: 阶段开始
+            self._broadcast_phase_start("phase3", "开始提取角色和道具信息")
+            self._broadcast_progress("phase3", "开始提取角色和道具", 50)
+            
             entity_result = self._run_entity_agent(project_id)
             self.state.entity_result = entity_result
             
@@ -367,12 +523,15 @@ class NovelAnalyzerOrchestrator:
                 self._emit_progress("phase3", "实体提取完成", 65)
                 
                 # 推送 Phase 3 结果
-                self._emit_phase_result("entities", {
-                    "characters": entity_result.get("characters", []),
-                    "items": entity_result.get("items", []),
+                phase3_result = {
                     "characters_count": entity_result.get("characters_count", 0),
                     "items_count": entity_result.get("items_count", 0),
-                })
+                }
+                self._emit_phase_result("entities", phase3_result)
+                
+                # 🔔 SSE: 阶段完成
+                self._broadcast_phase_complete("phase3", phase3_result)
+                self._broadcast_progress("phase3", "实体提取完成", 65)
             else:
                 self._log(f"⚠️ Phase 3 失败: {entity_result.get('error', '未知错误')}")
                 self.state.errors.append(f"实体提取失败: {entity_result.get('error')}")
@@ -387,6 +546,10 @@ class NovelAnalyzerOrchestrator:
             self._emit_phase_start("phase4", "开始提取场景")
             self._emit_progress("phase4", "开始提取场景", 68)
             
+            # 🔔 SSE: 阶段开始
+            self._broadcast_phase_start("phase4", "开始从剧本提取场景")
+            self._broadcast_progress("phase4", "开始提取场景", 68)
+            
             scene_result = self._run_scene_agent(project_id)
             self.state.scene_result = scene_result
             
@@ -397,14 +560,15 @@ class NovelAnalyzerOrchestrator:
                 self._emit_progress("phase4", "场景提取完成", 78)
                 
                 # 推送 Phase 4 结果
-                # 注意：scene_result 返回的是 scene_ids 列表，不是完整的 scenes 数据
-                # 完整的场景数据已保存到数据库，前端应通过 refresh 事件刷新获取
-                self._emit_phase_result("scenes", {
-                    "scenes": [],  # 场景数据已保存到 DB，前端应通过 refresh 获取
-                    "scene_ids": scene_result.get("scene_ids", []),
-                    "total_scenes": scene_result.get("scenes_count", 0),
+                phase4_result = {
+                    "scenes_count": scene_result.get("scenes_count", 0),
                     "total_camera_angles": scene_result.get("total_camera_angles", 0),
-                })
+                }
+                self._emit_phase_result("scenes", phase4_result)
+                
+                # 🔔 SSE: 阶段完成
+                self._broadcast_phase_complete("phase4", phase4_result)
+                self._broadcast_progress("phase4", "场景提取完成", 78)
             else:
                 self._log(f"⚠️ Phase 4 失败: {scene_result.get('error', '未知错误')}")
                 self.state.errors.append(f"场景提取失败: {scene_result.get('error')}")
@@ -419,6 +583,10 @@ class NovelAnalyzerOrchestrator:
             self._emit_phase_start("phase5", "开始提取分镜头")
             self._emit_progress("phase5", "开始提取分镜头", 80)
             
+            # 🔔 SSE: 阶段开始
+            self._broadcast_phase_start("phase5", "开始从场景生成分镜头")
+            self._broadcast_progress("phase5", "开始提取分镜头", 80)
+            
             shot_result = self._run_shot_agent(project_id)
             self.state.shot_result = shot_result
             
@@ -429,10 +597,15 @@ class NovelAnalyzerOrchestrator:
                 self._emit_progress("phase5", "分镜头提取完成", 92)
                 
                 # 推送 Phase 5 结果
-                self._emit_phase_result("shots", {
+                phase5_result = {
                     "total_shots": shot_result.get("total_shots", 0),
-                    "scenes_with_shots": shot_result.get("scenes_with_shots", []),
-                })
+                    "scenes_processed": len(shot_result.get("scenes_with_shots", [])),
+                }
+                self._emit_phase_result("shots", phase5_result)
+                
+                # 🔔 SSE: 阶段完成
+                self._broadcast_phase_complete("phase5", phase5_result)
+                self._broadcast_progress("phase5", "分镜头提取完成", 92)
             else:
                 self._log(f"⚠️ Phase 5 失败: {shot_result.get('error', '未知错误')}")
                 self.state.errors.append(f"分镜头提取失败: {shot_result.get('error')}")
@@ -446,6 +619,9 @@ class NovelAnalyzerOrchestrator:
             self._log("-" * 40)
             self._emit_progress("phase6", "聚合分析结果", 95)
             
+            # 🔔 SSE: 聚合阶段开始
+            self._broadcast_progress("phase6", "正在聚合分析结果", 95)
+            
             final_result = self._aggregate_all_results()
             
             self.state.phase_status["phase6"] = "completed"
@@ -456,6 +632,14 @@ class NovelAnalyzerOrchestrator:
             self._log("=" * 60)
             self._emit_progress("completed", "分析完成", 100)
             
+            # 🔔 SSE: 广播分析完成
+            summary = {
+                "characters": self.state.entities.characters_count if self.state.entities else 0,
+                "scenes": self.state.scenes.total_scenes if self.state.scenes else 0,
+                "shots": self.state.shots.total_shots if self.state.shots else 0,
+            }
+            self._broadcast_analysis_completed(summary)
+            
             return final_result
             
         except Exception as e:
@@ -464,6 +648,14 @@ class NovelAnalyzerOrchestrator:
             self._log(f"\n❌ 分析失败: {str(e)}")
             import traceback
             traceback.print_exc()
+            
+            # 🔔 SSE: 广播分析失败
+            current_phase = self._phase_names.get(
+                f"phase{list(self._phase_names.keys()).index(self.state.current_phase.value)}" 
+                if hasattr(self.state.current_phase, 'value') else None,
+                "unknown"
+            )
+            self._broadcast_analysis_failed(str(e), current_phase)
             
             return {
                 "success": False,

@@ -569,11 +569,12 @@ async def generate_character_image(
     """
     生成单个角色的图片
     
-    - sync=True: 同步执行，直接返回生成结果
+    - sync=True: 同步执行，直接返回生成结果（在线程池中执行，不阻塞其他请求）
     - sync=False: 异步执行，返回任务 ID，通过 SSE 订阅进度
     """
     service = get_image_service()
-    result = service.generate_single(
+    # 使用异步版本，避免 sync=True 时阻塞事件循环
+    result = await service.generate_single_async(
         entity_type="character",
         entity_id=request.character_id,
         prompt=request.prompt,
@@ -595,9 +596,9 @@ async def generate_scene_image(
     request: SceneImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
-    """生成单个场景的图片"""
+    """生成单个场景的图片（使用异步版本，不阻塞其他请求）"""
     service = get_image_service()
-    result = service.generate_single(
+    result = await service.generate_single_async(
         entity_type="scene",
         entity_id=request.scene_id,
         prompt=request.prompt,
@@ -621,9 +622,9 @@ async def generate_prop_image(
     request: PropImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
-    """生成单个道具的图片"""
+    """生成单个道具的图片（使用异步版本，不阻塞其他请求）"""
     service = get_image_service()
-    result = service.generate_single(
+    result = await service.generate_single_async(
         entity_type="prop",
         entity_id=request.prop_id,
         prompt=request.prompt,
@@ -644,9 +645,9 @@ async def generate_shot_image(
     request: ShotImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
-    """生成单个分镜的图片"""
+    """生成单个分镜的图片（使用异步版本，不阻塞其他请求）"""
     service = get_image_service()
-    result = service.generate_single(
+    result = await service.generate_single_async(
         entity_type="shot",
         entity_id=request.shot_id,
         prompt=request.prompt,
