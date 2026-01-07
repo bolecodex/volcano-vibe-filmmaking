@@ -407,6 +407,13 @@ class ImageWorker:
                 if asset_id:
                     self._update_asset_completed(asset_id, result)
                 
+                # ⭐ 如果是场景角度图生成完成，更新 SceneCameraAngle 的 image_url
+                camera_angle_id = input_params.get("camera_angle_id")
+                if camera_angle_id and entity_type == "scene":
+                    image_url = result.get("urls", [None])[0]
+                    if image_url:
+                        self._update_camera_angle_image(camera_angle_id, image_url, result.get("files"))
+                
                 # ⭐ 如果是场景主图(wide)生成成功，自动触发多角度图片生成
                 view_type = input_params.get("view_type", "wide")
                 task_subtype = task.get("task_subtype", "txt2img")
@@ -649,6 +656,45 @@ class ImageWorker:
         except Exception as e:
             logger.error(f"更新素材状态失败: {e}")
     
+    def _update_camera_angle_image(
+        self,
+        camera_angle_id: int,
+        image_url: str,
+        files: Optional[List[str]] = None
+    ):
+        """
+        更新场景角度图的 image_url
+        
+        Args:
+            camera_angle_id: SceneCameraAngle 的 ID
+            image_url: 生成的图片 URL
+            files: 本地文件路径列表
+        """
+        try:
+            from backend.db_tools.base_tools import get_db_session
+            from backend.models.project_db import SceneCameraAngle
+            
+            session = get_db_session()
+            try:
+                angle = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.id == camera_angle_id
+                ).first()
+                
+                if angle:
+                    # 优先使用本地文件路径（如果有）
+                    if files and len(files) > 0:
+                        angle.image_url = files[0]
+                    else:
+                        angle.image_url = image_url
+                    session.commit()
+                    logger.info(f"📸 更新角度图 {angle.angle_name} 的 image_url")
+                else:
+                    logger.warning(f"⚠️ 未找到 camera_angle_id={camera_angle_id}")
+            finally:
+                session.close()
+        except Exception as e:
+            logger.error(f"更新角度图 image_url 失败: {e}")
+    
     def _auto_generate_scene_angles(
         self,
         project_id: str,
@@ -658,12 +704,13 @@ class ImageWorker:
         model: str = "seedream-4.5",
         size: str = "2K",
         aspect_ratio: str = "16:9",
-        strength: float = 0.6,
+        strength: float = 0.5,
     ):
         """
         自动生成场景多角度图片
         
-        在场景主图生成完成后调用，创建 4 个角度的 img2img 生成任务。
+        在场景主图生成完成后调用，读取 scene_camera_angles 表中该场景的角度数据，
+        使用每个角度的 prompt 和主图作为参考来生成多角度图片。
         """
         if not main_image_url:
             logger.warning("⚠️ 无法自动生成多角度图片: 主图 URL 为空")
@@ -672,79 +719,97 @@ class ImageWorker:
         try:
             from backend.db_tools.queue_tools import create_task
             from backend.db_tools.asset_tools import create_asset
-            from backend.db_tools.base_tools import set_project_context
+            from backend.db_tools.base_tools import set_project_context, get_db_session
+            from backend.models.project_db import SceneCameraAngle
             
             # 设置项目上下文
             if project_id:
                 set_project_context(project_id)
             
-            # 角度视图和提示词
-            angle_views = ["left_view", "right_view", "top_view", "depth_focus"]
-            angle_prompts = {
-                "left_view": "same scene from left side view, slight left angle perspective, maintaining exact same style and atmosphere, consistent lighting",
-                "right_view": "same scene from right side view, slight right angle perspective, maintaining exact same style and atmosphere, consistent lighting", 
-                "top_view": "same scene from elevated aerial top-down view, bird's eye perspective, maintaining exact same style and atmosphere, consistent lighting",
-                "depth_focus": "same scene with enhanced depth of field, shallow focus on foreground with bokeh background blur, maintaining exact same style and atmosphere",
-            }
-            
-            created_count = 0
-            for view_type in angle_views:
-                try:
-                    # 构建角度提示词
-                    angle_prompt = angle_prompts.get(view_type, "")
-                    combined_prompt = f"{main_prompt}, {angle_prompt}"
-                    
-                    # 创建 Asset 记录
-                    asset_result_str = create_asset.invoke({
-                        "owner_type": "scene",
-                        "owner_id": scene_id,
-                        "asset_type": "image",
-                        "asset_category": "background",
-                        "view_type": view_type,
-                        "prompt_used": combined_prompt,
-                        "generation_mode": "img2img",
-                        "model_id": model,
-                    })
-                    asset_result = json.loads(asset_result_str)
-                    
-                    if not asset_result.get("success"):
+            # 从数据库读取该场景的所有角度数据
+            session = get_db_session()
+            try:
+                camera_angles = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.scene_id == scene_id
+                ).order_by(SceneCameraAngle.angle_index).all()
+                
+                if not camera_angles:
+                    logger.info(f"📭 场景 {scene_id} 没有多角度数据，跳过自动生成")
+                    return
+                
+                created_count = 0
+                for angle in camera_angles:
+                    # 如果角度已有图片，跳过
+                    if angle.image_url:
+                        logger.info(f"⏭️ 角度 {angle.angle_name} 已有图片，跳过")
                         continue
                     
-                    asset_id = asset_result["asset_id"]
+                    # 如果没有提示词，跳过
+                    if not angle.prompt:
+                        logger.warning(f"⚠️ 角度 {angle.angle_name} 没有提示词，跳过")
+                        continue
                     
-                    # 创建 img2img 任务
-                    input_params = {
-                        "prompt": combined_prompt,
-                        "model": model,
-                        "size": size,
-                        "aspect_ratio": aspect_ratio,
-                        "view_type": view_type,
-                        "task_subtype": "img2img",
-                        "input_image": main_image_url,
-                        "strength": strength,
-                        "asset_id": asset_id,
-                    }
-                    
-                    task_result_str = create_task.invoke({
-                        "task_type": "image",
-                        "task_subtype": "img2img",
-                        "priority": 6,  # 稍低优先级
-                        "project_id": project_id,
-                        "entity_type": "scene",
-                        "entity_id": scene_id,
-                        "input_params": json.dumps(input_params, ensure_ascii=False),
-                    })
-                    task_result = json.loads(task_result_str)
-                    
-                    if task_result.get("success"):
-                        created_count += 1
+                    try:
+                        # 使用角度自己的提示词
+                        angle_prompt = angle.prompt
                         
-                except Exception as e:
-                    logger.error(f"创建 {view_type} 任务失败: {e}")
-                    continue
-            
-            if created_count > 0:
-                logger.info(f"🎬 自动创建了 {created_count} 个多角度图片生成任务 (场景 {scene_id})")
+                        # 创建 Asset 记录
+                        view_type = f"angle_{angle.angle_index}"
+                        asset_result_str = create_asset.invoke({
+                            "owner_type": "scene",
+                            "owner_id": scene_id,
+                            "asset_type": "image",
+                            "asset_category": "background",
+                            "view_type": view_type,
+                            "prompt_used": angle_prompt,
+                            "generation_mode": "img2img",
+                            "model_id": model,
+                        })
+                        asset_result = json.loads(asset_result_str)
+                        
+                        if not asset_result.get("success"):
+                            continue
+                        
+                        asset_id = asset_result["asset_id"]
+                        
+                        # 创建 img2img 任务，保存 camera_angle_id 用于后续更新
+                        input_params = {
+                            "prompt": angle_prompt,
+                            "model": model,
+                            "size": size,
+                            "aspect_ratio": aspect_ratio,
+                            "view_type": view_type,
+                            "task_subtype": "img2img",
+                            "input_image": main_image_url,
+                            "strength": strength,
+                            "asset_id": asset_id,
+                            "camera_angle_id": angle.id,  # 用于完成后更新
+                        }
+                        
+                        task_result_str = create_task.invoke({
+                            "task_type": "image",
+                            "task_subtype": "img2img",
+                            "priority": 6,  # 稍低优先级
+                            "project_id": project_id,
+                            "entity_type": "scene",
+                            "entity_id": scene_id,
+                            "input_params": json.dumps(input_params, ensure_ascii=False),
+                        })
+                        task_result = json.loads(task_result_str)
+                        
+                        if task_result.get("success"):
+                            created_count += 1
+                            logger.info(f"📸 创建角度图任务: {angle.angle_name}")
+                            
+                    except Exception as e:
+                        logger.error(f"创建 {angle.angle_name} 任务失败: {e}")
+                        continue
+                
+                if created_count > 0:
+                    logger.info(f"🎬 自动创建了 {created_count} 个多角度图片生成任务 (场景 {scene_id})")
+                    
+            finally:
+                session.close()
             
         except Exception as e:
             logger.error(f"自动生成多角度图片失败: {e}")

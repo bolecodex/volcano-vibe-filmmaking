@@ -2,33 +2,39 @@
 """
 🎬 NovelProjectAgent 模块
 
-小说项目助手 Agent - 管理小说项目的所有数据（风格、角色、道具、场景、分镜）
+小说项目助手 Agent - 使用 SkillMiddleware 动态技能加载模式
+
+架构模式:
+- 使用 LangChain AgentMiddleware 实现真正的动态工具加载
+- 初始只暴露核心工具（~20个），高级功能需要加载技能
+- load_skill() 返回 Command 更新 state.loaded_skills
+- SkillMiddleware.wrap_model_call() 根据 state 动态过滤可用工具
 
 使用方式:
 
-1. 类实例化方式:
+1. 类实例化方式（推荐）:
     ```python
     from agents.novel_project_agent import NovelProjectAgent
     
     agent = NovelProjectAgent(project_id="da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9")
     
+    # 基本操作（核心工具，直接可用）
+    response = agent.chat("创建一个叫李白的角色")
+    response = agent.chat("更新分镜3的台词")
+    
+    # 高级操作（Agent 会先加载技能）
+    response = agent.chat("给李白生成角色图")  # 自动加载 asset_generation
+    
     # 流式对话
-    for chunk in agent.chat_stream("这个项目有多少角色？"):
+    for chunk in agent.chat_stream("列出所有场景"):
         print(chunk, end="", flush=True)
-    
-    # 非流式对话
-    response = agent.chat("列出所有场景")
-    print(response)
-    
-    # 切换项目
-    agent.switch_project("another-uuid")
     ```
 
 2. 工厂函数方式:
     ```python
     from agents.novel_project_agent import create_novel_project_agent
     
-    agent, checkpointer = create_novel_project_agent(project_id="da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9")
+    agent, checkpointer = create_novel_project_agent(project_id="...")
     
     result = agent.invoke(
         {"messages": [{"role": "user", "content": "查看项目统计"}]},
@@ -38,20 +44,23 @@
 
 3. 命令行方式:
     ```bash
-    # 列出所有项目
     python -m agents.novel_project_agent --list-projects
-    
-    # 交互模式
     python -m agents.novel_project_agent --project-id <UUID> --interactive
-    
-    # 单次查询
-    python -m agents.novel_project_agent --project-id <UUID> --query "有多少角色"
     ```
 
-关键概念:
-    - project_id: 项目的 UUID 标识符（如 "da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9"）
-    - 所有操作都限定在指定的项目范围内
-    - 支持风格、角色、道具、场景、分镜的 CRUD 操作
+核心工具（始终可用）:
+- 项目: get_project_info, get_project_stats
+- 角色: query/get/create/update/delete_character
+- 场景: query/get/create/update/delete_scene
+- 分镜: query/get/create/update/delete_shot
+
+高级技能（按需加载）:
+- character_management: 角色关系、别名、语音
+- scene_storyboard: 批量分镜、重排序、关联
+- prop_management: 道具管理
+- asset_generation: 图片生成
+- style_library: 风格/公共库
+- project_info: 项目高级管理
 """
 
 from .agent import (
@@ -61,6 +70,17 @@ from .agent import (
     run_agent_stream,
 )
 
+# Skills 模式提示词
+from .skills_prompts import (
+    get_skills_system_prompt,
+    SKILLS_SYSTEM_PROMPT_TEMPLATE,
+    CHARACTER_CREATION_GUIDE,
+    SCENE_CREATION_GUIDE,
+    SHOT_CREATION_GUIDE,
+    IMAGE_GENERATION_GUIDE,
+)
+
+# 兼容旧版提示词
 from .prompts import (
     get_system_prompt,
     SYSTEM_PROMPT_TEMPLATE,
@@ -71,16 +91,36 @@ from .prompts import (
     CREATE_STYLE_GUIDE,
 )
 
+# Skills 系统
 from .tools import (
-    create_all_tools,
-    create_entity_tools,
-    create_asset_generation_tools,
-    create_query_only_tools,
+    # Skills 模式（推荐）
+    SKILL_REGISTRY,
+    SkillDefinition,
+    reset_skills,
+    get_loaded_skills,
+    SKILLS_TOOLS,
+    CORE_TOOLS,
+    load_skill,
+    list_available_skills,
+    get_skill_info,
+    create_skills_agent_tools,
+    get_all_active_tools,
+    get_skill_tools,
+    get_core_tools,
+    get_skills_stats,
+    
+    # 上下文管理
     set_project_context,
     get_project_context,
     get_current_db_id,
     get_current_project_id,
     resolve_project_id,
+    
+    # 全量模式（保留兼容）
+    create_all_tools,
+    create_entity_tools,
+    create_asset_generation_tools,
+    create_query_only_tools,
     ALL_TOOLS,
     PROJECT_TOOLS,
     STYLE_TOOLS,
@@ -102,6 +142,8 @@ from .schemas import (
     CameraAngle,
     CameraMovement,
     StyleCategory,
+    # Agent State
+    NovelProjectAgentState,
     # 上下文
     ProjectContext,
     # 数据模型
@@ -114,30 +156,66 @@ from .schemas import (
     ProjectStats,
 )
 
+# Middleware（SkillMiddleware 动态技能加载）
+from .middleware import (
+    SkillMiddleware,
+    SkillState,
+    get_all_tools_for_middleware,
+)
+
 
 __all__ = [
-    # Agent 类
+    # ============ Agent ============
     "NovelProjectAgent",
-    
-    # 工厂函数
     "create_novel_project_agent",
-    "create_all_tools",
-    "create_entity_tools",
-    "create_asset_generation_tools",
-    "create_query_only_tools",
-    
-    # 运行函数
     "run_agent",
     "run_agent_stream",
     
-    # 上下文管理
+    # ============ Skills 系统（推荐）============
+    # 技能注册表
+    "SKILL_REGISTRY",
+    "SkillDefinition",
+    
+    # 状态管理
+    "reset_skills",
+    "get_loaded_skills",
+    
+    # Skills 工具
+    "SKILLS_TOOLS",
+    "CORE_TOOLS",
+    "load_skill",
+    "list_available_skills",
+    "get_skill_info",
+    
+    # Skills 工厂函数
+    "create_skills_agent_tools",
+    "get_all_active_tools",
+    "get_skill_tools",
+    "get_core_tools",
+    "get_skills_stats",
+    
+    # Skills 提示词
+    "get_skills_system_prompt",
+    "SKILLS_SYSTEM_PROMPT_TEMPLATE",
+    "CHARACTER_CREATION_GUIDE",
+    "SCENE_CREATION_GUIDE",
+    "SHOT_CREATION_GUIDE",
+    "IMAGE_GENERATION_GUIDE",
+    
+    # ============ 上下文管理 ============
     "set_project_context",
     "get_project_context",
     "get_current_db_id",
     "get_current_project_id",
     "resolve_project_id",
     
-    # 提示词
+    # ============ 全量模式（保留兼容）============
+    "create_all_tools",
+    "create_entity_tools",
+    "create_asset_generation_tools",
+    "create_query_only_tools",
+    
+    # 旧版提示词
     "get_system_prompt",
     "SYSTEM_PROMPT_TEMPLATE",
     "CONFIRM_DELETE_PROMPT",
@@ -158,6 +236,12 @@ __all__ = [
     "ASSET_TOOLS",
     "PUBLIC_LIBRARY_TOOLS",
     
+    # ============ Middleware ============
+    "SkillMiddleware",
+    "SkillState",
+    "get_all_tools_for_middleware",
+    
+    # ============ 数据模型 ============
     # 枚举
     "AssetStatus",
     "AssetType",
@@ -167,8 +251,13 @@ __all__ = [
     "CameraMovement",
     "StyleCategory",
     
-    # 数据模型
+    # Agent State
+    "NovelProjectAgentState",
+    
+    # 上下文
     "ProjectContext",
+    
+    # 数据模型
     "CharacterInfo",
     "SceneInfo",
     "ShotInfo",

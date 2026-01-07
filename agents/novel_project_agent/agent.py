@@ -4,42 +4,51 @@
 
 小说项目助手 Agent 的核心实现:
 - 绑定特定项目的 project_id (UUID)
+- 使用 Skills 按需加载模式，初始只加载核心工具
 - 管理项目的风格、角色、场景、分镜等数据
 - 支持增删改查操作
-- 使用 backend/db_tools 和 backend/models/project_db
+
+Skills 模式优势:
+- 初始工具数从 ~90 个减少到 ~10 个
+- 显著降低 token 消耗
+- 减少工具选择错误
+- 按需加载，用什么加什么
 """
 
 import uuid
-from typing import Optional, Dict, Any, Generator, Tuple
+from typing import Optional, Dict, Any, Generator, Tuple, List
 
 from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.tools import BaseTool
 
-from .prompts import get_system_prompt
+from .skills_prompts import get_skills_system_prompt
 
 
 class NovelProjectAgent:
     """
-    小说项目助手 Agent
+    小说项目助手 Agent（Skills 模式）
     
-    绑定一个项目的 project_id (UUID)，对该项目的所有数据进行增删改查操作。
+    使用 Skills 按需加载模式，初始只加载核心查询工具，
+    需要操作时通过 load_skill() 动态加载对应技能。
     
     工作流程:
     1. 初始化时绑定 project_id (UUID)
-    2. 创建项目专属的工具集
-    3. 接收用户指令，执行相应操作
-    4. 返回操作结果
+    2. 创建 Skills 模式的工具集（初始 ~10 个）
+    3. 用户请求时，Agent 判断是否需要加载技能
+    4. 加载技能后执行具体操作
     
     使用示例:
         agent = NovelProjectAgent(project_id="da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9")
+        
+        # 查询（直接使用核心工具）
         response = agent.chat("这个项目有多少角色？")
-        print(response)
+        
+        # 操作（Agent 会自动加载技能）
+        response = agent.chat("创建一个叫李白的角色")
         
         # 流式输出
         for chunk in agent.chat_stream("列出所有场景"):
             print(chunk, end="", flush=True)
-        
-        # 切换项目
-        agent.switch_project("another-uuid-here")
     """
     
     def __init__(
@@ -50,7 +59,7 @@ class NovelProjectAgent:
         verbose: bool = True,
     ):
         """
-        初始化小说项目助手 Agent
+        初始化小说项目助手 Agent（Skills 模式）
         
         Args:
             project_id: 项目 UUID（必须，如 "da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9"）
@@ -118,28 +127,40 @@ class NovelProjectAgent:
         return resolve_project_id(project_id)
     
     def _create_agent(self):
-        """创建 DeepAgent"""
+        """创建 Skills 模式的 DeepAgent（使用 Middleware）"""
         try:
             from deepagents import create_deep_agent
-            from backend.db_tools import create_all_tools, set_project_context
+            from backend.db_tools import reset_skills
+            from .middleware import SkillMiddleware, get_all_tools_for_middleware
             
-            # 设置项目上下文
-            set_project_context(self._project_id)
+            # 重置技能状态（新会话）
+            reset_skills()
             
-            # 创建绑定项目的工具集
-            self._tools = create_all_tools(self._project_id)
+            # 获取所有工具（Middleware 会动态过滤）
+            self._tools = get_all_tools_for_middleware(self._project_id)
             
-            # 获取项目专属的系统提示词
-            system_prompt = get_system_prompt(self._project_id, self._project_name)
+            # 创建 SkillMiddleware
+            skill_middleware = SkillMiddleware()
+            
+            # 获取 Skills 模式的系统提示词
+            system_prompt = get_skills_system_prompt(self._project_id, self._project_name)
             
             self._agent = create_deep_agent(
                 model=self.llm,
                 tools=self._tools,
                 system_prompt=system_prompt,
                 checkpointer=self.checkpointer,
+                middleware=[skill_middleware],  # 添加 Middleware
             )
+            
             name_display = f" - {self._project_name}" if self._project_name else ""
-            self._log(f"🚀 小说项目助手 Agent 已启动（{self._project_id[:8]}...{name_display}）")
+            total_tools = len(self._tools)
+            core_tools = len(skill_middleware._get_available_tool_names([]))
+            self._log(f"🚀 小说项目助手 Agent 已启动 [SkillMiddleware 模式]")
+            self._log(f"   📖 项目: {self._project_id[:8]}...{name_display}")
+            self._log(f"   🔧 注册工具: {total_tools} | 初始可用: {core_tools}")
+            self._log(f"   💡 通过 load_skill() 动态加载更多工具")
+            
         except ImportError as e:
             self._log(f"⚠️ 无法导入依赖: {e}")
             self._agent = None
@@ -165,6 +186,11 @@ class NovelProjectAgent:
         return self._agent
     
     @property
+    def tools(self) -> Optional[List[BaseTool]]:
+        """获取当前工具列表"""
+        return self._tools
+    
+    @property
     def thread_id(self) -> str:
         """获取当前线程 ID"""
         return self._thread_id
@@ -178,11 +204,19 @@ class NovelProjectAgent:
         """
         开启新会话
         
+        会重置技能状态，所有已加载的技能需要重新加载。
+        
         Returns:
             新的会话 ID
         """
+        from backend.db_tools import reset_skills
+        
+        # 重置技能状态
+        reset_skills()
+        
         self._thread_id = f"project_{self._project_id[:8]}_session_{uuid.uuid4().hex[:8]}"
         self._log(f"🗑️ 已开启新对话! 新对话 ID: {self._thread_id}")
+        self._log(f"   💡 技能状态已重置，需要时会重新加载")
         return self._thread_id
     
     def switch_project(self, project_id: str) -> bool:
@@ -228,6 +262,26 @@ class NovelProjectAgent:
             return None
         finally:
             session.close()
+    
+    def get_skills_status(self) -> Dict[str, Any]:
+        """
+        获取当前技能加载状态
+        
+        Returns:
+            技能状态字典
+        """
+        from backend.db_tools import get_skills_stats
+        return get_skills_stats()
+    
+    def get_loaded_skills(self) -> List[str]:
+        """
+        获取已加载的技能列表
+        
+        Returns:
+            技能名称列表
+        """
+        from backend.db_tools import get_loaded_skills
+        return get_loaded_skills()
     
     # ========================================================================
     # 公共接口
@@ -316,7 +370,11 @@ class NovelProjectAgent:
 
 def create_novel_project_agent(project_id: str, checkpointer=None):
     """
-    创建小说项目助手 Agent
+    创建小说项目助手 Agent（SkillMiddleware 模式）
+    
+    使用 SkillMiddleware 实现真正的动态技能加载：
+    - 初始只暴露核心工具
+    - 调用 load_skill() 后动态添加对应技能的工具
     
     Args:
         project_id: 项目 UUID
@@ -327,10 +385,9 @@ def create_novel_project_agent(project_id: str, checkpointer=None):
     """
     from core.config import LLMConfig, get_llm_config
     from deepagents import create_deep_agent
-    from backend.db_tools import create_all_tools, set_project_context
+    from backend.db_tools import reset_skills
     from backend.db_tools.base_tools import resolve_project_id
-    
-    from .prompts import get_system_prompt
+    from .middleware import SkillMiddleware, get_all_tools_for_middleware
     
     # 验证项目存在
     result = resolve_project_id(project_id)
@@ -355,23 +412,34 @@ def create_novel_project_agent(project_id: str, checkpointer=None):
     if checkpointer is None:
         checkpointer = InMemorySaver()
     
-    # 设置项目上下文
-    set_project_context(project_id)
+    # 重置技能状态
+    reset_skills()
     
-    # 创建工具
-    tools = create_all_tools(project_id)
+    # 获取所有工具（Middleware 会动态过滤）
+    tools = get_all_tools_for_middleware(project_id)
     
-    # 获取系统提示词
-    system_prompt = get_system_prompt(project_id, name)
+    # 创建 SkillMiddleware
+    skill_middleware = SkillMiddleware()
+    
+    # 获取 Skills 模式的系统提示词
+    system_prompt = get_skills_system_prompt(project_id, name)
     
     agent = create_deep_agent(
         model=model,
         tools=tools,
         system_prompt=system_prompt,
         checkpointer=checkpointer,
+        middleware=[skill_middleware],  # 添加 Middleware
     )
+    
     name_display = f" - {name}" if name else ""
-    print(f"🚀 小说项目助手 Agent 已启动（{project_id[:8]}...{name_display}）")
+    total_tools = len(tools)
+    core_tools = len(skill_middleware._get_available_tool_names([]))
+    print(f"🚀 小说项目助手 Agent 已启动 [SkillMiddleware 模式]")
+    print(f"   📖 项目: {project_id[:8]}...{name_display}")
+    print(f"   🔧 注册工具: {total_tools} | 初始可用: {core_tools}")
+    print(f"   💡 通过 load_skill() 动态加载更多工具")
+    
     return agent, checkpointer
 
 
@@ -399,7 +467,6 @@ def run_agent(query: str, project_id: str, agent=None, thread_id: str = None, co
     if config is None:
         config = {}
     if "configurable" not in config:
-        # 确保总是设置 thread_id
         config["configurable"] = {"thread_id": thread_id or f"session_{uuid.uuid4().hex[:8]}"}
     elif thread_id:
         config["configurable"]["thread_id"] = thread_id
@@ -434,7 +501,6 @@ def run_agent_stream(query: str, project_id: str, agent=None, thread_id: str = N
     if config is None:
         config = {}
     if "configurable" not in config:
-        # 确保总是设置 thread_id
         config["configurable"] = {"thread_id": thread_id or f"session_{uuid.uuid4().hex[:8]}"}
     elif thread_id:
         config["configurable"]["thread_id"] = thread_id
@@ -447,5 +513,3 @@ def run_agent_stream(query: str, project_id: str, agent=None, thread_id: str = N
         if hasattr(chunk, 'content') and chunk.content:
             if metadata.get("langgraph_node") in ["agent", "model"]:
                 yield chunk.content
-
-

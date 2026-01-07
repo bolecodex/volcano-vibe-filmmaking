@@ -86,6 +86,24 @@ class StyleCategory(str, Enum):
 
 
 # ============================================================================
+# Agent State 扩展
+# ============================================================================
+
+from typing import TypedDict, Annotated
+from operator import add
+
+
+class NovelProjectAgentState(TypedDict, total=False):
+    """
+    NovelProjectAgent 扩展状态
+    
+    用于 SkillMiddleware 动态技能加载
+    """
+    # 已加载的技能列表
+    loaded_skills: Annotated[list[str], add]
+
+
+# ============================================================================
 # 项目上下文
 # ============================================================================
 
@@ -371,6 +389,8 @@ __all__ = [
     'CameraAngle',
     'CameraMovement',
     'StyleCategory',
+    # Agent State
+    'NovelProjectAgentState',
     # 上下文
     'ProjectContext',
     # 数据模型

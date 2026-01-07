@@ -1,107 +1,101 @@
 # -*- coding: utf-8 -*-
 """
-🎬 场景与分镜头提取 Agent
+🎬 场景与分镜头提取 Agent（组合模块）
 
-从小说内容中提取场景和分镜头，并生成绘画提示词。
+这是一个组合模块，整合了 SceneExtractorAgent 和 ShotExtractorAgent。
 
-使用 create_deep_agent 实现复杂多步骤任务。
+## 重构说明
 
-主要组件:
-- create_scene_shot_agent: 创建 Deep Agent
-- SceneShotExtractor: 核心提取器
-- 数据模型: 场景、分镜、角色关联等
+原有的 scene_shot_extractor_agent 已被拆分为两个独立的 Agent：
+- scene_extractor_agent: 从剧本提取场景
+- shot_extractor_agent: 从场景提取分镜
 
-使用示例:
+本模块提供：
+1. SceneShotOrchestrator: 组合编排器，串联两个 Agent
+2. 向后兼容的导出，保持原有代码可用
 
-    from agents.scene_shot_extractor_agent import create_scene_shot_agent
+## 推荐使用方式
+
+### 方式一：使用组合编排器（推荐）
+
+    from agents.scene_shot_extractor_agent import SceneShotOrchestrator
     
-    # 创建 Deep Agent
-    agent = create_scene_shot_agent(project_id="your-project-uuid")
+    orchestrator = SceneShotOrchestrator(project_id="xxx")
+    result = orchestrator.extract_from_project("xxx")
+
+### 方式二：分步使用独立 Agent
+
+    from agents.scene_extractor_agent import extract_scenes_from_project
+    from agents.shot_extractor_agent import extract_shots_from_project
     
-    # 执行提取任务
-    result = agent.invoke({
-        "messages": [{"role": "user", "content": "提取文件 novel.md 的场景和分镜"}]
-    })
+    # Step 1: 提取场景
+    scene_result = extract_scenes_from_project("xxx")
     
-    # 获取回复
-    if "messages" in result:
-        print(result["messages"][-1].content)
+    # Step 2: 提取分镜
+    shot_result = extract_shots_from_project("xxx")
+
+### 方式三：使用便捷函数
+
+    from agents.scene_shot_extractor_agent import extract_scenes_and_shots_from_project
     
-    # 也可以不指定项目，手动设置配置
-    agent = create_scene_shot_agent()
-    result = agent.invoke({
-        "messages": [{"role": "user", "content": '''
-            1. 加载文件 novel.md
-            2. 设置风格为动漫风格
-            3. 执行场景提取
-            4. 显示结果摘要
-        '''}]
-    })
+    result = extract_scenes_and_shots_from_project("xxx")
 """
 
-# Agent - Deep Agent 创建函数
-from agents.scene_shot_extractor_agent.agent import (
-    create_scene_shot_agent,
-    SCENE_SHOT_TOOLS,
-    AGENT_SYSTEM_PROMPT,
+# ============================================================================
+#                              新的组合编排器（推荐）
+# ============================================================================
+
+from agents.scene_shot_extractor_agent.combined import (
+    SceneShotOrchestrator,
+    extract_scenes_and_shots,
+    extract_scenes_and_shots_from_project,
 )
 
-# 上下文管理（用于工具间共享状态）
-from agents.scene_shot_extractor_agent.agent import (
-    ExtractorContext,
-    get_context,
-    init_context,
-)
+# ============================================================================
+#                              独立 Agent 导出
+# ============================================================================
 
-# 单独工具（可用于自定义 Agent）
-from agents.scene_shot_extractor_agent.agent import (
-    load_novel_content,
-    load_novel_file,
-    load_project_config,
-    set_extraction_style,
-    set_characters,
-    extract_scenes_batch,
-    extract_scenes_stepwise,
-    save_extraction_results,
-    get_extraction_summary,
-    get_extraction_json,
-)
-
-# 流式输出函数
-from agents.scene_shot_extractor_agent.agent import (
-    run_agent_stream,
-    run_agent,
-    extract_scenes_stream,
-    extract_scenes_from_file_stream,
-)
-
-# 便捷函数（非流式）
-from agents.scene_shot_extractor_agent.agent import (
+# 场景提取 Agent
+from agents.scene_extractor_agent import (
+    create_scene_extractor_agent,
+    SceneExtractor,
     extract_scenes,
-    extract_scenes_from_file,
+    extract_scenes_from_project,
 )
 
-# Extractor
-from agents.scene_shot_extractor_agent.extractor import SceneShotExtractor
+# 分镜提取 Agent
+from agents.shot_extractor_agent import (
+    create_shot_extractor_agent,
+    ShotExtractor,
+    extract_shots,
+    extract_shots_from_project,
+)
 
-# Models - 输入
-from agents.scene_shot_extractor_agent.models import (
+# ============================================================================
+#                              共享模型导出
+# ============================================================================
+
+from agents.shared_models import (
     # 输入数据结构
     CharacterInfo,
     StyleAnchorInfo,
     ProjectMetaInfo,
     PropInfo,
-    ExtractionOptions,
     
-    # 输出数据结构
+    # 场景模型
     SceneSegment,
+    SceneCameraAngle,
     ExtractedScene,
-    ExtractedShot,
+    SceneExtractionMetadata,
+    SceneExtractionResult,
+    
+    # 分镜模型
     ShotCharacterInfo,
     ShotPropInfo,
-    ExtractionMetadata,
-    SceneExtractionResult,
-    ExtractionState,
+    ExtractedShot,
+    ShotExtractionOptions,
+    ShotExtractionMetadata,
+    ShotExtractionResult,
     
     # 枚举类型
     TimeOfDay,
@@ -112,71 +106,105 @@ from agents.scene_shot_extractor_agent.models import (
     TransitionType,
 )
 
-# Prompts
-from agents.scene_shot_extractor_agent.prompts import (
-    SYSTEM_PROMPT,
-    SCENE_SPLIT_PROMPT,
-    SCENE_ANALYSIS_PROMPT,
-    SHOT_GENERATION_PROMPT,
-    SCENE_PROMPT_GENERATION,
-    SHOT_PROMPT_GENERATION,
-    BATCH_SCENE_SHOT_EXTRACTION_PROMPT,
-    get_style_info,
-)
+# ============================================================================
+#                              向后兼容导出（保持原有代码可用）
+# ============================================================================
 
+# 原有的 create_scene_shot_agent 现在指向组合 Agent 创建函数
+def create_scene_shot_agent(
+    project_id=None,
+    model=None,
+    llm_config=None,
+    verbose=True,
+    streaming=False,
+    on_token=None,
+    auto_save=True,
+):
+    """
+    创建场景与分镜头提取 Agent（向后兼容）
+    
+    注意：这是一个兼容性封装。推荐使用 SceneShotOrchestrator 或独立的
+    create_scene_extractor_agent / create_shot_extractor_agent。
+    """
+    from warnings import warn
+    warn(
+        "create_scene_shot_agent 已重构。推荐使用 SceneShotOrchestrator 或独立的 "
+        "scene_extractor_agent / shot_extractor_agent。",
+        DeprecationWarning,
+        stacklevel=2
+    )
+    
+    # 返回场景提取 Agent（因为它是流程的第一步）
+    return create_scene_extractor_agent(
+        project_id=project_id,
+        model=model,
+        llm_config=llm_config,
+        verbose=verbose,
+        streaming=streaming,
+        on_token=on_token,
+        auto_save=auto_save,
+    )
+
+
+# 原有的便捷函数也保持兼容
+def extract_scenes_stream(*args, **kwargs):
+    """向后兼容：流式提取场景"""
+    from warnings import warn
+    warn(
+        "extract_scenes_stream 已移动到 scene_extractor_agent 模块",
+        DeprecationWarning,
+        stacklevel=2
+    )
+    # 简化版本，不支持流式
+    return extract_scenes(*args, **kwargs)
+
+
+# ============================================================================
+#                              导出列表
+# ============================================================================
 
 __all__ = [
-    # Deep Agent 创建
-    "create_scene_shot_agent",
-    "SCENE_SHOT_TOOLS",
-    "AGENT_SYSTEM_PROMPT",
+    # 新的组合编排器（推荐）
+    "SceneShotOrchestrator",
+    "extract_scenes_and_shots",
+    "extract_scenes_and_shots_from_project",
     
-    # 上下文管理
-    "ExtractorContext",
-    "get_context",
-    "init_context",
-    
-    # 单独工具
-    "load_novel_content",
-    "load_novel_file",
-    "load_project_config",
-    "set_extraction_style",
-    "set_characters",
-    "extract_scenes_batch",
-    "extract_scenes_stepwise",
-    "save_extraction_results",
-    "get_extraction_summary",
-    "get_extraction_json",
-    
-    # 流式输出函数
-    "run_agent_stream",
-    "run_agent",
-    "extract_scenes_stream",
-    "extract_scenes_from_file_stream",
-    
-    # 便捷函数（非流式）
+    # 场景提取 Agent
+    "create_scene_extractor_agent",
+    "SceneExtractor",
     "extract_scenes",
-    "extract_scenes_from_file",
+    "extract_scenes_from_project",
     
-    # Extractor
-    "SceneShotExtractor",
+    # 分镜提取 Agent
+    "create_shot_extractor_agent",
+    "ShotExtractor",
+    "extract_shots",
+    "extract_shots_from_project",
+    
+    # 向后兼容
+    "create_scene_shot_agent",
+    "extract_scenes_stream",
     
     # 输入数据结构
     "CharacterInfo",
     "StyleAnchorInfo",
     "ProjectMetaInfo",
     "PropInfo",
-    "ExtractionOptions",
     
-    # 输出数据结构
+    # 场景模型
     "SceneSegment",
+    "SceneCameraAngle",
     "ExtractedScene",
-    "ExtractedShot",
+    "SceneExtractionMetadata",
+    "SceneExtractionResult",
+    
+    # 分镜模型
     "ShotCharacterInfo",
     "ShotPropInfo",
-    "ExtractionMetadata",
-    "SceneExtractionResult",
-    "ExtractionState",
+    "ExtractedShot",
+    "ShotExtractionOptions",
+    "ShotExtractionMetadata",
+    "ShotExtractionResult",
     
     # 枚举类型
     "TimeOfDay",
@@ -185,14 +213,4 @@ __all__ = [
     "CameraMovement",
     "DialogueType",
     "TransitionType",
-    
-    # Prompts
-    "SYSTEM_PROMPT",
-    "SCENE_SPLIT_PROMPT",
-    "SCENE_ANALYSIS_PROMPT",
-    "SHOT_GENERATION_PROMPT",
-    "SCENE_PROMPT_GENERATION",
-    "SHOT_PROMPT_GENERATION",
-    "BATCH_SCENE_SHOT_EXTRACTION_PROMPT",
-    "get_style_info",
 ]

@@ -301,6 +301,41 @@ except ImportError:
     TaskRecord = None
     TaskStatus = None
 
+# Seedance Video Agent (视频生成 - 基于字节跳动 Seedance)
+try:
+    from .seedance_video_agent import (
+        SeedanceVideoAgent,
+        create_seedance_video_agent,
+        run_agent as run_seedance_agent,
+        run_agent_stream as run_seedance_agent_stream,
+        ALL_TOOLS as SEEDANCE_VIDEO_TOOLS,
+        seedance_text_to_video,
+        seedance_image_to_video,
+        seedance_fast_text_to_video,
+        seedance_fast_image_to_video,
+        seedance_query_task,
+        seedance_wait_for_task,
+        VideoGenState as SeedanceVideoGenState,
+        TaskRecord as SeedanceTaskRecord,
+        TaskStatus as SeedanceTaskStatus,
+    )
+except ImportError:
+    SeedanceVideoAgent = None
+    create_seedance_video_agent = None
+    run_seedance_agent = None
+    run_seedance_agent_stream = None
+    SEEDANCE_VIDEO_TOOLS = []
+    seedance_text_to_video = None
+    seedance_image_to_video = None
+    seedance_fast_text_to_video = None
+    seedance_fast_image_to_video = None
+    seedance_query_task = None
+    seedance_wait_for_task = None
+    SeedanceVideoGenState = None
+    SeedanceTaskRecord = None
+    SeedanceTaskStatus = None
+
+
 __all__ = [
     # 配置类
     'LLMConfig',
@@ -421,4 +456,20 @@ __all__ = [
     'VideoGenState',
     'TaskRecord',
     'TaskStatus',
+    # Seedance Video Agent (视频生成 - 基于字节跳动 Seedance)
+    'SeedanceVideoAgent',
+    'create_seedance_video_agent',
+    'run_seedance_agent',
+    'run_seedance_agent_stream',
+    'SEEDANCE_VIDEO_TOOLS',
+    'seedance_text_to_video',
+    'seedance_image_to_video',
+    'seedance_fast_text_to_video',
+    'seedance_fast_image_to_video',
+    'seedance_query_task',
+    'seedance_wait_for_task',
+    'SeedanceVideoGenState',
+    'SeedanceTaskRecord',
+    'SeedanceTaskStatus',
 ]
+

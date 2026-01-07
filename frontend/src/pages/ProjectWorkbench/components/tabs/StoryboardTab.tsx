@@ -7,6 +7,7 @@
  * - 底部：场景折叠列表（推拉门效果）
  */
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
@@ -102,6 +103,9 @@ export default function StoryboardTab({
 
   // 底部镜头列表滚动容器引用
   const shotsScrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // 简单图片放大弹窗状态
+  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
 
   // 获取所有镜头扁平列表
   const allShots = scenes.flatMap((scene) =>
@@ -652,87 +656,86 @@ export default function StoryboardTab({
           <div className="flex-1 overflow-y-auto storyboard-scrollbar p-3">
             {rightPanelTab === 'detail' && selectedShot ? (
               <div className="space-y-4">
-                {/* 镜头参数 */}
+                {/* 角色、场景、道具 */}
                 <div className="space-y-2">
                   <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                    镜头参数
+                    角色、场景、道具
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="p-2 bg-white/[0.02] rounded-lg border border-white/[0.06]">
-                      <p className="text-[9px] text-white/40 mb-0.5">类型</p>
-                      <p className="text-[11px] text-white/80">{selectedShot.shot.shot_type}</p>
-                    </div>
-                    <div className="p-2 bg-white/[0.02] rounded-lg border border-white/[0.06]">
-                      <p className="text-[9px] text-white/40 mb-0.5">角度</p>
-                      <p className="text-[11px] text-white/80">{selectedShot.shot.camera_angle}</p>
-                    </div>
-                    <div className="p-2 bg-white/[0.02] rounded-lg border border-white/[0.06]">
-                      <p className="text-[9px] text-white/40 mb-0.5">运动</p>
-                      <p className="text-[11px] text-white/80">{selectedShot.shot.camera_movement}</p>
-                    </div>
+                  <div className="flex flex-wrap gap-2">
+                    {/* 角色列表 */}
+                    {selectedShot.shot.characters?.map((charName, idx) => {
+                      const character = characters.find(c => c.elementCtx?.name === charName);
+                      const charImage = character?.images?.find(img => img.is_current);
+                      const imageUrl = charImage ? getDisplayImageUrl(charImage.path, charImage.url) : null;
+                      
+                      return (
+                        <div
+                          key={`char-${idx}`}
+                          onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
+                          className={`flex items-center gap-1.5 px-2 py-1 bg-violet-500/10 rounded-lg border border-violet-500/20 ${imageUrl ? 'cursor-pointer hover:bg-violet-500/20 transition-colors' : ''}`}
+                        >
+                          {imageUrl ? (
+                            <img
+                              src={imageUrl}
+                              alt={charName}
+                              className="w-5 h-5 rounded-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-5 h-5 rounded-full bg-violet-500/20 flex items-center justify-center">
+                              <span className="text-[8px] text-violet-300">{charName.charAt(0)}</span>
+                            </div>
+                          )}
+                          <span className="text-[10px] text-violet-300 font-medium">{charName}</span>
+                        </div>
+                      );
+                    })}
+                    
+                    {/* 场景 */}
+                    {selectedShot.scene && (() => {
+                      const sceneData = projectScenes.find(s => s.elementCtx?.name === selectedShot.scene.scene_name);
+                      const sceneImage = sceneData?.images?.find(img => img.is_current);
+                      const imageUrl = sceneImage ? getDisplayImageUrl(sceneImage.path, sceneImage.url) : null;
+                      
+                      return (
+                        <div 
+                          onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
+                          className={`flex items-center gap-1.5 px-2 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/20 ${imageUrl ? 'cursor-pointer hover:bg-emerald-500/20 transition-colors' : ''}`}
+                        >
+                          {imageUrl ? (
+                            <img
+                              src={imageUrl}
+                              alt={selectedShot.scene.scene_name}
+                              className="w-5 h-5 rounded object-cover"
+                            />
+                          ) : (
+                            <div className="w-5 h-5 rounded bg-emerald-500/20 flex items-center justify-center">
+                              <span className="text-[8px] text-emerald-300">{selectedShot.scene.scene_name?.charAt(0) || 'S'}</span>
+                            </div>
+                          )}
+                          <span className="text-[10px] text-emerald-300 font-medium">{selectedShot.scene.scene_name || `场景${selectedShot.scene.scene_id}`}</span>
+                        </div>
+                      );
+                    })()}
+
+                    {/* 道具 */}
+                    {selectedShot.shot.props?.map((propName, idx) => (
+                      <div
+                        key={`prop-${idx}`}
+                        className="flex items-center gap-1.5 px-2 py-1 bg-amber-500/10 rounded-lg border border-amber-500/20"
+                      >
+                        <div className="w-5 h-5 rounded bg-amber-500/20 flex items-center justify-center">
+                          <span className="text-[8px] text-amber-300">{propName.charAt(0)}</span>
+                        </div>
+                        <span className="text-[10px] text-amber-300 font-medium">{propName}</span>
+                      </div>
+                    ))}
+
+                    {/* 无数据提示 */}
+                    {!selectedShot.shot.characters?.length && !selectedShot.scene && !selectedShot.shot.props?.length && (
+                      <span className="text-[10px] text-white/30">暂无关联数据</span>
+                    )}
                   </div>
                 </div>
-
-                {/* 出场角色和场景 */}
-                {((selectedShot.shot.characters && selectedShot.shot.characters.length > 0) || selectedShot.scene) && (
-                  <div className="space-y-2">
-                    <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                      出场角色和场景
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {/* 角色列表 - 显示小图或名字 */}
-                      {selectedShot.shot.characters?.map((charName, idx) => {
-                        const character = characters.find(c => c.elementCtx?.name === charName);
-                        const charImage = character?.images?.find(img => img.is_current);
-                        const imageUrl = charImage ? getDisplayImageUrl(charImage.path, charImage.url) : null;
-                        
-                        return (
-                          <div
-                            key={`char-${idx}`}
-                            className="flex items-center gap-1.5 px-2 py-1 bg-violet-500/10 rounded-lg border border-violet-500/20"
-                          >
-                            {imageUrl ? (
-                              <img
-                                src={imageUrl}
-                                alt={charName}
-                                className="w-5 h-5 rounded-full object-cover"
-                              />
-                            ) : (
-                              <div className="w-5 h-5 rounded-full bg-violet-500/20 flex items-center justify-center">
-                                <span className="text-[8px] text-violet-300">{charName.charAt(0)}</span>
-                              </div>
-                            )}
-                            <span className="text-[10px] text-violet-300 font-medium">{charName}</span>
-                          </div>
-                        );
-                      })}
-                      
-                      {/* 场景 - 显示小图或名字 */}
-                      {selectedShot.scene && (() => {
-                        const sceneData = projectScenes.find(s => s.elementCtx?.name === selectedShot.scene.scene_name);
-                        const sceneImage = sceneData?.images?.find(img => img.is_current);
-                        const imageUrl = sceneImage ? getDisplayImageUrl(sceneImage.path, sceneImage.url) : null;
-                        
-                        return (
-                          <div className="flex items-center gap-1.5 px-2 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/20">
-                            {imageUrl ? (
-                              <img
-                                src={imageUrl}
-                                alt={selectedShot.scene.scene_name}
-                                className="w-5 h-5 rounded object-cover"
-                              />
-                            ) : (
-                              <div className="w-5 h-5 rounded bg-emerald-500/20 flex items-center justify-center">
-                                <span className="text-[8px] text-emerald-300">{selectedShot.scene.scene_name?.charAt(0) || 'S'}</span>
-                              </div>
-                            )}
-                            <span className="text-[10px] text-emerald-300 font-medium">{selectedShot.scene.scene_name || `场景${selectedShot.scene.scene_id}`}</span>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  </div>
-                )}
 
                 {/* 图像提示词 */}
                 <div className="space-y-2">
@@ -1093,6 +1096,34 @@ export default function StoryboardTab({
         message={modalMessage}
         onClose={() => setShowModal(false)}
       />
+
+      {/* 简单图片放大弹窗 - 使用 Portal 确保不被遮挡 */}
+      {typeof document !== 'undefined' && ReactDOM.createPortal(
+        <AnimatePresence>
+          {zoomImageUrl && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="fixed inset-0 z-[999999] flex items-center justify-center bg-black/90 cursor-pointer"
+              onClick={() => setZoomImageUrl(null)}
+            >
+              <motion.img
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.9, opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                src={zoomImageUrl}
+                alt="放大图片"
+                className="max-w-[60vw] max-h-[70vh] object-contain rounded-xl shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 }

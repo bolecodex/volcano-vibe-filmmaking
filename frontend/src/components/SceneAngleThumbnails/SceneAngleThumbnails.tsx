@@ -99,50 +99,56 @@ export default function SceneAngleThumbnails({
   return (
     <div 
       ref={scrollContainerRef}
-      className="flex items-center gap-1.5 mt-2 overflow-x-auto scrollbar-hide"
+      className="flex items-start gap-1.5 mt-2 overflow-x-auto scrollbar-hide pb-1"
       style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
     >
       {/* 主图缩略图 */}
-      <motion.button
-        ref={(el) => setItemRef(-1, el)}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        onClick={() => onSelect(-1)}
-        disabled={disabled}
-        className={`
-          relative w-9 h-9 rounded-md overflow-hidden flex-shrink-0
-          border-2 transition-all duration-200 cursor-pointer
-          ${selectedIndex === -1 
-            ? 'border-violet-500 ring-1 ring-violet-500/40' 
-            : 'border-white/10 hover:border-white/20'
-          }
-          ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
-        `}
-        title="主图"
-      >
-        {hasMainImage ? (
-          <>
-            <img
-              src={processedMainUrl!}
-              alt="主图"
-              className="w-full h-full object-cover"
-              onError={() => handleImageError(-1)}
-            />
-            {/* 主图标识 */}
-            <div className="absolute top-0.5 left-0.5">
-              <Star size={8} className="text-amber-400 fill-amber-400 drop-shadow" />
+      <div className="flex flex-col items-center flex-shrink-0">
+        <motion.button
+          ref={(el) => setItemRef(-1, el)}
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
+          onClick={() => onSelect(-1)}
+          disabled={disabled}
+          className={`
+            relative w-9 h-9 rounded-md overflow-hidden
+            border-2 transition-all duration-200 cursor-pointer
+            ${selectedIndex === -1 
+              ? 'border-violet-500 ring-1 ring-violet-500/40' 
+              : 'border-white/10 hover:border-white/20'
+            }
+            ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
+          `}
+          title="主图"
+        >
+          {hasMainImage ? (
+            <>
+              <img
+                src={processedMainUrl!}
+                alt="主图"
+                className="w-full h-full object-cover"
+                onError={() => handleImageError(-1)}
+              />
+              {/* 主图标识 */}
+              <div className="absolute top-0.5 left-0.5">
+                <Star size={8} className="text-amber-400 fill-amber-400 drop-shadow" />
+              </div>
+            </>
+          ) : (
+            <div className="w-full h-full bg-white/[0.03] flex items-center justify-center">
+              <ImageIcon size={12} className="text-white/20" />
             </div>
-          </>
-        ) : (
-          <div className="w-full h-full bg-white/[0.03] flex items-center justify-center">
-            <ImageIcon size={12} className="text-white/20" />
-          </div>
-        )}
-      </motion.button>
+          )}
+        </motion.button>
+        {/* 主图标签 */}
+        <span className="text-[9px] text-white/40 mt-0.5 max-w-[36px] truncate text-center">
+          主图
+        </span>
+      </div>
 
       {/* 分隔线 */}
       {cameraAngles.length > 0 && (
-        <div className="w-px h-5 bg-white/10 mx-0.5 flex-shrink-0" />
+        <div className="w-px h-9 bg-white/10 mx-0.5 flex-shrink-0" />
       )}
 
       {/* 角度缩略图 */}
@@ -153,43 +159,46 @@ export default function SceneAngleThumbnails({
         const isSelected = selectedIndex === angle.angle_index;
 
         return (
-          <motion.button
-            key={angle.id}
-            ref={(el) => setItemRef(angle.angle_index, el)}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={() => onSelect(angle.angle_index)}
-            disabled={disabled}
-            className={`
-              relative w-9 h-9 rounded-md overflow-hidden flex-shrink-0
-              border-2 transition-all duration-200 cursor-pointer
-              ${isSelected 
-                ? 'border-violet-500 ring-1 ring-violet-500/40' 
-                : 'border-white/10 hover:border-white/20'
-              }
-              ${disabled ? 'opacity-70 cursor-not-allowed' : ''}
-            `}
-            title={angle.angle_name}
-          >
-            {hasImage ? (
-              <img
-                src={angleUrl!}
-                alt={angle.angle_name}
-                className="w-full h-full object-cover"
-                onError={() => handleImageError(angle.id)}
-              />
-            ) : isGenerating ? (
-              <div className="w-full h-full bg-violet-500/10 flex items-center justify-center">
-                <Loader2 size={12} className="text-violet-400 animate-spin" />
-              </div>
-            ) : (
-              <div className="w-full h-full bg-white/[0.03] flex items-center justify-center group">
-                <span className="text-[7px] text-white/30 leading-none text-center px-0.5 truncate">
-                  {angle.angle_name.length > 4 ? angle.angle_name.slice(0, 4) : angle.angle_name}
-                </span>
-              </div>
-            )}
-          </motion.button>
+          <div key={angle.id} className="flex flex-col items-center flex-shrink-0">
+            <motion.button
+              ref={(el) => setItemRef(angle.angle_index, el)}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => onSelect(angle.angle_index)}
+              disabled={disabled}
+              className={`
+                relative w-9 h-9 rounded-md overflow-hidden
+                border-2 transition-all duration-200 cursor-pointer
+                ${isSelected 
+                  ? 'border-violet-500 ring-1 ring-violet-500/40' 
+                  : 'border-white/10 hover:border-white/20'
+                }
+                ${disabled ? 'opacity-70 cursor-not-allowed' : ''}
+              `}
+              title={angle.angle_name}
+            >
+              {hasImage ? (
+                <img
+                  src={angleUrl!}
+                  alt={angle.angle_name}
+                  className="w-full h-full object-cover"
+                  onError={() => handleImageError(angle.id)}
+                />
+              ) : isGenerating ? (
+                <div className="w-full h-full bg-violet-500/10 flex items-center justify-center">
+                  <Loader2 size={12} className="text-violet-400 animate-spin" />
+                </div>
+              ) : (
+                <div className="w-full h-full bg-white/[0.03] flex items-center justify-center">
+                  <ImageIcon size={10} className="text-white/15" />
+                </div>
+              )}
+            </motion.button>
+            {/* 角度名称标签 */}
+            <span className="text-[9px] text-white/40 mt-0.5 max-w-[36px] truncate text-center">
+              {angle.angle_name}
+            </span>
+          </div>
         );
       })}
     </div>
