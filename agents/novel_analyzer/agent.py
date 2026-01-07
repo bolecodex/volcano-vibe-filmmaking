@@ -397,8 +397,11 @@ class NovelAnalyzerOrchestrator:
                 self._emit_progress("phase4", "场景提取完成", 78)
                 
                 # 推送 Phase 4 结果
+                # 注意：scene_result 返回的是 scene_ids 列表，不是完整的 scenes 数据
+                # 完整的场景数据已保存到数据库，前端应通过 refresh 事件刷新获取
                 self._emit_phase_result("scenes", {
-                    "scenes": scene_result.get("scenes", []),
+                    "scenes": [],  # 场景数据已保存到 DB，前端应通过 refresh 获取
+                    "scene_ids": scene_result.get("scene_ids", []),
                     "total_scenes": scene_result.get("scenes_count", 0),
                     "total_camera_angles": scene_result.get("total_camera_angles", 0),
                 })
@@ -838,6 +841,9 @@ class NovelAnalyzerOrchestrator:
         """执行 SceneExtractorAgent 提取场景（支持流式输出）"""
         self._log("   🎬 正在提取场景...")
         try:
+            # 获取模型名称（用于传递给场景提取器）
+            model_name = self._llm_config.model if self._llm_config else None
+            
             # 流式模式
             if self.streaming:
                 from agents.scene_extractor_agent import extract_scenes_from_project_stream
@@ -848,6 +854,7 @@ class NovelAnalyzerOrchestrator:
                 # 使用流式生成器
                 gen = extract_scenes_from_project_stream(
                     project_id=project_id,
+                    model=model_name,
                     batch_mode=True,
                     verbose=False,  # 流式模式下禁用内部日志
                 )
@@ -879,17 +886,7 @@ class NovelAnalyzerOrchestrator:
                         "total_camera_angles": 0,
                     }
                 
-                # 调试日志：检查 result 结构
-                self._log(f"   🔍 DEBUG: result.success={result.get('success')}, scenes_count={result.get('scenes_count')}, has_scenes={bool(result.get('scenes'))}")
-                
-                # 如果需要保存到数据库
-                if self.save_to_db and result.get("success"):
-                    try:
-                        from agents.scene_extractor_agent import save_scenes_to_db
-                        save_result = save_scenes_to_db.invoke({})
-                        self._log(f"   💾 {save_result}")
-                    except Exception as e:
-                        self._log(f"   ⚠️ 保存场景失败: {str(e)}")
+                # 场景在提取过程中已自动保存到数据库，无需额外调用
                 
                 if result.get("success"):
                     scenes_count = result.get("scenes_count", 0)
@@ -907,9 +904,8 @@ class NovelAnalyzerOrchestrator:
                 
                 result = extract_scenes_from_project(
                     project_id=project_id,
-                    batch_mode=True,
+                    model=model_name,
                     verbose=self.verbose,
-                    save_to_db=self.save_to_db,
                 )
                 
                 if result.get("success"):
@@ -930,81 +926,100 @@ class NovelAnalyzerOrchestrator:
             return {"success": False, "error": str(e)}
     
     def _run_shot_agent(self, project_id: str) -> Dict[str, Any]:
-        """执行 ShotExtractorAgent 提取分镜头（支持流式输出）"""
+        """
+        执行 ShotExtractorAgent 提取分镜头
+        
+        支持两种模式：
+        - 并行模式（推荐）：使用 LangGraph Send API 并行处理多个场景
+        - 流式模式：逐个处理场景，支持 token 回调
+        
+        使用并行模式可以显著提升多场景的处理速度。
+        """
         self._log("   🎞️ 正在提取分镜头...")
         try:
-            # 流式模式
+            # 获取 LLM 实例
+            llm = self._llm_config.create_llm()
+            
+            # 优先使用并行提取（更快）
+            # 流式模式下也可以使用并行流式接口获取实时进度
             if self.streaming:
-                from agents.shot_extractor_agent import extract_shots_from_project_stream
+                from agents.shot_extractor_agent import extract_shots_parallel_stream
                 
-                collected_content = []
                 result = None
+                scenes_completed = 0
                 
-                # 使用流式生成器
-                gen = extract_shots_from_project_stream(
+                # 使用并行流式生成器
+                for event in extract_shots_parallel_stream(
                     project_id=project_id,
-                    verbose=False,  # 流式模式下禁用内部日志
+                    llm=llm,
+                    max_concurrent=5,
+                    max_shots_per_scene=30,
                     generate_prompts=True,
-                )
+                    save_to_db=self.save_to_db,
+                ):
+                    event_type = event.get("event", "")
+                    
+                    if event_type == "scene_completed":
+                        scenes_completed += 1
+                        scene_num = event.get("scene_number", "?")
+                        shots_count = event.get("shots_count", 0)
+                        self._log(f"   ✓ 场景 {scene_num} 完成: {shots_count} 个分镜")
+                        
+                        # 触发进度回调
+                        if self.on_token:
+                            self.on_token(f"[场景{scene_num}完成] ")
+                            
+                    elif event_type == "scene_error":
+                        scene_num = event.get("scene_number", "?")
+                        error = event.get("error", "未知错误")
+                        self._log(f"   ⚠️ 场景 {scene_num} 错误: {error}")
+                        
+                    elif event_type == "aggregation_complete":
+                        total_shots = event.get("total_shots", 0)
+                        error_count = event.get("error_count", 0)
+                        result = {
+                            "success": error_count == 0 or total_shots > 0,
+                            "total_shots": total_shots,
+                            "error_count": error_count,
+                        }
+                        
+                    elif event_type == "saved_to_db":
+                        saved_count = event.get("saved_count", 0)
+                        self._log(f"   💾 已保存 {saved_count} 个分镜到数据库")
                 
-                # 使用 try/except 正确获取生成器的返回值
-                try:
-                    while True:
-                        chunk = next(gen)
-                        if isinstance(chunk, str):
-                            # 这是流式内容
-                            collected_content.append(chunk)
-                            # 触发 token 回调
-                            if self.on_token:
-                                self.on_token(chunk)
-                        elif isinstance(chunk, dict):
-                            # 某些实现可能 yield 结果字典
-                            result = chunk
-                except StopIteration as e:
-                    # 生成器 return 的值在 StopIteration.value 中
-                    if hasattr(e, 'value') and e.value:
-                        result = e.value
-                
-                # 如果仍然没有结果，手动构建
+                # 如果没有获取到结果，构建一个
                 if not result:
                     result = {
-                        "success": True if collected_content else False,
-                        "raw_response": "".join(collected_content),
-                        "shots_count": 0,
+                        "success": scenes_completed > 0,
                         "total_shots": 0,
+                        "scenes_completed": scenes_completed,
                     }
                 
-                # 如果需要保存到数据库
-                if self.save_to_db and result.get("success"):
-                    try:
-                        from agents.shot_extractor_agent import save_shots_to_db
-                        save_result = save_shots_to_db.invoke({})
-                        self._log(f"   💾 {save_result}")
-                    except Exception as e:
-                        self._log(f"   ⚠️ 保存分镜失败: {str(e)}")
-                
                 if result.get("success"):
-                    shots_count = result.get("shots_count", result.get("total_shots", 0))
-                    self._log(f"   ✓ 提取到 {shots_count} 个分镜头")
+                    shots_count = result.get("total_shots", 0)
+                    self._log(f"   ✓ 并行提取完成，共 {shots_count} 个分镜头")
                 else:
                     self._log(f"   ⚠️ 分镜头提取未成功: {result.get('error', '未知原因')}")
                 
                 return result
             
-            # 非流式模式
+            # 非流式模式：使用并行提取
             else:
-                from agents.shot_extractor_agent import extract_shots_from_project
+                from agents.shot_extractor_agent import extract_shots_parallel
                 
-                result = extract_shots_from_project(
+                result = extract_shots_parallel(
                     project_id=project_id,
-                    verbose=self.verbose,
-                    save_to_db=self.save_to_db,
+                    llm=llm,
+                    max_concurrent=5,
+                    max_shots_per_scene=30,
                     generate_prompts=True,
+                    save_to_db=self.save_to_db,
                 )
                 
                 if result.get("success"):
                     shots_count = result.get("total_shots", 0)
-                    self._log(f"   ✓ 提取到 {shots_count} 个分镜头")
+                    processing_time = result.get("processing_time_ms", 0)
+                    self._log(f"   ✓ 并行提取完成，共 {shots_count} 个分镜头 ({processing_time}ms)")
                 else:
                     self._log(f"   ⚠️ 分镜头提取未成功: {result.get('error', '未知原因')}")
                 

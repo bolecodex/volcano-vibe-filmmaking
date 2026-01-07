@@ -15,6 +15,8 @@ from typing import Any, Callable, Dict, List, Optional
 from langchain_core.messages import HumanMessage, SystemMessage
 from langsmith import traceable
 
+from agents.json_utils import parse_json_safely, parse_llm_json
+
 from agents.shared_models import (
     CharacterInfo,
     StyleAnchorInfo,
@@ -204,22 +206,17 @@ class ShotExtractor:
         return json.dumps(props, ensure_ascii=False, indent=2)
     
     def _parse_json_response(self, response: str) -> Optional[Dict]:
-        """解析 LLM 返回的 JSON"""
-        json_match = re.search(r'```json\s*(.*?)\s*```', response, re.DOTALL)
-        if json_match:
-            json_str = json_match.group(1)
-        else:
-            json_str = response.strip()
+        """
+        解析 LLM 返回的 JSON
         
-        try:
-            return json.loads(json_str)
-        except json.JSONDecodeError:
-            try:
-                json_str = re.sub(r'//.*$', '', json_str, flags=re.MULTILINE)
-                json_str = re.sub(r',\s*([}\]])', r'\1', json_str)
-                return json.loads(json_str)
-            except:
-                return None
+        使用 json_utils 中的健壮解析器来处理 LLM 生成的常见 JSON 错误，
+        包括缺少逗号、尾部逗号、注释等问题。
+        """
+        result, error = parse_json_safely(response, default=None, repair=True)
+        if error and self.streaming:
+            # 在流式模式下记录错误以便调试
+            pass
+        return result
     
     def _invoke_llm(self, prompt: str) -> str:
         """调用 LLM"""

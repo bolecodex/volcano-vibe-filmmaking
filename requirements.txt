@@ -19,6 +19,9 @@ aiofiles>=23.2.1
 # 工具库
 orjson>=3.9.12
 
+# JSON 修复（处理 LLM 生成的不规范 JSON）
+json-repair>=0.30.0
+
 # 图像生成
 replicate>=0.25.0
 

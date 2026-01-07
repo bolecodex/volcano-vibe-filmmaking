@@ -277,6 +277,66 @@ def delete_scene(scene_id: int, confirm: bool = False) -> str:
 
 
 @tool
+def clear_project_scenes() -> str:
+    """
+    清空当前项目的所有场景及其关联数据
+    
+    在重新分析时使用，删除所有场景、分镜、镜头角度等数据。
+    
+    Returns:
+        清理结果 (JSON 格式)
+    """
+    db_id = get_current_db_id()
+    if not db_id:
+        return json.dumps({"success": False, "error": "未设置项目上下文"}, ensure_ascii=False)
+    
+    session = get_db_session()
+    
+    try:
+        # 查询该项目的所有场景
+        scenes = session.query(Scene).filter(Scene.project_id == db_id).all()
+        scene_count = len(scenes)
+        
+        if scene_count == 0:
+            return json.dumps({
+                "success": True,
+                "deleted_scenes": 0,
+                "message": "项目中没有场景数据"
+            }, ensure_ascii=False)
+        
+        # 统计关联数据
+        shot_count = 0
+        angle_count = 0
+        for scene in scenes:
+            shot_count += len(scene.shots) if scene.shots else 0
+            # 镜头角度通过 scene_id 关联
+            angles = session.query(SceneCameraAngle).filter(
+                SceneCameraAngle.scene_id == scene.id
+            ).all()
+            angle_count += len(angles)
+        
+        # 删除所有场景（级联删除分镜和镜头角度）
+        for scene in scenes:
+            session.delete(scene)
+        
+        session.commit()
+        
+        return json.dumps({
+            "success": True,
+            "deleted_scenes": scene_count,
+            "deleted_shots": shot_count,
+            "deleted_angles": angle_count,
+            "message": f"已清空 {scene_count} 个场景、{shot_count} 个分镜、{angle_count} 个镜头角度"
+        }, ensure_ascii=False)
+        
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
 def query_scenes(
     name: Optional[str] = None,
     time_of_day: Optional[str] = None,
@@ -797,6 +857,7 @@ SCENE_TOOLS = [
     get_scene,
     update_scene,
     delete_scene,
+    clear_project_scenes,
     query_scenes,
     reorder_scenes,
     import_from_public_scene,

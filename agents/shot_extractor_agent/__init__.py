@@ -73,6 +73,17 @@ from agents.shot_extractor_agent.agent import (
     extract_shots_from_project_stream,
 )
 
+# 并行提取 (基于 LangGraph)
+from agents.shot_extractor_agent.parallel_extractor import (
+    extract_shots_parallel,
+    extract_shots_parallel_stream,
+    create_parallel_shot_extractor_graph,
+    SceneTaskInput,
+    ShotResult,
+    ParallelShotState,
+    WorkerState,
+)
+
 # 核心提取器
 from agents.shot_extractor_agent.extractor import ShotExtractor
 
@@ -120,6 +131,15 @@ __all__ = [
     # 流式便捷函数
     "extract_shots_stream",
     "extract_shots_from_project_stream",
+    
+    # 并行提取 (基于 LangGraph)
+    "extract_shots_parallel",
+    "extract_shots_parallel_stream",
+    "create_parallel_shot_extractor_graph",
+    "SceneTaskInput",
+    "ShotResult",
+    "ParallelShotState",
+    "WorkerState",
     
     # 核心提取器
     "ShotExtractor",

@@ -143,15 +143,19 @@ def load_scenes_data(scenes_json: str) -> str:
         return "❌ 错误：提取器未初始化"
     
     try:
-        scenes_data = json.loads(scenes_json)
+        from agents.json_utils import parse_json_safely
+        scenes_data, parse_error = parse_json_safely(scenes_json, default=None, repair=True)
+        if scenes_data is None:
+            return f"❌ JSON 解析失败: {parse_error}"
+        
         result = ctx.extractor.load_scenes_from_dict(scenes_data)
         if result.get("success"):
             ctx.log(f"✅ 已加载 {result['scenes_count']} 个场景")
             return f"✅ 成功加载 {result['scenes_count']} 个场景"
         else:
             return f"❌ 加载失败: {result.get('error')}"
-    except json.JSONDecodeError as e:
-        return f"❌ JSON 解析失败: {str(e)}"
+    except Exception as e:
+        return f"❌ 处理失败: {str(e)}"
 
 
 @tool
@@ -1272,24 +1276,33 @@ def extract_shots_stream(
         
         full_response = "".join(collected_content).strip()
         
-        # 解析结果
+        # 使用健壮的 JSON 解析器解析结果
         try:
-            if "```json" in full_response:
-                json_str = full_response.split("```json")[1].split("```")[0].strip()
-            elif "```" in full_response:
-                json_str = full_response.split("```")[1].split("```")[0].strip()
-            else:
-                json_str = full_response
+            from agents.json_utils import parse_json_safely
             
-            parsed_data = json.loads(json_str)
+            parsed_data, parse_error = parse_json_safely(full_response, default=None, repair=True)
+            
+            if parsed_data is None:
+                raise json.JSONDecodeError(parse_error or "解析失败", full_response[:100], 0)
             
             # 处理不同的返回格式
             all_shots = []
             scenes_with_shots = []
             
             if isinstance(parsed_data, dict):
+                # 多场景格式: {"scenes": [{"scene_number": X, "shots": [...]}, ...]}
+                if "scenes" in parsed_data and isinstance(parsed_data["scenes"], list):
+                    for scene_obj in parsed_data["scenes"]:
+                        if isinstance(scene_obj, dict) and "shots" in scene_obj:
+                            scene_number = scene_obj.get("scene_number", 1)
+                            shots_list = scene_obj.get("shots", [])
+                            for shot in shots_list:
+                                if isinstance(shot, dict):
+                                    shot["scene_number"] = scene_number
+                                    all_shots.append(shot)
+                            scenes_with_shots.append(scene_obj)
                 # 单个场景格式: {"scene_number": X, "shots": [...]}
-                if "shots" in parsed_data:
+                elif "shots" in parsed_data:
                     scene_number = parsed_data.get("scene_number", 1)
                     shots_list = parsed_data.get("shots", [])
                     for shot in shots_list:
