@@ -68,8 +68,12 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
 
             if (response.success && response.project_id) {
                 onClose();
-                // 跳转到项目工作台页面（手动触发分析）
-                navigate(`/project/${response.project_id}`);
+                // 跳转到项目工作台页面，带 autoAnalyze 参数自动启动分析
+                const hasNovelContent = novelContent.trim().length > 0;
+                const url = hasNovelContent 
+                    ? `/project/${response.project_id}?autoAnalyze=true`
+                    : `/project/${response.project_id}`;
+                navigate(url);
             } else {
                 throw new Error(response.message || '创建项目失败');
             }
