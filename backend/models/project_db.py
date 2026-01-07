@@ -407,6 +407,7 @@ class Project(ProjectBase):
     source_type = Column(String(32), default='original', comment='novel/original/import')
     source_file = Column(String(512), nullable=True, comment='源文件路径')
     source_content = Column(Text, nullable=True, comment='原始内容')
+    screenplay = Column(Text, nullable=True, comment='剧本内容（由原文内容生成）')
     status = Column(String(32), default='draft', comment='draft/active/completed/archived')
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -430,6 +431,7 @@ class Project(ProjectBase):
             "cover_image_path": self.cover_image_path,
             "source_type": self.source_type,
             "source_file": self.source_file,
+            "screenplay": self.screenplay,
             "status": self.status,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
@@ -768,6 +770,7 @@ class Scene(ProjectBase):
     weather = Column(String(64), nullable=True, comment='天气')
     atmosphere = Column(String(256), nullable=True, comment='氛围')
     description = Column(Text, nullable=True, comment='场景描述')
+    source_text = Column(Text, nullable=True, comment='场景原文（剧本片段）')
     prompt = Column(Text, nullable=True, comment='绘画提示词')
     extra_data_json = Column(Text, nullable=True, comment='扩展数据 (JSON)')
     is_visible = Column(Boolean, default=True, comment='是否显示')
@@ -813,6 +816,7 @@ class Scene(ProjectBase):
             "weather": self.weather,
             "atmosphere": self.atmosphere,
             "description": self.description,
+            "source_text": self.source_text,
             "prompt": self.prompt,
             "extra_data": self.extra_data,
             "is_visible": self.is_visible,

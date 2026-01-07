@@ -1774,6 +1774,7 @@ export interface ProjectDetail {
   source_type?: string;
   source_file?: string;
   source_content?: string;  // 原文内容
+  screenplay?: string;  // 剧本内容
   cover_image_url?: string;
   cover_image_path?: string;
   created_at: string;

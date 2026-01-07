@@ -45,11 +45,12 @@ import CharactersTab from './components/tabs/CharactersTab';
 import ScenesTab from './components/tabs/ScenesTab';
 import StoryboardTab from './components/tabs/StoryboardTab';
 import PropsTab from './components/tabs/PropsTab';
+import ScreenplayTab from './components/tabs/ScreenplayTab';
 
 // ========== 类型定义 ==========
 
 // Tab 类型
-type TabType = 'style' | 'characters' | 'props' | 'scenes' | 'storyboard';
+type TabType = 'screenplay' | 'style' | 'characters' | 'props' | 'scenes' | 'storyboard';
 
 // Tab 状态
 type TabStatus = 'pending' | 'running' | 'completed' | 'error';
@@ -93,6 +94,7 @@ interface StyleData {
 
 // ========== Tab 配置 ==========
 const TAB_CONFIG: TabConfig[] = [
+  { id: 'screenplay', label: '剧本', icon: <FileText size={16} />, phase: 'phase1' },
   { id: 'style', label: '美术风格', icon: <Palette size={16} />, phase: 'phase1' },
   { id: 'characters', label: '角色列表', icon: <Users size={16} />, phase: 'phase2' },
   { id: 'props', label: '道具列表', icon: <Package size={16} />, phase: 'phase2' },
@@ -140,9 +142,9 @@ export default function ProjectWorkbenchPage() {
   const [isCompleted, setIsCompleted] = useState(false);
 
   // ========== Tab 状态 ==========
-  // 从 URL 参数初始化 tab，如果无效则默认为 'style'
-  const validTabs: TabType[] = ['style', 'characters', 'props', 'scenes', 'storyboard'];
-  const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'style';
+  // 从 URL 参数初始化 tab，如果无效则默认为 'screenplay'
+  const validTabs: TabType[] = ['screenplay', 'style', 'characters', 'props', 'scenes', 'storyboard'];
+  const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'screenplay';
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
 
   // Tab 切换时同步 URL
@@ -155,6 +157,7 @@ export default function ProjectWorkbenchPage() {
     }, { replace: true });
   }, [setSearchParams]);
   const [tabStatus, setTabStatus] = useState<Record<TabType, TabStatus>>({
+    screenplay: 'pending',
     style: 'pending',
     characters: 'pending',
     props: 'pending',
@@ -409,8 +412,9 @@ export default function ProjectWorkbenchPage() {
         // phase4 = scenes (场景+分镜提取) - 跳转到分镜头列表
 
         if (phase === 'phase1') {
-          // 概要提取开始 - 显示美术风格 Tab
-          handleTabChange('style');
+          // 概要提取开始 - 显示剧本 Tab（第一个 Tab），同时开始生成风格
+          handleTabChange('screenplay');
+          updateTabStatus('screenplay', 'running');
           updateTabStatus('style', 'running');
         } else if (phase === 'phase2') {
           // 风格提取开始 - 继续在美术风格 Tab，保持 running
@@ -456,7 +460,7 @@ export default function ProjectWorkbenchPage() {
         // scenes = 场景分镜完成 - scenes + storyboard tabs completed
 
         if (phase === 'summary') {
-          // 概要完成 - 更新 synopsis 数据
+          // 概要完成 - 更新 synopsis 数据，剧本已生成
           // 注意：style tab 仍然 running（等待风格提取完成）
           const project = result.project || {};
           const meta = result.meta || {};
@@ -472,6 +476,8 @@ export default function ProjectWorkbenchPage() {
               themes: meta.themes,
             },
           }));
+          // 剧本在 summary 阶段生成完成
+          updateTabStatus('screenplay', 'completed');
         }
 
         if (phase === 'style') {
@@ -562,6 +568,7 @@ export default function ProjectWorkbenchPage() {
         setProgress(100);
 
         // 更新所有 Tab 状态
+        updateTabStatus('screenplay', 'completed');
         updateTabStatus('style', 'completed');
         updateTabStatus('characters', 'completed');
         updateTabStatus('props', 'completed');
@@ -944,6 +951,22 @@ export default function ProjectWorkbenchPage() {
                 styleData={styleData}
                 isLoading={tabStatus.style === 'running'}
                 projectId={projectId}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'screenplay' && (
+            <motion.div
+              key="screenplay"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              transition={{ duration: 0.2 }}
+              className="h-full"
+            >
+              <ScreenplayTab
+                projectId={projectId}
+                isLoading={tabStatus.screenplay === 'running'}
               />
             </motion.div>
           )}

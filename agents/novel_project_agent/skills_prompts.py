@@ -60,7 +60,7 @@ SKILLS_SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专
 | 技能 | 功能 | 包含工具 |
 |------|------|---------|
 | `character_management` | 角色关系/别名/语音 | add_character_relation, set_character_voice... |
-| `scene_storyboard` | 批量分镜/重排序 | batch_create_shots, reorder_shots, add_shot_character... |
+| `scene_storyboard` | 场景分镜/镜头角度 | *_scene_camera_angle, batch_create_shots, reorder_shots... |
 | `prop_management` | 道具管理 | create_prop, update_prop, set_prop_owner... |
 | `asset_generation` | 图片生成 | generate_character_image, generate_shot_image... |
 | `style_library` | 风格/公共库 | update_style_anchor, search_public_characters... |
@@ -251,6 +251,74 @@ create_shot(
 ```
 """
 
+CAMERA_ANGLE_GUIDE = """### 📐 场景镜头角度指南
+
+**用途**: 为单个场景定义多个拍摄角度，每个角度包含完整的机位信息。
+
+**角度字段**:
+- `angle_index`: 角度序号（0为主视角）
+- `angle_name`: 角度名称（如"主视角"、"侧面特写"）
+- `shot_type`: 景别（wide/medium/close_up 等）
+- `camera_position`: 机位方位（如"正面偏左30度"）
+- `camera_height`: 机位高度（如"平视高度"、"低角度"）
+- `focal_length`: 焦段（如"35mm"、"85mm"）
+- `shooting_distance`: 拍摄距离
+- `depth_of_field`: 景深描述
+- `focus_point`: 对焦点
+- `camera_angle_sentence`: 镜头角度句
+- `composition_description`: 构图描述
+- `prompt`: 绘图提示词
+
+**常用操作**:
+
+1. 获取场景所有角度:
+```python
+get_scene_camera_angles(scene_id=1)
+```
+
+2. 创建单个角度:
+```python
+create_scene_camera_angle(
+    scene_id=1,
+    angle_index=0,
+    angle_name="主视角",
+    shot_type="wide",
+    camera_position="正面",
+    camera_height="平视",
+    focal_length="35mm",
+    composition_description="三分构图，主角居中",
+    prompt="全景镜头，古风庭院，人物居中站立"
+)
+```
+
+3. 批量创建（替换所有旧角度）:
+```python
+batch_create_scene_camera_angles(
+    scene_id=1,
+    angles_json='[
+        {"angle_index": 0, "angle_name": "主视角", "shot_type": "wide", ...},
+        {"angle_index": 1, "angle_name": "侧面特写", "shot_type": "close_up", ...}
+    ]'
+)
+```
+
+4. 更新角度:
+```python
+update_scene_camera_angle(
+    angle_id=5,
+    prompt="更新后的绘图提示词"
+)
+```
+
+5. 删除角度:
+```python
+delete_scene_camera_angle(angle_id=5)
+```
+
+**注意**: 使用 `batch_create_scene_camera_angles` 会**先删除该场景的所有旧角度**，再创建新角度。
+"""
+
+
 IMAGE_GENERATION_GUIDE = """### 🎨 图像生成指南
 
 **支持的实体类型:**
@@ -304,6 +372,7 @@ __all__ = [
     'CHARACTER_CREATION_GUIDE',
     'SCENE_CREATION_GUIDE',
     'SHOT_CREATION_GUIDE',
+    'CAMERA_ANGLE_GUIDE',
     'IMAGE_GENERATION_GUIDE',
 ]
 
