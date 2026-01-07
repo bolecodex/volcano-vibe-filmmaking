@@ -469,6 +469,7 @@ class ProjectDetailData(BaseModel):
     description: Optional[str] = None
     source_type: str
     source_file: Optional[str] = None
+    source_content: Optional[str] = None  # 原文内容
     status: str
     cover_image_url: Optional[str] = None
     cover_image_path: Optional[str] = None
@@ -708,6 +709,7 @@ async def get_project_detail(project_id: str):
             description=project.description,
             source_type=project.source_type,
             source_file=project.source_file,
+            source_content=project.source_content,  # 原文内容
             status=project.status,
             cover_image_url=project.cover_image_url,
             cover_image_path=project.cover_image_path,

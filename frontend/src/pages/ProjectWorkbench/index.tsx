@@ -28,6 +28,7 @@ import {
   Maximize2,
   Minimize2,
   Play,
+  FileText,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -178,6 +179,11 @@ export default function ProjectWorkbenchPage() {
   // 助手面板始终显示，只记录折叠状态
   const [isChatCollapsed, setIsChatCollapsed] = useState(false);
   const [isChatMaximized, setIsChatMaximized] = useState(false);
+
+  // ========== 原文查看状态 ==========
+  const [showSourceContent, setShowSourceContent] = useState(false);
+  const [sourceContent, setSourceContent] = useState<string | null>(null);
+  const [isLoadingSource, setIsLoadingSource] = useState(false);
 
   // ========== Refs ==========
   const eventSourceRef = useRef<EventSource | null>(null);
@@ -645,6 +651,44 @@ export default function ProjectWorkbenchPage() {
     };
   }, [projectId, loadProjectInfo, loadStyleData, loadEntities]);
 
+  // ========== 自动分析逻辑 ==========
+  // 检查 URL 参数 autoAnalyze=true 时自动启动分析
+  useEffect(() => {
+    const shouldAutoAnalyze = searchParams.get('autoAnalyze') === 'true';
+    
+    // 只有满足所有条件才自动分析
+    if (
+      shouldAutoAnalyze &&
+      projectId &&
+      !isLoading &&
+      !isLiveMode &&
+      !hasStartedAnalysis.current
+    ) {
+      // 检查项目是否已分析过（有分析数据）
+      const isAlreadyAnalyzed = !!(
+        styleData?.synopsis?.genre ||      // 有题材信息
+        styleData?.style?.base_style ||    // 有风格数据
+        characters.length > 0 ||           // 有角色数据
+        scenes.length > 0                  // 有场景数据
+      );
+
+      if (!isAlreadyAnalyzed) {
+        console.log('[AUTO_ANALYZE] Starting automatic analysis for project:', projectId);
+        hasStartedAnalysis.current = true;
+        startNovelAnalysis(projectId);
+      } else {
+        console.log('[AUTO_ANALYZE] Project already analyzed, skipping');
+      }
+
+      // 移除 URL 参数，避免刷新页面重复触发
+      setSearchParams((prev) => {
+        const newParams = new URLSearchParams(prev);
+        newParams.delete('autoAnalyze');
+        return newParams;
+      }, { replace: true });
+    }
+  }, [projectId, isLoading, isLiveMode, searchParams, setSearchParams, styleData, characters, scenes, startNovelAnalysis]);
+
   // ========== 组件卸载时取消分析请求 ==========
   // 注意：在开发模式下 React StrictMode 会双重挂载组件
   // 为避免请求被意外取消，我们延迟 abort 操作
@@ -666,6 +710,31 @@ export default function ProjectWorkbenchPage() {
       await loadEntities(analysisId);
     }
   }, [analysisId, loadEntities]);
+
+  // ========== 查看原文 ==========
+  const handleViewSourceContent = useCallback(async () => {
+    if (!projectId) return;
+    
+    // 如果已经加载过，直接显示
+    if (sourceContent !== null) {
+      setShowSourceContent(true);
+      return;
+    }
+
+    setIsLoadingSource(true);
+    try {
+      const response = await api.getProjectDetail(projectId);
+      if (response.success && response.data) {
+        const content = response.data.source_content || '';
+        setSourceContent(content);
+        setShowSourceContent(true);
+      }
+    } catch (err) {
+      console.error('加载原文失败:', err);
+    } finally {
+      setIsLoadingSource(false);
+    }
+  }, [projectId, sourceContent]);
 
   // ========== 获取显示标题 ==========
   const getDisplayTitle = () => {
@@ -782,21 +851,23 @@ export default function ProjectWorkbenchPage() {
             </div>
           )}
 
-          {/* 开始分析按钮 - 只在非分析模式下显示 */}
+          {/* 查看原文按钮 - 只在非分析模式下显示 */}
           {!isLiveMode && projectId && (
             <motion.button
-              onClick={handleStartAnalysis}
+              onClick={handleViewSourceContent}
+              disabled={isLoadingSource}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               className="ml-auto flex items-center gap-1.5 px-3 py-1.5 
-                       bg-gradient-to-r from-violet-500 to-fuchsia-500 
-                       hover:from-violet-400 hover:to-fuchsia-400
+                       bg-gradient-to-r from-slate-600 to-slate-700 
+                       hover:from-slate-500 hover:to-slate-600
+                       disabled:opacity-50 disabled:cursor-not-allowed
                        text-white text-xs font-medium rounded-lg 
-                       shadow-lg shadow-violet-500/20 hover:shadow-violet-500/30
+                       shadow-lg shadow-slate-500/20 hover:shadow-slate-500/30
                        transition-all cursor-pointer window-no-drag"
             >
-              <Play size={12} />
-              <span>开始分析</span>
+              {isLoadingSource ? <Loader2 size={12} className="animate-spin" /> : <FileText size={12} />}
+              <span>{isLoadingSource ? '加载中...' : '查看原文'}</span>
             </motion.button>
           )}
         </div>
@@ -1005,6 +1076,83 @@ export default function ProjectWorkbenchPage() {
                 <span className="text-[10px] text-violet-200/70">点击展开</span>
               </div>
             </motion.button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 原文查看弹窗 */}
+      <AnimatePresence>
+        {showSourceContent && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+            onClick={() => setShowSourceContent(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-[90vw] max-w-4xl h-[80vh] bg-gradient-to-b from-slate-900 to-slate-950 
+                       rounded-2xl shadow-2xl border border-white/10 flex flex-col overflow-hidden"
+            >
+              {/* 弹窗头部 */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-slate-700/50">
+                    <FileText size={18} className="text-slate-300" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold text-white">原文内容</h3>
+                    <p className="text-xs text-white/50">{storyTitle || '小说原文'}</p>
+                  </div>
+                </div>
+                <motion.button
+                  onClick={() => setShowSourceContent(false)}
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                  className="p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X size={20} className="text-white/60" />
+                </motion.button>
+              </div>
+
+              {/* 弹窗内容 */}
+              <div className="flex-1 overflow-y-auto p-6">
+                {sourceContent ? (
+                  <div className="prose prose-invert prose-sm max-w-none">
+                    <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-white/80 bg-transparent p-0 m-0">
+                      {sourceContent}
+                    </pre>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-full text-white/40">
+                    <FileText size={48} className="mb-4 opacity-50" />
+                    <p>暂无原文内容</p>
+                    <p className="text-xs mt-1">该项目可能是空白项目或未上传小说内容</p>
+                  </div>
+                )}
+              </div>
+
+              {/* 弹窗底部 */}
+              <div className="px-6 py-3 border-t border-white/10 flex justify-between items-center">
+                <span className="text-xs text-white/40">
+                  {sourceContent ? `共 ${sourceContent.length.toLocaleString()} 字` : ''}
+                </span>
+                <motion.button
+                  onClick={() => setShowSourceContent(false)}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 
+                           text-white text-sm font-medium transition-colors cursor-pointer"
+                >
+                  关闭
+                </motion.button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
