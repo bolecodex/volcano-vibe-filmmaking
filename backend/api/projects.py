@@ -43,7 +43,7 @@ router = APIRouter()
 
 class CreateProjectRequest(BaseModel):
     """创建项目请求"""
-    name: str = Field(..., description="项目名称", min_length=1, max_length=128)
+    name: Optional[str] = Field(None, description="项目名称，不填则自动生成", max_length=128)
     description: str = Field("", description="项目描述/概要")
     source_type: str = Field("original", description="来源类型: novel/original/import")
     source_file: str = Field("", description="源文件路径（仅 novel/import 类型需要）")
@@ -153,12 +153,31 @@ class ProjectListResponse(BaseModel):
 
 # ============ API 路由 ============
 
+def _auto_generate_project_name(source_content: str) -> str:
+    """从小说内容自动生成项目名称"""
+    if not source_content or not source_content.strip():
+        return f"未命名项目_{datetime.now().strftime('%m%d_%H%M')}"
+    
+    # 获取第一行非空内容作为名称
+    lines = source_content.strip().split('\n')
+    for line in lines:
+        line = line.strip()
+        if line:
+            # 截取前30个字符，避免太长
+            name = line[:30]
+            if len(line) > 30:
+                name += "..."
+            return name
+    
+    return f"未命名项目_{datetime.now().strftime('%m%d_%H%M')}"
+
+
 @router.post("", response_model=ProjectResponse, summary="创建项目")
 async def create_project(request: CreateProjectRequest):
     """
     创建新项目
     
-    - **name**: 项目名称（必填）
+    - **name**: 项目名称（可选，不填则从内容自动提取）
     - **description**: 项目描述
     - **source_type**: 来源类型 (novel/original/import)
     - **source_file**: 源文件路径
@@ -166,8 +185,13 @@ async def create_project(request: CreateProjectRequest):
     创建成功后会自动设置为当前项目上下文。
     """
     try:
+        # 自动生成项目名称（如果未提供）
+        project_name = request.name
+        if not project_name or not project_name.strip():
+            project_name = _auto_generate_project_name(request.source_content)
+        
         result = db_create_project.invoke({
-            "name": request.name,
+            "name": project_name,
             "description": request.description,
             "source_type": request.source_type,
             "source_file": request.source_file,
