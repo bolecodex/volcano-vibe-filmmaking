@@ -3,19 +3,19 @@
  * 
  * 展示道具列表，支持查看详情、筛选、生成图片、查看历史版本等功能
  */
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
   Package,
   Plus,
-  Sparkles,
-  History,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { ProjectPropItem } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
+import AddPropModal from '@/components/AddPropModal';
+import EditPropModal from '@/components/EditPropModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -53,12 +53,16 @@ interface PropsTabProps {
   analysisId: string | null;
   isLoading: boolean;
   onRefresh: () => void;
+  hasStyleAnchor?: boolean;
+  projectStyleName?: string;
 }
 
 export default function PropsTab({
   analysisId,
   isLoading: parentLoading,
   onRefresh,
+  hasStyleAnchor = false,
+  projectStyleName = '',
 }: PropsTabProps) {
   const [props, setProps] = useState<ProjectPropItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -73,6 +77,74 @@ export default function PropsTab({
   // 历史弹窗状态
   const [showHistory, setShowHistory] = useState(false);
   const [selectedProp, setSelectedProp] = useState<{ id: number; name: string } | null>(null);
+  
+  // 添加道具弹窗状态
+  const [showAddProp, setShowAddProp] = useState(false);
+  
+  // 编辑道具弹窗状态
+  const [showEditProp, setShowEditProp] = useState(false);
+  const [editingProp, setEditingProp] = useState<{
+    id: number;
+    name: string;
+    prompt: string;
+    imageUrl: string | null;
+  } | null>(null);
+  
+  // 正在重绘中的道具 ID 集合
+  const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
+
+  // 处理添加道具成功
+  const handleAddPropSuccess = useCallback((propId: number, isRedrawing: boolean) => {
+    if (isRedrawing) {
+      // 添加到重绘中集合
+      setRedrawingIds((prev) => new Set(prev).add(propId));
+    }
+    // 刷新列表
+    loadProps();
+    onRefresh();
+  }, [onRefresh]);
+
+  // 轮询检查重绘状态
+  const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  
+  useEffect(() => {
+    // 如果有正在重绘的道具，启动轮询
+    if (redrawingIds.size > 0 && analysisId) {
+      pollingRef.current = setInterval(async () => {
+        try {
+          // 直接调用 API 获取最新数据
+          const response = await api.getProjectProps(analysisId, { limit: 100 });
+          if (response.success && response.data) {
+            const stillRedrawing = new Set<number>();
+            
+            redrawingIds.forEach((id) => {
+              const prop = response.data?.find((p) => p.id === id);
+              if (prop) {
+                const hasValidImage = prop.image_path?.includes('redraw_') || prop.image_url;
+                if (!hasValidImage) {
+                  stillRedrawing.add(id);
+                }
+              }
+            });
+            
+            // 如果有完成的，刷新数据
+            if (stillRedrawing.size < redrawingIds.size) {
+              setRedrawingIds(stillRedrawing);
+              setProps(response.data);
+            }
+          }
+        } catch (err) {
+          console.error('轮询检查重绘状态失败:', err);
+        }
+      }, 3000); // 每 3 秒检查一次
+      
+      return () => {
+        if (pollingRef.current) {
+          clearInterval(pollingRef.current);
+        }
+      };
+    }
+  }, [redrawingIds.size, analysisId]);
 
   // 处理生成单个道具图片
   const handleGenerateImage = useCallback(async (propId: number) => {
@@ -266,6 +338,10 @@ export default function PropsTab({
           {props.map((prop) => {
             const imageUrl = convertToStaticPath(prop.image_path) || prop.image_url;
             const isGenerating = generatingIds.has(prop.id);
+            const isRedrawing = redrawingIds.has(prop.id);
+            
+            // 名称显示限制
+            const displayedName = prop.name.length > 8 ? `${prop.name.substring(0, 8)}...` : prop.name;
 
             return (
               <motion.div
@@ -291,7 +367,7 @@ export default function PropsTab({
 
                   {/* 生成中覆盖层 - 居中显示 */}
                   <AnimatePresence>
-                    {isGenerating && (
+                    {(isGenerating || isRedrawing) && (
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -303,7 +379,9 @@ export default function PropsTab({
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
                           className="w-10 h-10 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
                         />
-                        <span className="text-white/80 text-xs font-medium">正在急速生成...</span>
+                        <span className="text-white/80 text-xs font-medium">
+                          {isRedrawing ? '正在重绘中...' : '正在急速生成...'}
+                        </span>
                         <div className="flex items-center gap-1 mt-1.5">
                           {[0, 1, 2].map((i) => (
                             <motion.div
@@ -318,47 +396,69 @@ export default function PropsTab({
                     )}
                   </AnimatePresence>
 
-                  {/* 悬浮操作层 */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3">
-                    <div className="flex gap-2 w-full">
+                  {/* 悬浮操作层 - 精简文字按钮 */}
+                  <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/70 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center pb-3">
+                    <div className="flex items-center gap-3 text-xs font-medium text-white/70">
                       <motion.button
-                        whileHover={{ scale: 1.05 }}
+                        whileHover={{ scale: 1.1, color: '#fff' }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingProp({
+                            id: prop.id,
+                            name: prop.name,
+                            prompt: prop.prompt || '',
+                            imageUrl,
+                          });
+                          setShowEditProp(true);
+                        }}
+                        className="hover:text-white transition-colors"
+                        title="编辑道具信息"
+                      >
+                        编辑
+                      </motion.button>
+                      <span className="text-white/20">|</span>
+                      <motion.button
+                        whileHover={{ scale: 1.1, color: '#c4b5fd' }}
                         whileTap={{ scale: 0.95 }}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleGenerateImage(prop.id);
                         }}
-                        disabled={isGenerating}
-                        className="flex-1 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-lg shadow-violet-500/20"
+                        disabled={isGenerating || isRedrawing}
+                        className="text-violet-300 hover:text-violet-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="重绘道具图片"
                       >
-                        <Sparkles size={12} />
-                        生成
+                        重绘
                       </motion.button>
-                      {/* 查看历史按钮 */}
                       {imageUrl && (
-                        <motion.button
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedProp({ id: prop.id, name: prop.name });
-                            setShowHistory(true);
-                          }}
-                          className="py-1.5 px-2.5 bg-slate-700/80 hover:bg-slate-600/80 text-white text-xs rounded-lg flex items-center justify-center gap-1 cursor-pointer"
-                        >
-                          <History size={12} />
-                        </motion.button>
+                        <>
+                          <span className="text-white/20">|</span>
+                          <motion.button
+                            whileHover={{ scale: 1.1, color: '#fff' }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedProp({ id: prop.id, name: prop.name });
+                              setShowHistory(true);
+                            }}
+                            className="hover:text-white transition-colors"
+                            title="查看图片历史"
+                          >
+                            图集
+                          </motion.button>
+                        </>
                       )}
                     </div>
                   </div>
                 </div>
 
                 {/* 道具信息 */}
-                <div className="mt-3">
-                  <h3 className="text-sm font-medium text-white truncate group-hover:text-violet-300 transition-colors">
-                    {prop.name}
+                <div className="mt-3 px-0.5">
+                  <h3 className="text-sm font-semibold text-white truncate group-hover:text-violet-300 transition-colors mb-1.5">
+                    {displayedName}
                   </h3>
-                  <p className="text-xs text-white/40 mt-1 line-clamp-2">
+                  <p className="text-xs text-white/40 line-clamp-2 leading-relaxed">
                     {prop.prompt || '暂无描述'}
                   </p>
                 </div>
@@ -370,6 +470,7 @@ export default function PropsTab({
           <motion.div
             variants={cardVariants}
             whileHover={{ scale: 1.02 }}
+            onClick={() => setShowAddProp(true)}
             className="aspect-square rounded-xl border-2 border-dashed border-white/[0.08] hover:border-violet-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
           >
             <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-violet-500/10 flex items-center justify-center mb-3 transition-colors">
@@ -406,7 +507,34 @@ export default function PropsTab({
           onVersionChange={() => loadProps()}
         />
       )}
+
+      {/* 添加道具弹窗 */}
+      {analysisId && (
+        <AddPropModal
+          isOpen={showAddProp}
+          onClose={() => setShowAddProp(false)}
+          projectId={analysisId}
+          hasStyleAnchor={hasStyleAnchor}
+          projectStyleName={projectStyleName}
+          onSuccess={handleAddPropSuccess}
+        />
+      )}
+
+      {/* 编辑道具弹窗 */}
+      {analysisId && editingProp && (
+        <EditPropModal
+          isOpen={showEditProp}
+          onClose={() => setShowEditProp(false)}
+          propId={editingProp.id}
+          initialName={editingProp.name}
+          initialPrompt={editingProp.prompt}
+          imageUrl={editingProp.imageUrl}
+          onSuccess={() => {
+            loadProps();
+            onRefresh();
+          }}
+        />
+      )}
     </div>
   );
 }
-

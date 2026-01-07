@@ -1035,6 +1035,8 @@ export default function ProjectWorkbenchPage() {
                 analysisId={analysisId}
                 isLoading={tabStatus.props === 'running'}
                 onRefresh={handleRefresh}
+                hasStyleAnchor={!!(styleData?.style?.base_style || styleData?.style?.detailed_prompt)}
+                projectStyleName={styleData?.style?.matched_style_name || styleData?.style?.base_style || ''}
               />
             </motion.div>
           )}
