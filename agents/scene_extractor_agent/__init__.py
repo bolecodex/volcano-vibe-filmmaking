@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-🎬 场景提取 Agent
+🎬 场景提取 Agent (LangGraph 版本)
+
+使用 LangGraph StateGraph + Send API 实现并行场景处理。
 
 两阶段提取架构：
 1. Stage 1: 从剧本提取场景列表，保存到数据库
@@ -8,8 +10,7 @@
 
 主要组件:
 - SceneExtractorAgent: 主编排 Agent
-- SceneListAgent: Stage 1 场景列表提取
-- CameraAngleAgent: Stage 2 多角度镜头生成
+- create_graph: 创建 LangGraph StateGraph
 - 便捷函数: extract_scenes, extract_scenes_from_project
 
 使用示例:
@@ -40,18 +41,51 @@ from agents.scene_extractor_agent.agent import (
     extract_scenes_from_project_stream,
 )
 
-# Stage 1: 场景列表提取
-from agents.scene_extractor_agent.scene_list_agent import SceneListAgent
-
-# Stage 2: 多角度镜头生成
-from agents.scene_extractor_agent.camera_angle_agent import (
-    CameraAngleAgent,
-    ConcurrentCameraAngleProcessor,
-    get_scene_info_from_db,
-    get_scene_infos_from_db,
+# LangGraph 组件
+from agents.scene_extractor_agent.graph import (
+    create_graph,
+    create_scene_extraction_graph,
+    create_scene_extraction_graph_v2,
 )
 
-# 工具
+from agents.scene_extractor_agent.state import (
+    ExtractedSceneInfo,
+    CameraAngleInfo,
+    CameraAngleResult,
+    SceneError,
+    SceneExtractionState,
+    CameraAngleWorkerState,
+)
+
+from agents.scene_extractor_agent.nodes import (
+    get_llm,
+    set_llm,
+    reset_llm,
+    load_context_node,
+    extract_scenes_node,
+    save_scenes_node,
+    camera_angle_worker,
+    aggregate_and_save_node,
+)
+
+# Prompts
+from agents.scene_extractor_agent.prompts import (
+    # 新版 LangGraph prompts
+    SCENE_EXTRACTION_SYSTEM_PROMPT,
+    SCENE_EXTRACTION_USER_PROMPT,
+    CAMERA_ANGLE_SYSTEM_PROMPT,
+    CAMERA_ANGLE_USER_PROMPT,
+    # 旧版 prompts（保持兼容）
+    SCENE_LIST_AGENT_SYSTEM_PROMPT,
+    SCENE_LIST_TASK_PROMPT,
+    CAMERA_ANGLE_AGENT_SYSTEM_PROMPT,
+    CAMERA_ANGLE_TASK_PROMPT,
+    get_style_info,
+    DEFAULT_STYLE_INFO,
+    DEMO_SCREENPLAY,
+)
+
+# 工具（保持兼容）
 from agents.scene_extractor_agent.tools import (
     save_extracted_scene,
     finish_scene_extraction,
@@ -61,16 +95,23 @@ from agents.scene_extractor_agent.tools import (
     ALL_TOOLS,
 )
 
-# Prompts
-from agents.scene_extractor_agent.prompts import (
-    SCENE_LIST_AGENT_SYSTEM_PROMPT,
-    SCENE_LIST_TASK_PROMPT,
-    CAMERA_ANGLE_AGENT_SYSTEM_PROMPT,
-    CAMERA_ANGLE_TASK_PROMPT,
-    get_style_info,
-    DEFAULT_STYLE_INFO,
-    DEMO_SCREENPLAY,
-)
+# 旧版组件（保持向后兼容，但标记为 deprecated）
+try:
+    from agents.scene_extractor_agent.scene_list_agent import SceneListAgent
+    from agents.scene_extractor_agent.camera_angle_agent import (
+        CameraAngleAgent,
+        ConcurrentCameraAngleProcessor,
+        get_scene_info_from_db,
+        get_scene_infos_from_db,
+    )
+    _LEGACY_AVAILABLE = True
+except ImportError:
+    _LEGACY_AVAILABLE = False
+    SceneListAgent = None
+    CameraAngleAgent = None
+    ConcurrentCameraAngleProcessor = None
+    get_scene_info_from_db = None
+    get_scene_infos_from_db = None
 
 
 __all__ = [
@@ -83,14 +124,41 @@ __all__ = [
     "extract_scenes_from_project",
     "extract_scenes_from_project_stream",
     
-    # Stage 1
-    "SceneListAgent",
+    # LangGraph 组件
+    "create_graph",
+    "create_scene_extraction_graph",
+    "create_scene_extraction_graph_v2",
     
-    # Stage 2
-    "CameraAngleAgent",
-    "ConcurrentCameraAngleProcessor",
-    "get_scene_info_from_db",
-    "get_scene_infos_from_db",
+    # State 类型
+    "ExtractedSceneInfo",
+    "CameraAngleInfo",
+    "CameraAngleResult",
+    "SceneError",
+    "SceneExtractionState",
+    "CameraAngleWorkerState",
+    
+    # 节点函数
+    "get_llm",
+    "set_llm",
+    "reset_llm",
+    "load_context_node",
+    "extract_scenes_node",
+    "save_scenes_node",
+    "camera_angle_worker",
+    "aggregate_and_save_node",
+    
+    # Prompts
+    "SCENE_EXTRACTION_SYSTEM_PROMPT",
+    "SCENE_EXTRACTION_USER_PROMPT",
+    "CAMERA_ANGLE_SYSTEM_PROMPT",
+    "CAMERA_ANGLE_USER_PROMPT",
+    "SCENE_LIST_AGENT_SYSTEM_PROMPT",
+    "SCENE_LIST_TASK_PROMPT",
+    "CAMERA_ANGLE_AGENT_SYSTEM_PROMPT",
+    "CAMERA_ANGLE_TASK_PROMPT",
+    "get_style_info",
+    "DEFAULT_STYLE_INFO",
+    "DEMO_SCREENPLAY",
     
     # 工具
     "save_extracted_scene",
@@ -100,12 +168,10 @@ __all__ = [
     "CAMERA_ANGLE_TOOLS",
     "ALL_TOOLS",
     
-    # Prompts
-    "SCENE_LIST_AGENT_SYSTEM_PROMPT",
-    "SCENE_LIST_TASK_PROMPT",
-    "CAMERA_ANGLE_AGENT_SYSTEM_PROMPT",
-    "CAMERA_ANGLE_TASK_PROMPT",
-    "get_style_info",
-    "DEFAULT_STYLE_INFO",
-    "DEMO_SCREENPLAY",
+    # 旧版组件（向后兼容）
+    "SceneListAgent",
+    "CameraAngleAgent",
+    "ConcurrentCameraAngleProcessor",
+    "get_scene_info_from_db",
+    "get_scene_infos_from_db",
 ]

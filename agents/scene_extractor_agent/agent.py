@@ -2,11 +2,11 @@
 """
 🎬 SceneExtractorAgent - 场景提取 Agent
 
-两阶段提取 + 并发处理：
-1. Stage 1: SceneListAgent - 从剧本提取场景列表并保存到数据库
-2. Stage 2: CameraAngleAgent × N - 并发生成多角度镜头并保存
+使用 LangGraph StateGraph + Send API 实现并行场景处理。
 
-遵循 OrchestratorAgent 模式，支持流式输出。
+两阶段提取 + 并发处理：
+1. Stage 1: 从剧本提取场景列表并保存到数据库
+2. Stage 2: 并发生成多角度镜头并保存
 
 使用示例:
     from agents.scene_extractor_agent import SceneExtractorAgent
@@ -28,6 +28,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any, Callable, Dict, Generator, List, Optional
 
@@ -36,11 +37,9 @@ from langsmith import traceable
 from core.config import get_llm_config, create_llm, LLMConfig
 from backend.db_tools.base_tools import set_project_context, resolve_project_id
 
-from .scene_list_agent import SceneListAgent
-from .camera_angle_agent import (
-    ConcurrentCameraAngleProcessor,
-    get_scene_infos_from_db,
-)
+from .graph import create_graph
+from .nodes import set_llm, reset_llm
+from .state import SceneExtractionState
 from .prompts import DEFAULT_STYLE_INFO
 
 
@@ -48,9 +47,9 @@ class SceneExtractorAgent:
     """
     场景提取主 Agent（编排器）
     
-    协调两个阶段的处理：
-    - Stage 1: 场景列表提取（串行，使用 SceneListAgent）
-    - Stage 2: 多角度镜头生成（并发，使用 CameraAngleAgent × N）
+    使用 LangGraph StateGraph 协调两个阶段的处理：
+    - Stage 1: 场景列表提取（单次 LLM 调用）
+    - Stage 2: 多角度镜头生成（并发，使用 Send API）
     
     每个阶段完成后数据自动保存到数据库。
     
@@ -121,48 +120,15 @@ class SceneExtractorAgent:
         self._db_id = result[0]
         set_project_context(project_id)
         
-        # 加载风格配置
-        self._load_style_config()
+        # 设置全局 LLM
+        llm = self.llm_config.create_llm()
+        set_llm(llm)
+        
+        # 创建 Graph
+        self.graph = create_graph(checkpointer=False)
         
         if verbose:
             print(f"✅ SceneExtractorAgent 初始化完成 (项目: {project_id})")
-    
-    def _load_style_config(self):
-        """加载项目风格配置"""
-        self.style_info = DEFAULT_STYLE_INFO
-        
-        try:
-            from backend.models.project_db import StyleAnchor, get_project_database
-            
-            db = get_project_database()
-            session = db.get_session()
-            
-            try:
-                anchor = session.query(StyleAnchor).filter(
-                    StyleAnchor.project_id == self._db_id
-                ).first()
-                
-                if anchor:
-                    style_info = f"风格名称: {anchor.base_style or '自定义风格'}\n"
-                    
-                    # 构建 style_description：优先使用 art_style，其次 style_prompt
-                    if anchor.art_style:
-                        style_info += f"style_description: {anchor.art_style}\n"
-                    elif anchor.style_prompt:
-                        style_info += f"style_description: {anchor.style_prompt}\n"
-                    
-                    if anchor.style_prompt:
-                        style_info += f"提示词: {anchor.style_prompt}\n"
-                    if anchor.negative_prompt:
-                        style_info += f"负向提示词: {anchor.negative_prompt}\n"
-                    if anchor.lighting_style:
-                        style_info += f"光影风格: {anchor.lighting_style}\n"
-                    
-                    self.style_info = style_info
-            finally:
-                session.close()
-        except:
-            pass
     
     def _emit_progress(self, phase: str, message: str, progress: int):
         """发送进度事件"""
@@ -182,80 +148,64 @@ class SceneExtractorAgent:
         Returns:
             提取结果
         """
-        results = {
-            "success": False,
-            "scene_ids": [],
-            "scenes_count": 0,
+        self._emit_progress("init", "开始场景提取...", 0)
+        
+        if self.on_phase_start:
+            self.on_phase_start("extraction", "从剧本提取场景")
+        
+        # 构建初始状态
+        initial_state: SceneExtractionState = {
+            "project_id": self.project_id,
+            "screenplay": screenplay,
+            "characters": [],
+            "props": [],
+            "style": {},
+            "project_meta": {},
+            "extracted_scenes": [],
+            "camera_angle_results": [],
+            "errors": [],
+            "total_scenes": 0,
             "total_angles": 0,
-            "total_camera_angles": 0,  # 兼容旧 API
+            "final_result": {},
         }
         
-        # ========== Stage 1: 场景列表提取 ==========
-        self._emit_progress("stage1", "开始提取场景列表...", 0)
-        
-        if self.on_phase_start:
-            self.on_phase_start("stage1", "从剧本提取场景列表")
-        
-        scene_list_agent = SceneListAgent(
-            project_id=self.project_id,
-            model=self.model,
-            llm_config=self.llm_config,
-            verbose=self.verbose,
-        )
-        
-        stage1_result = scene_list_agent.extract(screenplay)
-        
-        if not stage1_result.get("success"):
-            results["error"] = stage1_result.get("error", "场景提取失败")
-            return results
-        
-        scene_ids = stage1_result.get("scene_ids", [])
-        results["scene_ids"] = scene_ids
-        results["scenes_count"] = len(scene_ids)
-        
-        if self.on_phase_complete:
-            self.on_phase_complete("stage1", stage1_result)
-        
-        self._emit_progress("stage1", f"完成，共 {len(scene_ids)} 个场景", 50)
-        
-        if not scene_ids:
-            results["success"] = True
-            results["message"] = "未识别到场景"
-            return results
-        
-        # ========== Stage 2: 并发生成多角度镜头 ==========
-        self._emit_progress("stage2", "开始生成多角度镜头...", 50)
-        
-        if self.on_phase_start:
-            self.on_phase_start("stage2", "并发生成多角度镜头")
-        
-        # 从数据库获取完整的场景信息
-        scene_infos = get_scene_infos_from_db(scene_ids)
-        
-        processor = ConcurrentCameraAngleProcessor(
-            project_id=self.project_id,
-            style_info=self.style_info,
-            model=self.model,
-            llm_config=self.llm_config,
-            max_workers=self.max_concurrent,
-            verbose=self.verbose,
-        )
-        
-        stage2_result = processor.process(
-            scene_ids=scene_ids,
-            scene_infos=scene_infos,
-        )
-        
-        results["total_angles"] = stage2_result.get("total_angles", 0)
-        results["total_camera_angles"] = results["total_angles"]  # 兼容旧 API
-        
-        if self.on_phase_complete:
-            self.on_phase_complete("stage2", stage2_result)
-        
-        self._emit_progress("stage2", "完成", 100)
-        
-        results["success"] = True
-        return results
+        try:
+            # 运行 Graph（使用异步调用以支持并行 LLM 请求）
+            # 注意：max_concurrency 必须在 configurable 内才能正确控制并发
+            config = {
+                "recursion_limit": 100,
+                "configurable": {
+                    "thread_id": f"scene-extractor-{self.project_id}",
+                    "max_concurrency": self.max_concurrent,
+                }
+            }
+            
+            # 使用异步执行以支持并行 worker
+            result = asyncio.run(self.graph.ainvoke(initial_state, config=config))
+            
+            final_result = result.get("final_result", {})
+            
+            if self.on_phase_complete:
+                self.on_phase_complete("extraction", final_result)
+            
+            self._emit_progress("complete", "场景提取完成", 100)
+            
+            return final_result
+            
+        except Exception as e:
+            error_result = {
+                "success": False,
+                "error": str(e),
+                "scene_ids": [],
+                "scenes_count": 0,
+                "total_angles": 0,
+                "total_camera_angles": 0,
+            }
+            
+            if self.verbose:
+                print(f"❌ 场景提取失败: {e}")
+            
+            return error_result
     
     @traceable(name="scene_extractor.run_stream")
     def run_stream(self, screenplay: str) -> Generator[str, None, Dict[str, Any]]:
@@ -271,126 +221,152 @@ class SceneExtractorAgent:
         Returns:
             最终结果
         """
-        results = {
-            "success": False,
-            "scene_ids": [],
-            "scenes_count": 0,
+        yield "=" * 60 + "\n"
+        yield "🎬 场景提取开始\n"
+        yield "=" * 60 + "\n\n"
+        
+        if self.on_phase_start:
+            self.on_phase_start("extraction", "从剧本提取场景")
+        
+        # 构建初始状态
+        initial_state: SceneExtractionState = {
+            "project_id": self.project_id,
+            "screenplay": screenplay,
+            "characters": [],
+            "props": [],
+            "style": {},
+            "project_meta": {},
+            "extracted_scenes": [],
+            "camera_angle_results": [],
+            "errors": [],
+            "total_scenes": 0,
             "total_angles": 0,
-            "total_camera_angles": 0,  # 兼容旧 API
+            "final_result": {},
         }
         
-        # ========== Stage 1: 场景列表提取 ==========
-        yield "=" * 60 + "\n"
-        yield "📋 Stage 1: 场景列表提取\n"
-        yield "=" * 60 + "\n\n"
+        final_result = {}
         
-        if self.on_phase_start:
-            self.on_phase_start("stage1", "从剧本提取场景列表")
-        
-        scene_list_agent = SceneListAgent(
-            project_id=self.project_id,
-            model=self.model,
-            llm_config=self.llm_config,
-            verbose=False,  # 流式模式下关闭 verbose
-        )
-        
-        # 流式提取场景列表
-        stage1_result = None
         try:
-            gen = scene_list_agent.extract_stream(screenplay)
+            # 运行 Graph（使用异步流式）
+            # 注意：max_concurrency 必须在 configurable 内才能正确控制并发
+            config = {
+                "recursion_limit": 100,
+                "configurable": {
+                    "thread_id": f"scene-extractor-{self.project_id}",
+                    "max_concurrency": self.max_concurrent,
+                }
+            }
+            
+            current_phase = ""
+            
+            # 使用线程和队列实现异步流式输出
+            import queue
+            import threading
+            
+            event_queue: queue.Queue = queue.Queue()
+            error_holder = [None]
+            
+            def run_async_stream():
+                async def _stream():
+                    try:
+                        async for event in self.graph.astream(
+                            initial_state, config=config, stream_mode="updates"
+                        ):
+                            event_queue.put(("event", event))
+                    except Exception as e:
+                        error_holder[0] = e
+                    finally:
+                        event_queue.put(("done", None))
+                
+                asyncio.run(_stream())
+            
+            # 在后台线程中运行异步流
+            stream_thread = threading.Thread(target=run_async_stream, daemon=True)
+            stream_thread.start()
+            
+            # 从队列中消费事件
             while True:
-                try:
-                    chunk = next(gen)
-                    yield chunk
-                except StopIteration as e:
-                    stage1_result = e.value if hasattr(e, 'value') else None
+                msg_type, event = event_queue.get()
+                if msg_type == "done":
+                    if error_holder[0]:
+                        raise error_holder[0]
                     break
+                
+                # event is the actual event dict
+                # 解析事件
+                for node_name, node_output in event.items():
+                    if node_name == "load_context":
+                        yield "📋 加载项目上下文...\n"
+                        chars = node_output.get("characters", [])
+                        props = node_output.get("props", [])
+                        yield f"   角色: {len(chars)} 个\n"
+                        yield f"   道具: {len(props)} 个\n\n"
+                    
+                    elif node_name == "extract_scenes":
+                        yield "🔍 Stage 1: 提取场景列表...\n"
+                        scenes = node_output.get("extracted_scenes", [])
+                        errors = node_output.get("errors", [])
+                        
+                        if scenes:
+                            yield f"   识别到 {len(scenes)} 个场景\n"
+                            for scene in scenes:
+                                yield f"   - 场景 {scene.scene_number}: {scene.name}\n"
+                        
+                        if errors:
+                            for err in errors:
+                                yield f"   ⚠️ 错误: {err.error}\n"
+                        
+                        yield "\n"
+                    
+                    elif node_name == "save_scenes":
+                        yield "💾 保存场景到数据库...\n"
+                        scenes = node_output.get("extracted_scenes", [])
+                        saved_count = len([s for s in scenes if s.db_scene_id])
+                        yield f"   已保存 {saved_count} 个场景\n\n"
+                    
+                    elif node_name == "camera_angle_worker":
+                        results = node_output.get("camera_angle_results", [])
+                        errors = node_output.get("errors", [])
+                        
+                        for result in results:
+                            if result.success:
+                                yield f"   📷 场景 {result.scene_number}: {len(result.angles)} 个镜头角度\n"
+                            else:
+                                yield f"   ❌ 场景 {result.scene_number}: {result.error}\n"
+                        
+                        for err in errors:
+                            yield f"   ❌ 场景 {err.scene_number}: {err.error}\n"
+                    
+                    elif node_name == "aggregate_and_save":
+                        yield "\n💾 保存镜头角度到数据库...\n"
+                        final_result = node_output.get("final_result", {})
+                        total_angles = final_result.get("total_angles", 0)
+                        yield f"   共 {total_angles} 个镜头角度\n"
+            
+            # 输出最终结果
+            yield "\n" + "=" * 60 + "\n"
+            yield "🎬 提取完成\n"
+            yield "=" * 60 + "\n"
+            yield f"   场景数量: {final_result.get('scenes_count', 0)}\n"
+            yield f"   镜头角度: {final_result.get('total_angles', 0)}\n"
+            yield "=" * 60 + "\n"
+            
+            if self.on_phase_complete:
+                self.on_phase_complete("extraction", final_result)
+            
+            return final_result
+            
         except Exception as e:
             yield f"\n❌ 场景提取失败: {e}\n"
-            results["error"] = str(e)
-            return results
-        
-        if not stage1_result:
-            stage1_result = {"success": False, "scene_ids": []}
-        
-        if not stage1_result.get("success"):
-            results["error"] = stage1_result.get("error", "场景提取失败")
-            return results
-        
-        scene_ids = stage1_result.get("scene_ids", [])
-        results["scene_ids"] = scene_ids
-        results["scenes_count"] = len(scene_ids)
-        
-        if self.on_phase_complete:
-            self.on_phase_complete("stage1", stage1_result)
-        
-        yield f"\n✅ Stage 1 完成: {len(scene_ids)} 个场景已保存\n"
-        
-        if not scene_ids:
-            results["success"] = True
-            results["message"] = "未识别到场景"
-            return results
-        
-        # ========== Stage 2: 并发生成多角度镜头 ==========
-        yield "\n" + "=" * 60 + "\n"
-        yield "📷 Stage 2: 多角度镜头生成\n"
-        yield "=" * 60 + "\n\n"
-        
-        if self.on_phase_start:
-            self.on_phase_start("stage2", "并发生成多角度镜头")
-        
-        # 从数据库获取完整的场景信息
-        scene_infos = get_scene_infos_from_db(scene_ids)
-        
-        yield f"准备并发处理 {len(scene_ids)} 个场景 (并发数: {min(self.max_concurrent, len(scene_ids))})\n\n"
-        
-        # 并发处理（非流式，因为是多线程）
-        processor = ConcurrentCameraAngleProcessor(
-            project_id=self.project_id,
-            style_info=self.style_info,
-            model=self.model,
-            llm_config=self.llm_config,
-            max_workers=self.max_concurrent,
-            verbose=False,
-        )
-        
-        # 使用回调输出进度
-        def on_scene_complete(scene_id: int, angles_count: int):
-            pass  # 无法在生成器内部 yield
-        
-        stage2_result = processor.process(
-            scene_ids=scene_ids,
-            scene_infos=scene_infos,
-            on_complete=on_scene_complete,
-        )
-        
-        # 输出结果
-        for scene_id, detail in stage2_result.get("details", {}).items():
-            scene_name = scene_infos.get(scene_id, {}).get("name", f"场景{scene_id}")
-            if detail.get("success"):
-                angles_count = detail.get("angles_count", 0)
-                yield f"   ✅ {scene_name}: {angles_count} 个镜头角度\n"
-            else:
-                yield f"   ❌ {scene_name}: {detail.get('error', '失败')}\n"
-        
-        results["total_angles"] = stage2_result.get("total_angles", 0)
-        results["total_camera_angles"] = results["total_angles"]  # 兼容旧 API
-        
-        if self.on_phase_complete:
-            self.on_phase_complete("stage2", stage2_result)
-        
-        yield f"\n✅ Stage 2 完成: 共生成 {results['total_angles']} 个镜头角度\n"
-        
-        # 最终汇总
-        yield "\n" + "=" * 60 + "\n"
-        yield "🎬 提取完成\n"
-        yield "=" * 60 + "\n"
-        yield f"   场景数量: {results['scenes_count']}\n"
-        yield f"   镜头角度: {results['total_angles']}\n"
-        yield "=" * 60 + "\n"
-        
-        results["success"] = True
-        return results
+            
+            return {
+                "success": False,
+                "error": str(e),
+                "scene_ids": [],
+                "scenes_count": 0,
+                "total_angles": 0,
+                "total_camera_angles": 0,
+            }
 
 
 # ============================================================================
@@ -405,7 +381,7 @@ def extract_scenes(
     verbose: bool = True,
 ) -> Dict[str, Any]:
     """
-    便捷函数：从剧本提取场景（两阶段 + 并发 + 自动保存数据库）
+    便捷函数：从剧本提取场景（LangGraph 版本）
     
     Args:
         screenplay: 剧本内容
