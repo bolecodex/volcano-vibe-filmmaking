@@ -7,8 +7,11 @@
 """
 
 import json
+import uuid
+import shutil
+from pathlib import Path as FilePath
 from typing import Optional, List
-from fastapi import APIRouter, HTTPException, Query, Path
+from fastapi import APIRouter, HTTPException, Query, Path, UploadFile, File, Form
 from pydantic import BaseModel, Field
 
 from backend.db_tools.base_tools import (
@@ -17,8 +20,13 @@ from backend.db_tools.base_tools import (
     get_current_db_id,
     Character,
     ProjectAsset,
+    StyleAnchor,
     now_datetime,
+    generate_uuid,
 )
+
+# 项目根目录
+PROJECT_ROOT = FilePath(__file__).parent.parent.parent
 from backend.db_tools.character_tools import (
     create_character as db_create_character,
     get_character as db_get_character,
@@ -378,3 +386,220 @@ async def set_character_voice(
         character_id=character_id if success else None,
     )
 
+
+# ========== 带图片上传的角色创建 ==========
+
+class CreateCharacterWithImageResponse(BaseModel):
+    """带图片上传的角色创建响应"""
+    success: bool
+    message: str
+    character_id: Optional[int] = None
+    image_path: Optional[str] = None
+    is_redrawing: bool = False  # 是否正在重绘中
+
+
+def _get_asset_storage_path(project_id: str, character_id: int) -> FilePath:
+    """获取素材存储路径"""
+    project_short_id = project_id[:8] if project_id else "unknown"
+    storage_dir = PROJECT_ROOT / "output" / project_short_id / "assets" / "character" / str(character_id)
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    return storage_dir
+
+
+@router.post("/{project_id}/characters/with-image", response_model=CreateCharacterWithImageResponse)
+async def create_character_with_image(
+    project_id: str = Path(..., description="项目 UUID"),
+    name: str = Form(..., description="角色名称"),
+    use_project_style: bool = Form(False, description="是否使用项目风格重绘"),
+    file: UploadFile = File(..., description="角色图片文件"),
+):
+    """
+    创建角色并上传图片
+    
+    - **name**: 角色名称（必填）
+    - **use_project_style**: 是否使用项目风格重绘
+      - True: 根据项目风格重绘图片（异步进行）
+      - False: 直接使用上传的原图
+    - **file**: 角色图片文件
+    
+    返回：
+    - 如果 use_project_style=False，图片立即可用
+    - 如果 use_project_style=True，返回 is_redrawing=True，图片将在后台重绘
+    """
+    # 设置项目上下文
+    if not set_project_context(project_id):
+        return CreateCharacterWithImageResponse(
+            success=False,
+            message=f"项目 {project_id} 不存在",
+        )
+    
+    session = get_db_session()
+    
+    try:
+        db_id = get_current_db_id()
+        
+        # 检查文件类型
+        if file.content_type not in ["image/jpeg", "image/png", "image/webp"]:
+            return CreateCharacterWithImageResponse(
+                success=False,
+                message="只支持 JPG、PNG、WebP 格式的图片",
+            )
+        
+        # 获取项目风格锚点（用于获取风格提示词）
+        style_anchor = session.query(StyleAnchor).filter(
+            StyleAnchor.project_id == db_id
+        ).first()
+        
+        # 确定 prompt（按固定格式构建）
+        # 保存到数据库的描述词：只保留风格和视图
+        db_prompt = ""
+        # 提交到任务的 prompt：带引导语
+        task_prompt = ""
+        
+        if use_project_style and style_anchor:
+            # 获取项目风格（优先使用 character_style_keywords，其次 style_prompt）
+            project_style = style_anchor.character_style_keywords or style_anchor.style_prompt or ""
+            
+            # 保存到数据库的描述词格式（用于展示）：
+            # 风格：xxx
+            # 视图：白底人形全身正视设定图
+            db_prompt_parts = []
+            if project_style:
+                db_prompt_parts.append(f"风格：{project_style}")
+            db_prompt_parts.append("视图：白底人形全身正视设定图")
+            db_prompt = "\n".join(db_prompt_parts)
+            
+            # 提交任务的 prompt（带引导语）：
+            # 帮我参考这张图更改一下图片风格。
+            # 风格：xxx
+            # 视图：白底人形全身正视设定图
+            task_prompt_parts = ["帮我参考这张图更改一下图片风格。"]
+            if project_style:
+                task_prompt_parts.append(f"风格：{project_style}")
+            task_prompt_parts.append("视图：白底人形全身正视设定图")
+            task_prompt = "\n".join(task_prompt_parts)
+        
+        # 创建角色记录
+        now = now_datetime()
+        character = Character(
+            project_id=db_id,
+            name=name,
+            gender="未知",
+            role_type="minor",
+            prompt=db_prompt,  # 保存到数据库的描述词（只有风格和视图）
+            sort_order=0,
+            is_visible=True,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(character)
+        session.flush()  # 获取 character.id
+        
+        character_id = character.id
+        
+        # 保存上传的图片
+        storage_dir = _get_asset_storage_path(project_id, character_id)
+        file_ext = file.filename.split(".")[-1] if file.filename else "png"
+        if file_ext.lower() not in ["jpg", "jpeg", "png", "webp"]:
+            file_ext = "png"
+        
+        # 生成文件名
+        asset_id = generate_uuid()
+        saved_filename = f"{asset_id}.{file_ext}"
+        saved_path = storage_dir / saved_filename
+        
+        # 保存文件
+        with open(saved_path, "wb") as f:
+            content = await file.read()
+            f.write(content)
+        
+        saved_path_str = str(saved_path)
+        
+        if use_project_style and style_anchor:
+            # 需要重绘：创建 pending 状态的 asset，提交图生图任务
+            asset = ProjectAsset(
+                id=asset_id,
+                project_id=db_id,
+                owner_type="character",
+                owner_id=character_id,
+                asset_type="image",
+                asset_category="portrait",
+                view_type="front",
+                file_path=saved_path_str,  # 先存原图路径
+                generation_mode="img2img",
+                model_id="seedream-4.5",
+                prompt_used=task_prompt,  # 保存带引导语的完整 prompt
+                version=1,
+                is_current=True,
+                status="pending",  # 等待重绘
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(asset)
+            session.commit()
+            
+            # 提交图生图任务到队列
+            from backend.db_tools.queue_tools import create_task
+            task_result = create_task.invoke({
+                "task_type": "image",  # 必须是 "image"，worker 只处理 task_type="image" 的任务
+                "task_subtype": "img2img",
+                "entity_type": "character",
+                "entity_id": character_id,
+                "project_id": project_id,
+                "priority": 3,  # 高优先级
+                "input_params": json.dumps({
+                    "prompt": task_prompt,  # 使用带引导语的 prompt 提交任务
+                    "image_urls": [saved_path_str],
+                    "model": "seedream-4.5",
+                    "size": "2K",
+                    "aspect_ratio": "3:4",
+                    "save_path": str(storage_dir),
+                    "filename_prefix": f"redraw_{asset_id[:8]}",
+                    "asset_id": asset_id,  # 用于回写素材状态
+                }),
+            })
+            
+            return CreateCharacterWithImageResponse(
+                success=True,
+                message="角色创建成功，图片正在重绘中",
+                character_id=character_id,
+                image_path=saved_path_str,
+                is_redrawing=True,
+            )
+        else:
+            # 不需要重绘：直接创建 completed 状态的 asset
+            asset = ProjectAsset(
+                id=asset_id,
+                project_id=db_id,
+                owner_type="character",
+                owner_id=character_id,
+                asset_type="image",
+                asset_category="portrait",
+                view_type="front",
+                file_path=saved_path_str,
+                generation_mode="upload",
+                version=1,
+                is_current=True,
+                status="completed",
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(asset)
+            session.commit()
+            
+            return CreateCharacterWithImageResponse(
+                success=True,
+                message="角色创建成功",
+                character_id=character_id,
+                image_path=saved_path_str,
+                is_redrawing=False,
+            )
+    
+    except Exception as e:
+        session.rollback()
+        return CreateCharacterWithImageResponse(
+            success=False,
+            message=f"创建失败: {str(e)}",
+        )
+    finally:
+        session.close()

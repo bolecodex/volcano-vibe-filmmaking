@@ -3,20 +3,20 @@
  * 
  * 展示角色列表，支持生成图片、编辑角色信息、查看历史版本等功能
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
   Users,
   Plus,
   User,
-  Sparkles,
-  History,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { CharacterWithImages } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
+import AddCharacterModal from '@/components/AddCharacterModal';
+import EditCharacterModal from '@/components/EditCharacterModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -55,6 +55,8 @@ interface CharactersTabProps {
   setCharacters: React.Dispatch<React.SetStateAction<CharacterWithImages[]>>;
   isLoading: boolean;
   onRefresh: () => void;
+  hasStyleAnchor?: boolean;  // 项目是否有风格锚点
+  projectStyleName?: string;  // 项目风格名称
 }
 
 export default function CharactersTab({
@@ -63,6 +65,8 @@ export default function CharactersTab({
   setCharacters,
   isLoading,
   onRefresh,
+  hasStyleAnchor = false,
+  projectStyleName = '',
 }: CharactersTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
@@ -76,6 +80,74 @@ export default function CharactersTab({
   // 历史弹窗状态
   const [showHistory, setShowHistory] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<{ id: number; name: string } | null>(null);
+
+  // 添加角色弹窗状态
+  const [showAddCharacter, setShowAddCharacter] = useState(false);
+  
+  // 编辑角色弹窗状态
+  const [showEditCharacter, setShowEditCharacter] = useState(false);
+  const [editingCharacter, setEditingCharacter] = useState<{
+    id: number;
+    name: string;
+    prompt: string;
+    imageUrl: string | null;
+  } | null>(null);
+  
+  // 正在重绘中的角色 ID 集合
+  const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
+
+  // 处理添加角色成功
+  const handleAddCharacterSuccess = useCallback((characterId: number, isRedrawing: boolean) => {
+    if (isRedrawing) {
+      // 添加到重绘中集合
+      setRedrawingIds((prev) => new Set(prev).add(characterId));
+    }
+    // 刷新列表
+    onRefresh();
+  }, [onRefresh]);
+
+  // 轮询检查重绘状态
+  const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  
+  useEffect(() => {
+    // 如果有正在重绘的角色，启动轮询
+    if (redrawingIds.size > 0) {
+      pollingRef.current = setInterval(() => {
+        // 检查 characters 中对应角色的图片状态
+        const stillRedrawing = new Set<number>();
+        
+        redrawingIds.forEach((id) => {
+          const char = characters.find((c) => c.id === id);
+          if (char) {
+            const frontImagePath = (char as any).front_image_path;
+            const frontImageUrl = (char as any).front_image_url;
+            const currentImage = char.images?.find((img) => img.is_current);
+            
+            // 检查是否有有效的图片（重绘完成后会更新 file_path）
+            const hasValidImage = frontImagePath?.includes('redraw_') || 
+                                  frontImageUrl || 
+                                  currentImage?.url;
+            
+            if (!hasValidImage) {
+              stillRedrawing.add(id);
+            }
+          }
+        });
+        
+        // 如果有完成的，刷新数据
+        if (stillRedrawing.size < redrawingIds.size) {
+          setRedrawingIds(stillRedrawing);
+          onRefresh();
+        }
+      }, 3000); // 每 3 秒检查一次
+      
+      return () => {
+        if (pollingRef.current) {
+          clearInterval(pollingRef.current);
+        }
+      };
+    }
+  }, [redrawingIds, characters, onRefresh]);
 
   // 过滤角色（兼容两种数据格式）
   const filteredCharacters = characters.filter((char) => {
@@ -267,8 +339,6 @@ export default function CharactersTab({
           {filteredCharacters.map((character) => {
             // 优先使用直接字段，兼容 elementCtx
             const name = (character as any).name || character.elementCtx?.name || '未知角色';
-            const gender = (character as any).gender || character.elementCtx?.gender || '';
-            const ageGroup = (character as any).age || (character as any).age_group || character.elementCtx?.ageGroup || '';
             // 使用 prompt 字段作为描述
             const prompt = (character as any).prompt || character.elementCtx?.prompt || '';
             const currentImage = character.images?.find((img) => img.is_current);
@@ -277,6 +347,7 @@ export default function CharactersTab({
             const frontImageUrl = (character as any).front_image_url;
             const imageUrl = convertToStaticPath(frontImagePath) || frontImageUrl || convertToStaticPath(currentImage?.path) || currentImage?.url;
             const isGenerating = generatingIds.has(character.id);
+            const isRedrawing = redrawingIds.has(character.id);
 
             return (
               <motion.div
@@ -301,9 +372,9 @@ export default function CharactersTab({
                     </div>
                   )}
 
-                  {/* 生成中覆盖层 - 居中显示 */}
+                  {/* 生成中/重绘中覆盖层 - 居中显示 */}
                   <AnimatePresence>
-                    {isGenerating && (
+                    {(isGenerating || isRedrawing) && (
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -313,14 +384,20 @@ export default function CharactersTab({
                         <motion.div
                           animate={{ rotate: 360 }}
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-                          className="w-12 h-12 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
+                          className={`w-12 h-12 rounded-full border-2 mb-3 ${
+                            isRedrawing 
+                              ? 'border-cyan-500/30 border-t-cyan-400' 
+                              : 'border-violet-500/30 border-t-violet-400'
+                          }`}
                         />
-                        <span className="text-white/80 text-sm font-medium">正在急速生成...</span>
+                        <span className="text-white/80 text-sm font-medium">
+                          {isRedrawing ? '正在重绘中...' : '正在急速生成...'}
+                        </span>
                         <div className="flex items-center gap-1.5 mt-2">
                           {[0, 1, 2].map((i) => (
                             <motion.div
                               key={i}
-                              className="w-1.5 h-1.5 rounded-full bg-violet-400"
+                              className={`w-1.5 h-1.5 rounded-full ${isRedrawing ? 'bg-cyan-400' : 'bg-violet-400'}`}
                               animate={{ opacity: [0.3, 1, 0.3] }}
                               transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
                             />
@@ -330,63 +407,62 @@ export default function CharactersTab({
                     )}
                   </AnimatePresence>
 
-                  {/* 悬浮操作层 */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
-                    <div className="flex gap-2 w-full">
-                      <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
+                  {/* 悬浮操作层 - 精简文字按钮 */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-end justify-center pb-3">
+                    <div className="flex items-center text-xs font-medium">
+                      {/* 编辑 */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingCharacter({
+                            id: character.id,
+                            name,
+                            prompt,
+                            imageUrl,
+                          });
+                          setShowEditCharacter(true);
+                        }}
+                        className="px-3 py-1.5 text-white/70 hover:text-white hover:bg-white/10 rounded-l-md transition-colors cursor-pointer"
+                      >
+                        编辑
+                      </button>
+                      <span className="text-white/20">|</span>
+                      {/* 重绘 */}
+                      <button
                         onClick={(e) => {
                           e.stopPropagation();
                           handleGenerateImage(character.id);
                         }}
                         disabled={isGenerating}
-                        className="flex-1 py-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-sm rounded-lg flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-lg shadow-violet-500/20"
+                        className="px-3 py-1.5 text-violet-300 hover:text-violet-200 hover:bg-violet-500/10 transition-colors disabled:opacity-50 cursor-pointer"
                       >
-                        <Sparkles size={14} />
-                        生成
-                      </motion.button>
-                      {/* 查看历史按钮 */}
+                        重绘
+                      </button>
+                      {/* 图集 - 仅有图片时显示 */}
                       {imageUrl && (
-                        <motion.button
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedCharacter({ id: character.id, name });
-                            setShowHistory(true);
-                          }}
-                          className="py-2 px-3 bg-slate-700/80 hover:bg-slate-600/80 text-white text-sm rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <History size={14} />
-                        </motion.button>
+                        <>
+                          <span className="text-white/20">|</span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedCharacter({ id: character.id, name });
+                              setShowHistory(true);
+                            }}
+                            className="px-3 py-1.5 text-white/70 hover:text-white hover:bg-white/10 rounded-r-md transition-colors cursor-pointer"
+                          >
+                            图集
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
                 </div>
 
-                {/* 角色信息 - 标签移到图片外面，不再遮挡人物 */}
+                {/* 角色信息 - 简洁展示 */}
                 <div className="mt-3 px-0.5">
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <h3 className="text-sm font-semibold text-white truncate group-hover:text-violet-300 transition-colors flex-1">
-                      {name}
-                    </h3>
-                    {/* 性别/年龄标签移到名字旁边 */}
-                    {(gender || ageGroup) && (
-                      <div className="flex gap-1 flex-shrink-0">
-                        {gender && (
-                          <span className="px-1.5 py-0.5 bg-violet-500/15 border border-violet-500/20 text-[10px] text-violet-300 rounded">
-                            {gender}
-                          </span>
-                        )}
-                        {ageGroup && (
-                          <span className="px-1.5 py-0.5 bg-cyan-500/15 border border-cyan-500/20 text-[10px] text-cyan-300 rounded">
-                            {ageGroup}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  <h3 className="text-sm font-semibold text-white group-hover:text-violet-300 transition-colors mb-1.5" title={name}>
+                    {name.length > 8 ? `${name.slice(0, 8)}...` : name}
+                  </h3>
                   <p className="text-xs text-white/40 line-clamp-2 leading-relaxed">{prompt || '暂无描述'}</p>
                 </div>
               </motion.div>
@@ -397,6 +473,7 @@ export default function CharactersTab({
           <motion.div
             variants={cardVariants}
             whileHover={{ scale: 1.02 }}
+            onClick={() => setShowAddCharacter(true)}
             className="aspect-[2/3] rounded-xl border-2 border-dashed border-white/[0.08] hover:border-violet-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
           >
             <div className="w-14 h-14 rounded-xl bg-white/[0.03] group-hover:bg-violet-500/10 flex items-center justify-center mb-3 transition-colors">
@@ -431,6 +508,34 @@ export default function CharactersTab({
           entityId={selectedCharacter.id}
           entityName={selectedCharacter.name}
           onVersionChange={onRefresh}
+        />
+      )}
+
+      {/* 添加角色弹窗 */}
+      {analysisId && (
+        <AddCharacterModal
+          isOpen={showAddCharacter}
+          onClose={() => setShowAddCharacter(false)}
+          projectId={analysisId}
+          hasStyleAnchor={hasStyleAnchor}
+          projectStyleName={projectStyleName}
+          onSuccess={handleAddCharacterSuccess}
+        />
+      )}
+
+      {/* 编辑角色弹窗 */}
+      {editingCharacter && (
+        <EditCharacterModal
+          isOpen={showEditCharacter}
+          onClose={() => {
+            setShowEditCharacter(false);
+            setEditingCharacter(null);
+          }}
+          characterId={editingCharacter.id}
+          initialName={editingCharacter.name}
+          initialPrompt={editingCharacter.prompt}
+          imageUrl={editingCharacter.imageUrl}
+          onSuccess={onRefresh}
         />
       )}
     </div>
