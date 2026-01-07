@@ -27,7 +27,8 @@ def create_scene(
     atmosphere: str = "",
     description: str = "",
     source_text: str = "",
-    prompt: str = ""
+    prompt: str = "",
+    extra_data_json: str = ""
 ) -> str:
     """
     创建新场景
@@ -43,6 +44,7 @@ def create_scene(
         description: 场景描述
         source_text: 场景原文（剧本片段）
         prompt: 绘画提示词
+        extra_data_json: 扩展数据 (JSON 字符串)
         
     Returns:
         创建结果
@@ -75,6 +77,7 @@ def create_scene(
             description=description if description else None,
             source_text=source_text if source_text else None,
             prompt=prompt if prompt else None,
+            extra_data_json=extra_data_json if extra_data_json else None,
             is_visible=True,
             created_at=now,
             updated_at=now

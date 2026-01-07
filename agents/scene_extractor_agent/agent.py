@@ -611,6 +611,21 @@ def _save_scene(scene: ExtractedScene) -> Dict[str, Any]:
         from backend.db_tools.scene_tools import create_scene
         import re
         
+        # 构建 extra_data 保存 scene_type 等字段
+        extra_data = {}
+        if scene.scene_type:
+            extra_data["scene_type"] = scene.scene_type
+        if scene.environment_elements:
+            extra_data["environment_elements"] = scene.environment_elements
+        if scene.spatial_structure:
+            extra_data["spatial_structure"] = scene.spatial_structure
+        if scene.lighting_description:
+            extra_data["lighting_description"] = scene.lighting_description
+        if scene.texture_quality:
+            extra_data["texture_quality"] = scene.texture_quality
+        
+        extra_data_json = json.dumps(extra_data, ensure_ascii=False) if extra_data else ""
+        
         result = create_scene.invoke({
             "name": scene.name,
             "scene_number": scene.scene_number,
@@ -622,6 +637,7 @@ def _save_scene(scene: ExtractedScene) -> Dict[str, Any]:
             "description": scene.description or "",
             "source_text": scene.source_text or "",
             "prompt": scene.prompt or "",
+            "extra_data_json": extra_data_json,
         })
         
         if "创建成功" in result:
@@ -1197,16 +1213,21 @@ def extract_scenes_stream(
     
     ctx.log("🔍 开始流式提取场景...")
     
-    # 构建 prompt
-    style_info = ""
-    if ctx.extractor.style:
-        style_info = f"风格: {ctx.extractor.style.base_style}\n"
-        if ctx.extractor.style.style_prompt:
-            style_info += f"风格提示: {ctx.extractor.style.style_prompt}\n"
+    # 获取项目上下文信息
+    project_context = ctx.extractor._get_project_context()
+    style_info = ctx.extractor._get_style_context()
+    characters_json = ctx.extractor._get_characters_json()
+    props_json = ctx.extractor._get_props_json()
     
     prompt = BATCH_SCENE_EXTRACTION_PROMPT.format(
-        screenplay=screenplay[:60000] if len(screenplay) > 60000 else screenplay,
+        era=project_context["era"],
+        genre=project_context["genre"],
+        tone=project_context["tone"],
+        world_setting=project_context["world_setting"],
+        characters_json=characters_json,
+        props_json=props_json,
         style_info=style_info,
+        screenplay_content=screenplay[:60000] if len(screenplay) > 60000 else screenplay,
     )
     
     messages = [
@@ -1240,18 +1261,84 @@ def extract_scenes_stream(
             
             ctx.log(f"✅ 提取完成，共 {len(scenes_data)} 个场景")
             
+            # 将解析的场景数据存储到 extractor 中，以便后续保存到数据库
+            if ctx.extractor and scenes_data:
+                from agents.shared_models import ExtractedScene, SceneCameraAngle
+                ctx.extractor.state.scenes = []
+                total_camera_angles = 0
+                
+                for scene_data in scenes_data:
+                    # 处理多角度镜头
+                    camera_angles = []
+                    for angle_data in scene_data.get("camera_angles", []):
+                        camera_angles.append(SceneCameraAngle(
+                            angle_index=angle_data.get("angle_index", len(camera_angles)),
+                            angle_name=angle_data.get("angle_name", ""),
+                            shot_type=angle_data.get("shot_type", "wide"),
+                            camera_position=angle_data.get("camera_position"),
+                            camera_height=angle_data.get("camera_height"),
+                            focal_length=angle_data.get("focal_length"),
+                            shooting_distance=angle_data.get("shooting_distance"),
+                            depth_of_field=angle_data.get("depth_of_field"),
+                            focus_point=angle_data.get("focus_point"),
+                            camera_angle_sentence=angle_data.get("camera_angle_sentence"),
+                            composition_description=angle_data.get("composition_description"),
+                            prompt=angle_data.get("prompt"),
+                        ))
+                    total_camera_angles += len(camera_angles)
+                    
+                    scene = ExtractedScene(
+                        scene_number=scene_data.get("scene_number", len(ctx.extractor.state.scenes) + 1),
+                        name=scene_data.get("name", f"场景 {len(ctx.extractor.state.scenes) + 1}"),
+                        scene_type=scene_data.get("scene_type"),
+                        location=scene_data.get("location"),
+                        time_period=scene_data.get("time_period"),
+                        time_of_day=scene_data.get("time_of_day"),
+                        weather=scene_data.get("weather"),
+                        atmosphere=scene_data.get("atmosphere"),
+                        environment_elements=scene_data.get("environment_elements"),
+                        spatial_structure=scene_data.get("spatial_structure"),
+                        lighting_description=scene_data.get("lighting_description"),
+                        texture_quality=scene_data.get("texture_quality"),
+                        matched_props=scene_data.get("matched_props", []),
+                        description=scene_data.get("description"),
+                        prompt=scene_data.get("prompt"),
+                        camera_angles=camera_angles,
+                        appearing_character_ids=scene_data.get("appearing_character_ids", []),
+                        source_text=scene_data.get("source_text"),
+                    )
+                    ctx.extractor.state.scenes.append(scene)
+                
+                # 更新 extractor 状态
+                ctx.extractor.state.is_split = True
+                ctx.extractor.state.is_analyzed = True
+                ctx.extractor.state.is_prompts_generated = True
+                ctx.extractor.state.is_camera_angles_generated = True
+            
             result = {
                 "success": True,
                 "scenes": scenes_data,
                 "scenes_count": len(scenes_data),
+                "total_camera_angles": total_camera_angles if ctx.extractor else 0,
             }
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as e:
+            ctx.log(f"⚠️ JSON 解析失败: {str(e)}")
+            ctx.log(f"   原始响应前200字符: {full_response[:200]}...")
             result = {
-                "success": True,
+                "success": False,
+                "error": f"JSON 解析失败: {str(e)}",
                 "raw_response": full_response,
+                "scenes_count": 0,
+                "total_camera_angles": 0,
             }
     except Exception as e:
-        result = {"success": False, "error": f"LLM 调用失败: {str(e)}"}
+        ctx.log(f"❌ LLM 调用失败: {str(e)}")
+        result = {
+            "success": False, 
+            "error": f"LLM 调用失败: {str(e)}",
+            "scenes_count": 0,
+            "total_camera_angles": 0,
+        }
     
     return result
 
@@ -1290,12 +1377,15 @@ def extract_scenes_from_project_stream(
     ctx.project_id = project_id
     ctx.verbose = verbose
     
+    screenplay = None
+    
     try:
         from backend.models.project_db import Project, get_project_database
         from backend.db_tools.base_tools import resolve_project_id, set_project_context
         
         result = resolve_project_id(project_id)
         if not result:
+            yield ""  # 空 yield 确保这是一个生成器
             return {"success": False, "error": f"项目不存在: {project_id}"}
         
         ctx._db_id = result[0]
@@ -1310,9 +1400,11 @@ def extract_scenes_from_project_stream(
             ).first()
             
             if not project:
+                yield ""  # 空 yield 确保这是一个生成器
                 return {"success": False, "error": f"项目不存在: {project_id}"}
             
             if not project.screenplay:
+                yield ""  # 空 yield 确保这是一个生成器
                 return {"success": False, "error": "项目没有剧本内容，请先运行 ScreenplayAgent"}
             
             screenplay = project.screenplay
@@ -1320,14 +1412,42 @@ def extract_scenes_from_project_stream(
             session.close()
             
     except ImportError as e:
+        yield ""  # 空 yield 确保这是一个生成器
         return {"success": False, "error": f"无法导入数据库模块: {str(e)}"}
     
-    # 使用流式提取
-    return extract_scenes_stream(
+    # 使用流式提取，委托给 extract_scenes_stream
+    gen = extract_scenes_stream(
         screenplay=screenplay,
         project_id=project_id,
         model=model,
         batch_mode=batch_mode,
         verbose=verbose,
     )
+    
+    # 转发所有 yield 的内容
+    result = None
+    try:
+        while True:
+            chunk = next(gen)
+            yield chunk
+    except StopIteration as e:
+        result = e.value if hasattr(e, 'value') and e.value else None
+    
+    # 如果没有获取到返回值，尝试从上下文获取场景信息
+    if not result:
+        if ctx.extractor and ctx.extractor.state.scenes:
+            result = {
+                "success": True,
+                "scenes_count": len(ctx.extractor.state.scenes),
+                "total_camera_angles": sum(len(s.camera_angles) for s in ctx.extractor.state.scenes),
+            }
+        else:
+            result = {
+                "success": False,
+                "error": "未获取到提取结果",
+                "scenes_count": 0,
+                "total_camera_angles": 0,
+            }
+    
+    return result
 

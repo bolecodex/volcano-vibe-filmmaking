@@ -87,6 +87,40 @@ class ApiResponse(BaseModel):
     data: Optional[str] = None
 
 
+class StyleTemplateItem(BaseModel):
+    """风格模版列表项"""
+    id: int
+    name: str
+    category: Optional[str] = None
+    description: Optional[str] = None
+    style_prompt: Optional[str] = None
+    negative_prompt: Optional[str] = None
+    lighting_style: Optional[str] = None
+    color_palette: Optional[List[str]] = None
+    tags: Optional[List[str]] = None
+    reference_images: Optional[List[str]] = None
+    is_builtin: bool = False
+    is_public: bool = True
+    usage_count: int = 0
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class StyleTemplateListResponse(BaseModel):
+    """风格模版列表响应"""
+    success: bool
+    message: str
+    total: int
+    data: List[StyleTemplateItem]
+
+
+class StyleTemplateResponse(BaseModel):
+    """风格模版详情响应"""
+    success: bool
+    message: str
+    data: Optional[StyleTemplateItem] = None
+
+
 class ProjectItem(BaseModel):
     """项目列表项"""
     project_id: str
@@ -221,6 +255,119 @@ async def list_projects(
             total=len(items),
             data=items
         )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 风格模版 API（必须在 /{project_id} 路由之前定义）============
+
+@router.get("/style-templates", response_model=StyleTemplateListResponse, summary="获取风格模版列表")
+async def get_style_templates(
+    category: Optional[str] = Query(None, description="分类筛选: anime/realistic/comic/watercolor/3d/pixel/sketch"),
+    builtin_only: bool = Query(False, description="是否只显示内置模版"),
+    limit: int = Query(50, ge=1, le=200, description="返回数量限制")
+):
+    """
+    获取可用的风格模版列表
+    
+    - **category**: 分类筛选（可选）
+    - **builtin_only**: 是否只显示内置模版
+    - **limit**: 返回数量限制（1-200）
+    
+    返回按使用次数降序排列的模版列表。
+    """
+    session = get_db_session()
+    
+    try:
+        query = session.query(StyleTemplate).filter(
+            StyleTemplate.is_public == True
+        )
+        
+        if category:
+            query = query.filter(StyleTemplate.category == category)
+        if builtin_only:
+            query = query.filter(StyleTemplate.is_builtin == True)
+        
+        query = query.order_by(StyleTemplate.usage_count.desc()).limit(limit)
+        templates = query.all()
+        
+        # 构建响应数据
+        items = []
+        for template in templates:
+            items.append(StyleTemplateItem(
+                id=template.id,
+                name=template.name,
+                category=template.category,
+                description=template.description,
+                style_prompt=template.style_prompt,
+                negative_prompt=template.negative_prompt,
+                lighting_style=template.lighting_style,
+                color_palette=template.color_palette,
+                tags=template.tags,
+                reference_images=template.reference_images,
+                is_builtin=template.is_builtin if template.is_builtin is not None else False,
+                is_public=template.is_public if template.is_public is not None else True,
+                usage_count=template.usage_count or 0,
+                created_at=template.created_at.isoformat() if template.created_at else None,
+                updated_at=template.updated_at.isoformat() if template.updated_at else None,
+            ))
+        
+        return StyleTemplateListResponse(
+            success=True,
+            message="获取成功",
+            total=len(items),
+            data=items
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.get("/style-templates/{template_id}", response_model=StyleTemplateResponse, summary="获取风格模版详情")
+async def get_style_template_detail(template_id: int):
+    """
+    获取指定风格模版的详细信息
+    
+    - **template_id**: 模版 ID
+    """
+    session = get_db_session()
+    
+    try:
+        template = session.query(StyleTemplate).filter(
+            StyleTemplate.id == template_id
+        ).first()
+        
+        if not template:
+            raise HTTPException(status_code=404, detail=f"风格模版不存在: {template_id}")
+        
+        data = StyleTemplateItem(
+            id=template.id,
+            name=template.name,
+            category=template.category,
+            description=template.description,
+            style_prompt=template.style_prompt,
+            negative_prompt=template.negative_prompt,
+            lighting_style=template.lighting_style,
+            color_palette=template.color_palette,
+            tags=template.tags,
+            reference_images=template.reference_images,
+            is_builtin=template.is_builtin if template.is_builtin is not None else False,
+            is_public=template.is_public if template.is_public is not None else True,
+            usage_count=template.usage_count or 0,
+            created_at=template.created_at.isoformat() if template.created_at else None,
+            updated_at=template.updated_at.isoformat() if template.updated_at else None,
+        )
+        
+        return StyleTemplateResponse(
+            success=True,
+            message="获取成功",
+            data=data
+        )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
@@ -1329,40 +1476,6 @@ class UpdateStyleAnchorRequest(BaseModel):
     reference_images: Optional[List[str]] = Field(None, description="参考图片URL列表")
 
 
-class StyleTemplateItem(BaseModel):
-    """风格模版列表项"""
-    id: int
-    name: str
-    category: Optional[str] = None
-    description: Optional[str] = None
-    style_prompt: Optional[str] = None
-    negative_prompt: Optional[str] = None
-    lighting_style: Optional[str] = None
-    color_palette: Optional[List[str]] = None
-    tags: Optional[List[str]] = None
-    reference_images: Optional[List[str]] = None
-    is_builtin: bool = False
-    is_public: bool = True
-    usage_count: int = 0
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
-
-
-class StyleTemplateListResponse(BaseModel):
-    """风格模版列表响应"""
-    success: bool
-    message: str
-    total: int
-    data: List[StyleTemplateItem]
-
-
-class StyleTemplateResponse(BaseModel):
-    """风格模版详情响应"""
-    success: bool
-    message: str
-    data: Optional[StyleTemplateItem] = None
-
-
 # ============ 风格详情 API ============
 
 @router.get("/{project_id}/style", response_model=StyleAnchorResponse, summary="获取项目风格详情")
@@ -1655,117 +1768,3 @@ async def apply_style_template(project_id: str, template_id: int):
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         session.close()
-
-
-# ============ 风格模版 API ============
-
-@router.get("/style-templates", response_model=StyleTemplateListResponse, summary="获取风格模版列表")
-async def get_style_templates(
-    category: Optional[str] = Query(None, description="分类筛选: anime/realistic/comic/watercolor/3d/pixel/sketch"),
-    builtin_only: bool = Query(False, description="是否只显示内置模版"),
-    limit: int = Query(50, ge=1, le=200, description="返回数量限制")
-):
-    """
-    获取可用的风格模版列表
-    
-    - **category**: 分类筛选（可选）
-    - **builtin_only**: 是否只显示内置模版
-    - **limit**: 返回数量限制（1-200）
-    
-    返回按使用次数降序排列的模版列表。
-    """
-    session = get_db_session()
-    
-    try:
-        query = session.query(StyleTemplate).filter(
-            StyleTemplate.is_public == True
-        )
-        
-        if category:
-            query = query.filter(StyleTemplate.category == category)
-        if builtin_only:
-            query = query.filter(StyleTemplate.is_builtin == True)
-        
-        query = query.order_by(StyleTemplate.usage_count.desc()).limit(limit)
-        templates = query.all()
-        
-        # 构建响应数据
-        items = []
-        for template in templates:
-            items.append(StyleTemplateItem(
-                id=template.id,
-                name=template.name,
-                category=template.category,
-                description=template.description,
-                style_prompt=template.style_prompt,
-                negative_prompt=template.negative_prompt,
-                lighting_style=template.lighting_style,
-                color_palette=template.color_palette,
-                tags=template.tags,
-                reference_images=template.reference_images,
-                is_builtin=template.is_builtin if template.is_builtin is not None else False,
-                is_public=template.is_public if template.is_public is not None else True,
-                usage_count=template.usage_count or 0,
-                created_at=template.created_at.isoformat() if template.created_at else None,
-                updated_at=template.updated_at.isoformat() if template.updated_at else None,
-            ))
-        
-        return StyleTemplateListResponse(
-            success=True,
-            message="获取成功",
-            total=len(items),
-            data=items
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    finally:
-        session.close()
-
-
-@router.get("/style-templates/{template_id}", response_model=StyleTemplateResponse, summary="获取风格模版详情")
-async def get_style_template_detail(template_id: int):
-    """
-    获取指定风格模版的详细信息
-    
-    - **template_id**: 模版 ID
-    """
-    session = get_db_session()
-    
-    try:
-        template = session.query(StyleTemplate).filter(
-            StyleTemplate.id == template_id
-        ).first()
-        
-        if not template:
-            raise HTTPException(status_code=404, detail=f"风格模版不存在: {template_id}")
-        
-        data = StyleTemplateItem(
-            id=template.id,
-            name=template.name,
-            category=template.category,
-            description=template.description,
-            style_prompt=template.style_prompt,
-            negative_prompt=template.negative_prompt,
-            lighting_style=template.lighting_style,
-            color_palette=template.color_palette,
-            tags=template.tags,
-            reference_images=template.reference_images,
-            is_builtin=template.is_builtin if template.is_builtin is not None else False,
-            is_public=template.is_public if template.is_public is not None else True,
-            usage_count=template.usage_count or 0,
-            created_at=template.created_at.isoformat() if template.created_at else None,
-            updated_at=template.updated_at.isoformat() if template.updated_at else None,
-        )
-        
-        return StyleTemplateResponse(
-            success=True,
-            message="获取成功",
-            data=data
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    finally:
-        session.close()
-

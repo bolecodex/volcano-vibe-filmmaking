@@ -875,15 +875,18 @@ class NovelAnalyzerOrchestrator:
                     result = {
                         "success": True if collected_content else False,
                         "raw_response": "".join(collected_content),
+                        "scenes_count": 0,
+                        "total_camera_angles": 0,
                     }
                 
                 # 如果需要保存到数据库
                 if self.save_to_db and result.get("success"):
                     try:
                         from agents.scene_extractor_agent import save_scenes_to_db
-                        save_scenes_to_db.invoke({})
-                    except Exception:
-                        pass
+                        save_result = save_scenes_to_db.invoke({})
+                        self._log(f"   💾 {save_result}")
+                    except Exception as e:
+                        self._log(f"   ⚠️ 保存场景失败: {str(e)}")
                 
                 if result.get("success"):
                     scenes_count = result.get("scenes_count", 0)
@@ -964,15 +967,18 @@ class NovelAnalyzerOrchestrator:
                     result = {
                         "success": True if collected_content else False,
                         "raw_response": "".join(collected_content),
+                        "shots_count": 0,
+                        "total_shots": 0,
                     }
                 
                 # 如果需要保存到数据库
                 if self.save_to_db and result.get("success"):
                     try:
                         from agents.shot_extractor_agent import save_shots_to_db
-                        save_shots_to_db.invoke({})
-                    except Exception:
-                        pass
+                        save_result = save_shots_to_db.invoke({})
+                        self._log(f"   💾 {save_result}")
+                    except Exception as e:
+                        self._log(f"   ⚠️ 保存分镜失败: {str(e)}")
                 
                 if result.get("success"):
                     shots_count = result.get("shots_count", result.get("total_shots", 0))

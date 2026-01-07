@@ -185,8 +185,8 @@ create_character(
     
     "scene_storyboard": SkillDefinition(
         name="场景分镜",
-        description="场景和分镜的创建、编辑、排序",
-        keywords=["场景", "分镜", "scene", "shot", "镜头", "台词", "画面"],
+        description="场景和分镜的创建、编辑、排序，以及场景多角度镜头管理",
+        keywords=["场景", "分镜", "scene", "shot", "镜头", "台词", "画面", "角度", "camera", "angle", "机位"],
         tools=SCENE_TOOLS + SHOT_TOOLS + _relation_shot_tools,
         prompt="""## 🎬 场景分镜工具已加载
 
@@ -198,6 +198,23 @@ create_character(
 - `reorder_scenes`: 重排场景顺序
 - `import_from_public_scene`: 从公共库导入
 - `publish_scene_to_public`: 发布到公共库
+
+### 📐 场景镜头角度（多角度支持）:
+- `get_scene_camera_angles`: 获取场景所有镜头角度
+- `create_scene_camera_angle`: 创建单个镜头角度
+- `update_scene_camera_angle`: 更新镜头角度
+- `delete_scene_camera_angle`: 删除镜头角度
+- `batch_create_scene_camera_angles`: 批量创建（会先删除旧角度）
+
+**角度字段说明**:
+- `angle_index`: 角度序号（0为主视角）
+- `angle_name`: 角度名称（如"主视角"、"侧面特写"）
+- `shot_type`: 景别（wide/medium/close_up 等）
+- `camera_position`: 机位方位
+- `camera_height`: 机位高度
+- `focal_length`: 焦段
+- `composition_description`: 构图描述
+- `prompt`: 绘图提示词
 
 ### 分镜管理:
 - `create_shot`: 创建分镜

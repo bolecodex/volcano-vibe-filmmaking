@@ -194,10 +194,14 @@ def load_scenes_from_db(project_id: str) -> str:
             
             scenes_list = []
             for scene in scenes:
+                # 从 extra_data 中获取 scene_type（数据库模型中没有这个字段）
+                extra_data = scene.extra_data or {}
+                scene_type = extra_data.get("scene_type") if extra_data else None
+                
                 scenes_list.append(ExtractedScene(
                     scene_number=scene.scene_number,
                     name=scene.name,
-                    scene_type=scene.scene_type,
+                    scene_type=scene_type,
                     location=scene.location,
                     time_period=scene.time_period,
                     time_of_day=scene.time_of_day,
@@ -1205,10 +1209,10 @@ def extract_shots_stream(
     
     # 构建 prompt
     style_info = ""
-    if ctx.extractor.style:
-        style_info = f"风格: {ctx.extractor.style.base_style}\n"
-        if ctx.extractor.style.style_prompt:
-            style_info += f"风格提示: {ctx.extractor.style.style_prompt}\n"
+    if ctx.extractor.state.style_anchor:
+        style_info = f"风格: {ctx.extractor.state.style_anchor.base_style}\n"
+        if ctx.extractor.state.style_anchor.style_prompt:
+            style_info += f"风格提示: {ctx.extractor.state.style_anchor.style_prompt}\n"
     
     prompt = BATCH_SHOT_EXTRACTION_PROMPT.format(
         scenes_json=json.dumps(scenes_summary, ensure_ascii=False, indent=2),
@@ -1246,18 +1250,64 @@ def extract_shots_stream(
             
             ctx.log(f"✅ 提取完成，共 {len(shots_data)} 个分镜")
             
+            # 将解析的分镜数据存储到 extractor 中，以便后续保存到数据库
+            if ctx.extractor and shots_data:
+                from agents.shared_models import ExtractedShot
+                ctx.extractor.state.shots_by_scene = {}
+                shot_count = 0
+                
+                for shot_data in shots_data:
+                    scene_number = shot_data.get("scene_number", 1)
+                    shot_count += 1
+                    
+                    shot = ExtractedShot(
+                        shot_number=shot_data.get("shot_number", shot_count),
+                        scene_number=scene_number,
+                        shot_type=shot_data.get("shot_type"),
+                        camera_angle=shot_data.get("camera_angle"),
+                        camera_movement=shot_data.get("camera_movement"),
+                        duration_seconds=shot_data.get("duration_seconds", 3.0),
+                        action_description=shot_data.get("action_description"),
+                        dialogue=shot_data.get("dialogue"),
+                        sound_effects=shot_data.get("sound_effects"),
+                        transition=shot_data.get("transition"),
+                        prompt=shot_data.get("prompt"),
+                        video_prompt=shot_data.get("video_prompt"),
+                        appearing_character_ids=shot_data.get("appearing_character_ids", []),
+                        matched_props=shot_data.get("matched_props", []),
+                    )
+                    
+                    # 按场景分组存储
+                    if scene_number not in ctx.extractor.state.shots_by_scene:
+                        ctx.extractor.state.shots_by_scene[scene_number] = []
+                    ctx.extractor.state.shots_by_scene[scene_number].append(shot)
+                
+                # 更新 extractor 状态
+                ctx.extractor.state.is_extracted = True
+            
             result = {
                 "success": True,
                 "shots": shots_data,
                 "shots_count": len(shots_data),
+                "total_shots": len(shots_data),
             }
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as e:
+            ctx.log(f"⚠️ JSON 解析失败: {str(e)}")
             result = {
-                "success": True,
+                "success": False,
+                "error": f"JSON 解析失败: {str(e)}",
                 "raw_response": full_response,
+                "shots_count": 0,
+                "total_shots": 0,
             }
     except Exception as e:
-        result = {"success": False, "error": f"LLM 调用失败: {str(e)}"}
+        ctx.log(f"❌ LLM 调用失败: {str(e)}")
+        result = {
+            "success": False, 
+            "error": f"LLM 调用失败: {str(e)}",
+            "shots_count": 0,
+            "total_shots": 0,
+        }
     
     return result
 
@@ -1296,12 +1346,16 @@ def extract_shots_from_project_stream(
     ctx.project_id = project_id
     ctx.verbose = verbose
     
+    scenes_list = []
+    
     try:
         from backend.db_tools.base_tools import resolve_project_id, set_project_context
         from backend.models.project_db import Scene, get_project_database
         
         result = resolve_project_id(project_id)
         if not result:
+            # 生成器需要先 yield 才能正确工作，即使是空的也需要
+            yield ""  # 空 yield 确保这是一个生成器
             return {"success": False, "error": f"项目不存在: {project_id}"}
         
         ctx._db_id = result[0]
@@ -1316,14 +1370,18 @@ def extract_shots_from_project_stream(
             ).order_by(Scene.scene_number).all()
             
             if not scenes:
+                yield ""  # 空 yield 确保这是一个生成器
                 return {"success": False, "error": "项目没有场景数据，请先运行 SceneExtractorAgent"}
             
-            scenes_list = []
             for scene in scenes:
+                # 从 extra_data 中获取 scene_type（数据库模型中没有这个字段）
+                extra_data = scene.extra_data or {}
+                scene_type = extra_data.get("scene_type") if extra_data else None
+                
                 scenes_list.append(ExtractedScene(
                     scene_number=scene.scene_number,
                     name=scene.name,
-                    scene_type=scene.scene_type,
+                    scene_type=scene_type,
                     location=scene.location,
                     time_period=scene.time_period,
                     time_of_day=scene.time_of_day,
@@ -1338,14 +1396,43 @@ def extract_shots_from_project_stream(
             session.close()
             
     except ImportError as e:
+        yield ""  # 空 yield 确保这是一个生成器
         return {"success": False, "error": f"无法导入数据库模块: {str(e)}"}
     
-    # 使用流式提取
-    return extract_shots_stream(
+    # 使用流式提取，委托给 extract_shots_stream
+    gen = extract_shots_stream(
         scenes=scenes_list,
         project_id=project_id,
         model=model,
         verbose=verbose,
         generate_prompts=generate_prompts,
     )
+    
+    # 转发所有 yield 的内容
+    result = None
+    try:
+        while True:
+            chunk = next(gen)
+            yield chunk
+    except StopIteration as e:
+        result = e.value if hasattr(e, 'value') and e.value else None
+    
+    # 如果没有获取到返回值，尝试从上下文获取分镜信息
+    if not result:
+        if ctx.extractor and ctx.extractor.state.shots_by_scene:
+            all_shots = ctx.extractor.get_all_shots()
+            result = {
+                "success": True,
+                "shots_count": len(all_shots),
+                "total_shots": len(all_shots),
+            }
+        else:
+            result = {
+                "success": False,
+                "error": "未获取到提取结果",
+                "shots_count": 0,
+                "total_shots": 0,
+            }
+    
+    return result
 
