@@ -120,7 +120,7 @@ def _is_local_path(path: str) -> bool:
 @tool
 def sora2_text_to_video(
     prompt: str,
-    model: str = "sora2-portrait-10s",
+    model: str = "sora2-portrait",
     style: str = "",
     storyboard: bool = False,
     trim: bool = False,
@@ -131,8 +131,14 @@ def sora2_text_to_video(
     Args:
         prompt: 视频描述提示词，描述你想要生成的视频内容
         model: 模型名称，可选:
-               - "sora2-portrait-10s" (竖屏10秒，默认)
+               - "sora2-landscape" (横屏10秒)
+               - "sora2-portrait" (竖屏10秒，默认)
+               - "sora2-landscape-15s" (横屏15秒)
                - "sora2-portrait-15s" (竖屏15秒)
+               - "sora2-pro-landscape-25s" (横屏25秒)
+               - "sora2-pro-portrait-25s" (竖屏25秒)
+               - "sora2-pro-portrait-hd-15s" (竖屏15秒 高清)
+               - "sora2-pro-landscape-hd-15s" (横屏15秒 高清)
         style: 视频风格，可选:
                - "anime" (动漫风格)
                - "festive" (节日风格)
@@ -167,7 +173,7 @@ def sora2_text_to_video(
 def sora2_image_to_video(
     prompt: str,
     image_source: str,
-    model: str = "sora2-portrait-10s",
+    model: str = "sora2-portrait",
     style: str = "",
     storyboard: bool = False,
     trim: bool = False,
@@ -182,7 +188,15 @@ def sora2_image_to_video(
         image_source: 图片来源，可以是:
                      - 网络URL (如 "https://example.com/image.png")
                      - 本地文件路径 (如 "/path/to/image.png")
-        model: 模型名称 ("sora2-portrait-10s" 或 "sora2-portrait-15s")
+        model: 模型名称:
+               - "sora2-landscape" (横屏10秒)
+               - "sora2-portrait" (竖屏10秒，默认)
+               - "sora2-landscape-15s" (横屏15秒)
+               - "sora2-portrait-15s" (竖屏15秒)
+               - "sora2-pro-landscape-25s" (横屏25秒)
+               - "sora2-pro-portrait-25s" (竖屏25秒)
+               - "sora2-pro-portrait-hd-15s" (竖屏15秒 高清)
+               - "sora2-pro-landscape-hd-15s" (横屏15秒 高清)
         style: 视频风格 ("anime", "festive", "cinematic", "realistic")
         storyboard: 是否启用故事板模式
         trim: 是否删除首帧
@@ -239,7 +253,7 @@ def sora2_image_to_video(
 def sora2_remix_video(
     prompt: str,
     remix_id: str,
-    model: str = "sora2-portrait-10s",
+    model: str = "sora2-portrait",
     style: str = "",
     storyboard: bool = False,
     image_source: str = "",
@@ -254,7 +268,15 @@ def sora2_remix_video(
         prompt: 二创描述，说明如何修改原视频
         remix_id: 原视频的 remix ID (格式如 "s_6934db54695c81918dde2c2531a2ae9f")
                  可以从之前生成的视频结果中获取
-        model: 模型名称
+        model: 模型名称:
+               - "sora2-landscape" (横屏10秒)
+               - "sora2-portrait" (竖屏10秒，默认)
+               - "sora2-landscape-15s" (横屏15秒)
+               - "sora2-portrait-15s" (竖屏15秒)
+               - "sora2-pro-landscape-25s" (横屏25秒)
+               - "sora2-pro-portrait-25s" (竖屏25秒)
+               - "sora2-pro-portrait-hd-15s" (竖屏15秒 高清)
+               - "sora2-pro-landscape-hd-15s" (横屏15秒 高清)
         style: 视频风格
         storyboard: 是否启用故事板模式
         image_source: 可选的图片来源，用于图生视频 remix
@@ -325,7 +347,7 @@ def sora2_remix_video(
 @tool
 def sora2_storyboard_video(
     prompt: str,
-    model: str = "sora2-portrait-10s",
+    model: str = "sora2-portrait",
     style: str = "",
     image_source: str = "",
     video_id: str = "",
@@ -344,7 +366,15 @@ def sora2_storyboard_video(
                Shot 2:
                duration: 3s
                Scene: 特写，宇航员走出舱门。"
-        model: 模型名称
+        model: 模型名称:
+               - "sora2-landscape" (横屏10秒)
+               - "sora2-portrait" (竖屏10秒，默认)
+               - "sora2-landscape-15s" (横屏15秒)
+               - "sora2-portrait-15s" (竖屏15秒)
+               - "sora2-pro-landscape-25s" (横屏25秒)
+               - "sora2-pro-portrait-25s" (竖屏25秒)
+               - "sora2-pro-portrait-hd-15s" (竖屏15秒 高清)
+               - "sora2-pro-landscape-hd-15s" (横屏15秒 高清)
         style: 视频风格
         image_source: 可选的参考图片 (URL 或本地路径)
         video_id: 可选的参考视频 ID
