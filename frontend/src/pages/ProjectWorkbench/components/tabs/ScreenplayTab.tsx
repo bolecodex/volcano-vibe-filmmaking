@@ -1,7 +1,7 @@
 /**
  * ScreenplayTab - 剧本 Tab 组件
  * 
- * 展示由原文生成的剧本内容
+ * 展示由原文生成的剧本内容（仅剧本，原文在浮动面板中查看）
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
@@ -17,14 +17,13 @@ import { api } from '@/services/api';
 interface ScreenplayTabProps {
   projectId?: string | null;
   isLoading: boolean;
+  refreshTrigger?: number;  // 外部触发刷新的计数器
 }
 
-export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabProps) {
+export default function ScreenplayTab({ projectId, isLoading, refreshTrigger = 0 }: ScreenplayTabProps) {
   const [screenplay, setScreenplay] = useState<string | null>(null);
-  const [sourceContent, setSourceContent] = useState<string | null>(null);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [activeView, setActiveView] = useState<'screenplay' | 'source'>('screenplay');
 
   // 加载剧本数据
   const loadScreenplayData = useCallback(async () => {
@@ -35,7 +34,6 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
       const response = await api.getProjectDetail(projectId);
       if (response.success && response.data) {
         setScreenplay(response.data.screenplay || null);
-        setSourceContent(response.data.source_content || null);
       }
     } catch (err) {
       console.error('加载剧本数据失败:', err);
@@ -44,19 +42,18 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
     }
   }, [projectId]);
 
-  // 初始加载
+  // 初始加载 & 外部触发刷新
   useEffect(() => {
     if (projectId) {
       loadScreenplayData();
     }
-  }, [projectId, loadScreenplayData]);
+  }, [projectId, loadScreenplayData, refreshTrigger]);
 
   // 复制到剪贴板
   const handleCopy = async () => {
-    const content = activeView === 'screenplay' ? screenplay : sourceContent;
-    if (content) {
+    if (screenplay) {
       try {
-        await navigator.clipboard.writeText(content);
+        await navigator.clipboard.writeText(screenplay);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       } catch (err) {
@@ -66,10 +63,7 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
   };
 
   // 渲染剧本内容（支持 Markdown 格式）
-  const renderContent = (content: string | null) => {
-    if (!content) return null;
-
-    // 简单的 Markdown 渲染
+  const renderContent = (content: string) => {
     const lines = content.split('\n');
     return lines.map((line, idx) => {
       const trimmed = line.trim();
@@ -157,7 +151,7 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
   }
 
   // 无数据状态
-  if (!screenplay && !sourceContent) {
+  if (!screenplay) {
     return (
       <div className="h-full flex items-center justify-center">
         <div className="text-center">
@@ -174,32 +168,14 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
       {/* 工具栏 */}
       <div className="flex-shrink-0 flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-black/20">
         <div className="flex items-center gap-2">
-          {/* 视图切换 */}
-          <div className="flex items-center bg-white/[0.04] rounded-lg p-0.5">
-            <button
-              onClick={() => setActiveView('screenplay')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${
-                activeView === 'screenplay'
-                  ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
-                  : 'text-white/50 hover:text-white/70'
-              }`}
-            >
-              剧本
-            </button>
-            <button
-              onClick={() => setActiveView('source')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${
-                activeView === 'source'
-                  ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
-                  : 'text-white/50 hover:text-white/70'
-              }`}
-            >
-              原文
-            </button>
-          </div>
+          <FileText size={16} className="text-violet-400" />
+          <span className="text-sm font-medium text-white/70">剧本内容</span>
+          <span className="text-xs text-white/30 ml-2">
+            {screenplay.length.toLocaleString()} 字
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           {/* 刷新按钮 */}
           <motion.button
             whileHover={{ scale: 1.05 }}
@@ -207,10 +183,10 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
             onClick={loadScreenplayData}
             disabled={isLoadingData}
             className="p-2 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
-                     transition-all disabled:opacity-30 cursor-pointer"
+                     transition-colors duration-200 disabled:opacity-30 cursor-pointer"
             title="刷新"
           >
-            <RefreshCw size={16} className={isLoadingData ? 'animate-spin' : ''} />
+            <RefreshCw size={15} className={isLoadingData ? 'animate-spin' : ''} />
           </motion.button>
 
           {/* 复制按钮 */}
@@ -218,10 +194,8 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={handleCopy}
-            disabled={!(activeView === 'screenplay' ? screenplay : sourceContent)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white/60 hover:text-white 
-                     bg-white/[0.04] hover:bg-white/[0.08] transition-all cursor-pointer
-                     disabled:opacity-30 disabled:cursor-not-allowed"
+                     bg-white/[0.04] hover:bg-white/[0.08] transition-colors duration-200 cursor-pointer"
           >
             {copied ? (
               <>
@@ -246,34 +220,9 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
           transition={{ duration: 0.3 }}
           className="max-w-4xl mx-auto"
         >
-          {/* 剧本/原文内容 */}
           <div className="bg-white/[0.02] rounded-2xl border border-white/[0.06] p-6">
-            <div className="flex items-center gap-2 mb-4 pb-3 border-b border-white/[0.06]">
-              <FileText size={18} className="text-violet-400" />
-              <h2 className="text-base font-medium text-white/90">
-                {activeView === 'screenplay' ? '剧本内容' : '原文内容'}
-              </h2>
-              <span className="text-xs text-white/30 ml-auto">
-                {(activeView === 'screenplay' ? screenplay : sourceContent)?.length.toLocaleString() || 0} 字
-              </span>
-            </div>
-
             <div className="prose prose-invert prose-sm max-w-none">
-              {activeView === 'screenplay' ? (
-                screenplay ? (
-                  renderContent(screenplay)
-                ) : (
-                  <p className="text-white/30 text-sm italic">暂无剧本内容</p>
-                )
-              ) : (
-                sourceContent ? (
-                  <div className="whitespace-pre-wrap text-white/70 text-sm leading-relaxed font-mono">
-                    {sourceContent}
-                  </div>
-                ) : (
-                  <p className="text-white/30 text-sm italic">暂无原文内容</p>
-                )
-              )}
+              {renderContent(screenplay)}
             </div>
           </div>
         </motion.div>
@@ -281,4 +230,3 @@ export default function ScreenplayTab({ projectId, isLoading }: ScreenplayTabPro
     </div>
   );
 }
-

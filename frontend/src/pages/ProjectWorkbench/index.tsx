@@ -173,6 +173,7 @@ export default function ProjectWorkbenchPage() {
   const [scenes, setScenes] = useState<SceneWithImages[]>([]);
   const [storyboardScenes, setStoryboardScenes] = useState<StoryboardSceneDetail[]>([]);
   const [analysisId, setAnalysisId] = useState<string | null>(projectId || null);
+  const [screenplayRefreshTrigger, setScreenplayRefreshTrigger] = useState(0);
 
   // ========== 日志状态 ==========
   const [logs, setLogs] = useState<LogItem[]>([]);
@@ -187,6 +188,7 @@ export default function ProjectWorkbenchPage() {
   // ========== 原文查看状态 ==========
   const [showSourceContent, setShowSourceContent] = useState(false);
   const [sourceContent, setSourceContent] = useState<string | null>(null);
+  const [screenplayForPanel, setScreenplayForPanel] = useState<string | null>(null);
   const [isLoadingSource, setIsLoadingSource] = useState(false);
 
   // ========== Refs ==========
@@ -278,11 +280,15 @@ export default function ProjectWorkbenchPage() {
             },
           }));
         }
+        // 如果有 screenplay 数据，设置 tab 状态为 completed（页面刷新后恢复状态）
+        if (project.screenplay) {
+          updateTabStatus('screenplay', 'completed');
+        }
       }
     } catch (err) {
       console.error('加载项目信息失败:', err);
     }
-  }, []);
+  }, [updateTabStatus]);
 
   // ========== 加载实体数据 ==========
   const loadEntities = useCallback(async (id: string) => {
@@ -392,7 +398,9 @@ export default function ProjectWorkbenchPage() {
     setProgress(0);
     setIsCompleted(false);
     clearLogs();
-    updateTabStatus('style', 'running');
+    // 剧本是第一个阶段（phase0），先设置 screenplay 为 running
+    updateTabStatus('screenplay', 'running');
+    handleTabChange('screenplay');
     addLog('🚀 开始分析小说...', 'info');
 
     // 注意：不要在这里移除 autoAnalyze 参数，否则会触发 useEffect 重新执行并取消请求
@@ -407,18 +415,21 @@ export default function ProjectWorkbenchPage() {
         setCurrentPhase(phase);
 
         // Phase 映射关系：
-        // phase1 = summary (概要提取) - 显示美术风格 Tab
+        // phase0 = screenplay (剧本改编) - 第一个阶段，显示剧本 Tab
+        // phase1 = summary (概要提取) - 剧本完成，开始美术风格
         // phase2 = style (风格提取) - 继续在美术风格 Tab
         // phase3 = entities (角色+道具提取) - 跳转到角色列表
         // phase4 = scenes (场景+分镜提取) - 跳转到分镜头列表
 
-        if (phase === 'phase1') {
-          // 概要提取开始 - 显示剧本 Tab（第一个 Tab），同时开始生成风格
+        if (phase === 'phase0') {
+          // 剧本改编开始 - 显示剧本 Tab
           handleTabChange('screenplay');
           updateTabStatus('screenplay', 'running');
+        } else if (phase === 'phase1') {
+          // 概要提取开始 - 剧本已完成，开始风格分析
           updateTabStatus('style', 'running');
         } else if (phase === 'phase2') {
-          // 风格提取开始 - 继续在美术风格 Tab，保持 running
+          // 风格提取开始 - 继续提取风格，保持 running
           // 不跳转 Tab，因为风格还在提取中
         } else if (phase === 'phase3') {
           // 实体提取开始 - 跳转到角色列表 Tab
@@ -519,6 +530,16 @@ export default function ProjectWorkbenchPage() {
         addLog(`📝 ${message}`, 'info');
 
         // 根据 scope 刷新数据
+        if (scope === 'screenplay' && pid) {
+          // 触发 ScreenplayTab 重新加载数据
+          setScreenplayRefreshTrigger((prev) => prev + 1);
+          // 同时更新浮动面板中的剧本数据
+          api.getProjectDetail(pid).then((response) => {
+            if (response.success && response.data?.screenplay) {
+              setScreenplayForPanel(response.data.screenplay);
+            }
+          }).catch(() => {});
+        }
         if (scope === 'project_meta' && pid) {
           loadProjectInfo(pid);
         }
@@ -719,13 +740,20 @@ export default function ProjectWorkbenchPage() {
     }
   }, [analysisId, loadEntities]);
 
-  // ========== 查看原文 ==========
+  // ========== 查看原文/剧本面板 ==========
   const handleViewSourceContent = useCallback(async () => {
     if (!projectId) return;
     
-    // 如果已经加载过，直接显示
+    // 如果已经加载过原文，直接显示（但仍需刷新剧本状态）
     if (sourceContent !== null) {
       setShowSourceContent(true);
+      // 尝试更新剧本数据（可能在后台生成完成）
+      try {
+        const response = await api.getProjectDetail(projectId);
+        if (response.success && response.data) {
+          setScreenplayForPanel(response.data.screenplay || null);
+        }
+      } catch {}
       return;
     }
 
@@ -733,8 +761,8 @@ export default function ProjectWorkbenchPage() {
     try {
       const response = await api.getProjectDetail(projectId);
       if (response.success && response.data) {
-        const content = response.data.source_content || '';
-        setSourceContent(content);
+        setSourceContent(response.data.source_content || '');
+        setScreenplayForPanel(response.data.screenplay || null);
         setShowSourceContent(true);
       }
     } catch (err) {
@@ -968,6 +996,7 @@ export default function ProjectWorkbenchPage() {
               <ScreenplayTab
                 projectId={projectId}
                 isLoading={tabStatus.screenplay === 'running'}
+                refreshTrigger={screenplayRefreshTrigger}
               />
             </motion.div>
           )}
@@ -1110,6 +1139,7 @@ export default function ProjectWorkbenchPage() {
         onClose={() => setShowSourceContent(false)}
         title={storyTitle || '小说原文'}
         content={sourceContent}
+        screenplay={screenplayForPanel}
         isLoading={isLoadingSource}
       />
     </div>

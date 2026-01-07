@@ -78,7 +78,14 @@ def _build_streaming_response(project_id: str, save_to_db: bool) -> StreamingRes
                     yield _sse_data(event)
 
                     # 根据阶段发送 refresh 事件
-                    if phase == "summary":
+                    if phase == "screenplay":
+                        yield _sse_data(
+                            {
+                                "type": "refresh",
+                                "data": {"scope": "screenplay", "message": "剧本已生成"},
+                            }
+                        )
+                    elif phase == "summary":
                         yield _sse_data(
                             {
                                 "type": "refresh",
