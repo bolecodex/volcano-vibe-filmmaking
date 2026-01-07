@@ -1278,6 +1278,8 @@ export default function ProjectWorkbenchPage() {
                 setScenes={setScenes}
                 isLoading={tabStatus.scenes === 'running'}
                 onRefresh={handleRefresh}
+                hasStyleAnchor={!!(styleData?.style?.base_style || styleData?.style?.detailed_prompt)}
+                projectStyleName={styleData?.style?.matched_style_name || styleData?.style?.base_style || ''}
               />
             </motion.div>
           )}

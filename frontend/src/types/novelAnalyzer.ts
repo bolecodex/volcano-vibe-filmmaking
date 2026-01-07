@@ -1950,6 +1950,7 @@ export interface SceneCameraAngle {
   composition_description?: string;
   prompt?: string;
   image_url?: string;
+  status?: 'pending' | 'generating' | 'completed' | 'failed';
   created_at?: string;
   updated_at?: string;
 }

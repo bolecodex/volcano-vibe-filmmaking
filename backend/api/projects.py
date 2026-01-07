@@ -750,6 +750,7 @@ class SceneCameraAngleItem(BaseModel):
     shot_type: Optional[str] = None
     prompt: Optional[str] = None
     image_url: Optional[str] = None
+    status: str = "pending"  # pending/generating/completed/failed
 
 
 class SceneItem(BaseModel):
@@ -1247,6 +1248,7 @@ async def get_project_scenes(
                 shot_type=angle.shot_type,
                 prompt=angle.prompt,
                 image_url=angle.image_url,
+                status=angle.status or "pending",
             ))
         
         # 构建响应数据

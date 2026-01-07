@@ -16,13 +16,22 @@ import {
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
-import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from '@/constants/sseEvents';
+import { 
+  SSE_EVENTS, 
+  type AssetGeneratedPayload, 
+  type AssetFailedPayload,
+  type SceneAngleGeneratingPayload,
+  type SceneAngleCompletedPayload,
+  type SceneAngleFailedPayload,
+} from '@/constants/sseEvents';
 import type { SceneWithImages } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 import SceneAngleThumbnails, { type CameraAngleItem } from '@/components/SceneAngleThumbnails';
 import ImageLightbox from '@/components/ImageLightbox';
 import ConfirmModal from '@/components/ConfirmModal';
+import AddSceneModal from '@/components/AddSceneModal';
+import EditSceneModal from '@/components/EditSceneModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -64,6 +73,8 @@ interface ScenesTabProps {
   setScenes: React.Dispatch<React.SetStateAction<SceneWithImages[]>>;
   isLoading: boolean;
   onRefresh: (scope?: RefreshScope) => void;
+  hasStyleAnchor?: boolean;      // 项目是否有风格锚点
+  projectStyleName?: string;     // 项目风格名称
 }
 
 export default function ScenesTab({
@@ -72,6 +83,8 @@ export default function ScenesTab({
   setScenes,
   isLoading,
   onRefresh,
+  hasStyleAnchor = false,
+  projectStyleName = '',
 }: ScenesTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
@@ -102,6 +115,23 @@ export default function ScenesTab({
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
+  // 添加场景弹窗状态
+  const [showAddScene, setShowAddScene] = useState(false);
+
+  // 编辑场景弹窗状态
+  const [showEditScene, setShowEditScene] = useState(false);
+  const [editingScene, setEditingScene] = useState<{
+    id: number;
+    name: string;
+    prompt: string;
+    imageUrl: string | null;
+    angleIndex: number;  // -1 = 主图, >=0 = 角度
+    angleName?: string;
+  } | null>(null);
+
+  // 正在重绘中的场景 ID 集合
+  const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
+
   // 多角度视图状态
   // 记录每个场景当前选中的角度索引（-1 表示主图）
   const [selectedAngleByScene, setSelectedAngleByScene] = useState<Record<number, number>>({});
@@ -110,6 +140,16 @@ export default function ScenesTab({
   
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
+
+  // 处理添加场景成功
+  const handleAddSceneSuccess = useCallback((sceneId: number, isRedrawing: boolean) => {
+    if (isRedrawing) {
+      // 添加到重绘中集合
+      setRedrawingIds((prev) => new Set(prev).add(sceneId));
+    }
+    // 刷新场景列表
+    onRefresh('scenes');
+  }, [onRefresh]);
 
   // 确认删除场景
   const confirmDeleteScene = useCallback(async () => {
@@ -139,6 +179,13 @@ export default function ScenesTab({
       // 只处理场景类型的事件
       if (entity_type === 'scene') {
         console.log('📸 ScenesTab: 收到场景图片生成完成', entity_id, view_type);
+        
+        // 从重绘中集合移除
+        setRedrawingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
         
         // 从生成中集合移除
         setGeneratingIds((prev) => {
@@ -188,6 +235,11 @@ export default function ScenesTab({
         console.warn('❌ ScenesTab: 场景图片生成失败', entity_id, error);
         
         // 从状态集合中移除
+        setRedrawingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
         setGeneratingIds((prev) => {
           const next = new Set(prev);
           next.delete(entity_id);
@@ -196,9 +248,89 @@ export default function ScenesTab({
       }
     });
     
+    // ⭐ 订阅场景角度图开始生成事件
+    const unsubAngleGenerating = subscribe(SSE_EVENTS.SCENE.ANGLE_GENERATING, (payload) => {
+      const { scene_id, angle_id, angle_index, angle_name } = payload as SceneAngleGeneratingPayload;
+      console.log('🔄 ScenesTab: 角度图开始生成', scene_id, angle_name);
+      
+      // 添加到生成中集合
+      setGeneratingAngleIds((prev) => new Set(prev).add(angle_id));
+      
+      // 更新场景中角度的 status
+      setScenes((prev) =>
+        prev.map((s) =>
+          s.id === scene_id
+            ? {
+                ...s,
+                camera_angles: ((s as any).camera_angles || []).map((a: any) =>
+                  a.id === angle_id ? { ...a, status: 'generating' } : a
+                ),
+              }
+            : s
+        )
+      );
+    });
+    
+    // ⭐ 订阅场景角度图生成完成事件
+    const unsubAngleCompleted = subscribe(SSE_EVENTS.SCENE.ANGLE_COMPLETED, (payload) => {
+      const { scene_id, angle_id, angle_index, angle_name, image_url } = payload as SceneAngleCompletedPayload;
+      console.log('✅ ScenesTab: 角度图生成完成', scene_id, angle_name, image_url);
+      
+      // 从生成中集合移除
+      setGeneratingAngleIds((prev) => {
+        const next = new Set(prev);
+        next.delete(angle_id);
+        return next;
+      });
+      
+      // 更新场景中角度的 status 和 image_url
+      setScenes((prev) =>
+        prev.map((s) =>
+          s.id === scene_id
+            ? {
+                ...s,
+                camera_angles: ((s as any).camera_angles || []).map((a: any) =>
+                  a.id === angle_id ? { ...a, status: 'completed', image_url } : a
+                ),
+              }
+            : s
+        )
+      );
+    });
+    
+    // ⭐ 订阅场景角度图生成失败事件
+    const unsubAngleFailed = subscribe(SSE_EVENTS.SCENE.ANGLE_FAILED, (payload) => {
+      const { scene_id, angle_id, angle_name, error } = payload as SceneAngleFailedPayload;
+      console.warn('❌ ScenesTab: 角度图生成失败', scene_id, angle_name, error);
+      
+      // 从生成中集合移除
+      setGeneratingAngleIds((prev) => {
+        const next = new Set(prev);
+        next.delete(angle_id);
+        return next;
+      });
+      
+      // 更新场景中角度的 status
+      setScenes((prev) =>
+        prev.map((s) =>
+          s.id === scene_id
+            ? {
+                ...s,
+                camera_angles: ((s as any).camera_angles || []).map((a: any) =>
+                  a.id === angle_id ? { ...a, status: 'failed' } : a
+                ),
+              }
+            : s
+        )
+      );
+    });
+    
     return () => {
       unsubGenerated();
       unsubFailed();
+      unsubAngleGenerating();
+      unsubAngleCompleted();
+      unsubAngleFailed();
     };
   }, [subscribe, setScenes, onRefresh]);
 
@@ -605,7 +737,7 @@ export default function ScenesTab({
             const mainImageUrl = finalThumbUrl || finalFullUrl;
             const isGenerating = generatingIds.has(scene.id);
             
-            // 获取多角度镜头数据
+            // 获取多角度镜头数据（包含 status 字段）
             const cameraAngles: CameraAngleItem[] = ((scene as any).camera_angles || []).map((a: any) => ({
               id: a.id,
               angle_index: a.angle_index,
@@ -613,6 +745,7 @@ export default function ScenesTab({
               shot_type: a.shot_type,
               prompt: a.prompt,
               image_url: a.image_url,
+              status: a.status || 'pending',
             }));
             
             // 当前选中的角度索引（-1 表示主图）
@@ -638,10 +771,16 @@ export default function ScenesTab({
             // 判断当前选中的是主图还是角度图，是否有图片
             const isAngleSelected = selectedAngle >= 0;
             const hasCurrentImage = !!imageUrl;
-            const isAngleGenerating = isAngleSelected && cameraAngles.find(a => a.angle_index === selectedAngle)?.id 
-              ? generatingAngleIds.has(cameraAngles.find(a => a.angle_index === selectedAngle)!.id)
+            const selectedAngleData = isAngleSelected 
+              ? cameraAngles.find(a => a.angle_index === selectedAngle) 
+              : null;
+            // 优先使用后端的 status 字段，兼容前端本地的 generatingAngleIds
+            const isAngleGenerating = isAngleSelected && selectedAngleData
+              ? (selectedAngleData.status === 'generating' || generatingAngleIds.has(selectedAngleData.id))
               : false;
-            const isAnyGenerating = isGenerating || isAngleGenerating;
+            const isAngleFailed = isAngleSelected && selectedAngleData?.status === 'failed';
+            const isRedrawing = redrawingIds.has(scene.id);
+            const isAnyGenerating = isGenerating || isAngleGenerating || isRedrawing;
 
             return (
               <motion.div
@@ -675,11 +814,32 @@ export default function ScenesTab({
                       alt={name}
                       className="absolute inset-0 w-full h-full object-cover cursor-zoom-in"
                     />
+                  ) : isAngleGenerating ? (
+                    /* 角度图正在生成中 */
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50">
+                      <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                        className="w-12 h-12 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
+                      />
+                      <span className="text-white/80 text-xs font-medium">
+                        {selectedAngleData?.angle_name || '角度'} 生成中...
+                      </span>
+                    </div>
+                  ) : isAngleFailed ? (
+                    /* 角度图生成失败 */
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <ImageIcon size={32} className="text-red-400/40 mb-2" />
+                      <span className="text-red-300/60 text-xs">
+                        {selectedAngleData?.angle_name || '角度'} 生成失败
+                      </span>
+                      <span className="text-white/30 text-[10px] mt-1">点击重绘按钮重试</span>
+                    </div>
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                       <ImageIcon size={32} className="text-white/10 mb-2" />
                       <span className="text-white/20 text-xs">
-                        {isAngleSelected ? `${cameraAngles.find(a => a.angle_index === selectedAngle)?.angle_name || '角度'} 待生成` : '主图待生成'}
+                        {isAngleSelected ? `${selectedAngleData?.angle_name || '角度'} 待生成` : '主图待生成'}
                       </span>
                     </div>
                   )}
@@ -696,14 +856,16 @@ export default function ScenesTab({
                         <motion.div
                           animate={{ rotate: 360 }}
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-                          className="w-10 h-10 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-3"
+                          className="w-10 h-10 rounded-full border-2 border-purple-500/30 border-t-purple-400 mb-3"
                         />
-                        <span className="text-white/80 text-xs font-medium">图片生成中</span>
+                        <span className="text-white/80 text-xs font-medium">
+                          {isRedrawing ? '正在重绘中...' : '图片生成中'}
+                        </span>
                         <div className="flex items-center gap-1 mt-1.5">
                           {[0, 1, 2].map((i) => (
                             <motion.div
                               key={i}
-                              className="w-1 h-1 rounded-full bg-violet-400"
+                              className="w-1 h-1 rounded-full bg-purple-400"
                               animate={{ opacity: [0.3, 1, 0.3] }}
                               transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
                             />
@@ -713,44 +875,68 @@ export default function ScenesTab({
                     )}
                   </AnimatePresence>
 
-                  {/* 悬浮操作层 - 默认不拦截点击，悬停时才启用 */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-3 pointer-events-none group-hover:pointer-events-auto">
-                    <div className="flex gap-2 w-full">
-                      <motion.button
-                        whileHover={{ scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
+                  {/* 悬浮操作层 - 编辑 | 重绘 | 图集 */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-end justify-center pb-3 pointer-events-none group-hover:pointer-events-auto">
+                    <div className="flex items-center text-xs font-medium">
+                      {/* 编辑 */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const currentAngleName = isAngleSelected 
+                            ? cameraAngles.find(a => a.angle_index === selectedAngle)?.angle_name || '角度'
+                            : '主图';
+                          const currentAnglePrompt = isAngleSelected
+                            ? cameraAngles.find(a => a.angle_index === selectedAngle)?.prompt || ''
+                            : prompt;
+                          setEditingScene({
+                            id: scene.id,
+                            name: isAngleSelected ? currentAngleName : name,
+                            prompt: currentAnglePrompt,
+                            imageUrl,
+                            angleIndex: selectedAngle,
+                            angleName: currentAngleName,
+                          });
+                          setShowEditScene(true);
+                        }}
+                        className="px-3 py-1.5 text-white/70 hover:text-white hover:bg-white/10 rounded-l-md transition-colors cursor-pointer"
+                      >
+                        编辑
+                      </button>
+                      <span className="text-white/20">|</span>
+                      {/* 重绘 */}
+                      <button
                         onClick={(e) => {
                           e.stopPropagation();
                           handleSmartGenerate(scene.id, selectedAngle, cameraAngles, mainImageUrl);
                         }}
                         disabled={isAnyGenerating}
-                        className="flex-1 py-1.5 bg-purple-500/80 hover:bg-purple-500 text-white text-xs rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-1.5 text-purple-300 hover:text-purple-200 hover:bg-purple-500/10 transition-colors disabled:opacity-50 cursor-pointer"
                       >
-                        <Sparkles size={12} />
-                        {isAngleSelected ? '生成角度' : '生成主图'}
-                      </motion.button>
-                      {/* 查看历史按钮 - 根据当前选中显示对应历史 */}
-                      {(imageUrl || hasCurrentImage) && (
-                        <motion.button
-                          whileHover={{ scale: 1.1 }}
-                          whileTap={{ scale: 0.9 }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const angleName = isAngleSelected 
-                              ? cameraAngles.find(a => a.angle_index === selectedAngle)?.angle_name || '角度'
-                              : '主图';
-                            setSelectedScene({ 
-                              id: scene.id, 
-                              name,
-                              angleIndex: selectedAngle,
-                              angleName,
-                            });
-                            setShowHistory(true);
-                          }}
-                          className="py-1.5 px-2.5 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white/80 text-xs rounded-lg flex items-center justify-center transition-colors cursor-pointer"
-                        >
-                          <ImageIcon size={12} />
-                        </motion.button>
+                        重绘
+                      </button>
+                      {/* 图集 - 仅有图片时显示 */}
+                      {imageUrl && (
+                        <>
+                          <span className="text-white/20">|</span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const angleName = isAngleSelected 
+                                ? cameraAngles.find(a => a.angle_index === selectedAngle)?.angle_name || '角度'
+                                : '主图';
+                              setSelectedScene({ 
+                                id: scene.id, 
+                                name,
+                                angleIndex: selectedAngle,
+                                angleName,
+                              });
+                              setShowHistory(true);
+                            }}
+                            className="px-3 py-1.5 text-white/70 hover:text-white hover:bg-white/10 rounded-r-md transition-colors cursor-pointer"
+                          >
+                            图集
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -783,6 +969,7 @@ export default function ScenesTab({
           <motion.div
             variants={cardVariants}
             whileHover={{ scale: 1.02 }}
+            onClick={() => setShowAddScene(true)}
             className="aspect-video rounded-xl border-2 border-dashed border-white/[0.08] hover:border-purple-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
           >
             <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-purple-500/10 flex items-center justify-center mb-3 transition-colors">
@@ -878,6 +1065,36 @@ export default function ScenesTab({
         onConfirm={confirmDeleteScene}
         onCancel={() => setConfirmDeleteId(null)}
       />
+
+      {/* 添加场景弹窗 */}
+      {analysisId && (
+        <AddSceneModal
+          isOpen={showAddScene}
+          onClose={() => setShowAddScene(false)}
+          projectId={analysisId}
+          hasStyleAnchor={hasStyleAnchor}
+          projectStyleName={projectStyleName}
+          onSuccess={handleAddSceneSuccess}
+        />
+      )}
+
+      {/* 编辑场景弹窗 */}
+      {editingScene && (
+        <EditSceneModal
+          isOpen={showEditScene}
+          onClose={() => {
+            setShowEditScene(false);
+            setEditingScene(null);
+          }}
+          sceneId={editingScene.id}
+          initialName={editingScene.name}
+          initialPrompt={editingScene.prompt}
+          imageUrl={editingScene.imageUrl}
+          angleIndex={editingScene.angleIndex}
+          angleName={editingScene.angleName}
+          onSuccess={() => onRefresh('scenes')}
+        />
+      )}
     </div>
   );
 }
