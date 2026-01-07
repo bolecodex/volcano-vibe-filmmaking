@@ -523,6 +523,16 @@ class ImageGenerationService:
             model_class = config["model_class"]
             query = session.query(model_class).filter(model_class.is_visible == True)
             
+            # 按项目 ID 筛选（关键：确保只返回当前项目的实体）
+            db_id = get_current_db_id()
+            if db_id:
+                if entity_type == "shot":
+                    # Shot 没有直接的 project_id，需要通过 Scene 关联
+                    query = query.join(Scene, Shot.scene_id == Scene.id).filter(Scene.project_id == db_id)
+                else:
+                    # Character, Scene, Prop 直接有 project_id
+                    query = query.filter(model_class.project_id == db_id)
+            
             # 按 ID 筛选
             if entity_ids:
                 query = query.filter(model_class.id.in_(entity_ids))
