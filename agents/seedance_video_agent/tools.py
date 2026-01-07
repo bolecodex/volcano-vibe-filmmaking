@@ -597,20 +597,472 @@ def seedance_wait_for_task(
 
 
 # ============================================================================
+# 同步辅助函数
+# ============================================================================
+
+def _submit_and_wait(
+    endpoint: str,
+    data: Dict[str, Any],
+    timeout: int = 600,
+    poll_interval: int = 5,
+) -> Dict[str, Any]:
+    """
+    提交请求并等待完成（同步方式）
+    
+    Args:
+        endpoint: API 端点
+        data: 请求数据
+        timeout: 超时时间（秒）
+        poll_interval: 轮询间隔（秒）
+        
+    Returns:
+        包含结果的字典
+    """
+    # 步骤1: 提交请求
+    submit_result = _submit_request(endpoint, data)
+    if not submit_result.get("success"):
+        return submit_result
+    
+    request_id = submit_result.get("request_id", "")
+    if not request_id:
+        return {"success": False, "error": "未获取到请求ID"}
+    
+    # 步骤2: 等待完成
+    start_time = time.time()
+    status_url = f"{FAL_QUEUE_API_URL}/{BYTEDANCE_REQUESTS_BASE}/{request_id}/status"
+    result_url = f"{FAL_QUEUE_API_URL}/{BYTEDANCE_REQUESTS_BASE}/{request_id}"
+    
+    while time.time() - start_time < timeout:
+        try:
+            # 获取状态
+            response = requests.get(status_url, headers=_get_headers(), timeout=30)
+            response.raise_for_status()
+            status_data = response.json()
+            
+            status = status_data.get("status", "")
+            
+            if status == "COMPLETED":
+                # 获取结果
+                result_response = requests.get(result_url, headers=_get_headers(), timeout=60)
+                result_response.raise_for_status()
+                result_data = result_response.json()
+                
+                # 提取视频URL
+                video = result_data.get("video", {})
+                if not video:
+                    output = result_data.get("output", {})
+                    video = output.get("video", {})
+                
+                video_url = video.get("url", "") if isinstance(video, dict) else str(video)
+                
+                return {
+                    "success": True,
+                    "status": "completed",
+                    "request_id": request_id,
+                    "video_url": video_url,
+                    "video": video,
+                    "elapsed_time": round(time.time() - start_time, 1),
+                }
+                
+            elif status == "FAILED":
+                logs = status_data.get("logs", [])
+                error_msg = "视频生成失败"
+                if logs:
+                    last_log = logs[-1] if isinstance(logs[-1], str) else logs[-1].get("message", "")
+                    error_msg += f": {last_log}"
+                return {
+                    "success": False,
+                    "status": "failed",
+                    "request_id": request_id,
+                    "error": error_msg,
+                }
+            
+            # 继续等待
+            time.sleep(poll_interval)
+            
+        except Exception as e:
+            return {"success": False, "request_id": request_id, "error": str(e)}
+    
+    return {
+        "success": False,
+        "status": "timeout",
+        "request_id": request_id,
+        "error": f"任务超时 ({timeout}秒)",
+    }
+
+
+# ============================================================================
+# 同步工具 (Sync Tools) - 提交并等待结果
+# ============================================================================
+
+@tool
+def seedance_text_to_video_sync(
+    prompt: str,
+    aspect_ratio: str = "16:9",
+    resolution: str = "720p",
+    duration: str = "5",
+    generate_audio: bool = True,
+    enable_safety_checker: bool = True,
+    timeout: int = 600,
+) -> str:
+    """
+    [同步] Seedance 1.5 Pro 文生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.5 Pro 模型，一步完成视频生成。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        prompt: 视频描述提示词，建议使用详细的英文描述
+        aspect_ratio: 宽高比 - "16:9"(横屏), "9:16"(竖屏), "1:1"(正方形)
+        resolution: 分辨率 - "480p", "720p", "1080p"
+        duration: 视频时长 - "5"(5秒), "10"(10秒)
+        generate_audio: 是否生成音频
+        enable_safety_checker: 是否启用安全检查
+        timeout: 超时时间（秒），默认600秒（10分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_text_to_video_sync("A cute dog running in the park")
+    """
+    data = {
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+        "duration": duration,
+        "generate_audio": generate_audio,
+        "enable_safety_checker": enable_safety_checker,
+    }
+    
+    result = _submit_and_wait(SEEDANCE_T2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_image_to_video_sync(
+    image_url: str,
+    prompt: str,
+    aspect_ratio: str = "16:9",
+    resolution: str = "720p",
+    duration: str = "5",
+    generate_audio: bool = True,
+    enable_safety_checker: bool = True,
+    timeout: int = 600,
+) -> str:
+    """
+    [同步] Seedance 1.5 Pro 图生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.5 Pro 模型，让静态图片"动起来"。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        image_url: 输入图片的 URL（可以是公开 URL 或 base64 数据 URI）
+        prompt: 视频描述提示词，描述希望图片如何运动
+        aspect_ratio: 宽高比 - "16:9"(横屏), "9:16"(竖屏), "1:1"(正方形)
+        resolution: 分辨率 - "480p", "720p", "1080p"
+        duration: 视频时长 - "5"(5秒), "10"(10秒)
+        generate_audio: 是否生成音频
+        enable_safety_checker: 是否启用安全检查
+        timeout: 超时时间（秒），默认600秒（10分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_image_to_video_sync("https://example.com/image.jpg", "The person starts walking")
+    """
+    data = {
+        "image_url": image_url,
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+        "duration": duration,
+        "generate_audio": generate_audio,
+        "enable_safety_checker": enable_safety_checker,
+    }
+    
+    result = _submit_and_wait(SEEDANCE_I2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_fast_text_to_video_sync(
+    prompt: str,
+    aspect_ratio: str = "16:9",
+    resolution: str = "720p",
+    duration: str = "5",
+    timeout: int = 300,
+) -> str:
+    """
+    [同步] Seedance 1.0 Pro Fast 快速文生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.0 Pro Fast 模型，生成速度更快。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        prompt: 视频描述提示词，建议使用详细的英文描述
+        aspect_ratio: 宽高比 - "16:9"(横屏), "9:16"(竖屏), "1:1"(正方形)
+        resolution: 分辨率 - "480p", "720p", "1080p"
+        duration: 视频时长 - "5"(5秒), "10"(10秒)
+        timeout: 超时时间（秒），默认300秒（5分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_fast_text_to_video_sync("A beautiful sunset over the ocean")
+    """
+    data = {
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+        "duration": duration,
+    }
+    
+    result = _submit_and_wait(SEEDANCE_FAST_T2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_fast_image_to_video_sync(
+    image_url: str,
+    prompt: str,
+    preserve_aspect_ratio: bool = True,
+    timeout: int = 300,
+) -> str:
+    """
+    [同步] Seedance 1.0 Pro Fast 快速图生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.0 Pro Fast 模型，生成速度更快。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        image_url: 输入图片的 URL（可以是公开 URL 或 base64 数据 URI）
+        prompt: 视频描述提示词，描述希望图片如何运动
+        preserve_aspect_ratio: 是否保留输入图像的原始宽高比
+        timeout: 超时时间（秒），默认300秒（5分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_fast_image_to_video_sync("https://example.com/photo.jpg", "Gentle wind blowing")
+    """
+    data = {
+        "image_url": image_url,
+        "prompt": prompt,
+    }
+    
+    if preserve_aspect_ratio:
+        data["preserve_aspect_ratio"] = True
+    
+    result = _submit_and_wait(SEEDANCE_FAST_I2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_lite_text_to_video_sync(
+    prompt: str,
+    aspect_ratio: str = "16:9",
+    resolution: str = "720p",
+    duration: str = "5",
+    timeout: int = 300,
+) -> str:
+    """
+    [同步] Seedance 1.0 Lite 文生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.0 Lite 模型，快速高效。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        prompt: 视频描述提示词，建议使用详细的英文描述
+        aspect_ratio: 宽高比 - "16:9"(横屏), "9:16"(竖屏), "1:1"(正方形)
+        resolution: 分辨率 - "480p", "720p", "1080p"
+        duration: 视频时长 - "5"(5秒), "10"(10秒)
+        timeout: 超时时间（秒），默认300秒（5分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_lite_text_to_video_sync("A little dog is running in the sunshine")
+    """
+    data = {
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+        "duration": duration,
+    }
+    
+    result = _submit_and_wait(SEEDANCE_LITE_T2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_lite_image_to_video_sync(
+    image_url: str,
+    prompt: str,
+    preserve_aspect_ratio: bool = True,
+    timeout: int = 300,
+) -> str:
+    """
+    [同步] Seedance 1.0 Lite 图生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.0 Lite 模型，快速高效。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        image_url: 输入图片的 URL（可以是公开 URL 或 base64 数据 URI）
+        prompt: 视频描述提示词，描述希望图像如何动画
+        preserve_aspect_ratio: 是否保留输入图像的原始宽高比
+        timeout: 超时时间（秒），默认300秒（5分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_lite_image_to_video_sync("https://example.com/dog.png", "The dog starts running")
+    """
+    data = {
+        "image_url": image_url,
+        "prompt": prompt,
+    }
+    
+    if preserve_aspect_ratio:
+        data["preserve_aspect_ratio"] = True
+    
+    result = _submit_and_wait(SEEDANCE_LITE_I2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_v1_pro_text_to_video_sync(
+    prompt: str,
+    aspect_ratio: str = "16:9",
+    resolution: str = "720p",
+    duration: str = "5",
+    timeout: int = 600,
+) -> str:
+    """
+    [同步] Seedance 1.0 Pro 文生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.0 Pro 模型，生成更稳定的视频。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        prompt: 视频描述提示词，建议使用详细的英文描述
+        aspect_ratio: 宽高比 - "16:9"(横屏), "9:16"(竖屏), "1:1"(正方形)
+        resolution: 分辨率 - "480p", "720p", "1080p"
+        duration: 视频时长 - "5"(5秒), "10"(10秒)
+        timeout: 超时时间（秒），默认600秒（10分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_v1_pro_text_to_video_sync("A beautiful sunset over the ocean")
+    """
+    data = {
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+        "duration": duration,
+    }
+    
+    result = _submit_and_wait(SEEDANCE_V1_PRO_T2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_v1_pro_image_to_video_sync(
+    image_url: str,
+    prompt: str,
+    preserve_aspect_ratio: bool = True,
+    timeout: int = 600,
+) -> str:
+    """
+    [同步] Seedance 1.0 Pro 图生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.0 Pro 模型，根据文本描述为图像添加动画效果。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        image_url: 输入图片的 URL（可以是公开 URL 或 base64 数据 URI）
+        prompt: 视频描述提示词，描述希望图片如何运动
+        preserve_aspect_ratio: 是否保留输入图像的原始宽高比
+        timeout: 超时时间（秒），默认600秒（10分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_v1_pro_image_to_video_sync("https://example.com/skier.jpg", "Skier glides over fresh snow")
+    """
+    data = {
+        "image_url": image_url,
+        "prompt": prompt,
+    }
+    
+    if preserve_aspect_ratio:
+        data["preserve_aspect_ratio"] = True
+    
+    result = _submit_and_wait(SEEDANCE_V1_PRO_I2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_lite_reference_to_video_sync(
+    prompt: str,
+    reference_image_urls: list[str],
+    timeout: int = 300,
+) -> str:
+    """
+    [同步] Seedance 1.0 Lite 参考图生视频 - 提交请求并等待视频生成完成
+    
+    使用 ByteDance Seedance 1.0 Lite 模型，提供参考图片和文本描述来生成视频。
+    模型会以图像为参考，根据文本描述生成视频内容。
+    注意：此工具会阻塞等待直到视频生成完成或超时。
+    
+    Args:
+        prompt: 视频描述提示词，描述希望生成的视频内容
+                例如: "The girl catches the puppy and hugs it."
+        reference_image_urls: 参考图片 URL 列表（1-2张图片）
+        timeout: 超时时间（秒），默认300秒（5分钟）
+        
+    Returns:
+        JSON格式结果，包含 video_url 视频地址
+        
+    Example:
+        >>> seedance_lite_reference_to_video_sync(
+        ...     prompt="The girl catches the puppy and hugs it.",
+        ...     reference_image_urls=["https://example.com/girl.jpg", "https://example.com/puppy.jpg"]
+        ... )
+    """
+    data = {
+        "prompt": prompt,
+        "reference_image_urls": reference_image_urls,
+    }
+    
+    result = _submit_and_wait(SEEDANCE_LITE_REF2V_ENDPOINT, data, timeout=timeout)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+# ============================================================================
 # 工具列表
 # ============================================================================
 
 SEEDANCE_VIDEO_TOOLS = [
-    # 1.5 Pro (最高质量)
+    # 1.5 Pro (最高质量) - 异步
     seedance_text_to_video,
     seedance_image_to_video,
-    # 1.0 Pro (标准版)
+    # 1.0 Pro (标准版) - 异步
     seedance_v1_pro_text_to_video,
     seedance_v1_pro_image_to_video,
-    # 1.0 Pro Fast (快速版)
+    # 1.0 Pro Fast (快速版) - 异步
     seedance_fast_text_to_video,
     seedance_fast_image_to_video,
-    # 1.0 Lite (轻量版)
+    # 1.0 Lite (轻量版) - 异步
     seedance_lite_text_to_video,
     seedance_lite_reference_to_video,
     seedance_lite_image_to_video,
@@ -619,27 +1071,57 @@ SEEDANCE_VIDEO_TOOLS = [
     seedance_wait_for_task,
 ]
 
-ALL_TOOLS = SEEDANCE_VIDEO_TOOLS
+# 同步工具列表
+SEEDANCE_SYNC_TOOLS = [
+    # 1.5 Pro - 同步
+    seedance_text_to_video_sync,
+    seedance_image_to_video_sync,
+    # 1.0 Pro - 同步
+    seedance_v1_pro_text_to_video_sync,
+    seedance_v1_pro_image_to_video_sync,
+    # 1.0 Pro Fast - 同步
+    seedance_fast_text_to_video_sync,
+    seedance_fast_image_to_video_sync,
+    # 1.0 Lite - 同步
+    seedance_lite_text_to_video_sync,
+    seedance_lite_reference_to_video_sync,
+    seedance_lite_image_to_video_sync,
+]
+
+ALL_TOOLS = SEEDANCE_VIDEO_TOOLS + SEEDANCE_SYNC_TOOLS
 
 __all__ = [
-    # 1.5 Pro
+    # 1.5 Pro - 异步
     "seedance_text_to_video",
     "seedance_image_to_video",
-    # 1.0 Pro
+    # 1.0 Pro - 异步
     "seedance_v1_pro_text_to_video",
     "seedance_v1_pro_image_to_video",
-    # 1.0 Pro Fast
+    # 1.0 Pro Fast - 异步
     "seedance_fast_text_to_video",
     "seedance_fast_image_to_video",
-    # 1.0 Lite
+    # 1.0 Lite - 异步
     "seedance_lite_text_to_video",
     "seedance_lite_reference_to_video",
     "seedance_lite_image_to_video",
     # 任务管理
     "seedance_query_task",
     "seedance_wait_for_task",
+    # 1.5 Pro - 同步
+    "seedance_text_to_video_sync",
+    "seedance_image_to_video_sync",
+    # 1.0 Pro - 同步
+    "seedance_v1_pro_text_to_video_sync",
+    "seedance_v1_pro_image_to_video_sync",
+    # 1.0 Pro Fast - 同步
+    "seedance_fast_text_to_video_sync",
+    "seedance_fast_image_to_video_sync",
+    # 1.0 Lite - 同步
+    "seedance_lite_text_to_video_sync",
+    "seedance_lite_reference_to_video_sync",
+    "seedance_lite_image_to_video_sync",
     # 工具集合
     "SEEDANCE_VIDEO_TOOLS",
+    "SEEDANCE_SYNC_TOOLS",
     "ALL_TOOLS",
 ]
-
