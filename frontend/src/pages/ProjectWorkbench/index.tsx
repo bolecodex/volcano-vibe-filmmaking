@@ -46,6 +46,7 @@ import ScenesTab from './components/tabs/ScenesTab';
 import StoryboardTab from './components/tabs/StoryboardTab';
 import PropsTab from './components/tabs/PropsTab';
 import ScreenplayTab from './components/tabs/ScreenplayTab';
+import FloatingSourcePanel from '@/components/FloatingSourcePanel';
 
 // ========== 类型定义 ==========
 
@@ -858,23 +859,23 @@ export default function ProjectWorkbenchPage() {
             </div>
           )}
 
-          {/* 查看原文按钮 - 只在非分析模式下显示 */}
-          {!isLiveMode && projectId && (
+          {/* 查看原文按钮 - 始终显示 */}
+          {projectId && (
             <motion.button
               onClick={handleViewSourceContent}
               disabled={isLoadingSource}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              className="ml-auto flex items-center gap-1.5 px-3 py-1.5 
-                       bg-gradient-to-r from-slate-600 to-slate-700 
-                       hover:from-slate-500 hover:to-slate-600
+              className={`ml-auto flex items-center gap-1.5 px-3 py-1.5 
+                       ${showSourceContent 
+                         ? 'bg-violet-500/20 border border-violet-500/30 text-violet-300' 
+                         : 'bg-white/[0.04] border border-white/[0.06] text-white/70 hover:bg-white/[0.08] hover:text-white'}
                        disabled:opacity-50 disabled:cursor-not-allowed
-                       text-white text-xs font-medium rounded-lg 
-                       shadow-lg shadow-slate-500/20 hover:shadow-slate-500/30
-                       transition-all cursor-pointer window-no-drag"
+                       text-xs font-medium rounded-lg 
+                       transition-all cursor-pointer window-no-drag`}
             >
               {isLoadingSource ? <Loader2 size={12} className="animate-spin" /> : <FileText size={12} />}
-              <span>{isLoadingSource ? '加载中...' : '查看原文'}</span>
+              <span>{isLoadingSource ? '加载中...' : showSourceContent ? '原文已打开' : '查看原文'}</span>
             </motion.button>
           )}
         </div>
@@ -1103,82 +1104,14 @@ export default function ProjectWorkbenchPage() {
         )}
       </AnimatePresence>
 
-      {/* 原文查看弹窗 */}
-      <AnimatePresence>
-        {showSourceContent && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-            onClick={() => setShowSourceContent(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-[90vw] max-w-4xl h-[80vh] bg-gradient-to-b from-slate-900 to-slate-950 
-                       rounded-2xl shadow-2xl border border-white/10 flex flex-col overflow-hidden"
-            >
-              {/* 弹窗头部 */}
-              <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-slate-700/50">
-                    <FileText size={18} className="text-slate-300" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-white">原文内容</h3>
-                    <p className="text-xs text-white/50">{storyTitle || '小说原文'}</p>
-                  </div>
-                </div>
-                <motion.button
-                  onClick={() => setShowSourceContent(false)}
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  className="p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  <X size={20} className="text-white/60" />
-                </motion.button>
-              </div>
-
-              {/* 弹窗内容 */}
-              <div className="flex-1 overflow-y-auto p-6">
-                {sourceContent ? (
-                  <div className="prose prose-invert prose-sm max-w-none">
-                    <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-white/80 bg-transparent p-0 m-0">
-                      {sourceContent}
-                    </pre>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-white/40">
-                    <FileText size={48} className="mb-4 opacity-50" />
-                    <p>暂无原文内容</p>
-                    <p className="text-xs mt-1">该项目可能是空白项目或未上传小说内容</p>
-                  </div>
-                )}
-              </div>
-
-              {/* 弹窗底部 */}
-              <div className="px-6 py-3 border-t border-white/10 flex justify-between items-center">
-                <span className="text-xs text-white/40">
-                  {sourceContent ? `共 ${sourceContent.length.toLocaleString()} 字` : ''}
-                </span>
-                <motion.button
-                  onClick={() => setShowSourceContent(false)}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 
-                           text-white text-sm font-medium transition-colors cursor-pointer"
-                >
-                  关闭
-                </motion.button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* 原文浮动面板 - 可拖拽，不阻挡工作区 */}
+      <FloatingSourcePanel
+        isOpen={showSourceContent}
+        onClose={() => setShowSourceContent(false)}
+        title={storyTitle || '小说原文'}
+        content={sourceContent}
+        isLoading={isLoadingSource}
+      />
     </div>
   );
 }
