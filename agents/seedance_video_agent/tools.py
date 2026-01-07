@@ -6,6 +6,11 @@ Seedance Video Agent 工具集
 """
 
 import os
+
+# 禁用 LangSmith 追踪（避免速率限制错误）
+os.environ.setdefault("LANGCHAIN_TRACING_V2", "false")
+os.environ.setdefault("LANGSMITH_TRACING", "false")
+
 import json
 import time
 import requests
@@ -35,18 +40,27 @@ except ImportError:
 
 FAL_QUEUE_API_URL = "https://queue.fal.run"
 FAL_API_KEY = (
-    os.environ.get("TEST_FAL_KEY", "")
+    os.environ.get("TEST_API_KEY", "")
     or os.environ.get("FAL_KEY", "") 
     or os.environ.get("FAL_API_KEY", "")
 )
 
-# 模型端点 - Seedance 1.5 Pro
+# 模型端点 - Seedance 1.5 Pro (最高质量)
 SEEDANCE_T2V_ENDPOINT = "fal-ai/bytedance/seedance/v1.5/pro/text-to-video"
 SEEDANCE_I2V_ENDPOINT = "fal-ai/bytedance/seedance/v1.5/pro/image-to-video"
 
-# 模型端点 - Seedance 1.0 Pro Fast
+# 模型端点 - Seedance 1.0 Pro (标准质量，根据 fal.ai 文档)
+SEEDANCE_V1_PRO_T2V_ENDPOINT = "fal-ai/bytedance/seedance/v1/pro/text-to-video"
+SEEDANCE_V1_PRO_I2V_ENDPOINT = "fal-ai/bytedance/seedance/v1/pro/image-to-video"
+
+# 模型端点 - Seedance 1.0 Pro Fast (快速版)
 SEEDANCE_FAST_T2V_ENDPOINT = "fal-ai/bytedance/seedance/v1/pro/fast/text-to-video"
 SEEDANCE_FAST_I2V_ENDPOINT = "fal-ai/bytedance/seedance/v1/pro/fast/image-to-video"
+
+# 模型端点 - Seedance 1.0 Lite (轻量版)
+SEEDANCE_LITE_T2V_ENDPOINT = "fal-ai/bytedance/seedance/v1/lite/text-to-video"
+SEEDANCE_LITE_REF2V_ENDPOINT = "fal-ai/bytedance/seedance/v1/lite/reference-to-video"
+SEEDANCE_LITE_I2V_ENDPOINT = "fal-ai/bytedance/seedance/v1/lite/image-to-video"
 
 # ByteDance 请求 URL 前缀 (用于状态查询和结果获取)
 BYTEDANCE_REQUESTS_BASE = "fal-ai/bytedance/requests"
@@ -262,6 +276,200 @@ def seedance_fast_image_to_video(
 
 
 @tool
+def seedance_v1_pro_image_to_video(
+    image_url: str,
+    prompt: str,
+    preserve_aspect_ratio: bool = True,
+) -> str:
+    """
+    Seedance 1.0 Pro 图生视频 - 根据图片和文本提示生成视频
+    
+    使用 ByteDance Seedance 1.0 Pro 模型，根据文档中描述的端点。
+    根据文本描述为图像添加动画效果，支持保留原始宽高比。
+    
+    Args:
+        image_url: 输入图片的 URL（可以是公开 URL 或 base64 数据 URI）
+        prompt: 视频描述提示词，描述希望图片如何运动。
+                例如: "A skier glides over fresh snow, joyously smiling while kicking up large clouds of snow as he turns."
+        preserve_aspect_ratio: 是否保留输入图像的原始宽高比，默认为 True
+        
+    Returns:
+        JSON格式结果，包含 request_id 用于后续查询
+        
+    Example:
+        >>> seedance_v1_pro_image_to_video(
+        ...     "https://storage.googleapis.com/falserverless/example_inputs/seedance_pro_i2v_img.jpg",
+        ...     "A skier glides over fresh snow, accelerating gradually down the slope"
+        ... )
+    """
+    data = {
+        "image_url": image_url,
+        "prompt": prompt,
+    }
+    
+    if preserve_aspect_ratio:
+        data["preserve_aspect_ratio"] = True
+    
+    result = _submit_request(SEEDANCE_V1_PRO_I2V_ENDPOINT, data)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_v1_pro_text_to_video(
+    prompt: str,
+    aspect_ratio: str = "16:9",
+    resolution: str = "720p",
+    duration: str = "5",
+) -> str:
+    """
+    Seedance 1.0 Pro 文生视频 - 根据文字描述生成视频
+    
+    使用 ByteDance Seedance 1.0 Pro 模型，生成更稳定的视频。
+    
+    Args:
+        prompt: 视频描述提示词，建议使用详细的英文描述
+        aspect_ratio: 宽高比 - "16:9"(横屏), "9:16"(竖屏), "1:1"(正方形)
+        resolution: 分辨率 - "480p", "720p", "1080p"
+        duration: 视频时长 - "5"(5秒), "10"(10秒)
+        
+    Returns:
+        JSON格式结果，包含 request_id 用于后续查询
+        
+    Example:
+        >>> seedance_v1_pro_text_to_video("A beautiful sunset over the ocean", aspect_ratio="16:9")
+    """
+    data = {
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+        "duration": duration,
+    }
+    
+    result = _submit_request(SEEDANCE_V1_PRO_T2V_ENDPOINT, data)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_lite_text_to_video(
+    prompt: str,
+    aspect_ratio: str = "16:9",
+    resolution: str = "720p",
+    duration: str = "5",
+) -> str:
+    """
+    Seedance 1.0 Lite 文生视频 - 快速高效地根据文本提示生成视频
+    
+    使用 ByteDance Seedance 1.0 Lite 模型，根据文本提示生成高质量视频。
+    这是一款快速高效的模型，支持多种宽高比、分辨率和时长。
+    
+    Args:
+        prompt: 视频描述提示词，建议使用详细的英文描述
+                例如: "A little dog is running in the sunshine. The camera follows the dog as it plays in a garden."
+        aspect_ratio: 宽高比 - "16:9"(横屏), "9:16"(竖屏), "1:1"(正方形)
+        resolution: 分辨率 - "480p", "720p", "1080p"
+        duration: 视频时长 - "5"(5秒), "10"(10秒)
+        
+    Returns:
+        JSON格式结果，包含 request_id 用于后续查询
+        
+    Example:
+        >>> seedance_lite_text_to_video(
+        ...     prompt="A little dog is running in the sunshine. The camera follows the dog as it plays in a garden.",
+        ...     aspect_ratio="16:9",
+        ...     resolution="720p",
+        ...     duration="5"
+        ... )
+    """
+    data = {
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "resolution": resolution,
+        "duration": duration,
+    }
+    
+    result = _submit_request(SEEDANCE_LITE_T2V_ENDPOINT, data)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_lite_reference_to_video(
+    prompt: str,
+    reference_image_urls: list[str],
+) -> str:
+    """
+    Seedance 1.0 Lite 参考图生视频 - 根据参考图片和文本提示生成视频
+    
+    使用 ByteDance Seedance 1.0 Lite 模型，提供参考图片和文本描述来生成视频。
+    模型会以图像为参考，根据文本描述生成视频内容。
+    
+    Args:
+        prompt: 视频描述提示词，描述希望生成的视频内容
+                例如: "The girl catches the puppy and hugs it."
+        reference_image_urls: 参考图片 URL 列表（1-2张图片），可以是公开 URL 或 base64 数据 URI
+                             这些图片将作为视频生成的参考
+        
+    Returns:
+        JSON格式结果，包含 request_id 用于后续查询
+        
+    Example:
+        >>> seedance_lite_reference_to_video(
+        ...     prompt="The girl catches the puppy and hugs it.",
+        ...     reference_image_urls=[
+        ...         "https://storage.googleapis.com/falserverless/example_inputs/seedance_reference.jpeg",
+        ...         "https://storage.googleapis.com/falserverless/example_inputs/seedance_reference_2.jpeg"
+        ...     ]
+        ... )
+    """
+    data = {
+        "prompt": prompt,
+        "reference_image_urls": reference_image_urls,
+    }
+    
+    result = _submit_request(SEEDANCE_LITE_REF2V_ENDPOINT, data)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
+def seedance_lite_image_to_video(
+    image_url: str,
+    prompt: str,
+    preserve_aspect_ratio: bool = True,
+) -> str:
+    """
+    Seedance 1.0 Lite 图生视频 - 根据起始图像和文本提示生成视频
+    
+    使用 ByteDance Seedance 1.0 Lite 模型，提供起始图像帧和文本提示生成视频。
+    模型会根据文本描述为图像添加动画效果。
+    
+    Args:
+        image_url: 输入图片的 URL（可以是公开 URL 或 base64 数据 URI）
+                   这张图片将作为视频的起始帧
+        prompt: 视频描述提示词，描述希望图像如何动画
+                例如: "A little dog is running in the sunshine. The camera follows the dog as it plays in a garden."
+        preserve_aspect_ratio: 是否保留输入图像的原始宽高比，默认为 True
+        
+    Returns:
+        JSON格式结果，包含 request_id 用于后续查询
+        
+    Example:
+        >>> seedance_lite_image_to_video(
+        ...     image_url="https://fal.media/files/koala/f_xmiodPjhiKjdBkFmTu1.png",
+        ...     prompt="A little dog is running in the sunshine. The camera follows the dog as it plays in a garden."
+        ... )
+    """
+    data = {
+        "image_url": image_url,
+        "prompt": prompt,
+    }
+    
+    if preserve_aspect_ratio:
+        data["preserve_aspect_ratio"] = True
+    
+    result = _submit_request(SEEDANCE_LITE_I2V_ENDPOINT, data)
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@tool
 def seedance_query_task(request_id: str) -> str:
     """
     Seedance 任务查询 - 查询视频生成任务的进度
@@ -393,10 +601,20 @@ def seedance_wait_for_task(
 # ============================================================================
 
 SEEDANCE_VIDEO_TOOLS = [
+    # 1.5 Pro (最高质量)
     seedance_text_to_video,
     seedance_image_to_video,
+    # 1.0 Pro (标准版)
+    seedance_v1_pro_text_to_video,
+    seedance_v1_pro_image_to_video,
+    # 1.0 Pro Fast (快速版)
     seedance_fast_text_to_video,
     seedance_fast_image_to_video,
+    # 1.0 Lite (轻量版)
+    seedance_lite_text_to_video,
+    seedance_lite_reference_to_video,
+    seedance_lite_image_to_video,
+    # 任务管理
     seedance_query_task,
     seedance_wait_for_task,
 ]
@@ -404,12 +622,24 @@ SEEDANCE_VIDEO_TOOLS = [
 ALL_TOOLS = SEEDANCE_VIDEO_TOOLS
 
 __all__ = [
+    # 1.5 Pro
     "seedance_text_to_video",
     "seedance_image_to_video",
+    # 1.0 Pro
+    "seedance_v1_pro_text_to_video",
+    "seedance_v1_pro_image_to_video",
+    # 1.0 Pro Fast
     "seedance_fast_text_to_video",
     "seedance_fast_image_to_video",
+    # 1.0 Lite
+    "seedance_lite_text_to_video",
+    "seedance_lite_reference_to_video",
+    "seedance_lite_image_to_video",
+    # 任务管理
     "seedance_query_task",
     "seedance_wait_for_task",
+    # 工具集合
     "SEEDANCE_VIDEO_TOOLS",
     "ALL_TOOLS",
 ]
+
