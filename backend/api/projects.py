@@ -99,6 +99,7 @@ class StyleTemplateItem(BaseModel):
     color_palette: Optional[List[str]] = None
     tags: Optional[List[str]] = None
     reference_images: Optional[List[str]] = None
+    preview_image_path: Optional[str] = None  # 预览图路径
     is_builtin: bool = False
     is_public: bool = True
     usage_count: int = 0
@@ -307,6 +308,7 @@ async def get_style_templates(
                 color_palette=template.color_palette,
                 tags=template.tags,
                 reference_images=template.reference_images,
+                preview_image_path=template.preview_image_path,
                 is_builtin=template.is_builtin if template.is_builtin is not None else False,
                 is_public=template.is_public if template.is_public is not None else True,
                 usage_count=template.usage_count or 0,

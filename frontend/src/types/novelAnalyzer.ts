@@ -2059,6 +2059,8 @@ export interface StyleTemplateItem {
   style_prompt?: string;
   negative_prompt?: string;
   preview_image?: string;
+  preview_image_path?: string;  // 预览图路径（后端返回）
+  reference_images?: string[];  // 参考图片列表
   is_builtin: boolean;
   usage_count: number;
 }
