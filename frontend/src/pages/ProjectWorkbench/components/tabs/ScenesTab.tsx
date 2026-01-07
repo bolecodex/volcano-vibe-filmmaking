@@ -14,6 +14,8 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { api } from '@/services/api';
+import { useNotificationContext } from '@/contexts/NotificationContext';
+import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from '@/constants/sseEvents';
 import type { SceneWithImages } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
@@ -96,6 +98,82 @@ export default function ScenesTab({
   const [selectedAngleByScene, setSelectedAngleByScene] = useState<Record<number, number>>({});
   // 正在生成角度图片的 ID 集合
   const [generatingAngleIds, setGeneratingAngleIds] = useState<Set<number>>(new Set());
+  
+  // SSE 通知订阅
+  const { subscribe } = useNotificationContext();
+
+  // ========== SSE 订阅：监听素材生成完成事件 ==========
+  useEffect(() => {
+    // 订阅素材生成完成事件
+    const unsubGenerated = subscribe(SSE_EVENTS.ASSET.GENERATED, (payload) => {
+      const { entity_type, entity_id, image_url, image_path, view_type } = payload as AssetGeneratedPayload & { view_type?: string };
+      
+      // 只处理场景类型的事件
+      if (entity_type === 'scene') {
+        console.log('📸 ScenesTab: 收到场景图片生成完成', entity_id, view_type);
+        
+        // 从生成中集合移除
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+        
+        // 更新场景图片
+        setScenes((prev) =>
+          prev.map((s) =>
+            s.id === entity_id
+              ? {
+                  ...s,
+                  image_path: image_path || (s as any).image_path,
+                  image_url: image_url || (s as any).image_url,
+                  images: image_path || image_url
+                    ? [
+                        {
+                          id: Date.now(),
+                          path: image_path || '',
+                          url: image_url || '',
+                          is_current: true,
+                          created_at: new Date().toISOString(),
+                        },
+                      ]
+                    : s.images,
+                }
+              : s
+          )
+        );
+        
+        // 如果是角度图，也可能需要更新角度状态
+        if (view_type && view_type.startsWith('angle_')) {
+          // 角度图生成完成，从 generatingAngleIds 中移除对应的角度 ID
+          // 这里需要根据 view_type 解析出 angle_id，但目前 payload 中没有直接提供
+          // 可以通过 onRefresh 来刷新数据
+          onRefresh();
+        }
+      }
+    });
+    
+    // 订阅素材生成失败事件
+    const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
+      const { entity_type, entity_id, error } = payload as AssetFailedPayload;
+      
+      if (entity_type === 'scene') {
+        console.warn('❌ ScenesTab: 场景图片生成失败', entity_id, error);
+        
+        // 从状态集合中移除
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+      }
+    });
+    
+    return () => {
+      unsubGenerated();
+      unsubFailed();
+    };
+  }, [subscribe, setScenes, onRefresh]);
 
   // 点击外部关闭下拉菜单
   useEffect(() => {

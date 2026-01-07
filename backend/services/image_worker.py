@@ -45,6 +45,7 @@ from backend.db_tools.queue_tools import (
     recover_stale_tasks,
 )
 from backend.db_tools.asset_tools import set_asset_status
+from backend.services.notification_service import broadcast_sync
 
 
 def get_asset_storage_path(
@@ -446,7 +447,7 @@ class ImageWorker:
                         aspect_ratio=input_params.get("aspect_ratio", "16:9"),
                     )
                 
-                # 广播完成事件
+                # 广播完成事件（内部订阅者）
                 self._broadcast_event({
                     "type": "task_completed",
                     "task_id": task_id,
@@ -455,6 +456,22 @@ class ImageWorker:
                     "result": result,
                     "timestamp": datetime.utcnow().isoformat()
                 })
+                
+                # ⭐ 广播到前端 SSE（通过 notification_service）
+                broadcast_sync(
+                    "asset:generated",
+                    {
+                        "entity_type": entity_type,
+                        "entity_id": entity_id,
+                        "asset_id": asset_id,
+                        "image_url": result.get("urls", [None])[0],
+                        "image_path": result.get("files", [None])[0] if result.get("files") else None,
+                        "view_type": input_params.get("view_type", "main"),
+                        "generation_mode": task.get("task_subtype", "txt2img"),
+                        "is_redraw": input_params.get("is_redraw", False),
+                    },
+                    project_id=project_id
+                )
                 
                 logger.info(f"✅ 任务完成: {task_id[:8]}...")
             else:
@@ -475,7 +492,7 @@ class ImageWorker:
                         "error_message": error_msg
                     })
                 
-                # 广播失败事件
+                # 广播失败事件（内部订阅者）
                 self._broadcast_event({
                     "type": "task_failed",
                     "task_id": task_id,
@@ -484,6 +501,18 @@ class ImageWorker:
                     "error": error_msg,
                     "timestamp": datetime.utcnow().isoformat()
                 })
+                
+                # ⭐ 广播到前端 SSE（通过 notification_service）
+                broadcast_sync(
+                    "asset:failed",
+                    {
+                        "entity_type": task.get("entity_type"),
+                        "entity_id": task.get("entity_id"),
+                        "asset_id": input_params.get("asset_id"),
+                        "error": error_msg,
+                    },
+                    project_id=task.get("project_id")
+                )
                 
                 logger.error(f"❌ 任务失败: {task_id[:8]}... - {error_msg}")
         
@@ -506,6 +535,20 @@ class ImageWorker:
                 "error": error_msg,
                 "timestamp": datetime.utcnow().isoformat()
             })
+            
+            # ⭐ 广播到前端 SSE（通过 notification_service）
+            try:
+                broadcast_sync(
+                    "asset:failed",
+                    {
+                        "entity_type": task.get("entity_type"),
+                        "entity_id": task.get("entity_id"),
+                        "error": error_msg,
+                    },
+                    project_id=task.get("project_id")
+                )
+            except Exception:
+                pass  # 忽略广播失败
         
         finally:
             # 移除活跃任务

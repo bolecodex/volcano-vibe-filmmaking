@@ -3,7 +3,7 @@
  * 
  * 展示角色列表，支持生成图片、编辑角色信息、查看历史版本等功能
  */
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
@@ -12,6 +12,8 @@ import {
   User,
 } from 'lucide-react';
 import { api } from '@/services/api';
+import { useNotificationContext } from '@/contexts/NotificationContext';
+import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from '@/constants/sseEvents';
 import type { CharacterWithImages } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
@@ -95,6 +97,9 @@ export default function CharactersTab({
   
   // 正在重绘中的角色 ID 集合
   const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
+  
+  // SSE 通知订阅
+  const { subscribe } = useNotificationContext();
 
   // 处理添加角色成功
   const handleAddCharacterSuccess = useCallback((characterId: number, isRedrawing: boolean) => {
@@ -106,48 +111,71 @@ export default function CharactersTab({
     onRefresh();
   }, [onRefresh]);
 
-  // 轮询检查重绘状态
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
-  
+  // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
-    // 如果有正在重绘的角色，启动轮询
-    if (redrawingIds.size > 0) {
-      pollingRef.current = setInterval(() => {
-        // 检查 characters 中对应角色的图片状态
-        const stillRedrawing = new Set<number>();
+    // 订阅素材生成完成事件
+    const unsubGenerated = subscribe(SSE_EVENTS.ASSET.GENERATED, (payload) => {
+      const { entity_type, entity_id, image_url, image_path } = payload as AssetGeneratedPayload;
+      
+      // 只处理角色类型的事件
+      if (entity_type === 'character') {
+        console.log('📸 CharactersTab: 收到角色图片生成完成', entity_id);
         
-        redrawingIds.forEach((id) => {
-          const char = characters.find((c) => c.id === id);
-          if (char) {
-            const frontImagePath = (char as any).front_image_path;
-            const frontImageUrl = (char as any).front_image_url;
-            const currentImage = char.images?.find((img) => img.is_current);
-            
-            // 检查是否有有效的图片（重绘完成后会更新 file_path）
-            const hasValidImage = frontImagePath?.includes('redraw_') || 
-                                  frontImageUrl || 
-                                  currentImage?.url;
-            
-            if (!hasValidImage) {
-              stillRedrawing.add(id);
-            }
-          }
+        // 从重绘中集合移除
+        setRedrawingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
         });
         
-        // 如果有完成的，刷新数据
-        if (stillRedrawing.size < redrawingIds.size) {
-          setRedrawingIds(stillRedrawing);
-          onRefresh();
-        }
-      }, 3000); // 每 3 秒检查一次
+        // 从生成中集合移除
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+        
+        // 更新角色图片
+        setCharacters((prev) =>
+          prev.map((c) =>
+            c.id === entity_id
+              ? {
+                  ...c,
+                  front_image_path: image_path || (c as any).front_image_path,
+                  front_image_url: image_url || (c as any).front_image_url,
+                }
+              : c
+          )
+        );
+      }
+    });
+    
+    // 订阅素材生成失败事件
+    const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
+      const { entity_type, entity_id, error } = payload as AssetFailedPayload;
       
-      return () => {
-        if (pollingRef.current) {
-          clearInterval(pollingRef.current);
-        }
-      };
-    }
-  }, [redrawingIds, characters, onRefresh]);
+      if (entity_type === 'character') {
+        console.warn('❌ CharactersTab: 角色图片生成失败', entity_id, error);
+        
+        // 从状态集合中移除
+        setRedrawingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+      }
+    });
+    
+    return () => {
+      unsubGenerated();
+      unsubFailed();
+    };
+  }, [subscribe, setCharacters]);
 
   // 过滤角色（兼容两种数据格式）
   const filteredCharacters = characters.filter((char) => {

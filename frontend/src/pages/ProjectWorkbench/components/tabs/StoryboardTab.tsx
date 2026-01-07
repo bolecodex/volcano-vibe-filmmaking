@@ -26,6 +26,8 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { api } from '@/services/api';
+import { useNotificationContext } from '@/contexts/NotificationContext';
+import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from '@/constants/sseEvents';
 import type {
   StoryboardSceneDetail,
   StoryboardShotDetail,
@@ -106,6 +108,64 @@ export default function StoryboardTab({
 
   // 简单图片放大弹窗状态
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  
+  // SSE 通知订阅
+  const { subscribe } = useNotificationContext();
+
+  // ========== SSE 订阅：监听素材生成完成事件 ==========
+  useEffect(() => {
+    // 订阅素材生成完成事件
+    const unsubGenerated = subscribe(SSE_EVENTS.ASSET.GENERATED, (payload) => {
+      const { entity_type, entity_id, image_url, image_path } = payload as AssetGeneratedPayload;
+      
+      // 只处理分镜类型的事件
+      if (entity_type === 'shot') {
+        console.log('📸 StoryboardTab: 收到分镜图片生成完成', entity_id);
+        
+        // 从生成中集合移除
+        setGeneratingShotIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+        
+        // 如果正在生成单个镜头且是当前选中的镜头
+        if (selectedShot?.shot.id === entity_id) {
+          setIsGeneratingSingle(false);
+        }
+        
+        // 更新分镜图片 - 遍历所有场景找到对应的镜头
+        // 注意：这里使用 onRefresh 来刷新数据，因为 setScenes 的类型比较复杂
+        onRefresh();
+      }
+    });
+    
+    // 订阅素材生成失败事件
+    const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
+      const { entity_type, entity_id, error } = payload as AssetFailedPayload;
+      
+      if (entity_type === 'shot') {
+        console.warn('❌ StoryboardTab: 分镜图片生成失败', entity_id, error);
+        
+        // 从状态集合中移除
+        setGeneratingShotIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+        
+        // 如果正在生成单个镜头
+        if (selectedShot?.shot.id === entity_id) {
+          setIsGeneratingSingle(false);
+        }
+      }
+    });
+    
+    return () => {
+      unsubGenerated();
+      unsubFailed();
+    };
+  }, [subscribe, selectedShot, onRefresh]);
 
   // 获取所有镜头扁平列表
   const allShots = scenes.flatMap((scene) =>

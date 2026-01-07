@@ -3,7 +3,7 @@
  * 
  * 展示道具列表，支持查看详情、筛选、生成图片、查看历史版本等功能
  */
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
@@ -11,6 +11,8 @@ import {
   Plus,
 } from 'lucide-react';
 import { api } from '@/services/api';
+import { useNotificationContext } from '@/contexts/NotificationContext';
+import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from '@/constants/sseEvents';
 import type { ProjectPropItem } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
@@ -92,6 +94,9 @@ export default function PropsTab({
   
   // 正在重绘中的道具 ID 集合
   const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
+  
+  // SSE 通知订阅
+  const { subscribe } = useNotificationContext();
 
   // 处理添加道具成功
   const handleAddPropSuccess = useCallback((propId: number, isRedrawing: boolean) => {
@@ -104,47 +109,71 @@ export default function PropsTab({
     onRefresh();
   }, [onRefresh]);
 
-  // 轮询检查重绘状态
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
-  
+  // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
-    // 如果有正在重绘的道具，启动轮询
-    if (redrawingIds.size > 0 && analysisId) {
-      pollingRef.current = setInterval(async () => {
-        try {
-          // 直接调用 API 获取最新数据
-          const response = await api.getProjectProps(analysisId, { limit: 100 });
-          if (response.success && response.data) {
-            const stillRedrawing = new Set<number>();
-            
-            redrawingIds.forEach((id) => {
-              const prop = response.data?.find((p) => p.id === id);
-              if (prop) {
-                const hasValidImage = prop.image_path?.includes('redraw_') || prop.image_url;
-                if (!hasValidImage) {
-                  stillRedrawing.add(id);
-                }
-              }
-            });
-            
-            // 如果有完成的，刷新数据
-            if (stillRedrawing.size < redrawingIds.size) {
-              setRedrawingIds(stillRedrawing);
-              setProps(response.data);
-            }
-          }
-        } catch (err) {
-          console.error('轮询检查重绘状态失败:', err);
-        }
-      }, 3000); // 每 3 秒检查一次
+    // 订阅素材生成完成事件
+    const unsubGenerated = subscribe(SSE_EVENTS.ASSET.GENERATED, (payload) => {
+      const { entity_type, entity_id, image_url, image_path } = payload as AssetGeneratedPayload;
       
-      return () => {
-        if (pollingRef.current) {
-          clearInterval(pollingRef.current);
-        }
-      };
-    }
-  }, [redrawingIds.size, analysisId]);
+      // 只处理道具类型的事件
+      if (entity_type === 'prop') {
+        console.log('📸 PropsTab: 收到道具图片生成完成', entity_id);
+        
+        // 从重绘中集合移除
+        setRedrawingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+        
+        // 从生成中集合移除
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+        
+        // 更新道具图片
+        setProps((prev) =>
+          prev.map((p) =>
+            p.id === entity_id
+              ? {
+                  ...p,
+                  image_path: image_path || p.image_path,
+                  image_url: image_url || p.image_url,
+                }
+              : p
+          )
+        );
+      }
+    });
+    
+    // 订阅素材生成失败事件
+    const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
+      const { entity_type, entity_id, error } = payload as AssetFailedPayload;
+      
+      if (entity_type === 'prop') {
+        console.warn('❌ PropsTab: 道具图片生成失败', entity_id, error);
+        
+        // 从状态集合中移除
+        setRedrawingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(entity_id);
+          return next;
+        });
+      }
+    });
+    
+    return () => {
+      unsubGenerated();
+      unsubFailed();
+    };
+  }, [subscribe]);
 
   // 处理生成单个道具图片
   const handleGenerateImage = useCallback(async (propId: number) => {

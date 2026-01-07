@@ -31,6 +31,8 @@ import {
   FileText,
 } from 'lucide-react';
 import { api } from '@/services/api';
+import { useNotificationContext } from '@/contexts/NotificationContext';
+import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from '@/constants/sseEvents';
 import type {
   NovelAnalysisResult,
   CharacterWithImages,
@@ -174,6 +176,22 @@ export default function ProjectWorkbenchPage() {
   const [storyboardScenes, setStoryboardScenes] = useState<StoryboardSceneDetail[]>([]);
   const [analysisId, setAnalysisId] = useState<string | null>(projectId || null);
   const [screenplayRefreshTrigger, setScreenplayRefreshTrigger] = useState(0);
+  
+  // ========== SSE 全局监听状态 ==========
+  const { subscribe } = useNotificationContext();
+  
+  // 各实体类型的数据脏标记（用于懒加载刷新）
+  const [staleData, setStaleData] = useState<{
+    characters: boolean;
+    props: boolean;
+    scenes: boolean;
+    shots: boolean;
+  }>({
+    characters: false,
+    props: false,
+    scenes: false,
+    shots: false,
+  });
 
   // ========== 日志状态 ==========
   const [logs, setLogs] = useState<LogItem[]>([]);
@@ -739,6 +757,123 @@ export default function ProjectWorkbenchPage() {
       await loadEntities(analysisId);
     }
   }, [analysisId, loadEntities]);
+
+  // ========== SSE 事件处理 - 素材生成完成 ==========
+  const handleAssetGenerated = useCallback((payload: AssetGeneratedPayload) => {
+    const { entity_type, entity_id, image_url, image_path } = payload;
+    
+    console.log('📸 SSE asset:generated', entity_type, entity_id);
+    
+    // 根据 entity_type 更新对应的状态
+    if (entity_type === 'character') {
+      if (activeTab === 'characters') {
+        // 当前在角色 Tab，直接更新数据
+        setCharacters(prev => prev.map(c => 
+          c.id === entity_id
+            ? {
+                ...c,
+                front_image_path: image_path || (c as any).front_image_path,
+                front_image_url: image_url || (c as any).front_image_url,
+              }
+            : c
+        ));
+      } else {
+        // 不在当前 Tab，标记数据为脏
+        setStaleData(prev => ({ ...prev, characters: true }));
+      }
+    } else if (entity_type === 'prop') {
+      if (activeTab === 'props') {
+        // 当前在道具 Tab，直接更新数据
+        setProps(prev => prev.map(p =>
+          p.id === entity_id
+            ? {
+                ...p,
+                image_path: image_path || p.image_path,
+                image_url: image_url || p.image_url,
+              }
+            : p
+        ));
+      } else {
+        setStaleData(prev => ({ ...prev, props: true }));
+      }
+    } else if (entity_type === 'scene') {
+      if (activeTab === 'scenes') {
+        // 当前在场景 Tab，直接更新
+        setScenes(prev => prev.map(s =>
+          s.id === entity_id
+            ? {
+                ...s,
+                image_path: image_path || (s as any).image_path,
+                image_url: image_url || (s as any).image_url,
+              }
+            : s
+        ));
+      } else {
+        setStaleData(prev => ({ ...prev, scenes: true }));
+      }
+    } else if (entity_type === 'shot') {
+      if (activeTab === 'storyboard') {
+        // 当前在分镜 Tab，更新对应分镜数据
+        setStoryboardScenes(prev => prev.map(scene => ({
+          ...scene,
+          shots: scene.shots.map(shot =>
+            shot.id === entity_id
+              ? {
+                  ...shot,
+                  image_path: image_path || shot.image_path,
+                  image_url: image_url || shot.image_url,
+                  image_status: 'completed',
+                }
+              : shot
+          ),
+        })));
+      } else {
+        setStaleData(prev => ({ ...prev, shots: true }));
+      }
+    }
+  }, [activeTab]);
+
+  // ========== SSE 事件处理 - 素材生成失败 ==========
+  const handleAssetFailed = useCallback((payload: AssetFailedPayload) => {
+    const { entity_type, entity_id, error } = payload;
+    console.warn('❌ SSE asset:failed', entity_type, entity_id, error);
+    // 失败事件可以在 Tab 组件内部处理，这里只做日志记录
+  }, []);
+
+  // ========== SSE 全局监听 ==========
+  useEffect(() => {
+    // 订阅素材生成完成事件
+    const unsubGenerated = subscribe(SSE_EVENTS.ASSET.GENERATED, (payload) => {
+      handleAssetGenerated(payload as AssetGeneratedPayload);
+    });
+
+    // 订阅素材生成失败事件
+    const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
+      handleAssetFailed(payload as AssetFailedPayload);
+    });
+
+    return () => {
+      unsubGenerated();
+      unsubFailed();
+    };
+  }, [subscribe, handleAssetGenerated, handleAssetFailed]);
+
+  // ========== Tab 切换时检查脏数据 ==========
+  useEffect(() => {
+    if (activeTab === 'characters' && staleData.characters) {
+      loadEntities(analysisId!);
+      setStaleData(prev => ({ ...prev, characters: false }));
+    } else if (activeTab === 'props' && staleData.props) {
+      loadEntities(analysisId!);
+      setStaleData(prev => ({ ...prev, props: false }));
+    } else if (activeTab === 'scenes' && staleData.scenes) {
+      loadEntities(analysisId!);
+      setStaleData(prev => ({ ...prev, scenes: false }));
+    } else if (activeTab === 'storyboard' && staleData.shots) {
+      loadEntities(analysisId!);
+      setStaleData(prev => ({ ...prev, shots: false }));
+    }
+  }, [activeTab, staleData, analysisId, loadEntities]);
 
   // ========== 查看原文/剧本面板 ==========
   const handleViewSourceContent = useCallback(async () => {
