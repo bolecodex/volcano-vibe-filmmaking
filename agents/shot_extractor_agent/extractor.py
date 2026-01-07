@@ -315,6 +315,7 @@ class ShotExtractor:
             sound_effects=shot_data.get("sound_effects") if options.generate_audio_hints else None,
             bgm_hint=shot_data.get("bgm_hint") if options.generate_audio_hints else None,
             image_prompt=shot_data.get("image_prompt") if options.generate_prompts else None,
+            video_prompt=shot_data.get("video_prompt") if options.generate_prompts else None,
             appearing_characters=appearing_characters,
             appearing_props=appearing_props,
         )
