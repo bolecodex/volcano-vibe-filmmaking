@@ -297,11 +297,6 @@ export default function ScenesTab({
 
     // 关闭下拉菜单
     setShowBatchMenu(false);
-
-    // 显示提交中弹窗
-    setShowModal(true);
-    setModalStatus('submitting');
-    setModalMessage('正在提交生成任务...');
     setIsBatchGenerating(true);
 
     // 根据模式选择要生成的场景
@@ -333,14 +328,6 @@ export default function ScenesTab({
       });
 
       if (response.success) {
-        setModalStatus('success');
-        setModalMessage(`已提交 ${targetIds.length} 个场景图片生成任务，后台正在处理...`);
-
-        // 关闭弹窗
-        setTimeout(() => {
-          setShowModal(false);
-        }, 1500);
-
         // 使用轮询刷新来检测完成状态（每5秒刷新一次）
         let pollCount = 0;
         const maxPolls = 60; // 最多轮询5分钟
@@ -366,6 +353,7 @@ export default function ScenesTab({
         }, 30000);
 
       } else {
+        setShowModal(true);
         setModalStatus('error');
         setModalMessage('提交失败，请重试');
         setGeneratingIds(new Set());
@@ -373,6 +361,7 @@ export default function ScenesTab({
       }
     } catch (err) {
       console.error('批量生成失败:', err);
+      setShowModal(true);
       setModalStatus('error');
       setModalMessage('提交失败，请重试');
       setGeneratingIds(new Set());

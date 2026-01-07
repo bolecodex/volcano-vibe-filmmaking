@@ -120,10 +120,6 @@ export default function PropsTab({
   const handleBatchGenerate = useCallback(async () => {
     if (!analysisId || isBatchGenerating) return;
 
-    // 显示提交中弹窗
-    setShowModal(true);
-    setModalStatus('submitting');
-    setModalMessage('正在提交生成任务...');
     setIsBatchGenerating(true);
 
     // 标记所有待生成的道具为生成中
@@ -142,20 +138,20 @@ export default function PropsTab({
       });
 
       if (response.success) {
-        setModalStatus('success');
-        setModalMessage(`已提交 ${pendingIds.length} 个道具图片生成任务`);
-        // 刷新数据
+        // 直接刷新数据，不显示弹窗
         setTimeout(() => {
           loadProps();
           onRefresh();
-        }, 1500);
+        }, 500);
       } else {
+        setShowModal(true);
         setModalStatus('error');
         setModalMessage('提交失败，请重试');
         setGeneratingIds(new Set());
       }
     } catch (err) {
       console.error('批量生成失败:', err);
+      setShowModal(true);
       setModalStatus('error');
       setModalMessage('提交失败，请重试');
       setGeneratingIds(new Set());
