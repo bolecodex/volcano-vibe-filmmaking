@@ -5,9 +5,12 @@
 提供公共角色、道具、场景资源的 RESTful API 接口
 """
 import json
+import os
+import uuid
+import httpx
 from typing import Optional, List, Dict, Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel, Field
 
 from backend.db_tools.base_tools import (
@@ -854,3 +857,265 @@ async def get_popular_resources(
     finally:
         session.close()
 
+
+# ============ 风格模板管理 API ============
+
+class CreateStyleTemplateRequest(BaseModel):
+    """创建风格模板请求"""
+    name: str = Field(..., description="风格名称")
+    style_prompt: str = Field(..., description="风格提示词")
+    description: str = Field("", description="风格描述（可选）")
+    category: str = Field("custom", description="分类")
+    preview_image_path: str = Field("", description="预览图路径（可选）")
+
+
+class UpdateStyleTemplateRequest(BaseModel):
+    """更新风格模板请求"""
+    name: Optional[str] = Field(None, description="风格名称")
+    style_prompt: Optional[str] = Field(None, description="风格提示词")
+    description: Optional[str] = Field(None, description="风格描述")
+    preview_image_path: Optional[str] = Field(None, description="预览图路径")
+
+
+class GenerateStylePreviewRequest(BaseModel):
+    """AI生成风格预览图请求"""
+    style_prompt: str = Field(..., description="风格提示词")
+    preview_prompt: str = Field("", description="预览图内容提示词（可选）")
+
+
+@router.post("/styles", summary="创建风格模板")
+async def create_style_template(request: CreateStyleTemplateRequest):
+    """
+    创建新的风格模板
+    
+    用户创建的风格 is_builtin=False，可以删除
+    """
+    session = get_db_session()
+    try:
+        # 检查名称是否重复
+        existing = session.query(StyleTemplate).filter(
+            StyleTemplate.name == request.name
+        ).first()
+        if existing:
+            raise HTTPException(status_code=400, detail="风格名称已存在")
+        
+        # 创建新风格（is_builtin=False）
+        template = StyleTemplate(
+            name=request.name,
+            style_prompt=request.style_prompt,
+            description=request.description or request.style_prompt,
+            category=request.category,
+            preview_image_path=request.preview_image_path,
+            is_builtin=False,
+            is_public=True,
+        )
+        session.add(template)
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": "创建成功",
+            "data": {
+                "id": template.id,
+                "name": template.name,
+                "style_prompt": template.style_prompt,
+                "description": template.description,
+                "preview_image_path": template.preview_image_path,
+                "is_builtin": False,
+            }
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.put("/styles/{style_id}", summary="更新风格模板")
+async def update_style_template(style_id: int, request: UpdateStyleTemplateRequest):
+    """
+    更新风格模板
+    
+    只能更新用户创建的风格（is_builtin=False）
+    """
+    session = get_db_session()
+    try:
+        template = session.query(StyleTemplate).filter(
+            StyleTemplate.id == style_id
+        ).first()
+        
+        if not template:
+            raise HTTPException(status_code=404, detail="风格模板不存在")
+        
+        # 检查是否为内置风格
+        if template.is_builtin:
+            raise HTTPException(status_code=403, detail="内置风格不可修改")
+        
+        # 更新字段
+        if request.name is not None:
+            # 检查名称是否与其他风格重复
+            existing = session.query(StyleTemplate).filter(
+                StyleTemplate.name == request.name,
+                StyleTemplate.id != style_id
+            ).first()
+            if existing:
+                raise HTTPException(status_code=400, detail="风格名称已存在")
+            template.name = request.name
+        
+        if request.style_prompt is not None:
+            template.style_prompt = request.style_prompt
+        
+        if request.description is not None:
+            template.description = request.description
+        
+        if request.preview_image_path is not None:
+            template.preview_image_path = request.preview_image_path
+        
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": "更新成功",
+            "data": {
+                "id": template.id,
+                "name": template.name,
+                "style_prompt": template.style_prompt,
+                "description": template.description,
+                "preview_image_path": template.preview_image_path,
+            }
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.delete("/styles/{style_id}", summary="删除风格模板")
+async def delete_style_template(style_id: int):
+    """
+    删除风格模板
+    
+    只能删除用户创建的风格（is_builtin=False）
+    """
+    session = get_db_session()
+    try:
+        template = session.query(StyleTemplate).filter(
+            StyleTemplate.id == style_id
+        ).first()
+        
+        if not template:
+            raise HTTPException(status_code=404, detail="风格模板不存在")
+        
+        # 检查是否为内置风格
+        if template.is_builtin:
+            raise HTTPException(status_code=403, detail="内置风格不可删除")
+        
+        # 删除预览图文件（如果是本地路径）
+        if template.preview_image_path:
+            local_path = template.preview_image_path.lstrip("/")
+            if os.path.exists(local_path):
+                try:
+                    os.remove(local_path)
+                except Exception:
+                    pass
+        
+        session.delete(template)
+        session.commit()
+        
+        return {"success": True, "message": "删除成功"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.post("/styles/upload-preview", summary="上传风格预览图")
+async def upload_style_preview(file: UploadFile = File(...)):
+    """
+    上传风格预览图
+    
+    支持 JPG、PNG、WebP 格式
+    """
+    # 验证文件类型
+    allowed_types = ["image/jpeg", "image/png", "image/webp"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="只支持 JPG、PNG、WebP 格式")
+    
+    # 生成文件名
+    file_ext = file.filename.split(".")[-1].lower() if file.filename else "jpg"
+    if file_ext not in ["jpg", "jpeg", "png", "webp"]:
+        file_ext = "jpg"
+    filename = f"style_preview_{uuid.uuid4().hex[:12]}.{file_ext}"
+    
+    # 保存路径
+    save_dir = "data/styles"
+    os.makedirs(save_dir, exist_ok=True)
+    save_path = os.path.join(save_dir, filename)
+    
+    try:
+        content = await file.read()
+        with open(save_path, "wb") as f:
+            f.write(content)
+        
+        return {
+            "success": True,
+            "message": "上传成功",
+            "image_path": f"/{save_path}",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"保存文件失败: {str(e)}")
+
+
+@router.post("/styles/generate-preview", summary="AI生成风格预览图")
+async def generate_style_preview(request: GenerateStylePreviewRequest):
+    """
+    使用 AI 根据风格提示词生成预览图
+    
+    在用户的风格提示词后面添加固定后缀，生成带主体和场景的预览图。
+    直接返回远程 URL，与角色/道具等图片处理逻辑一致。
+    """
+    from backend.services.image_worker import generate_image_sync
+    
+    # 组合提示词：用户的风格提示词 + 固定后缀
+    preview_suffix = "生成一个带主体和场景的风格预览图"
+    full_prompt = f"{request.style_prompt}，{preview_suffix}"
+    
+    try:
+        # 使用模块级的同步生成函数（不走队列），比例固定为 1:1
+        # 使用 1K 分辨率以加快加载速度（预览图不需要太高分辨率）
+        result = generate_image_sync(
+            prompt=full_prompt,
+            model="seedream-4.5",
+            size="1K",
+            aspect_ratio="1:1",
+        )
+        
+        # 注意：_generate_image_core 返回的是 urls 数组
+        urls = result.get("urls", [])
+        if result.get("success") and urls:
+            image_url = urls[0]  # 取第一个 URL
+            
+            # 直接返回远程 URL，不下载到本地
+            # 与角色、道具等图片处理逻辑保持一致
+            return {
+                "success": True,
+                "message": "生成成功",
+                "image_url": image_url,
+                "image_path": image_url,  # 直接使用远程 URL
+            }
+        else:
+            error_msg = result.get("error", "生成失败，未返回图片 URL")
+            raise HTTPException(status_code=500, detail=error_msg)
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"生成预览图失败: {str(e)}")

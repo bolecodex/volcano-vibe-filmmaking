@@ -49,6 +49,12 @@ PROJECT_ROOT = FilePath(__file__).parent.parent.parent
 router = APIRouter()
 
 
+# 通用响应模型
+class OperationResponse(BaseModel):
+    success: bool
+    message: str
+
+
 # ============ Pydantic 模型 ============
 
 class CreateProjectRequest(BaseModel):
@@ -1130,6 +1136,37 @@ async def get_project_props(
         session.close()
 
 
+@router.delete("/{project_id}/props/{prop_id}", response_model=OperationResponse, summary="删除道具")
+async def delete_project_prop(
+    project_id: str,
+    prop_id: int = Path(..., description="道具 ID"),
+):
+    """
+    删除项目中的道具
+    
+    - **project_id**: 项目 UUID
+    - **prop_id**: 道具 ID
+    """
+    from backend.db_tools.prop_tools import delete_prop as db_delete_prop
+    
+    # 验证项目存在
+    result = resolve_project_id(project_id)
+    if not result:
+        raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+    
+    # 调用删除工具
+    result = db_delete_prop.invoke({
+        "prop_id": prop_id,
+        "confirm": True,
+    })
+    
+    success = result.startswith("✅")
+    return OperationResponse(
+        success=success,
+        message=result,
+    )
+
+
 # ============ 场景列表 API ============
 
 @router.get("/{project_id}/scenes", response_model=SceneListResponse, summary="获取项目场景列表")
@@ -1253,6 +1290,37 @@ async def get_project_scenes(
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         session.close()
+
+
+@router.delete("/{project_id}/scenes/{scene_id}", response_model=OperationResponse, summary="删除场景")
+async def delete_project_scene(
+    project_id: str,
+    scene_id: int = Path(..., description="场景 ID"),
+):
+    """
+    删除项目中的场景（会同时删除所有分镜）
+    
+    - **project_id**: 项目 UUID
+    - **scene_id**: 场景 ID
+    """
+    from backend.db_tools.scene_tools import delete_scene as db_delete_scene
+    
+    # 验证项目存在
+    result = resolve_project_id(project_id)
+    if not result:
+        raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+    
+    # 调用删除工具
+    result = db_delete_scene.invoke({
+        "scene_id": scene_id,
+        "confirm": True,
+    })
+    
+    success = result.startswith("✅")
+    return OperationResponse(
+        success=success,
+        message=result,
+    )
 
 
 # ============ 分镜列表 API ============

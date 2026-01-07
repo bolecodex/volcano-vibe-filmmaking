@@ -4,10 +4,12 @@
  * 左右布局：左侧当前风格展示，右侧风格库选择
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { motion } from 'framer-motion';
-import { Loader2, Palette } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Loader2, Palette, Plus, Trash2 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { StyleTemplateItem } from '@/types/novelAnalyzer';
+import AddStyleModal from '@/components/AddStyleModal';
+import ConfirmModal from '@/components/ConfirmModal';
 
 // 样式数据类型
 interface StyleData {
@@ -43,6 +45,10 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
   const [currentStyleData, setCurrentStyleData] = useState<any>(null);
   const [applyingId, setApplyingId] = useState<number | null>(null);
+  const [showAddStyle, setShowAddStyle] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [hoveringId, setHoveringId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   // 加载项目风格（获取 template_id）
   const loadProjectStyle = useCallback(async () => {
@@ -102,13 +108,66 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
     }
   };
 
+  // 转换本地路径为可访问的 URL
+  const toAccessibleUrl = (path: string | undefined | null): string | null => {
+    if (!path) return null;
+    // 如果已经是完整 URL，直接返回
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return path;
+    }
+    // 如果是 /data/ 开头的本地路径，转换为静态文件 URL
+    if (path.startsWith('/data/')) {
+      return `/static${path}`;
+    }
+    // 如果是 /output/ 开头的本地路径，转换为静态文件 URL
+    if (path.startsWith('/output/')) {
+      return `/static${path}`;
+    }
+    // 其他情况返回原路径
+    return path;
+  };
+
   // 获取模板预览图
   const getTemplatePreview = (template: StyleTemplateItem) => {
-    return template.preview_image_path || 
+    const rawPath = template.preview_image_path || 
            template.preview_image || 
            (template.reference_images && template.reference_images[0]) || 
            null;
+    return toAccessibleUrl(rawPath);
   };
+
+  // 显示删除确认弹窗
+  const handleDeleteStyle = (styleId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (deletingId) return;
+    setConfirmDeleteId(styleId);
+  };
+
+  // 确认删除风格模板
+  const confirmDelete = async () => {
+    if (!confirmDeleteId || deletingId) return;
+    
+    setDeletingId(confirmDeleteId);
+    setConfirmDeleteId(null);
+    
+    try {
+      const response = await api.deleteStyleTemplate(confirmDeleteId);
+      if (response.success) {
+        // 重新加载风格列表
+        await loadStyleTemplates();
+      }
+    } catch (err: any) {
+      console.error('删除风格失败:', err);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // 添加风格成功回调
+  const handleAddStyleSuccess = useCallback(async () => {
+    // 重新加载风格列表
+    await loadStyleTemplates();
+  }, [loadStyleTemplates]);
 
   // 判断是否有有效的风格数据
   const hasValidStyle = !!(
@@ -169,9 +228,11 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
   const stylePrompt = mergedStyle.style_prompt || 
                       mergedStyle.detailed_prompt || 
                       mergedStyle.detailed_description || '';
-  const previewImage = mergedStyle.template_preview_image || 
-                       mergedStyle.preview_image_path || 
-                       mergedStyle.matched_style_image;
+  const previewImage = toAccessibleUrl(
+    mergedStyle.template_preview_image || 
+    mergedStyle.preview_image_path || 
+    mergedStyle.matched_style_image
+  );
 
   return (
     <div className="h-full overflow-hidden">
@@ -193,11 +254,22 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
             {/* 预览图 */}
             <div className="relative aspect-[4/5] rounded-xl overflow-hidden bg-white/[0.02] mb-5">
               {previewImage ? (
-                <img
-                  src={previewImage}
-                  alt={styleName}
-                  className="w-full h-full object-cover"
-                />
+                <>
+                  {/* 加载占位符 */}
+                  <div className="absolute inset-0 flex items-center justify-center bg-white/[0.02]">
+                    <Loader2 size={24} className="text-white/20 animate-spin" />
+                  </div>
+                  <img
+                    src={previewImage}
+                    alt={styleName}
+                    className="relative w-full h-full object-cover opacity-0 transition-opacity duration-300"
+                    loading="lazy"
+                    onLoad={(e) => {
+                      (e.target as HTMLImageElement).classList.remove('opacity-0');
+                      (e.target as HTMLImageElement).classList.add('opacity-100');
+                    }}
+                  />
+                </>
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
                   <Palette size={40} className="text-white/10" />
@@ -248,22 +320,50 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
               transition={{ delay: 0.1 }}
               className="grid grid-cols-3 xl:grid-cols-4 gap-4 py-1"
             >
+              {/* 添加风格卡片 - 固定在第一位 */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                whileHover={{ scale: 1.03 }}
+                onClick={() => setShowAddStyle(true)}
+                className="relative aspect-square rounded-xl cursor-pointer
+                  ring-1 ring-dashed ring-white/[0.12] hover:ring-violet-500/40
+                  bg-gradient-to-br from-violet-500/[0.04] to-fuchsia-500/[0.02]
+                  hover:from-violet-500/[0.08] hover:to-fuchsia-500/[0.04]
+                  transition-all duration-300 group"
+              >
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-violet-500/10 group-hover:bg-violet-500/20 
+                    flex items-center justify-center transition-colors duration-300">
+                    <Plus size={24} className="text-violet-400/60 group-hover:text-violet-400" />
+                  </div>
+                  <span className="text-xs text-white/40 group-hover:text-white/60 font-medium transition-colors">
+                    添加风格
+                  </span>
+                </div>
+              </motion.div>
+
               {styleTemplates.map((template, index) => {
                 const isSelected = template.id === selectedTemplateId;
                 const isApplying = template.id === applyingId;
+                const isDeleting = template.id === deletingId;
+                const isHovering = template.id === hoveringId;
                 const templatePreview = getTemplatePreview(template);
+                const canDelete = !template.is_builtin;
 
                 return (
                   <motion.div
                     key={template.id}
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: index * 0.02 }}
+                    transition={{ delay: (index + 1) * 0.02 }}
                     whileHover={{ scale: 1.03 }}
-                    onClick={() => !isApplying && !isSelected && handleApplyTemplate(template)}
+                    onClick={() => !isApplying && !isSelected && !isDeleting && handleApplyTemplate(template)}
+                    onMouseEnter={() => setHoveringId(template.id)}
+                    onMouseLeave={() => setHoveringId(null)}
                     className={`
                       relative aspect-square rounded-xl overflow-visible cursor-pointer
-                      transition-all duration-200
+                      transition-all duration-200 group
                     `}
                   >
                     {/* 选中状态的渐变边框 */}
@@ -290,6 +390,13 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                             src={templatePreview}
                             alt={template.name}
                             className="w-full h-full object-cover"
+                            loading="lazy"
+                            onLoad={(e) => {
+                              // 图片加载完成，移除骨架屏样式
+                              (e.target as HTMLImageElement).classList.remove('opacity-0');
+                              (e.target as HTMLImageElement).classList.add('opacity-100');
+                            }}
+                            style={{ transition: 'opacity 0.3s ease' }}
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-white/[0.02] to-white/[0.04]">
@@ -300,6 +407,17 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                         )}
                       </div>
 
+                      {/* 删除按钮 - 非内置风格时常显 */}
+                      {canDelete && !isApplying && !isDeleting && (
+                        <button
+                          onClick={(e) => handleDeleteStyle(template.id, e)}
+                          className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 
+                            hover:bg-red-500/80 transition-colors z-10"
+                        >
+                          <Trash2 size={14} className="text-white/70 hover:text-white" />
+                        </button>
+                      )}
+
                       {/* 底部渐变遮罩 + 名称 */}
                       <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-end p-3">
                         <span className="text-xs font-medium text-white/90 truncate">
@@ -308,7 +426,7 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
                       </div>
 
                       {/* 加载状态 */}
-                      {isApplying && (
+                      {(isApplying || isDeleting) && (
                         <div className="absolute inset-0 bg-black/60 flex items-center justify-center rounded-xl">
                           <Loader2 size={20} className="text-white animate-spin" />
                         </div>
@@ -321,6 +439,24 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
           </div>
         </div>
       </div>
+
+      {/* 添加风格弹窗 */}
+      <AddStyleModal
+        isOpen={showAddStyle}
+        onClose={() => setShowAddStyle(false)}
+        onSuccess={handleAddStyleSuccess}
+      />
+
+      {/* 删除确认弹窗 */}
+      <ConfirmModal
+        isOpen={confirmDeleteId !== null}
+        message="确定要删除该风格吗？此操作无法撤销。"
+        confirmText="删除"
+        cancelText="取消"
+        confirmType="danger"
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

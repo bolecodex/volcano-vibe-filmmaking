@@ -10,6 +10,7 @@ import {
   Users,
   Plus,
   User,
+  Trash2,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -19,6 +20,7 @@ import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/Batch
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 import AddCharacterModal from '@/components/AddCharacterModal';
 import EditCharacterModal from '@/components/EditCharacterModal';
+import ConfirmModal from '@/components/ConfirmModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -51,12 +53,15 @@ const cardVariants = {
   },
 };
 
+// 刷新范围类型
+type RefreshScope = 'characters' | 'props' | 'scenes' | 'storyboard' | 'all';
+
 interface CharactersTabProps {
   analysisId: string | null;
   characters: CharacterWithImages[];
   setCharacters: React.Dispatch<React.SetStateAction<CharacterWithImages[]>>;
   isLoading: boolean;
-  onRefresh: () => void;
+  onRefresh: (scope?: RefreshScope) => void;
   hasStyleAnchor?: boolean;  // 项目是否有风格锚点
   projectStyleName?: string;  // 项目风格名称
 }
@@ -85,6 +90,10 @@ export default function CharactersTab({
 
   // 添加角色弹窗状态
   const [showAddCharacter, setShowAddCharacter] = useState(false);
+
+  // 删除确认状态
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   
   // 编辑角色弹窗状态
   const [showEditCharacter, setShowEditCharacter] = useState(false);
@@ -107,9 +116,28 @@ export default function CharactersTab({
       // 添加到重绘中集合
       setRedrawingIds((prev) => new Set(prev).add(characterId));
     }
-    // 刷新列表
-    onRefresh();
+    // 刷新角色列表
+    onRefresh('characters');
   }, [onRefresh]);
+
+  // 确认删除角色
+  const confirmDeleteCharacter = useCallback(async () => {
+    if (!confirmDeleteId || !analysisId || deletingId) return;
+    
+    setDeletingId(confirmDeleteId);
+    setConfirmDeleteId(null);
+    
+    try {
+      const response = await api.deleteCharacter(analysisId, confirmDeleteId);
+      if (response.success) {
+        onRefresh('characters');
+      }
+    } catch (err: any) {
+      console.error('删除角色失败:', err);
+    } finally {
+      setDeletingId(null);
+    }
+  }, [confirmDeleteId, analysisId, deletingId, onRefresh]);
 
   // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
@@ -270,8 +298,8 @@ export default function CharactersTab({
       });
 
       if (response.success) {
-        // 直接刷新数据，不显示弹窗
-        setTimeout(() => onRefresh(), 500);
+        // 直接刷新角色数据，不显示弹窗
+        setTimeout(() => onRefresh('characters'), 500);
       } else {
         setShowModal(true);
         setModalStatus('error');
@@ -386,6 +414,20 @@ export default function CharactersTab({
               >
                 {/* 更大的卡片，使用 2:3 比例让人物更完整显示 */}
                 <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all shadow-lg">
+                  {/* 右上角删除按钮 - 常显 */}
+                  {deletingId !== character.id && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDeleteId(character.id);
+                      }}
+                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 
+                        hover:bg-red-500/80 transition-colors z-10"
+                    >
+                      <Trash2 size={14} className="text-white/70 hover:text-white" />
+                    </button>
+                  )}
+
                   {/* 图片 - 使用 object-top 确保头部优先显示 */}
                   {imageUrl ? (
                     <img
@@ -566,6 +608,17 @@ export default function CharactersTab({
           onSuccess={onRefresh}
         />
       )}
+
+      {/* 删除确认弹窗 */}
+      <ConfirmModal
+        isOpen={confirmDeleteId !== null}
+        message="确定要删除该角色吗？此操作无法撤销。"
+        confirmText="删除"
+        cancelText="取消"
+        confirmType="danger"
+        onConfirm={confirmDeleteCharacter}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

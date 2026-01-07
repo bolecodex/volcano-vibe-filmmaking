@@ -57,6 +57,9 @@ const getDisplayImageUrl = (imagePath?: string | null, imageUrl?: string | null)
   return imageUrl || null;
 };
 
+// 刷新范围类型
+type RefreshScope = 'characters' | 'props' | 'scenes' | 'storyboard' | 'all';
+
 interface StoryboardTabProps {
   analysisId: string | null;
   scenes: StoryboardSceneDetail[];
@@ -64,12 +67,13 @@ interface StoryboardTabProps {
   characters: CharacterWithImages[];
   projectScenes: SceneWithImages[];
   isLoading: boolean;
-  onRefresh: () => void;
+  onRefresh: (scope?: RefreshScope) => void;
 }
 
 export default function StoryboardTab({
   analysisId,
   scenes,
+  setScenes,
   characters,
   projectScenes,
   isLoading,
@@ -134,9 +138,20 @@ export default function StoryboardTab({
           setIsGeneratingSingle(false);
         }
         
-        // 更新分镜图片 - 遍历所有场景找到对应的镜头
-        // 注意：这里使用 onRefresh 来刷新数据，因为 setScenes 的类型比较复杂
-        onRefresh();
+        // 直接更新本地状态，不调用 onRefresh 避免刷新其他 Tab 数据
+        setScenes((prev) => prev.map(scene => ({
+          ...scene,
+          shots: scene.shots.map(shot =>
+            shot.id === entity_id
+              ? {
+                  ...shot,
+                  image_path: image_path || shot.image_path,
+                  image_url: image_url || shot.image_url,
+                  image_status: 'completed' as const,
+                }
+              : shot
+          ),
+        })));
       }
     });
     
@@ -158,6 +173,16 @@ export default function StoryboardTab({
         if (selectedShot?.shot.id === entity_id) {
           setIsGeneratingSingle(false);
         }
+        
+        // 更新状态为失败
+        setScenes((prev) => prev.map(scene => ({
+          ...scene,
+          shots: scene.shots.map(shot =>
+            shot.id === entity_id
+              ? { ...shot, image_status: 'failed' as const }
+              : shot
+          ),
+        })));
       }
     });
     
@@ -165,7 +190,7 @@ export default function StoryboardTab({
       unsubGenerated();
       unsubFailed();
     };
-  }, [subscribe, selectedShot, onRefresh]);
+  }, [subscribe, selectedShot, setScenes]);
 
   // 获取所有镜头扁平列表
   const allShots = scenes.flatMap((scene) =>
@@ -297,8 +322,8 @@ export default function StoryboardTab({
       if (response.success) {
         setModalStatus('success');
         setModalMessage(`已提交 ${pendingIds.length} 个分镜图片生成任务`);
-        // 刷新数据
-        setTimeout(() => onRefresh(), 1500);
+        // 刷新分镜数据（只刷新 storyboard，不影响其他 Tab）
+        setTimeout(() => onRefresh('storyboard'), 1500);
       } else {
         setModalStatus('error');
         setModalMessage('提交失败，请重试');
@@ -367,7 +392,7 @@ export default function StoryboardTab({
       });
       if (response.success) {
         loadShotHistory();
-        onRefresh();
+        onRefresh('storyboard');
       }
     } catch (err) {
       console.error('生成失败:', err);

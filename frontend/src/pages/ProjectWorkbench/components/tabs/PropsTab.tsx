@@ -9,6 +9,7 @@ import {
   Loader2,
   Package,
   Plus,
+  Trash2,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -18,6 +19,7 @@ import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/Batch
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 import AddPropModal from '@/components/AddPropModal';
 import EditPropModal from '@/components/EditPropModal';
+import ConfirmModal from '@/components/ConfirmModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -51,10 +53,13 @@ const cardVariants = {
 };
 
 
+// 刷新范围类型
+type RefreshScope = 'characters' | 'props' | 'scenes' | 'storyboard' | 'all';
+
 interface PropsTabProps {
   analysisId: string | null;
   isLoading: boolean;
-  onRefresh: () => void;
+  onRefresh: (scope?: RefreshScope) => void;
   hasStyleAnchor?: boolean;
   projectStyleName?: string;
 }
@@ -91,6 +96,10 @@ export default function PropsTab({
     prompt: string;
     imageUrl: string | null;
   } | null>(null);
+
+  // 删除确认状态
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   
   // 正在重绘中的道具 ID 集合
   const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
@@ -98,16 +107,56 @@ export default function PropsTab({
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
 
+  // 加载道具数据（需要在其他 callback 前定义）
+  const loadProps = useCallback(async () => {
+    if (!analysisId) return;
+    
+    setIsLoading(true);
+    try {
+      const response = await api.getProjectProps(analysisId, {
+        limit: 100,
+      });
+      
+      if (response.success) {
+        setProps(response.data || []);
+      }
+    } catch (err) {
+      console.error('加载道具数据失败:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [analysisId]);
+
   // 处理添加道具成功
   const handleAddPropSuccess = useCallback((propId: number, isRedrawing: boolean) => {
     if (isRedrawing) {
       // 添加到重绘中集合
       setRedrawingIds((prev) => new Set(prev).add(propId));
     }
-    // 刷新列表
+    // 刷新道具列表
     loadProps();
-    onRefresh();
-  }, [onRefresh]);
+    onRefresh('props');
+  }, [onRefresh, loadProps]);
+
+  // 确认删除道具
+  const confirmDeleteProp = useCallback(async () => {
+    if (!confirmDeleteId || !analysisId || deletingId) return;
+    
+    setDeletingId(confirmDeleteId);
+    setConfirmDeleteId(null);
+    
+    try {
+      const response = await api.deleteProjectProp(analysisId, confirmDeleteId);
+      if (response.success) {
+        loadProps();
+        onRefresh('props');
+      }
+    } catch (err: any) {
+      console.error('删除道具失败:', err);
+    } finally {
+      setDeletingId(null);
+    }
+  }, [confirmDeleteId, analysisId, deletingId, loadProps, onRefresh]);
 
   // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
@@ -242,7 +291,7 @@ export default function PropsTab({
         // 直接刷新数据，不显示弹窗
         setTimeout(() => {
           loadProps();
-          onRefresh();
+          onRefresh('props');
         }, 500);
       } else {
         setShowModal(true);
@@ -259,27 +308,7 @@ export default function PropsTab({
     } finally {
       setIsBatchGenerating(false);
     }
-  }, [analysisId, isBatchGenerating, props, onRefresh]);
-
-  // 加载道具数据
-  const loadProps = useCallback(async () => {
-    if (!analysisId) return;
-    
-    setIsLoading(true);
-    try {
-      const response = await api.getProjectProps(analysisId, {
-        limit: 100,
-      });
-      
-      if (response.success) {
-        setProps(response.data || []);
-      }
-    } catch (err) {
-      console.error('加载道具数据失败:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [analysisId]);
+  }, [analysisId, isBatchGenerating, props, onRefresh, loadProps]);
 
   // 初始加载
   useEffect(() => {
@@ -380,6 +409,20 @@ export default function PropsTab({
                 className="group cursor-pointer"
               >
                 <div className="relative aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all">
+                  {/* 右上角删除按钮 - 常显 */}
+                  {deletingId !== prop.id && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDeleteId(prop.id);
+                      }}
+                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 
+                        hover:bg-red-500/80 transition-colors z-10"
+                    >
+                      <Trash2 size={14} className="text-white/70 hover:text-white" />
+                    </button>
+                  )}
+
                   {/* 图片 */}
                   {imageUrl ? (
                     <img
@@ -560,10 +603,21 @@ export default function PropsTab({
           imageUrl={editingProp.imageUrl}
           onSuccess={() => {
             loadProps();
-            onRefresh();
+            onRefresh('props');
           }}
         />
       )}
+
+      {/* 删除确认弹窗 */}
+      <ConfirmModal
+        isOpen={confirmDeleteId !== null}
+        message="确定要删除该道具吗？此操作无法撤销。"
+        confirmText="删除"
+        cancelText="取消"
+        confirmType="danger"
+        onConfirm={confirmDeleteProp}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }

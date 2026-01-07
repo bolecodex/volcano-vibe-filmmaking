@@ -131,6 +131,12 @@ if output_path.exists():
     app.mount("/static/output", StaticFiles(directory=str(output_path)), name="output_files")
     print(f"   静态文件目录: {output_path}")
 
+# 静态文件服务 - 挂载 data 目录用于提供风格预览图等
+data_path = Path(__file__).parent.parent / "data"
+if data_path.exists():
+    app.mount("/static/data", StaticFiles(directory=str(data_path)), name="data_files")
+    print(f"   数据文件目录: {data_path}")
+
 # 健康检查
 @app.get("/api/health", response_model=HealthResponse, tags=["系统"])
 async def health_check():

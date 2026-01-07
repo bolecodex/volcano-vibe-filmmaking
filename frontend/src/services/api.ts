@@ -311,6 +311,26 @@ class ApiService {
   }
 
   /**
+   * 删除项目道具
+   * @param projectId 项目 UUID
+   * @param propId 道具 ID
+   */
+  async deleteProjectProp(projectId: string, propId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/projects/${projectId}/props/${propId}`);
+    return data;
+  }
+
+  /**
+   * 删除项目场景
+   * @param projectId 项目 UUID
+   * @param sceneId 场景 ID
+   */
+  async deleteProjectScene(projectId: string, sceneId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/projects/${projectId}/scenes/${sceneId}`);
+    return data;
+  }
+
+  /**
    * 获取项目分镜板（所有场景及其分镜）
    * @param projectId 项目 UUID
    */
@@ -447,6 +467,67 @@ class ApiService {
     const { data } = await this.client.post<ProjectStyleResponse>(
       `/projects/${projectId}/style/apply-template/${templateId}`
     );
+    return data;
+  }
+
+  /**
+   * 创建风格模板
+   */
+  async createStyleTemplate(data: {
+    name: string;
+    style_prompt: string;
+    description?: string;
+    preview_image_path?: string;
+  }): Promise<{ success: boolean; message?: string; data?: { id: number } }> {
+    const { data: res } = await this.client.post('/public-library/styles', data);
+    return res;
+  }
+
+  /**
+   * 更新风格模板
+   */
+  async updateStyleTemplate(
+    styleId: number,
+    data: {
+      name?: string;
+      style_prompt?: string;
+      description?: string;
+      preview_image_path?: string;
+    }
+  ): Promise<{ success: boolean; message?: string }> {
+    const { data: res } = await this.client.put(`/public-library/styles/${styleId}`, data);
+    return res;
+  }
+
+  /**
+   * 删除风格模板
+   */
+  async deleteStyleTemplate(styleId: number): Promise<{ success: boolean; message?: string }> {
+    const { data } = await this.client.delete(`/public-library/styles/${styleId}`);
+    return data;
+  }
+
+  /**
+   * 上传风格预览图
+   */
+  async uploadStylePreview(file: File): Promise<{ success: boolean; message?: string; image_path?: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const { data } = await this.client.post('/public-library/styles/upload-preview', formData);
+    return data;
+  }
+
+  /**
+   * AI 生成风格预览图
+   */
+  async generateStylePreview(
+    stylePrompt: string,
+    previewPrompt?: string
+  ): Promise<{ success: boolean; message?: string; image_url?: string; image_path?: string }> {
+    const { data } = await this.client.post('/public-library/styles/generate-preview', {
+      style_prompt: stylePrompt,
+      preview_prompt: previewPrompt || '',
+    });
     return data;
   }
 
@@ -835,7 +916,7 @@ class ApiService {
    * @returns 删除响应
    */
   async deleteCharacter(analysisId: string, characterId: number): Promise<CharacterDeleteResponse> {
-    const { data } = await this.client.delete<CharacterDeleteResponse>(`/analysis/${analysisId}/characters/${characterId}`);
+    const { data } = await this.client.delete<CharacterDeleteResponse>(`/characters/${characterId}`);
     return data;
   }
 

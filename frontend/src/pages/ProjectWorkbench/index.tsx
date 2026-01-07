@@ -437,7 +437,8 @@ export default function ProjectWorkbenchPage() {
         // phase1 = summary (概要提取) - 剧本完成，开始美术风格
         // phase2 = style (风格提取) - 继续在美术风格 Tab
         // phase3 = entities (角色+道具提取) - 跳转到角色列表
-        // phase4 = scenes (场景+分镜提取) - 跳转到分镜头列表
+        // phase4 = scenes (场景提取) - 跳转到场景列表
+        // phase5 = shots (分镜头提取) - 跳转到分镜头列表
 
         if (phase === 'phase0') {
           // 剧本改编开始 - 显示剧本 Tab
@@ -455,9 +456,12 @@ export default function ProjectWorkbenchPage() {
           updateTabStatus('characters', 'running');
           updateTabStatus('props', 'running');
         } else if (phase === 'phase4') {
-          // 场景分镜提取开始 - 跳转到分镜头列表 Tab
-          handleTabChange('storyboard');
+          // 场景提取开始 - 跳转到场景列表 Tab
+          handleTabChange('scenes');
           updateTabStatus('scenes', 'running');
+        } else if (phase === 'phase5') {
+          // 分镜头提取开始 - 跳转到分镜头列表 Tab
+          handleTabChange('storyboard');
           updateTabStatus('storyboard', 'running');
         }
       },
@@ -487,7 +491,8 @@ export default function ProjectWorkbenchPage() {
         // summary = 概要完成 - 更新 synopsis 数据，style tab 继续 running
         // style = 风格完成 - 更新 style 数据，style tab completed
         // entities = 实体完成 - characters + props tabs completed
-        // scenes = 场景分镜完成 - scenes + storyboard tabs completed
+        // scenes = 场景提取完成 - scenes tab completed
+        // shots = 分镜头提取完成 - storyboard tab completed
 
         if (phase === 'summary') {
           // 概要完成 - 更新 synopsis 数据，剧本已生成
@@ -531,14 +536,17 @@ export default function ProjectWorkbenchPage() {
 
         if (phase === 'entities') {
           // 实体完成 - 设置角色和道具 Tab 完成
-          // 注意：不要设置 scenes completed！scenes 还没提取
           updateTabStatus('characters', 'completed');
           updateTabStatus('props', 'completed');
         }
 
         if (phase === 'scenes') {
-          // 场景分镜完成 - 设置场景和分镜 Tab 完成
+          // 场景提取完成 - 只设置场景 Tab 完成
           updateTabStatus('scenes', 'completed');
+        }
+
+        if (phase === 'shots') {
+          // 分镜头提取完成 - 设置分镜 Tab 完成
           updateTabStatus('storyboard', 'completed');
         }
       },
@@ -751,10 +759,89 @@ export default function ProjectWorkbenchPage() {
     };
   }, []);
 
-  // ========== 刷新数据 ==========
-  const handleRefresh = useCallback(async () => {
-    if (analysisId) {
+  // ========== 刷新数据（支持细粒度刷新） ==========
+  type RefreshScope = 'characters' | 'props' | 'scenes' | 'storyboard' | 'all';
+  
+  const handleRefresh = useCallback(async (scope: RefreshScope = 'all') => {
+    if (!analysisId) return;
+    
+    // 全量刷新
+    if (scope === 'all') {
       await loadEntities(analysisId);
+      return;
+    }
+    
+    // 细粒度刷新
+    try {
+      if (scope === 'characters') {
+        const response = await api.getProjectCharacters(analysisId);
+        if (response.success && response.data) {
+          const characterData = response.data.map((c: any) => ({
+            id: c.id,
+            elementCtx: {
+              name: c.name,
+              gender: c.gender,
+              ageGroup: c.age,
+              prompt: c.prompt,
+            },
+            name: c.name,
+            gender: c.gender,
+            age: c.age,
+            age_group: c.age,
+            appearance: c.appearance,
+            personality: c.personality,
+            prompt: c.prompt,
+            front_image_path: c.front_image_path,
+            front_image_url: c.front_image_url,
+            images: c.front_image_path || c.front_image_url ? [{
+              id: 1,
+              path: c.front_image_path || '',
+              url: c.front_image_url || '',
+              is_current: true,
+              created_at: c.created_at,
+            }] : [],
+          }));
+          setCharacters(characterData);
+        }
+      } else if (scope === 'props') {
+        const response = await api.getProjectProps(analysisId);
+        if (response.success && response.data) {
+          setProps(response.data);
+        }
+      } else if (scope === 'scenes') {
+        const response = await api.getProjectScenes(analysisId);
+        if (response.success && response.data) {
+          const sceneData = response.data.map((s: any) => ({
+            id: s.id,
+            elementCtx: {
+              name: s.name,
+              style: s.atmosphere,
+              prompt: s.prompt,
+            },
+            name: s.name,
+            style: s.atmosphere,
+            prompt: s.prompt,
+            image_path: s.image_path,
+            image_url: s.image_url,
+            images: s.image_path || s.image_url ? [{
+              id: 1,
+              path: s.image_path || '',
+              url: s.image_url || '',
+              is_current: true,
+              created_at: s.created_at,
+            }] : [],
+            camera_angles: s.camera_angles || [],
+          }));
+          setScenes(sceneData);
+        }
+      } else if (scope === 'storyboard') {
+        const response = await api.getProjectStoryboard(analysisId);
+        if (response.success && response.data?.scenes) {
+          setStoryboardScenes(response.data.scenes);
+        }
+      }
+    } catch (err) {
+      console.error(`刷新 ${scope} 数据失败:`, err);
     }
   }, [analysisId, loadEntities]);
 

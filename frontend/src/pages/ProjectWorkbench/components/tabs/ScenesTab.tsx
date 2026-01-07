@@ -12,6 +12,7 @@ import {
   Image as ImageIcon,
   Sparkles,
   ChevronDown,
+  Trash2,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -21,6 +22,7 @@ import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/Batch
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 import SceneAngleThumbnails, { type CameraAngleItem } from '@/components/SceneAngleThumbnails';
 import ImageLightbox from '@/components/ImageLightbox';
+import ConfirmModal from '@/components/ConfirmModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -53,12 +55,15 @@ const cardVariants = {
   },
 };
 
+// 刷新范围类型
+type RefreshScope = 'characters' | 'props' | 'scenes' | 'storyboard' | 'all';
+
 interface ScenesTabProps {
   analysisId: string | null;
   scenes: SceneWithImages[];
   setScenes: React.Dispatch<React.SetStateAction<SceneWithImages[]>>;
   isLoading: boolean;
-  onRefresh: () => void;
+  onRefresh: (scope?: RefreshScope) => void;
 }
 
 export default function ScenesTab({
@@ -93,6 +98,10 @@ export default function ScenesTab({
     angleName: string;   // 角度名称
   } | null>(null);
 
+  // 删除确认状态
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
   // 多角度视图状态
   // 记录每个场景当前选中的角度索引（-1 表示主图）
   const [selectedAngleByScene, setSelectedAngleByScene] = useState<Record<number, number>>({});
@@ -101,6 +110,25 @@ export default function ScenesTab({
   
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
+
+  // 确认删除场景
+  const confirmDeleteScene = useCallback(async () => {
+    if (!confirmDeleteId || !analysisId || deletingId) return;
+    
+    setDeletingId(confirmDeleteId);
+    setConfirmDeleteId(null);
+    
+    try {
+      const response = await api.deleteProjectScene(analysisId, confirmDeleteId);
+      if (response.success) {
+        onRefresh('scenes');
+      }
+    } catch (err: any) {
+      console.error('删除场景失败:', err);
+    } finally {
+      setDeletingId(null);
+    }
+  }, [confirmDeleteId, analysisId, deletingId, onRefresh]);
 
   // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
@@ -146,9 +174,8 @@ export default function ScenesTab({
         // 如果是角度图，也可能需要更新角度状态
         if (view_type && view_type.startsWith('angle_')) {
           // 角度图生成完成，从 generatingAngleIds 中移除对应的角度 ID
-          // 这里需要根据 view_type 解析出 angle_id，但目前 payload 中没有直接提供
-          // 可以通过 onRefresh 来刷新数据
-          onRefresh();
+          // 只刷新场景数据，不影响其他 Tab
+          onRefresh('scenes');
         }
       }
     });
@@ -266,7 +293,7 @@ export default function ScenesTab({
           // 任务是异步的，需要等待完成后刷新
           // 这里设置一个简单的轮询来检查状态
           setTimeout(() => {
-            onRefresh();
+            onRefresh('scenes');
             setGeneratingAngleIds((prev) => {
               const next = new Set(prev);
               next.delete(angleId);
@@ -344,8 +371,8 @@ export default function ScenesTab({
 
           if (response.success) {
             console.log('✅ 主图生成成功，继续生成角度图...');
-            // 刷新后再生成角度图
-            onRefresh();
+            // 刷新后再生成角度图（只刷新场景数据）
+            onRefresh('scenes');
             // 等待一小段时间后生成角度图
             setTimeout(() => {
               handleGenerateAngleImage(sceneId, angle.id);
@@ -413,7 +440,7 @@ export default function ScenesTab({
         const pollInterval = setInterval(() => {
           pollCount++;
           console.log(`🔄 刷新场景数据 (${pollCount}/${maxPolls})...`);
-          onRefresh();
+          onRefresh('scenes');
 
           // 超时后停止轮询并清除状态
           if (pollCount >= maxPolls) {
@@ -627,6 +654,20 @@ export default function ScenesTab({
                   className="relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-purple-500/30 transition-all cursor-pointer"
                   onClick={() => handleImageClick(scene.id, selectedAngle)}
                 >
+                  {/* 右上角删除按钮 - 常显 */}
+                  {deletingId !== scene.id && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmDeleteId(scene.id);
+                      }}
+                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 
+                        hover:bg-red-500/80 transition-colors z-10"
+                    >
+                      <Trash2 size={14} className="text-white/70 hover:text-white" />
+                    </button>
+                  )}
+
                   {/* 图片 */}
                   {imageUrl ? (
                     <img
@@ -826,6 +867,17 @@ export default function ScenesTab({
           onVersionChange={onRefresh}
         />
       )}
+
+      {/* 删除确认弹窗 */}
+      <ConfirmModal
+        isOpen={confirmDeleteId !== null}
+        message="确定要删除该场景吗？这将同时删除所有关联的分镜。此操作无法撤销。"
+        confirmText="删除"
+        cancelText="取消"
+        confirmType="danger"
+        onConfirm={confirmDeleteScene}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 }
