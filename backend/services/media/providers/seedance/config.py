@@ -6,8 +6,8 @@ Seedance 供应商配置
 SEEDANCE_CONFIG = {
     "provider_id": "seedance",
     "provider_name": "Seedance",
-    "fal_queue_url": "https://queue.fal.run",
-    "api_key_env": "TEST_API_KEY",
+    "fal_queue_url": "https://api.sora2.pub/v1/va/queue/predictions",
+    "api_key_env": "FAL_API_KEY",
     "api_type": "async",
     "media_type": "video",
     

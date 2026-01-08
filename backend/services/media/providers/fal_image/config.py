@@ -34,7 +34,7 @@ SEEDREAM_MODELS: List[Dict[str, Any]] = [
         "description_en": "Strong style consistency, higher quality, suitable for anime and artistic styles",
         "provider": "ByteDance",
         "is_default": True,
-        "api_type": "sync",
+        "api_type": "async",
         "supported_modes": ["t2i", "i2i"],
         "supported_aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"],
         "supported_sizes": ["2K", "4K", "custom"],
@@ -56,7 +56,7 @@ SEEDREAM_MODELS: List[Dict[str, Any]] = [
         "description_en": "Faster speed, strong realism, suitable for realistic styles",
         "provider": "ByteDance",
         "is_default": False,
-        "api_type": "sync",
+        "api_type": "async",
         "supported_modes": ["t2i", "i2i"],
         "supported_aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"],
         "supported_sizes": ["2K", "4K"],
@@ -83,7 +83,7 @@ NANO_BANANA_MODELS: List[Dict[str, Any]] = [
         "description_en": "Lightweight text-to-image and image editing model with various aspect ratios and output formats",
         "provider": "fal.ai",
         "is_default": False,
-        "api_type": "sync",
+        "api_type": "async",
         "supported_modes": ["t2i", "i2i"],
         "supported_aspect_ratios": ["auto", "21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16"],
         "supported_output_formats": ["jpeg", "png", "webp"],
@@ -105,7 +105,7 @@ NANO_BANANA_MODELS: List[Dict[str, Any]] = [
         "description_en": "Pro text-to-image and image editing model with higher resolution (1K/2K/4K) and web search enhancement",
         "provider": "fal.ai",
         "is_default": False,
-        "api_type": "sync",
+        "api_type": "async",
         "supported_modes": ["t2i", "i2i"],
         "supported_aspect_ratios": ["auto", "21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16"],
         "supported_resolutions": ["1K", "2K", "4K"],
@@ -128,7 +128,7 @@ NANO_BANANA_MODELS: List[Dict[str, Any]] = [
 # Text-to-Image API 端点
 T2I_MODEL_ENDPOINTS: Dict[str, str] = {
     # Seedream 系列
-    "seedream-4.5": "fal-ai/bytedance/seedream/v4.5/text-to-image",
+    "seedream-4.5": "va.fal-ai/bytedance/seedream/v4.5/text-to-image",
     "seedream-4.0": "va.fal-ai/bytedance/seedream/v4/text-to-image",
     # Nano Banana 系列
     "nano-banana": "va.fal-ai/nano-banana",
@@ -138,7 +138,7 @@ T2I_MODEL_ENDPOINTS: Dict[str, str] = {
 # Image-to-Image / Edit API 端点
 I2I_MODEL_ENDPOINTS: Dict[str, str] = {
     # Seedream 系列
-    "seedream-4.5": "fal-ai/bytedance/seedream/v4.5/edit",
+    "seedream-4.5": "va.fal-ai/bytedance/seedream/v4.5/edit",
     "seedream-4.0": "va.fal-ai/bytedance/seedream/v4/edit",
     # Nano Banana 系列
     "nano-banana": "va.fal-ai/nano-banana/edit",
@@ -155,11 +155,14 @@ FAL_IMAGE_CONFIG: Dict[str, Any] = {
     "provider_name": "Fal 图片",
     "provider_name_en": "Fal Image",
     
-    # API 配置
-    "api_url": "https://api.sora2.pub/v1/va/sync/predictions",
+    # API 配置 (异步队列模式)
+    "fal_queue_url": "https://api.sora2.pub/v1/va/queue/predictions",
     "api_key_env": "FAL_API_KEY",
-    "api_type": "sync",
+    "api_type": "async",
     "media_type": "image",
+    
+    # 状态查询基础路径 (用于异步查询)
+    "bytedance_requests_base": "fal-ai/bytedance/requests",
     
     # 模型端点映射
     "model_mapping": T2I_MODEL_ENDPOINTS,

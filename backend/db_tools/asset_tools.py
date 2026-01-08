@@ -485,8 +485,8 @@ def set_asset_status(
     Returns:
         操作结果
     """
-    if status not in ("pending", "generating", "completed", "failed"):
-        return "❌ status 必须是 pending/generating/completed/failed"
+    if status not in ("pending", "generating", "generated", "completed", "failed"):
+        return "❌ status 必须是 pending/generating/generated/completed/failed"
     
     session = get_db_session()
     
@@ -524,7 +524,7 @@ def set_asset_status(
         asset.updated_at = now_datetime()
         session.commit()
         
-        status_emoji = {"completed": "✅", "generating": "⏳", "pending": "⏸", "failed": "❌"}
+        status_emoji = {"completed": "✅", "generating": "⏳", "generated": "📦", "pending": "⏸", "failed": "❌"}
         return f"{status_emoji.get(status, '')} 素材状态已更新为: {status}"
     except Exception as e:
         session.rollback()

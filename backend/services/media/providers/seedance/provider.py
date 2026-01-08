@@ -56,7 +56,7 @@ class SeedanceProvider(BaseProvider):
     def _get_headers(self) -> Dict[str, str]:
         api_key = os.environ.get(self.API_KEY_ENV, "")
         return {
-            "Authorization": f"Key {api_key}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
     
@@ -101,8 +101,8 @@ class SeedanceProvider(BaseProvider):
         default_duration = model_config.get("default_duration", "5") if model_config else "5"
         supports_audio = model_config.get("supports_audio", False) if model_config else False
         
-        # 构建请求
-        payload = {
+        # 构建 input 参数
+        input_params = {
             "prompt": request.prompt,
             "aspect_ratio": request.aspect_ratio or default_aspect_ratio,
             "resolution": request.resolution or default_resolution,
@@ -111,21 +111,21 @@ class SeedanceProvider(BaseProvider):
         
         # 只有支持音频的模型才添加 generate_audio 参数
         if supports_audio:
-            payload["generate_audio"] = request.generate_audio if request.generate_audio is not None else True
+            input_params["generate_audio"] = request.generate_audio if request.generate_audio is not None else True
         
         # 额外参数
         if request.extra_params.get("enable_safety_checker") is not None:
-            payload["enable_safety_checker"] = request.extra_params["enable_safety_checker"]
+            input_params["enable_safety_checker"] = request.extra_params["enable_safety_checker"]
         else:
-            payload["enable_safety_checker"] = True
+            input_params["enable_safety_checker"] = True
         
         # camera_fixed 参数
         if request.extra_params.get("camera_fixed") is not None:
-            payload["camera_fixed"] = request.extra_params["camera_fixed"]
+            input_params["camera_fixed"] = request.extra_params["camera_fixed"]
         
         # seed 参数
         if request.extra_params.get("seed") is not None:
-            payload["seed"] = request.extra_params["seed"]
+            input_params["seed"] = request.extra_params["seed"]
         
         # Reference-to-Video 模式 (使用多张参考图片)
         if reference_image_urls:
@@ -137,18 +137,24 @@ class SeedanceProvider(BaseProvider):
                     return self._error_result(
                         f"参考图片数量必须在 {min_images} 到 {max_images} 张之间，当前: {len(reference_image_urls)}"
                     )
-            payload["reference_image_urls"] = reference_image_urls
+            input_params["reference_image_urls"] = reference_image_urls
         # 图生视频 (Image-to-Video)
         elif request.input_image:
-            payload["image_url"] = request.input_image
+            input_params["image_url"] = request.input_image
             
             # 支持 end_image_url（视频结束帧）
             if request.extra_params.get("end_image_url"):
-                payload["end_image_url"] = request.extra_params["end_image_url"]
+                input_params["end_image_url"] = request.extra_params["end_image_url"]
+        
+        # 构建请求体（与 fal_image 相同格式）
+        payload = {
+            "model": endpoint,
+            "input": input_params,
+        }
         
         try:
             response = requests.post(
-                f"{self.FAL_QUEUE_URL}/{endpoint}",
+                self.FAL_QUEUE_URL,
                 headers=self._get_headers(),
                 json=payload,
                 timeout=60,
@@ -156,7 +162,10 @@ class SeedanceProvider(BaseProvider):
             response.raise_for_status()
             data = response.json()
             
-            request_id = data.get("request_id", "")
+            # 兼容两种响应格式：
+            # - 原 FAL 格式：request_id
+            # - sora2.pub 代理格式：id + urls.get
+            request_id = data.get("request_id") or data.get("id", "")
             if not request_id:
                 return self._error_result("未获取到 request_id")
             
@@ -186,8 +195,11 @@ class SeedanceProvider(BaseProvider):
     
     def _do_async_query(self, request_id: str) -> MediaGenerationResult:
         """查询任务状态"""
-        status_url = f"{self.FAL_QUEUE_URL}/{self.BYTEDANCE_REQUESTS_BASE}/{request_id}/status"
-        result_url = f"{self.FAL_QUEUE_URL}/{self.BYTEDANCE_REQUESTS_BASE}/{request_id}"
+        # sora2.pub 代理格式的查询 URL
+        # 格式: https://api.sora2.pub/v1/va/predictions/{id}
+        base_url = "https://api.sora2.pub/v1/va/predictions"
+        result_url = f"{base_url}/{request_id}"
+        status_url = result_url  # 同一个 URL 返回状态和结果
         
         try:
             # 查询状态
@@ -197,20 +209,13 @@ class SeedanceProvider(BaseProvider):
             
             status = data.get("status", "")
             
-            if status == "COMPLETED":
-                # 获取结果
-                result_response = requests.get(
-                    result_url, 
-                    headers=self._get_headers(), 
-                    timeout=60
-                )
-                result_response.raise_for_status()
-                result_data = result_response.json()
-                
+            # 兼容多种完成状态: COMPLETED / SUCCESS
+            if status in ("COMPLETED", "SUCCESS"):
+                # 直接从当前响应中提取结果（无需再次请求）
                 # 提取视频 URL - 兼容多种响应格式
-                video = result_data.get("video", {})
+                video = data.get("video", {})
                 if not video:
-                    output = result_data.get("output", {})
+                    output = data.get("output", {})
                     video = output.get("video", {})
                 
                 video_url = video.get("url", "") if isinstance(video, dict) else str(video)
@@ -233,7 +238,7 @@ class SeedanceProvider(BaseProvider):
                     provider=self._build_provider_info(),
                 )
             
-            elif status == "FAILED":
+            elif status in ("FAILED", "FAILURE"):
                 logs = data.get("logs", [])
                 error_msg = "视频生成失败"
                 if logs:

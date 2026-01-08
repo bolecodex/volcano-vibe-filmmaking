@@ -3,7 +3,7 @@
 Fal.ai 图片生成供应商实现
 
 特点：
-- 同步 API：调用后直接返回结果
+- 异步队列 API：提交后返回 request_id，需要轮询
 - 支持 text_to_image (t2i) 和 image_to_image (i2i)
 - 支持本地图片路径自动转换为 base64
 - 支持多种分辨率和宽高比
@@ -18,6 +18,7 @@ import uuid
 import time
 import base64
 import mimetypes
+import logging
 import requests
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -35,6 +36,8 @@ from .config import (
     is_seedream_model, is_nano_banana_model,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class FalImageProvider(BaseProvider):
     """
@@ -45,14 +48,15 @@ class FalImageProvider(BaseProvider):
     - Nano Banana: 轻量级，速度快
     
     特点：
-    - 同步 API：调用后直接返回结果
+    - 异步队列 API：提交后返回 request_id，需要轮询
     - 支持 text_to_image 和 image_to_image
     - 支持本地图片自动转 base64
     """
     
-    # API 配置
-    API_URL = FAL_IMAGE_CONFIG["api_url"]
+    # API 配置 (异步队列模式)
+    FAL_QUEUE_URL = FAL_IMAGE_CONFIG["fal_queue_url"]
     API_KEY_ENV = FAL_IMAGE_CONFIG["api_key_env"]
+    BYTEDANCE_REQUESTS_BASE = FAL_IMAGE_CONFIG.get("bytedance_requests_base", "fal-ai/bytedance/requests")
     
     @property
     def provider_id(self) -> str:
@@ -64,7 +68,7 @@ class FalImageProvider(BaseProvider):
     
     @property
     def api_type(self) -> ApiType:
-        return ApiType.SYNC
+        return ApiType.ASYNC
     
     @property
     def media_type(self) -> MediaType:
@@ -348,20 +352,27 @@ class FalImageProvider(BaseProvider):
             return self._build_seedream_params(request, is_edit)
     
     # ========================================================================
-    #                              核心生成方法
+    #                              核心生成方法 (异步模式)
     # ========================================================================
     
-    def _do_sync_generate(
+    def _get_headers(self) -> Dict[str, str]:
+        """获取请求头"""
+        api_key = os.environ.get(self.API_KEY_ENV, "")
+        return {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+    
+    def _do_async_submit(
         self, 
         request: MediaGenerationRequest
     ) -> MediaGenerationResult:
         """
-        同步生成图片
+        异步提交图片生成任务
         
         支持 text_to_image 和 image_to_image 两种模式
         """
         task_id = str(uuid.uuid4())
-        start_time = time.time()
         
         # 获取 API Key
         api_key = os.environ.get(self.API_KEY_ENV, "")
@@ -404,75 +415,38 @@ class FalImageProvider(BaseProvider):
             "input": input_params,
         }
         
+        logger.info(f"🖼️ 提交图片生成任务: model={model_id}, endpoint={model_endpoint}")
+        logger.debug(f"   请求参数: {payload}")
+        
         try:
-            headers = {
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            }
-            
-            # 增加超时时间以支持批量生成
-            timeout = request.extra_params.get("timeout", 300)
-            
             response = requests.post(
-                self.API_URL,
-                headers=headers,
+                self.FAL_QUEUE_URL,
+                headers=self._get_headers(),
                 json=payload,
-                timeout=timeout,
+                timeout=60,
             )
             response.raise_for_status()
             data = response.json()
             
-            # 解析响应 - 兼容多种响应格式
-            images = self._extract_images_from_response(data)
+            logger.debug(f"   提交响应: {data}")
             
-            if not images:
-                return self._error_result("未返回图片", "NO_IMAGES")
+            # 兼容两种响应格式：
+            # - 原 FAL 格式：request_id
+            # - sora2.pub 代理格式：id + urls.get
+            request_id = data.get("request_id") or data.get("id", "")
+            if not request_id:
+                return self._error_result("未获取到 request_id")
             
-            # 构建资产列表
-            assets = []
-            for idx, img in enumerate(images):
-                if isinstance(img, dict):
-                    url = img.get("url", "")
-                    width = img.get("width")
-                    height = img.get("height")
-                else:
-                    url = str(img)
-                    width = None
-                    height = None
-                
-                if url:
-                    # 检测文件格式
-                    file_format = "png"
-                    if ".jpg" in url.lower() or ".jpeg" in url.lower():
-                        file_format = "jpg"
-                    elif ".webp" in url.lower():
-                        file_format = "webp"
-                    
-                    assets.append(GeneratedAsset(
-                        id=f"{task_id}_{idx}",
-                        url=url,
-                        media_type=MediaType.IMAGE,
-                        file_format=file_format,
-                        width=width,
-                        height=height,
-                    ))
+            logger.info(f"🖼️ 任务已提交: request_id={request_id}")
             
-            if not assets:
-                return self._error_result("未能解析图片 URL", "PARSE_ERROR")
-            
-            elapsed = round(time.time() - start_time, 1)
-            
-            result = MediaGenerationResult(
+            return MediaGenerationResult(
                 task_id=task_id,
-                status=TaskStatus.GENERATED,
+                request_id=request_id,
+                status=TaskStatus.RUNNING,
                 success=True,
-                assets=assets,
                 provider=self._build_provider_info(),
                 model=self._build_model_info(model_id),
-                elapsed_seconds=elapsed,
             )
-            
-            return result
             
         except requests.exceptions.Timeout:
             return self._error_result("请求超时", "TIMEOUT")
@@ -488,6 +462,105 @@ class FalImageProvider(BaseProvider):
             )
         except Exception as e:
             return self._error_result(str(e), "UNKNOWN_ERROR")
+    
+    def _do_async_query(self, request_id: str) -> MediaGenerationResult:
+        """查询图片生成任务状态"""
+        # sora2.pub 代理格式的查询 URL
+        # 格式: https://api.sora2.pub/v1/va/predictions/{id}
+        base_url = "https://api.sora2.pub/v1/va/predictions"
+        status_url = f"{base_url}/{request_id}"
+        
+        try:
+            response = requests.get(status_url, headers=self._get_headers(), timeout=30)
+            response.raise_for_status()
+            data = response.json()
+            
+            logger.debug(f"🖼️ 查询状态: request_id={request_id[:16]}..., response={data}")
+            
+            status = data.get("status", "")
+            
+            # 兼容多种完成状态: COMPLETED / SUCCESS
+            if status in ("COMPLETED", "SUCCESS"):
+                # 获取结果 - 解析图片
+                images = self._extract_images_from_response(data)
+                
+                if not images:
+                    return self._error_result("未返回图片", "NO_IMAGES")
+                
+                # 构建资产列表
+                assets = []
+                for idx, img in enumerate(images):
+                    if isinstance(img, dict):
+                        url = img.get("url", "")
+                        width = img.get("width")
+                        height = img.get("height")
+                    else:
+                        url = str(img)
+                        width = None
+                        height = None
+                    
+                    if url:
+                        # 检测文件格式
+                        file_format = "png"
+                        if ".jpg" in url.lower() or ".jpeg" in url.lower():
+                            file_format = "jpg"
+                        elif ".webp" in url.lower():
+                            file_format = "webp"
+                        
+                        assets.append(GeneratedAsset(
+                            id=f"{request_id}_{idx}",
+                            url=url,
+                            media_type=MediaType.IMAGE,
+                            file_format=file_format,
+                            width=width,
+                            height=height,
+                        ))
+                
+                if not assets:
+                    return self._error_result("未能解析图片 URL", "PARSE_ERROR")
+                
+                logger.info(f"🖼️ 图片生成完成: request_id={request_id[:16]}..., count={len(assets)}")
+                
+                return MediaGenerationResult(
+                    task_id=request_id,
+                    request_id=request_id,
+                    status=TaskStatus.GENERATED,
+                    success=True,
+                    assets=assets,
+                    provider=self._build_provider_info(),
+                )
+            
+            elif status in ("FAILED", "FAILURE"):
+                logs = data.get("logs", [])
+                error_msg = "图片生成失败"
+                if logs:
+                    last_log = logs[-1] if isinstance(logs[-1], str) else logs[-1].get("message", "")
+                    error_msg += f": {last_log}"
+                
+                logger.error(f"🖼️ 图片生成失败: request_id={request_id[:16]}..., error={error_msg}")
+                
+                return MediaGenerationResult(
+                    task_id=request_id,
+                    request_id=request_id,
+                    status=TaskStatus.FAILED,
+                    success=False,
+                    error_message=error_msg,
+                )
+            
+            else:
+                # 仍在处理中 (IN_QUEUE, IN_PROGRESS)
+                queue_position = data.get("queue_position")
+                return MediaGenerationResult(
+                    task_id=request_id,
+                    request_id=request_id,
+                    status=TaskStatus.RUNNING,
+                    success=True,
+                    progress=queue_position,
+                )
+                
+        except Exception as e:
+            logger.warning(f"🖼️ 查询状态失败: request_id={request_id[:16]}..., error={e}")
+            return self._error_result(str(e))
     
     def _extract_images_from_response(self, data: Dict[str, Any]) -> List:
         """

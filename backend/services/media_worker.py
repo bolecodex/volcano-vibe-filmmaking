@@ -136,8 +136,16 @@ class ImageTaskHandler(BaseTaskHandler):
     """
     图片生成任务处理器
     
-    复用现有的图片生成逻辑
+    通过 ProviderRegistry 路由到对应的图片 Provider (Fal Image 等)
+    
+    支持两种 API 类型：
+    - SYNC: 同步 API，直接返回结果
+    - ASYNC: 异步 API，提交后轮询等待结果
     """
+    
+    # 默认超时配置（秒）
+    DEFAULT_TIMEOUT = 300  # 5 分钟
+    DEFAULT_POLL_INTERVAL = 2  # 2 秒轮询一次
     
     @property
     def task_type(self) -> TaskType:
@@ -149,52 +157,297 @@ class ImageTaskHandler(BaseTaskHandler):
         input_params: Dict[str, Any]
     ) -> Dict[str, Any]:
         """执行图片生成"""
-        from agents.image_tools import (
-            _generate_image_core,
-            _generate_image_edit_core,
-            _normalize_size,
+        from backend.services.media.registry import get_registry
+        from backend.services.media.models import (
+            MediaGenerationRequest,
+            GenerationMode,
+            ExecutionMode,
+            ApiType,
         )
         
+        task_id = task.get("id", "")[:8]
         task_subtype = task.get("task_subtype", "txt2img")
         
-        # 提取通用参数
+        # 提取参数
         prompt = input_params.get("prompt", "")
         model = input_params.get("model", "seedream-4.5")
-        image_size = _normalize_size(input_params.get("size", "2K"))
         aspect_ratio = input_params.get("aspect_ratio", "1:1")
-        save_path = input_params.get("save_path")
-        filename_prefix = input_params.get("filename_prefix", "generated")
+        size = input_params.get("size", "2K")
         
+        # 📝 打印请求日志
+        logger.info(f"🖼️ [{task_id}] 图片任务开始执行")
+        logger.info(f"   ├─ 模式: {task_subtype}")
+        logger.info(f"   ├─ 模型: {model}")
+        logger.info(f"   ├─ 尺寸: {size}")
+        logger.info(f"   ├─ 比例: {aspect_ratio}")
+        logger.info(f"   └─ Prompt: {prompt[:100]}{'...' if len(prompt) > 100 else ''}")
+        
+        # 获取 Provider
+        registry = get_registry()
+        provider, model_config = registry.find_model(model)
+        
+        if not provider:
+            logger.error(f"🖼️ [{task_id}] 未找到图片模型: {model}")
+            return {
+                "success": False,
+                "error": f"未找到图片模型: {model}"
+            }
+        
+        logger.info(f"   ├─ Provider: {provider.provider_name}")
+        logger.info(f"   └─ API类型: {provider.api_type.value if hasattr(provider.api_type, 'value') else provider.api_type}")
+        
+        # 获取超时配置
+        timeout = input_params.get("timeout", self.DEFAULT_TIMEOUT)
+        poll_interval = input_params.get("poll_interval", self.DEFAULT_POLL_INTERVAL)
+        
+        # 构建请求
+        mode = GenerationMode.TEXT_TO_IMAGE if task_subtype == "txt2img" else GenerationMode.IMAGE_TO_IMAGE
+        
+        # 处理图生图的输入图片
+        input_image = None
+        input_images = []  # 使用空列表而非 None，避免 Pydantic 验证错误
         if task_subtype == "img2img":
-            # 图生图
             image_urls = input_params.get("image_urls", [])
             if not image_urls:
-                input_image = input_params.get("input_image", "")
-                if input_image:
-                    image_urls = [input_image]
+                input_image_param = input_params.get("input_image", "")
+                if input_image_param:
+                    image_urls = [input_image_param]
             
             if isinstance(image_urls, str):
                 image_urls = [image_urls]
             
-            return _generate_image_edit_core(
-                prompt=prompt,
-                image_urls=image_urls,
-                image_size=image_size,
-                aspect_ratio=aspect_ratio if aspect_ratio != "match_input_image" else None,
-                model=model,
-                save_to_path=save_path,
-                filename_prefix=filename_prefix,
+            if image_urls:
+                input_image = image_urls[0]
+                input_images = image_urls
+                logger.info(f"   📎 输入图片数: {len(image_urls)}")
+        
+        # 合并 extra_params
+        extra_params = input_params.get("extra_params", {})
+        if isinstance(extra_params, str):
+            try:
+                extra_params = json.loads(extra_params)
+            except:
+                extra_params = {}
+        
+        # 添加额外参数
+        extra_params["size"] = size
+        extra_params["num_images"] = input_params.get("num_images", 1)
+        extra_params["max_images"] = input_params.get("max_images", 1)
+        
+        request = MediaGenerationRequest(
+            prompt=prompt,
+            model=model,
+            mode=mode,
+            input_image=input_image,
+            input_images=input_images,
+            aspect_ratio=aspect_ratio,
+            size=size,
+            execution_mode=ExecutionMode.SYNC,  # Worker 内部使用同步模式
+            wait_for_result=True,
+            project_id=task.get("project_id"),
+            entity_type=task.get("entity_type"),
+            entity_id=task.get("entity_id"),
+            asset_id=input_params.get("asset_id"),
+            extra_params=extra_params,
+        )
+        
+        # 根据 API 类型选择处理方式
+        if provider.api_type == ApiType.ASYNC:
+            # 异步 API：使用带进度回调的轮询
+            logger.info(f"🖼️ [{task_id}] 使用异步模式，超时: {timeout}s，轮询间隔: {poll_interval}s")
+            return self._execute_async(
+                task=task,
+                provider=provider,
+                request=request,
+                timeout=timeout,
+                poll_interval=poll_interval,
             )
         else:
-            # 文生图 (默认)
-            return _generate_image_core(
-                prompt=prompt,
-                image_size=image_size,
-                aspect_ratio=aspect_ratio if aspect_ratio else None,
-                model=model,
-                save_to_path=save_path,
-                filename_prefix=filename_prefix,
-            )
+            # 同步 API：直接调用
+            logger.info(f"🖼️ [{task_id}] 使用同步模式")
+            return self._execute_sync(task, provider, request)
+    
+    def _execute_sync(
+        self,
+        task: Dict[str, Any],
+        provider,
+        request,
+    ) -> Dict[str, Any]:
+        """同步执行"""
+        task_id = task.get("id", "")[:8]
+        start_time = time.time()
+        
+        logger.info(f"🖼️ [{task_id}] 发起同步请求到 {provider.provider_name}...")
+        
+        result = provider.generate(
+            request=request,
+            wait_for_result=True,
+            timeout=300,
+        )
+        
+        elapsed = round(time.time() - start_time, 2)
+        
+        if result.success:
+            urls = [asset.url for asset in result.assets if asset.url]
+            logger.info(f"🖼️ [{task_id}] 同步请求成功 (耗时 {elapsed}s)")
+            logger.info(f"   ├─ 生成数量: {len(urls)}")
+            for i, url in enumerate(urls[:3]):
+                logger.info(f"   {'└' if i == len(urls)-1 or i == 2 else '├'}─ URL[{i}]: {url[:80]}...")
+            if len(urls) > 3:
+                logger.info(f"   └─ ... 还有 {len(urls)-3} 个")
+            
+            return {
+                "success": True,
+                "urls": urls,
+                "request_id": result.request_id,
+                "elapsed_seconds": result.elapsed_seconds or elapsed,
+            }
+        else:
+            logger.error(f"🖼️ [{task_id}] 同步请求失败 (耗时 {elapsed}s)")
+            logger.error(f"   ├─ 错误码: {result.error_code or 'N/A'}")
+            logger.error(f"   └─ 错误信息: {result.error_message or '未知错误'}")
+            
+            return {
+                "success": False,
+                "error": result.error_message or "图片生成失败",
+                "error_code": result.error_code,
+            }
+    
+    def _execute_async(
+        self,
+        task: Dict[str, Any],
+        provider,
+        request,
+        timeout: int,
+        poll_interval: int,
+    ) -> Dict[str, Any]:
+        """
+        异步执行（带进度回调的轮询）
+        
+        1. 提交任务获取 request_id
+        2. 循环轮询状态，推送进度事件
+        3. 完成或超时后返回
+        """
+        from backend.services.media.models import TaskStatus
+        
+        task_id = task.get("id", "")
+        task_id_short = task_id[:8]
+        
+        # 1. 提交任务
+        logger.info(f"🖼️ [{task_id_short}] 提交异步请求到 {provider.provider_name}...")
+        submit_result = provider._do_async_submit(request)
+        
+        if not submit_result.success:
+            logger.error(f"🖼️ [{task_id_short}] 提交失败")
+            logger.error(f"   ├─ 错误码: {submit_result.error_code or 'N/A'}")
+            logger.error(f"   └─ 错误信息: {submit_result.error_message or '未知错误'}")
+            return {
+                "success": False,
+                "error": submit_result.error_message or "提交任务失败",
+                "error_code": submit_result.error_code,
+            }
+        
+        request_id = submit_result.request_id
+        logger.info(f"🖼️ [{task_id_short}] 任务已提交成功")
+        logger.info(f"   └─ Request ID: {request_id}")
+        
+        # ⭐ 立即保存 request_id，以便服务重启时能恢复查询
+        try:
+            update_task_status.invoke({
+                "task_id": task_id,
+                "status": "running",
+                "output_result": json.dumps({
+                    "request_id": request_id,
+                    "model": request.model,
+                    "submitted_at": datetime.utcnow().isoformat(),
+                }, ensure_ascii=False)
+            })
+        except Exception as e:
+            logger.warning(f"保存 request_id 失败: {e}")
+        
+        # 广播提交成功事件
+        broadcast_sync("image_submitted", {
+            "task_id": task_id,
+            "request_id": request_id,
+            "model": request.model,
+            "timestamp": datetime.utcnow().isoformat(),
+        })
+        
+        # 2. 轮询等待
+        start_time = time.time()
+        last_progress = None
+        poll_count = 0
+        
+        logger.info(f"🖼️ [{task_id_short}] 开始轮询任务状态...")
+        
+        while time.time() - start_time < timeout:
+            poll_count += 1
+            try:
+                query_result = provider._do_async_query(request_id)
+                elapsed = round(time.time() - start_time, 1)
+                status_str = query_result.status.value if hasattr(query_result.status, 'value') else str(query_result.status)
+                
+                # 检查状态
+                if query_result.status in (TaskStatus.COMPLETED, TaskStatus.GENERATED):
+                    # 成功完成
+                    urls = [asset.url for asset in query_result.assets if asset.url]
+                    logger.info(f"🖼️ [{task_id_short}] 异步任务完成 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+                    logger.info(f"   ├─ 状态: {status_str}")
+                    logger.info(f"   ├─ 生成数量: {len(urls)}")
+                    for i, url in enumerate(urls[:3]):
+                        logger.info(f"   {'└' if i == len(urls)-1 or i == 2 else '├'}─ URL[{i}]: {url[:80]}...")
+                    if len(urls) > 3:
+                        logger.info(f"   └─ ... 还有 {len(urls)-3} 个")
+                    
+                    return {
+                        "success": True,
+                        "urls": urls,
+                        "request_id": request_id,
+                        "elapsed_seconds": elapsed,
+                    }
+                
+                elif query_result.status == TaskStatus.FAILED:
+                    # 失败
+                    logger.error(f"🖼️ [{task_id_short}] 异步任务失败 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+                    logger.error(f"   ├─ 错误码: {query_result.error_code or 'N/A'}")
+                    logger.error(f"   └─ 错误信息: {query_result.error_message or '未知错误'}")
+                    return {
+                        "success": False,
+                        "error": query_result.error_message or "图片生成失败",
+                        "error_code": query_result.error_code or "GENERATION_FAILED",
+                    }
+                
+                else:
+                    # 仍在处理中，推送进度事件
+                    progress = query_result.progress
+                    if progress != last_progress:
+                        last_progress = progress
+                        logger.info(f"🖼️ [{task_id_short}] 轮询 #{poll_count}: 状态={status_str}, 进度={progress}, 已耗时 {elapsed}s")
+                        broadcast_sync("image_progress", {
+                            "task_id": task_id,
+                            "request_id": request_id,
+                            "progress": progress,
+                            "elapsed_seconds": elapsed,
+                            "status": status_str,
+                            "timestamp": datetime.utcnow().isoformat(),
+                        })
+                
+            except Exception as e:
+                logger.warning(f"⚠️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
+            
+            # 等待下次轮询
+            time.sleep(poll_interval)
+        
+        # 超时
+        elapsed = round(time.time() - start_time, 1)
+        logger.error(f"🖼️ [{task_id_short}] 异步任务超时 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+        logger.error(f"   └─ 超时阈值: {timeout}s")
+        return {
+            "success": False,
+            "error": f"图片生成超时 ({elapsed}秒)",
+            "error_code": "TIMEOUT",
+            "request_id": request_id,
+        }
     
     def on_success(
         self,
@@ -303,16 +556,25 @@ class VideoTaskHandler(BaseTaskHandler):
             ApiType,
         )
         
+        task_id = task.get("id", "")[:8]
         registry = get_registry()
         model = input_params.get("model", "")
+        
+        # 📝 打印请求日志
+        logger.info(f"🎬 [{task_id}] 视频任务开始执行")
+        logger.info(f"   ├─ 模型: {model}")
         
         # 查找 Provider
         provider, model_config = registry.find_model(model)
         if not provider:
+            logger.error(f"🎬 [{task_id}] 未找到视频模型: {model}")
             return {
                 "success": False,
                 "error": f"未找到视频模型: {model}"
             }
+        
+        logger.info(f"   ├─ Provider: {provider.provider_name}")
+        logger.info(f"   ├─ API类型: {provider.api_type.value if hasattr(provider.api_type, 'value') else provider.api_type}")
         
         # 获取超时配置
         timeout = input_params.get("timeout", self.DEFAULT_TIMEOUT)
@@ -348,9 +610,22 @@ class VideoTaskHandler(BaseTaskHandler):
             extra_params=extra_params,
         )
         
+        # 📝 打印请求详情
+        prompt = input_params.get("prompt", "")
+        logger.info(f"   ├─ 模式: {task_subtype} ({mode.value if hasattr(mode, 'value') else mode})")
+        logger.info(f"   ├─ 比例: {request.aspect_ratio}")
+        logger.info(f"   ├─ 时长: {request.duration}")
+        logger.info(f"   ├─ 分辨率: {request.resolution}")
+        if request.input_image:
+            logger.info(f"   ├─ 输入图片: {request.input_image[:60]}...")
+        if extra_params:
+            logger.info(f"   ├─ 额外参数: {json.dumps(extra_params, ensure_ascii=False)[:100]}")
+        logger.info(f"   └─ Prompt: {prompt[:100]}{'...' if len(prompt) > 100 else ''}")
+        
         # 根据 API 类型选择处理方式
         if provider.api_type == ApiType.ASYNC:
             # 异步 API：使用带进度回调的轮询
+            logger.info(f"🎬 [{task_id}] 使用异步模式，超时: {timeout}s，轮询间隔: {poll_interval}s")
             return self._execute_async(
                 task=task,
                 provider=provider,
@@ -360,28 +635,50 @@ class VideoTaskHandler(BaseTaskHandler):
             )
         else:
             # 同步 API：直接调用
-            return self._execute_sync(provider, request)
+            logger.info(f"🎬 [{task_id}] 使用同步模式")
+            return self._execute_sync(task, provider, request)
     
     def _execute_sync(
         self,
+        task: Dict[str, Any],
         provider,
         request,
     ) -> Dict[str, Any]:
         """同步执行"""
+        task_id = task.get("id", "")[:8]
+        start_time = time.time()
+        
+        logger.info(f"🎬 [{task_id}] 发起同步请求到 {provider.provider_name}...")
+        
         result = provider.generate(
             request=request,
             wait_for_result=True,
             timeout=600,
         )
         
+        elapsed = round(time.time() - start_time, 2)
+        
         if result.success:
+            urls = [asset.url for asset in result.assets if asset.url]
+            logger.info(f"🎬 [{task_id}] 同步请求成功 (耗时 {elapsed}s)")
+            logger.info(f"   ├─ Request ID: {result.request_id[:24] if result.request_id else 'N/A'}...")
+            logger.info(f"   ├─ 生成数量: {len(urls)}")
+            for i, url in enumerate(urls[:2]):
+                logger.info(f"   {'└' if i == len(urls)-1 or i == 1 else '├'}─ URL[{i}]: {url[:80]}...")
+            if len(urls) > 2:
+                logger.info(f"   └─ ... 还有 {len(urls)-2} 个")
+            
             return {
                 "success": True,
-                "urls": [asset.url for asset in result.assets if asset.url],
+                "urls": urls,
                 "request_id": result.request_id,
-                "elapsed_seconds": result.elapsed_seconds,
+                "elapsed_seconds": result.elapsed_seconds or elapsed,
             }
         else:
+            logger.error(f"🎬 [{task_id}] 同步请求失败 (耗时 {elapsed}s)")
+            logger.error(f"   ├─ 错误码: {result.error_code or 'N/A'}")
+            logger.error(f"   └─ 错误信息: {result.error_message or '未知错误'}")
+            
             return {
                 "success": False,
                 "error": result.error_message or "视频生成失败",
@@ -406,11 +703,16 @@ class VideoTaskHandler(BaseTaskHandler):
         from backend.services.media.models import TaskStatus
         
         task_id = task.get("id", "")
+        task_id_short = task_id[:8]
         
         # 1. 提交任务
+        logger.info(f"🎬 [{task_id_short}] 提交异步请求到 {provider.provider_name}...")
         submit_result = provider._do_async_submit(request)
         
         if not submit_result.success:
+            logger.error(f"🎬 [{task_id_short}] 提交失败")
+            logger.error(f"   ├─ 错误码: {submit_result.error_code or 'N/A'}")
+            logger.error(f"   └─ 错误信息: {submit_result.error_message or '未知错误'}")
             return {
                 "success": False,
                 "error": submit_result.error_message or "提交任务失败",
@@ -418,7 +720,22 @@ class VideoTaskHandler(BaseTaskHandler):
             }
         
         request_id = submit_result.request_id
-        logger.info(f"🎬 视频任务已提交: {request_id[:16] if request_id else 'N/A'}...")
+        logger.info(f"🎬 [{task_id_short}] 任务已提交成功")
+        logger.info(f"   └─ Request ID: {request_id}")
+        
+        # ⭐ 立即保存 request_id，以便服务重启时能恢复查询
+        try:
+            update_task_status.invoke({
+                "task_id": task_id,
+                "status": "running",
+                "output_result": json.dumps({
+                    "request_id": request_id,
+                    "model": request.model,
+                    "submitted_at": datetime.utcnow().isoformat(),
+                }, ensure_ascii=False)
+            })
+        except Exception as e:
+            logger.warning(f"保存 request_id 失败: {e}")
         
         # 广播提交成功事件
         broadcast_sync("video_submitted", {
@@ -431,26 +748,41 @@ class VideoTaskHandler(BaseTaskHandler):
         # 2. 轮询等待
         start_time = time.time()
         last_progress = None
+        poll_count = 0
+        
+        logger.info(f"🎬 [{task_id_short}] 开始轮询任务状态...")
         
         while time.time() - start_time < timeout:
+            poll_count += 1
             try:
                 query_result = provider._do_async_query(request_id)
+                elapsed = round(time.time() - start_time, 1)
+                status_str = query_result.status.value if hasattr(query_result.status, 'value') else str(query_result.status)
                 
                 # 检查状态
                 if query_result.status in (TaskStatus.COMPLETED, TaskStatus.GENERATED):
                     # 成功完成
-                    elapsed = round(time.time() - start_time, 1)
-                    logger.info(f"✅ 视频生成完成: {request_id[:16]}... (耗时 {elapsed}s)")
+                    urls = [asset.url for asset in query_result.assets if asset.url]
+                    logger.info(f"🎬 [{task_id_short}] 异步任务完成 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+                    logger.info(f"   ├─ 状态: {status_str}")
+                    logger.info(f"   ├─ 生成数量: {len(urls)}")
+                    for i, url in enumerate(urls[:2]):
+                        logger.info(f"   {'└' if i == len(urls)-1 or i == 1 else '├'}─ URL[{i}]: {url[:80]}...")
+                    if len(urls) > 2:
+                        logger.info(f"   └─ ... 还有 {len(urls)-2} 个")
                     
                     return {
                         "success": True,
-                        "urls": [asset.url for asset in query_result.assets if asset.url],
+                        "urls": urls,
                         "request_id": request_id,
                         "elapsed_seconds": elapsed,
                     }
                 
                 elif query_result.status == TaskStatus.FAILED:
                     # 失败
+                    logger.error(f"🎬 [{task_id_short}] 异步任务失败 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+                    logger.error(f"   ├─ 错误码: {query_result.error_code or 'N/A'}")
+                    logger.error(f"   └─ 错误信息: {query_result.error_message or '未知错误'}")
                     return {
                         "success": False,
                         "error": query_result.error_message or "视频生成失败",
@@ -462,24 +794,26 @@ class VideoTaskHandler(BaseTaskHandler):
                     progress = query_result.progress
                     if progress != last_progress:
                         last_progress = progress
-                        elapsed = round(time.time() - start_time, 1)
+                        logger.info(f"🎬 [{task_id_short}] 轮询 #{poll_count}: 状态={status_str}, 进度={progress}%, 已耗时 {elapsed}s")
                         broadcast_sync("video_progress", {
                             "task_id": task_id,
                             "request_id": request_id,
                             "progress": progress,
                             "elapsed_seconds": elapsed,
-                            "status": query_result.status.value if hasattr(query_result.status, 'value') else str(query_result.status),
+                            "status": status_str,
                             "timestamp": datetime.utcnow().isoformat(),
                         })
                 
             except Exception as e:
-                logger.warning(f"⚠️ 查询视频状态失败: {e}")
+                logger.warning(f"⚠️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
             
             # 等待下次轮询
             time.sleep(poll_interval)
         
         # 超时
         elapsed = round(time.time() - start_time, 1)
+        logger.error(f"🎬 [{task_id_short}] 异步任务超时 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+        logger.error(f"   └─ 超时阈值: {timeout}s")
         return {
             "success": False,
             "error": f"视频生成超时 ({elapsed}秒)",
@@ -523,15 +857,15 @@ class VideoTaskHandler(BaseTaskHandler):
     ):
         """创建下载任务"""
         try:
-            from backend.db_tools.download_tools import create_download
+            from backend.db_tools.download_tools import create_download_task
             
-            create_download.invoke({
-                "asset_id": asset_id,
+            create_download_task.invoke({
                 "url": url,
                 "media_type": "video",
                 "project_id": task.get("project_id", ""),
                 "entity_type": task.get("entity_type", ""),
                 "entity_id": task.get("entity_id", 0),
+                "asset_id": asset_id,
             })
             logger.info(f"📥 已创建视频下载任务: {asset_id[:8]}")
         except Exception as e:
@@ -698,21 +1032,327 @@ class MediaWorker:
         }
     
     def _recover_interrupted_tasks(self):
-        """恢复服务重启前被中断的任务"""
+        """
+        恢复服务重启前被中断的任务
+        
+        流程：
+        1. 获取所有 running 状态的任务
+        2. 检查任务是否有 request_id（已提交到云端）
+        3. 如果有 request_id，查询云端状态：
+           - 云端已完成 -> 直接获取结果并更新状态
+           - 云端进行中 -> 恢复轮询同步
+           - 云端失败/不存在 -> 重置为 pending 重新执行
+        4. 如果没有 request_id，说明任务未提交成功，重置为 pending
+        """
+        from backend.db_tools.queue_tools import list_tasks
+        from backend.services.media.registry import get_registry
+        from backend.services.media.models import TaskStatus
+        
+        logger.info("♻️ 开始检查中断的任务...")
+        
         for task_type in self.task_types:
             try:
-                result_str = recover_stale_tasks.invoke({
-                    "stale_minutes": 5,
-                    "task_type": task_type
+                # 获取所有 running 状态的任务
+                result_str = list_tasks.invoke({
+                    "status": "running",
+                    "task_type": task_type,
+                    "limit": 100
                 })
                 result = json.loads(result_str)
                 
-                if result.get("success"):
-                    recovered_count = result.get("recovered_count", 0)
-                    if recovered_count > 0:
-                        logger.info(f"♻️ 已恢复 {recovered_count} 个中断的 {task_type} 任务")
+                if not result.get("success"):
+                    continue
+                
+                running_tasks = result.get("tasks", [])
+                if not running_tasks:
+                    continue
+                
+                logger.info(f"♻️ 发现 {len(running_tasks)} 个中断的 {task_type} 任务，开始检查云端状态...")
+                
+                recovered_count = 0
+                synced_count = 0
+                reset_count = 0
+                
+                for task in running_tasks:
+                    task_id = task.get("id", "")
+                    task_id_short = task_id[:8]
+                    
+                    # 解析 output_result 获取 request_id
+                    output_result = task.get("output_result", "")
+                    request_id = None
+                    if output_result:
+                        try:
+                            output_data = json.loads(output_result) if isinstance(output_result, str) else output_result
+                            request_id = output_data.get("request_id")
+                        except:
+                            pass
+                    
+                    if not request_id:
+                        # 没有 request_id，说明任务未成功提交，重置为 pending
+                        logger.info(f"   [{task_id_short}] 无 request_id，重置为 pending")
+                        self._reset_task_to_pending(task_id)
+                        reset_count += 1
+                        continue
+                    
+                    # 有 request_id，查询云端状态
+                    logger.info(f"   [{task_id_short}] 查询云端状态 (request_id: {request_id[:16]}...)")
+                    
+                    # 获取模型和 Provider
+                    input_params = task.get("input_params", {})
+                    if isinstance(input_params, str):
+                        try:
+                            input_params = json.loads(input_params)
+                        except:
+                            input_params = {}
+                    
+                    model = input_params.get("model", "")
+                    registry = get_registry()
+                    provider, _ = registry.find_model(model)
+                    
+                    if not provider:
+                        logger.warning(f"   [{task_id_short}] 找不到 Provider for model={model}，重置为 pending")
+                        self._reset_task_to_pending(task_id)
+                        reset_count += 1
+                        continue
+                    
+                    # 查询云端状态
+                    try:
+                        query_result = provider._do_async_query(request_id)
+                        
+                        if query_result.status in (TaskStatus.COMPLETED, TaskStatus.GENERATED):
+                            # 云端已完成，直接获取结果
+                            urls = [asset.url for asset in query_result.assets if asset.url]
+                            logger.info(f"   [{task_id_short}] ✅ 云端已完成，获取到 {len(urls)} 个资源")
+                            
+                            # 更新任务状态为完成
+                            output_result = {
+                                "success": True,
+                                "urls": urls,
+                                "request_id": request_id,
+                                "recovered": True,
+                            }
+                            update_task_status.invoke({
+                                "task_id": task_id,
+                                "status": "completed",
+                                "output_result": json.dumps(output_result, ensure_ascii=False)
+                            })
+                            
+                            # 更新 Asset 状态
+                            asset_id = input_params.get("asset_id")
+                            if asset_id and urls:
+                                set_asset_status.invoke({
+                                    "asset_id": asset_id,
+                                    "status": "generated" if task_type == "video" else "completed",
+                                    "file_url": urls[0],
+                                    "file_format": "mp4" if task_type == "video" else "png",
+                                })
+                            
+                            recovered_count += 1
+                            
+                        elif query_result.status == TaskStatus.FAILED:
+                            # 云端失败，重置为 pending 重试
+                            error_msg = query_result.error_message or "云端任务失败"
+                            logger.warning(f"   [{task_id_short}] ❌ 云端失败: {error_msg}，重置为 pending")
+                            self._reset_task_to_pending(task_id)
+                            reset_count += 1
+                            
+                        else:
+                            # 云端仍在进行中，提交到执行器继续轮询
+                            logger.info(f"   [{task_id_short}] 🔄 云端进行中，恢复轮询同步")
+                            
+                            # 创建恢复任务提交到执行器
+                            if self._executor:
+                                self._executor.submit(
+                                    self._resume_polling_task,
+                                    task,
+                                    request_id,
+                                    provider
+                                )
+                            synced_count += 1
+                            
+                    except Exception as e:
+                        # 查询失败（可能云端任务已过期），重置为 pending
+                        logger.warning(f"   [{task_id_short}] ⚠️ 查询云端失败: {e}，重置为 pending")
+                        self._reset_task_to_pending(task_id)
+                        reset_count += 1
+                
+                # 汇总日志
+                if recovered_count + synced_count + reset_count > 0:
+                    logger.info(f"♻️ {task_type} 任务恢复完成: "
+                               f"直接恢复={recovered_count}, 继续同步={synced_count}, 重置重试={reset_count}")
+                
             except Exception as e:
                 logger.error(f"❌ 恢复 {task_type} 中断任务时出错: {e}")
+    
+    def _reset_task_to_pending(self, task_id: str):
+        """将任务重置为 pending 状态"""
+        try:
+            update_task_status.invoke({
+                "task_id": task_id,
+                "status": "pending"
+            })
+        except Exception as e:
+            logger.error(f"重置任务状态失败: {e}")
+    
+    def _resume_polling_task(
+        self,
+        task: Dict[str, Any],
+        request_id: str,
+        provider
+    ):
+        """
+        恢复轮询已提交的云端任务
+        
+        此方法在单独的线程中运行，继续轮询云端任务状态直到完成或超时
+        """
+        from backend.services.media.models import TaskStatus
+        
+        task_id = task.get("id", "")
+        task_id_short = task_id[:8]
+        task_type = task.get("task_type", "")
+        
+        logger.info(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        logger.info(f"🔄 恢复轮询任务: {task_id_short}")
+        logger.info(f"   └─ Request ID: {request_id[:16]}...")
+        
+        # 解析输入参数
+        input_params = task.get("input_params", {})
+        if isinstance(input_params, str):
+            try:
+                input_params = json.loads(input_params)
+            except:
+                input_params = {}
+        
+        # 记录活跃任务
+        with self._active_lock:
+            self._active_tasks[task_id] = {
+                "task_id": task_id,
+                "task_type": task_type,
+                "status": "running",
+                "started_at": datetime.utcnow().isoformat(),
+                "resumed": True,
+                **task
+            }
+        
+        # 获取 Handler
+        handler = self.get_handler(task_type)
+        
+        # 轮询配置
+        timeout = input_params.get("timeout", 1800)  # 30 分钟
+        poll_interval = input_params.get("poll_interval", 5)
+        
+        start_time = time.time()
+        poll_count = 0
+        last_progress = None
+        
+        try:
+            while time.time() - start_time < timeout:
+                poll_count += 1
+                try:
+                    query_result = provider._do_async_query(request_id)
+                    elapsed = round(time.time() - start_time, 1)
+                    status_str = query_result.status.value if hasattr(query_result.status, 'value') else str(query_result.status)
+                    
+                    if query_result.status in (TaskStatus.COMPLETED, TaskStatus.GENERATED):
+                        # 成功完成
+                        urls = [asset.url for asset in query_result.assets if asset.url]
+                        logger.info(f"🔄 [{task_id_short}] 恢复任务完成 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+                        logger.info(f"   └─ 生成数量: {len(urls)}")
+                        
+                        result = {
+                            "success": True,
+                            "urls": urls,
+                            "request_id": request_id,
+                            "elapsed_seconds": elapsed,
+                            "resumed": True,
+                        }
+                        
+                        # 回调处理
+                        if handler:
+                            handler.on_success(task, input_params, result)
+                        
+                        # 更新任务状态
+                        update_task_status.invoke({
+                            "task_id": task_id,
+                            "status": "completed",
+                            "output_result": json.dumps(result, ensure_ascii=False)
+                        })
+                        
+                        # 广播完成事件
+                        self._broadcast_event({
+                            "type": "task_completed",
+                            "task_id": task_id,
+                            "task_type": task_type,
+                            "entity_type": task.get("entity_type"),
+                            "entity_id": task.get("entity_id"),
+                            "asset_id": input_params.get("asset_id"),
+                            "result": result,
+                            "resumed": True,
+                            "timestamp": datetime.utcnow().isoformat()
+                        })
+                        
+                        return
+                    
+                    elif query_result.status == TaskStatus.FAILED:
+                        # 失败
+                        error_msg = query_result.error_message or "生成失败"
+                        logger.error(f"🔄 [{task_id_short}] 恢复任务失败: {error_msg}")
+                        
+                        if handler:
+                            handler.on_failure(task, input_params, error_msg)
+                        
+                        update_task_status.invoke({
+                            "task_id": task_id,
+                            "status": "failed",
+                            "error_message": error_msg
+                        })
+                        
+                        # 更新 Asset 状态
+                        asset_id = input_params.get("asset_id")
+                        if asset_id:
+                            set_asset_status.invoke({
+                                "asset_id": asset_id,
+                                "status": "failed",
+                                "error_message": error_msg
+                            })
+                        
+                        return
+                    
+                    else:
+                        # 仍在处理中
+                        progress = query_result.progress
+                        if progress != last_progress:
+                            last_progress = progress
+                            logger.info(f"🔄 [{task_id_short}] 轮询 #{poll_count}: 状态={status_str}, 进度={progress}, 已耗时 {elapsed}s")
+                    
+                except Exception as e:
+                    logger.warning(f"⚠️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
+                
+                time.sleep(poll_interval)
+            
+            # 超时
+            elapsed = round(time.time() - start_time, 1)
+            error_msg = f"恢复任务超时 ({elapsed}秒)"
+            logger.error(f"🔄 [{task_id_short}] {error_msg}")
+            
+            update_task_status.invoke({
+                "task_id": task_id,
+                "status": "failed",
+                "error_message": error_msg
+            })
+            
+        except Exception as e:
+            logger.exception(f"🔄 [{task_id_short}] 恢复任务异常: {e}")
+            update_task_status.invoke({
+                "task_id": task_id,
+                "status": "failed",
+                "error_message": str(e)
+            })
+        
+        finally:
+            with self._active_lock:
+                self._active_tasks.pop(task_id, None)
+            logger.info(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     
     def _poll_loop(self):
         """轮询循环，获取并分发任务"""
@@ -756,7 +1396,18 @@ class MediaWorker:
             task: 任务数据
         """
         task_id = task["id"]
+        task_id_short = task_id[:8]
         task_type = task.get("task_type", "unknown")
+        task_subtype = task.get("task_subtype", "")
+        entity_type = task.get("entity_type", "")
+        entity_id = task.get("entity_id", "")
+        project_id = task.get("project_id", "")[:8] if task.get("project_id") else ""
+        
+        logger.info(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        logger.info(f"📋 开始处理任务: {task_id_short}")
+        logger.info(f"   ├─ 类型: {task_type}/{task_subtype}")
+        logger.info(f"   ├─ 实体: {entity_type}#{entity_id}")
+        logger.info(f"   └─ 项目: {project_id}...")
         
         try:
             # 记录活跃任务
@@ -779,6 +1430,9 @@ class MediaWorker:
             input_params = task.get("input_params", {})
             if isinstance(input_params, str):
                 input_params = json.loads(input_params)
+            
+            # 📝 打印输入参数摘要
+            logger.debug(f"📋 [{task_id_short}] 输入参数: {json.dumps(input_params, ensure_ascii=False)[:500]}")
             
             # ⭐ 更新资产状态为 generating（任务开始执行时）
             asset_id = input_params.get("asset_id")
@@ -811,7 +1465,7 @@ class MediaWorker:
             
             if result.get("success"):
                 # 任务成功
-                logger.info(f"✅ 任务完成: {task_id[:8]} ({task_type})")
+                logger.info(f"✅ [{task_id_short}] 任务处理成功 ({task_type}/{task_subtype})")
                 
                 # 回调处理
                 handler.on_success(task, input_params, result)
@@ -856,7 +1510,10 @@ class MediaWorker:
             else:
                 # 任务失败
                 error = result.get("error", "未知错误")
-                logger.error(f"❌ 任务失败: {task_id[:8]} - {error}")
+                error_code = result.get("error_code", "")
+                logger.error(f"❌ [{task_id_short}] 任务处理失败 ({task_type}/{task_subtype})")
+                logger.error(f"   ├─ 错误码: {error_code or 'N/A'}")
+                logger.error(f"   └─ 错误信息: {error}")
                 
                 # 回调处理
                 handler.on_failure(task, input_params, error)
@@ -905,7 +1562,7 @@ class MediaWorker:
                 
         except Exception as e:
             error_msg = str(e)
-            logger.exception(f"❌ 处理任务异常: {task_id}")
+            logger.exception(f"❌ [{task_id_short}] 处理任务时发生异常: {error_msg}")
             
             try:
                 update_task_status.invoke({
@@ -939,6 +1596,7 @@ class MediaWorker:
             # 移除活跃任务
             with self._active_lock:
                 self._active_tasks.pop(task_id, None)
+            logger.info(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     
     def subscribe(self, subscriber_id: str) -> queue.Queue:
         """订阅任务事件"""
