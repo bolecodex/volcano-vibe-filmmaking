@@ -5,11 +5,15 @@
 提供图片、视频等媒体生成的统一入口，与现有分散接口并行工作。
 
 接口列表:
-- POST /media/generate         - 统一生成入口
-- GET  /media/models           - 列出可用模型
-- GET  /media/models/{id}      - 获取模型详情
-- GET  /media/providers        - 列出供应商
-- GET  /media/tasks/{task_id}  - 查询任务状态
+- POST /media/generate           - 统一生成入口
+- GET  /media/models             - 列出可用模型
+- GET  /media/models/{id}        - 获取模型详情
+- GET  /media/providers          - 列出供应商
+- GET  /media/tasks              - 列出任务列表
+- GET  /media/stats              - 获取任务统计
+- GET  /media/tasks/{task_id}    - 查询单个任务状态
+- POST /media/tasks/{task_id}/cancel - 取消任务
+- GET  /media/tasks/{task_id}/stream - SSE 订阅任务进度
 
 与旧接口的关系:
 - 旧接口 /assets/images/* 继续可用，不受影响
@@ -36,6 +40,7 @@ from backend.services.media import (
     TaskStatus,
 )
 from backend.db_tools.base_tools import set_project_context
+from backend.db_tools.queue_tools import list_tasks, get_queue_stats, cancel_task as queue_cancel_task
 
 
 router = APIRouter()
@@ -373,7 +378,130 @@ async def list_providers():
 
 
 # ============================================================================
-#                              任务查询
+#                              任务列表和统计
+# ============================================================================
+
+class TasksListResponse(BaseModel):
+    """任务列表响应"""
+    success: bool = True
+    total: int = 0
+    offset: int = 0
+    limit: int = 50
+    tasks: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class TasksStatsResponse(BaseModel):
+    """任务统计响应"""
+    success: bool = True
+    queue_length: int = 0
+    running_count: int = 0
+    by_status: Dict[str, int] = Field(default_factory=dict)
+    by_type: Dict[str, int] = Field(default_factory=dict)
+    today: Dict[str, int] = Field(default_factory=dict)
+
+
+@router.get("/tasks", response_model=TasksListResponse, summary="列出媒体生成任务")
+async def list_media_tasks(
+    status: Optional[str] = Query(None, description="状态筛选: pending/queued/running/completed/failed/cancelled"),
+    media_type: Optional[str] = Query(None, description="媒体类型: image/video/audio"),
+    project_id: Optional[str] = Query(None, description="项目 ID"),
+    limit: int = Query(50, ge=1, le=200, description="返回数量"),
+    offset: int = Query(0, ge=0, description="偏移量"),
+):
+    """
+    列出媒体生成任务
+    
+    获取媒体生成任务列表，支持按状态、类型、项目筛选。
+    
+    **状态说明:**
+    - `pending`: 等待入队
+    - `queued`: 已入队
+    - `running`: 执行中
+    - `completed`: 已完成
+    - `failed`: 失败
+    - `cancelled`: 已取消
+    
+    **示例响应:**
+    ```json
+    {
+        "success": true,
+        "total": 100,
+        "offset": 0,
+        "limit": 50,
+        "tasks": [
+            {
+                "id": "task-uuid",
+                "task_type": "image",
+                "status": "completed",
+                "created_at": "2025-01-08T10:00:00Z",
+                "completed_at": "2025-01-08T10:01:00Z"
+            }
+        ]
+    }
+    ```
+    """
+    # 如果指定了 media_type，映射到 task_type
+    # 媒体任务类型: image, video, audio
+    task_type = ""
+    if media_type:
+        if media_type in ["image", "video", "audio"]:
+            task_type = media_type
+    
+    result = list_tasks.invoke({
+        "status": status or "",
+        "task_type": task_type,
+        "project_id": project_id or "",
+        "batch_id": "",
+        "limit": limit,
+        "offset": offset,
+    })
+    
+    return json.loads(result)
+
+
+@router.get("/stats", response_model=TasksStatsResponse, summary="获取媒体任务统计")
+async def get_media_stats(
+    project_id: Optional[str] = Query(None, description="项目 ID (可选)"),
+):
+    """
+    获取媒体生成任务统计
+    
+    返回队列长度、运行中任务数、各状态/类型的任务统计、今日统计等。
+    
+    **示例响应:**
+    ```json
+    {
+        "success": true,
+        "queue_length": 5,
+        "running_count": 2,
+        "by_status": {
+            "pending": 3,
+            "queued": 2,
+            "running": 2,
+            "completed": 100,
+            "failed": 5
+        },
+        "by_type": {
+            "image": 80,
+            "video": 30
+        },
+        "today": {
+            "submitted": 20,
+            "completed": 15,
+            "failed": 1
+        }
+    }
+    ```
+    """
+    result = get_queue_stats.invoke({
+        "project_id": project_id or "",
+    })
+    
+    return json.loads(result)
+
+
+# ============================================================================
+#                              任务查询（单个）
 # ============================================================================
 
 @router.get("/tasks/{task_id}", summary="查询任务状态")
@@ -405,21 +533,22 @@ async def get_task_status(
 
 
 @router.post("/tasks/{task_id}/cancel", summary="取消任务")
-async def cancel_task(
+async def cancel_media_task(
     task_id: str = Path(..., description="任务 ID"),
-    model: str = Query(..., description="模型 ID"),
 ):
     """
     取消正在执行的生成任务
     
-    注意: 并非所有供应商都支持任务取消。
+    将任务状态更新为 cancelled，对于尚未开始执行的任务会生效。
+    对于已经在供应商端执行中的任务，取消可能不会立即生效。
     """
-    # TODO: 实现取消逻辑
-    return {
-        "success": False,
-        "message": "任务取消功能暂未实现",
-        "task_id": task_id,
-    }
+    result = queue_cancel_task.invoke({"task_id": task_id})
+    data = json.loads(result)
+    
+    if not data.get("success"):
+        raise HTTPException(status_code=400, detail=data.get("error"))
+    
+    return data
 
 
 # ============================================================================
