@@ -2409,6 +2409,278 @@ class ApiService {
     const { data } = await this.client.post(`/novel-project/sessions/${sessionId}/new`);
     return data;
   }
+
+  // ========== 统一媒体生成接口 ==========
+
+  /**
+   * 获取可用的媒体生成模型列表
+   * 
+   * @param mediaType 媒体类型筛选: image/video/audio
+   * @returns 模型列表
+   */
+  async getMediaModels(mediaType?: string): Promise<{
+    success: boolean;
+    models: Array<{
+      model_id: string;
+      model_name: string;
+      provider_id: string;
+      provider_name: string;
+      media_type: string;
+      quality_tier: string;
+      supports_modes: string[];
+    }>;
+    total: number;
+  }> {
+    const params: Record<string, any> = {};
+    if (mediaType) params.media_type = mediaType;
+    const { data } = await this.client.get('/media/models', { params });
+    return data;
+  }
+
+  /**
+   * 统一媒体生成请求
+   * 
+   * 支持图片和视频生成，根据 model 自动路由到对应供应商
+   * 
+   * @param request 生成请求参数
+   * @returns 生成响应（异步模式返回 task_id）
+   */
+  async generateMedia(request: {
+    prompt: string;
+    model: string;
+    mode?: 't2i' | 'i2i' | 't2v' | 'i2v';
+    aspect_ratio?: string;
+    size?: string;
+    duration?: string;
+    resolution?: string;
+    input_image?: string;
+    input_images?: string[];
+    strength?: number;
+    project_id?: string;
+    entity_type?: 'character' | 'scene' | 'shot' | 'prop';
+    entity_id?: number;
+    asset_id?: string;
+    sync?: boolean;
+    wait_for_result?: boolean;
+    priority?: number;
+    extra_params?: Record<string, any>;
+  }): Promise<{
+    success: boolean;
+    task_id: string;
+    request_id?: string;
+    status: string;
+    progress?: number;
+    assets: Array<{
+      id: string;
+      url: string;
+      local_path?: string;
+      media_type: string;
+      width?: number;
+      height?: number;
+    }>;
+    provider_id?: string;
+    provider_name?: string;
+    model_id?: string;
+    model_name?: string;
+    elapsed_seconds?: number;
+    error_code?: string;
+    error_message?: string;
+    message: string;
+  }> {
+    const { data } = await this.client.post('/media/generate', {
+      prompt: request.prompt,
+      model: request.model,
+      mode: request.mode || 't2i',
+      aspect_ratio: request.aspect_ratio || '1:1',
+      size: request.size || '2K',
+      duration: request.duration || '5',
+      resolution: request.resolution || '720p',
+      input_image: request.input_image,
+      input_images: request.input_images || [],
+      strength: request.strength || 0.6,
+      project_id: request.project_id,
+      entity_type: request.entity_type,
+      entity_id: request.entity_id,
+      asset_id: request.asset_id,
+      sync: request.sync ?? false,  // 默认异步模式
+      wait_for_result: request.wait_for_result ?? false,
+      priority: request.priority || 5,
+      extra_params: request.extra_params || {},
+    }, {
+      timeout: request.sync ? 180000 : 30000,  // 同步模式 3 分钟，异步模式 30 秒
+    });
+    return data;
+  }
+
+  /**
+   * 查询媒体生成任务状态
+   * 
+   * @param taskId 任务 ID
+   * @param model 模型 ID（用于确定供应商）
+   * @returns 任务状态
+   */
+  async getMediaTaskStatus(taskId: string, model: string): Promise<{
+    success: boolean;
+    task_id: string;
+    status: string;
+    progress?: number;
+    assets: Array<{
+      id: string;
+      url: string;
+      local_path?: string;
+      media_type: string;
+    }>;
+    error_code?: string;
+    error_message?: string;
+    message: string;
+  }> {
+    const { data } = await this.client.get(`/media/tasks/${taskId}`, {
+      params: { model },
+    });
+    return data;
+  }
+
+  /**
+   * 订阅媒体生成任务进度（SSE）
+   * 
+   * @param taskId 任务 ID
+   * @param model 模型 ID
+   * @param callbacks 回调函数
+   * @returns EventSource 实例，用于关闭订阅
+   */
+  subscribeMediaTaskProgress(
+    taskId: string,
+    model: string,
+    callbacks: {
+      onProgress: (data: { status: string; progress?: number }) => void;
+      onCompleted: (data: { status: string; assets: Array<{ id: string; url: string; local_path?: string }> }) => void;
+      onFailed: (data: { error_code?: string; error_message?: string }) => void;
+      onError: (error: string) => void;
+    }
+  ): EventSource {
+    const eventSource = new EventSource(
+      `${API_BASE}/api/media/tasks/${taskId}/stream?model=${encodeURIComponent(model)}`
+    );
+
+    let isFinished = false;
+
+    eventSource.addEventListener('progress', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onProgress({
+          status: data.status,
+          progress: data.progress,
+        });
+      } catch { }
+    });
+
+    eventSource.addEventListener('completed', (e) => {
+      isFinished = true;
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onCompleted({
+          status: data.status,
+          assets: data.assets || [],
+        });
+      } catch { }
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('failed', (e) => {
+      isFinished = true;
+      try {
+        const data = JSON.parse(e.data);
+        callbacks.onFailed({
+          error_code: data.error_code,
+          error_message: data.error_message,
+        });
+      } catch {
+        callbacks.onFailed({ error_message: '生成失败' });
+      }
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('error', (e: any) => {
+      if (isFinished) return;
+      
+      if (e.data) {
+        try {
+          const data = JSON.parse(e.data);
+          callbacks.onError(data.error || '发生错误');
+        } catch {
+          callbacks.onError('发生错误');
+        }
+      }
+    });
+
+    eventSource.onerror = () => {
+      if (!isFinished) {
+        callbacks.onError('连接中断');
+      }
+      eventSource.close();
+    };
+
+    return eventSource;
+  }
+
+  /**
+   * 获取媒体任务列表
+   * 
+   * @param options 查询参数
+   * @returns 任务列表
+   */
+  async getMediaTasks(options?: {
+    status?: string;
+    media_type?: string;
+    project_id?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{
+    success: boolean;
+    total: number;
+    offset: number;
+    limit: number;
+    tasks: Array<{
+      id: string;
+      task_type: string;
+      status: string;
+      created_at: string;
+      completed_at?: string;
+    }>;
+  }> {
+    const { data } = await this.client.get('/media/tasks', { params: options });
+    return data;
+  }
+
+  /**
+   * 获取媒体任务统计
+   * 
+   * @param projectId 项目 ID（可选）
+   * @returns 任务统计
+   */
+  async getMediaStats(projectId?: string): Promise<{
+    success: boolean;
+    queue_length: number;
+    running_count: number;
+    by_status: Record<string, number>;
+    by_type: Record<string, number>;
+    today: Record<string, number>;
+  }> {
+    const params = projectId ? { project_id: projectId } : {};
+    const { data } = await this.client.get('/media/stats', { params });
+    return data;
+  }
+
+  /**
+   * 取消媒体生成任务
+   * 
+   * @param taskId 任务 ID
+   * @returns 取消结果
+   */
+  async cancelMediaTask(taskId: string): Promise<{ success: boolean; message?: string }> {
+    const { data } = await this.client.post(`/media/tasks/${taskId}/cancel`);
+    return data;
+  }
 }
 
 export const api = new ApiService();
