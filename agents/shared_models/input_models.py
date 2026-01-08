@@ -21,6 +21,7 @@ class CharacterInfo:
     personality: Optional[str] = None
     appearance: Optional[str] = None
     prompt: Optional[str] = None
+    image_url: Optional[str] = None  # 角色参考图 URL
     
     def get_all_names(self) -> List[str]:
         """获取所有可能的称呼"""
@@ -37,6 +38,7 @@ class CharacterInfo:
             "personality": self.personality,
             "appearance": self.appearance,
             "prompt": self.prompt,
+            "image_url": self.image_url,
         }
     
     @classmethod
@@ -51,6 +53,7 @@ class CharacterInfo:
             personality=data.get("personality"),
             appearance=data.get("appearance"),
             prompt=data.get("prompt"),
+            image_url=data.get("image_url"),
         )
 
 
@@ -130,6 +133,7 @@ class PropInfo:
     significance: str = "normal"
     description: Optional[str] = None
     prompt: Optional[str] = None
+    image_url: Optional[str] = None  # 道具参考图 URL
     
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -139,6 +143,7 @@ class PropInfo:
             "significance": self.significance,
             "description": self.description,
             "prompt": self.prompt,
+            "image_url": self.image_url,
         }
     
     @classmethod
@@ -150,5 +155,6 @@ class PropInfo:
             significance=data.get("significance", "normal"),
             description=data.get("description"),
             prompt=data.get("prompt"),
+            image_url=data.get("image_url"),
         )
 

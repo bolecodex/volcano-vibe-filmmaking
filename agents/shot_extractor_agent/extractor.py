@@ -176,10 +176,10 @@ class ShotExtractor:
         return DEFAULT_STYLE_INFO
     
     def _get_characters_json(self) -> str:
-        """获取角色列表 JSON"""
+        """获取角色列表 JSON（包含参考图信息）"""
         chars = []
         for char in self.state.characters:
-            chars.append({
+            char_dict = {
                 "id": char.id,
                 "name": char.name,
                 "aliases": char.name_aliases,
@@ -187,23 +187,61 @@ class ShotExtractor:
                 "role_type": char.role_type,
                 "appearance": char.appearance,
                 "personality": char.personality,
-            })
+            }
+            # 添加参考图信息（如果有）
+            if hasattr(char, 'image_url') and char.image_url:
+                char_dict["image_url"] = char.image_url
+                char_dict["has_reference_image"] = True
+            else:
+                char_dict["has_reference_image"] = False
+            chars.append(char_dict)
         return json.dumps(chars, ensure_ascii=False, indent=2) if chars else "[]"
     
     def _get_props_json(self) -> str:
-        """获取道具列表 JSON"""
+        """获取道具列表 JSON（包含参考图信息）"""
         if not self.state.props:
             return "[]"
         
         props = []
         for prop in self.state.props:
-            props.append({
+            prop_dict = {
                 "id": prop.id,
                 "name": prop.name,
                 "category": prop.category,
                 "description": prop.description,
-            })
+            }
+            # 添加参考图信息（如果有）
+            if hasattr(prop, 'image_url') and prop.image_url:
+                prop_dict["image_url"] = prop.image_url
+                prop_dict["has_reference_image"] = True
+            else:
+                prop_dict["has_reference_image"] = False
+            props.append(prop_dict)
         return json.dumps(props, ensure_ascii=False, indent=2)
+    
+    def _get_scene_angles_json(self, scene: ExtractedScene) -> str:
+        """获取场景多角度信息 JSON"""
+        if not hasattr(scene, 'camera_angles') or not scene.camera_angles:
+            return "[]"
+        
+        angles = []
+        for angle in scene.camera_angles:
+            angle_dict = {
+                "angle_id": angle.get("id") if isinstance(angle, dict) else getattr(angle, 'id', None),
+                "angle_name": angle.get("angle_name") if isinstance(angle, dict) else getattr(angle, 'angle_name', None),
+                "shot_type": angle.get("shot_type") if isinstance(angle, dict) else getattr(angle, 'shot_type', None),
+                "camera_position": angle.get("camera_position") if isinstance(angle, dict) else getattr(angle, 'camera_position', None),
+                "composition_description": angle.get("composition_description") if isinstance(angle, dict) else getattr(angle, 'composition_description', None),
+            }
+            # 添加参考图信息
+            image_url = angle.get("image_url") if isinstance(angle, dict) else getattr(angle, 'image_url', None)
+            if image_url:
+                angle_dict["image_url"] = image_url
+                angle_dict["has_reference_image"] = True
+            else:
+                angle_dict["has_reference_image"] = False
+            angles.append(angle_dict)
+        return json.dumps(angles, ensure_ascii=False, indent=2)
     
     def _parse_json_response(self, response: str) -> Optional[Dict]:
         """
@@ -249,16 +287,30 @@ class ShotExtractor:
         return self._prop_name_to_id_map.get(name)
     
     def _process_shot_data(self, shot_data: Dict[str, Any], scene_id: Optional[int] = None) -> ExtractedShot:
-        """处理分镜数据，关联角色和道具"""
+        """处理分镜数据，关联角色和道具，构建参考图映射"""
         options = self.state.options or ShotExtractionOptions()
         
-        # 处理角色关联
+        # 处理角色关联 - 增强匹配逻辑
         appearing_characters = []
         for char_data in shot_data.get("appearing_characters", []):
             char_id = char_data.get("character_id")
             char_name = char_data.get("character_name", "")
             
-            if not char_id and char_name:
+            # 先尝试使用 LLM 返回的 ID
+            if char_id:
+                # 验证 ID 是否存在于已知角色列表
+                valid_id = False
+                for char in self.state.characters:
+                    if char.id == char_id:
+                        valid_id = True
+                        if not char_name:
+                            char_name = char.name
+                        break
+                if not valid_id:
+                    # ID 无效，尝试用名字匹配
+                    char_id = self._find_character_id(char_name)
+            elif char_name:
+                # 没有 ID，用名字匹配
                 char_id = self._find_character_id(char_name)
             
             if char_id:
@@ -271,13 +323,25 @@ class ShotExtractor:
                     is_main_focus=char_data.get("is_main_focus", False),
                 ))
         
-        # 处理道具关联
+        # 处理道具关联 - 增强匹配逻辑
         appearing_props = []
         for prop_data in shot_data.get("appearing_props", []):
             prop_id = prop_data.get("prop_id")
             prop_name = prop_data.get("prop_name", "")
             
-            if not prop_id and prop_name:
+            # 先尝试使用 LLM 返回的 ID
+            if prop_id:
+                # 验证 ID 是否存在于已知道具列表
+                valid_id = False
+                for prop in self.state.props:
+                    if prop.id == prop_id:
+                        valid_id = True
+                        if not prop_name:
+                            prop_name = prop.name
+                        break
+                if not valid_id:
+                    prop_id = self._find_prop_id(prop_name)
+            elif prop_name:
                 prop_id = self._find_prop_id(prop_name)
             
             if prop_id:
@@ -295,7 +359,13 @@ class ShotExtractor:
         if not dialogue_speaker_id and dialogue_speaker:
             dialogue_speaker_id = self._find_character_id(dialogue_speaker)
         
-        return ExtractedShot(
+        # 处理参考图映射 (reference_images)
+        reference_images = shot_data.get("reference_images", [])
+        
+        # 处理匹配的场景角度
+        matched_scene_angle_id = shot_data.get("matched_scene_angle_id")
+        
+        shot = ExtractedShot(
             shot_number=shot_data.get("shot_number", 1),
             scene_id=scene_id,
             duration_seconds=shot_data.get("duration_seconds", options.default_shot_duration),
@@ -319,6 +389,15 @@ class ShotExtractor:
             appearing_characters=appearing_characters,
             appearing_props=appearing_props,
         )
+        
+        # 添加扩展字段到 extra_data
+        if reference_images or matched_scene_angle_id:
+            shot.extra_data = {
+                "reference_images": reference_images,
+                "matched_scene_angle_id": matched_scene_angle_id,
+            }
+        
+        return shot
     
     # ========================================================================
     #                              分镜生成
@@ -338,6 +417,7 @@ class ShotExtractor:
         options = self.state.options or ShotExtractionOptions()
         characters_json = self._get_characters_json()
         props_json = self._get_props_json()
+        scene_angles_json = self._get_scene_angles_json(scene)
         style_info = self._get_style_context()
         
         scene_info = {
@@ -355,6 +435,7 @@ class ShotExtractor:
             scene_info_json=json.dumps(scene_info, ensure_ascii=False, indent=2),
             characters_json=characters_json,
             props_json=props_json,
+            scene_angles_json=scene_angles_json,
             style_info=style_info,
             dialogue_strategy=options.dialogue_shot_strategy,
             scene_number=scene.scene_number,

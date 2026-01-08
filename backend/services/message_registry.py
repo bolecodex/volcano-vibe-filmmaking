@@ -125,6 +125,11 @@ class SSEEvents:
     SCENE_UPDATED = "scene:updated"
     SCENE_DELETED = "scene:deleted"
     
+    # ===== Scene Angle =====
+    SCENE_ANGLE_GENERATING = "scene:angle_generating"
+    SCENE_ANGLE_COMPLETED = "scene:angle_completed"
+    SCENE_ANGLE_FAILED = "scene:angle_failed"
+    
     # ===== Shot =====
     SHOT_CREATED = "shot:created"
     SHOT_UPDATED = "shot:updated"

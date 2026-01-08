@@ -124,8 +124,11 @@ class ExtractedShot:
     db_shot_id: Optional[int] = None
     save_status: str = "pending"
     
+    # 扩展数据（包含 reference_images, matched_scene_angle_id 等）
+    extra_data: Optional[Dict[str, Any]] = None
+    
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result = {
             "shot_number": self.shot_number,
             "scene_id": self.scene_id,
             "duration_seconds": self.duration_seconds,
@@ -151,9 +154,30 @@ class ExtractedShot:
             "db_shot_id": self.db_shot_id,
             "save_status": self.save_status,
         }
+        if self.extra_data:
+            result["extra_data"] = self.extra_data
+            # 同时展开 reference_images 到顶层方便访问
+            if "reference_images" in self.extra_data:
+                result["reference_images"] = self.extra_data["reference_images"]
+            if "matched_scene_angle_id" in self.extra_data:
+                result["matched_scene_angle_id"] = self.extra_data["matched_scene_angle_id"]
+        return result
     
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "ExtractedShot":
+        # 处理 extra_data - 可能是显式传入或从顶层字段构造
+        extra_data = data.get("extra_data")
+        if not extra_data:
+            # 尝试从顶层字段构造
+            reference_images = data.get("reference_images")
+            matched_scene_angle_id = data.get("matched_scene_angle_id")
+            if reference_images or matched_scene_angle_id:
+                extra_data = {}
+                if reference_images:
+                    extra_data["reference_images"] = reference_images
+                if matched_scene_angle_id:
+                    extra_data["matched_scene_angle_id"] = matched_scene_angle_id
+        
         return cls(
             shot_number=data.get("shot_number", 0),
             scene_id=data.get("scene_id"),
@@ -185,6 +209,7 @@ class ExtractedShot:
             ],
             db_shot_id=data.get("db_shot_id"),
             save_status=data.get("save_status", "pending"),
+            extra_data=extra_data,
         )
 
 

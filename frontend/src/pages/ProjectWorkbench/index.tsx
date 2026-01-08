@@ -339,6 +339,7 @@ export default function ProjectWorkbenchPage() {
           prompt: c.prompt,
           front_image_path: c.front_image_path,
           front_image_url: c.front_image_url,
+          image_status: c.image_status,  // 添加 image_status 字段
           images: c.front_image_path || c.front_image_url ? [{
             id: 1,
             path: c.front_image_path || '',
@@ -378,6 +379,7 @@ export default function ProjectWorkbenchPage() {
           prompt: s.prompt,
           image_path: s.image_path,
           image_url: s.image_url,
+          image_status: s.image_status,  // 添加 image_status 字段
           images: s.image_path || s.image_url ? [{
             id: 1,
             path: s.image_path || '',
@@ -546,8 +548,9 @@ export default function ProjectWorkbenchPage() {
         }
 
         if (phase === 'shots') {
-          // 分镜头提取完成 - 设置分镜 Tab 完成
-          updateTabStatus('storyboard', 'completed');
+          // 分镜头提取完成 - 不在这里设置完成状态
+          // 等待 refresh 事件 (scope === 'storyboard') 时再设置，确保数据已保存
+          // updateTabStatus('storyboard', 'completed'); // 移到 onRefresh 中处理
         }
       },
 
@@ -577,6 +580,12 @@ export default function ProjectWorkbenchPage() {
         }
         if (scope === 'scenes' && pid) {
           loadEntities(pid);
+        }
+        if (scope === 'storyboard' && pid) {
+          // 分镜头数据更新完成，刷新分镜头列表
+          loadEntities(pid);
+          // 设置分镜头 Tab 状态为完成
+          updateTabStatus('storyboard', 'completed');
         }
       },
 
@@ -793,6 +802,7 @@ export default function ProjectWorkbenchPage() {
             prompt: c.prompt,
             front_image_path: c.front_image_path,
             front_image_url: c.front_image_url,
+            image_status: c.image_status,  // 添加 image_status 字段
             images: c.front_image_path || c.front_image_url ? [{
               id: 1,
               path: c.front_image_path || '',
@@ -823,6 +833,7 @@ export default function ProjectWorkbenchPage() {
             prompt: s.prompt,
             image_path: s.image_path,
             image_url: s.image_url,
+            image_status: s.image_status,  // 添加 image_status 字段
             images: s.image_path || s.image_url ? [{
               id: 1,
               path: s.image_path || '',
@@ -1278,6 +1289,8 @@ export default function ProjectWorkbenchPage() {
                 setScenes={setScenes}
                 isLoading={tabStatus.scenes === 'running'}
                 onRefresh={handleRefresh}
+                hasStyleAnchor={!!(styleData?.style?.base_style || styleData?.style?.detailed_prompt)}
+                projectStyleName={styleData?.style?.matched_style_name || styleData?.style?.base_style || ''}
               />
             </motion.div>
           )}

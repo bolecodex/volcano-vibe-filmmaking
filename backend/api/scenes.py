@@ -7,8 +7,9 @@
 """
 
 import json
+from pathlib import Path as FilePath
 from typing import Optional, List
-from fastapi import APIRouter, HTTPException, Query, Path
+from fastapi import APIRouter, HTTPException, Query, Path, UploadFile, File, Form
 from pydantic import BaseModel, Field
 
 from backend.db_tools.base_tools import (
@@ -17,9 +18,14 @@ from backend.db_tools.base_tools import (
     get_current_db_id,
     Scene,
     SceneCameraAngle,
+    StyleAnchor,
     now_datetime,
+    generate_uuid,
 )
 from backend.models.project_db import ProjectAsset
+
+# 项目根目录
+PROJECT_ROOT = FilePath(__file__).parent.parent.parent
 from backend.db_tools.scene_tools import (
     create_scene as db_create_scene,
     get_scene as db_get_scene,
@@ -76,6 +82,7 @@ class CameraAngleItem(BaseModel):
     shot_type: Optional[str] = None
     prompt: Optional[str] = None
     image_url: Optional[str] = None
+    status: str = "pending"  # pending/generating/completed/failed
 
 
 class SceneResponse(BaseModel):
@@ -91,6 +98,7 @@ class SceneResponse(BaseModel):
     prompt: Optional[str] = None
     image_path: Optional[str] = None
     image_url: Optional[str] = None
+    image_status: str = "pending"  # pending/generating/completed/failed（主图状态）
     thumbnail_url: Optional[str] = None
     shot_count: int = 0
     is_visible: bool = True
@@ -119,7 +127,23 @@ class OperationResponse(BaseModel):
     scene_id: Optional[int] = None
 
 
+class CreateSceneWithImageResponse(BaseModel):
+    """添加场景（带图片）响应"""
+    success: bool
+    message: str = ""
+    scene_id: Optional[int] = None
+    is_redrawing: bool = False
+    image_url: Optional[str] = None
+
+
 # ========== 工具函数 ==========
+
+def _get_scene_asset_storage_path(project_id: str, scene_id: int) -> FilePath:
+    """获取场景素材存储路径"""
+    project_short_id = project_id[:8] if project_id else "unknown"
+    storage_dir = PROJECT_ROOT / "output" / project_short_id / "assets" / "scene" / str(scene_id)
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    return storage_dir
 
 def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     """将 ORM 模型转换为响应模型
@@ -130,23 +154,26 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     """
     image_path: Optional[str] = None
     image_url: Optional[str] = None
+    image_status: str = "pending"
     thumbnail_url: Optional[str] = None
     camera_angles_list: List[CameraAngleItem] = []
     
     # 从 ProjectAsset 表查询场景的当前图片
     if session:
         try:
+            # 查询最新的已完成主图（不管 is_current，这样重绘期间也能显示旧图）
             asset = session.query(ProjectAsset).filter(
                 ProjectAsset.owner_type == 'scene',
                 ProjectAsset.owner_id == scene.id,
                 ProjectAsset.asset_type == 'image',
-                ProjectAsset.is_current == True,
+                ProjectAsset.view_type == 'wide',
                 ProjectAsset.status == 'completed'
             ).order_by(ProjectAsset.updated_at.desc()).first()
             
             if asset:
                 image_path = asset.file_path
                 image_url = asset.file_url
+                image_status = "completed"
                 
                 # 处理缩略图 URL
                 if asset.thumbnail_path:
@@ -159,6 +186,18 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                         base_url = os.path.dirname(image_url)
                         thumb_filename = os.path.basename(asset.thumbnail_path)
                         thumbnail_url = f"{base_url}/{thumb_filename}"
+            
+            # 检查是否有正在生成或等待中的主图（优先显示生成状态）
+            pending_or_generating = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == 'scene',
+                ProjectAsset.owner_id == scene.id,
+                ProjectAsset.asset_type == 'image',
+                ProjectAsset.view_type == 'wide',
+                ProjectAsset.status.in_(['pending', 'generating'])
+            ).first()
+            
+            if pending_or_generating:
+                image_status = "generating"
             
             # 查询多角度镜头数据
             angles = session.query(SceneCameraAngle).filter(
@@ -173,6 +212,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                     shot_type=angle.shot_type,
                     prompt=angle.prompt,
                     image_url=angle.image_url,
+                    status=angle.status or "pending",
                 ))
         except Exception as e:
             # 查询失败时不影响返回
@@ -191,6 +231,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
         prompt=scene.prompt,
         image_path=image_path,
         image_url=image_url,
+        image_status=image_status,
         thumbnail_url=thumbnail_url,
         shot_count=len(scene.shots) if scene.shots else 0,
         is_visible=scene.is_visible if scene.is_visible is not None else True,
@@ -298,6 +339,200 @@ async def create_scene(
         message=result,
         scene_id=scene_id,
     )
+
+
+@router.post("/{project_id}/scenes/with-image", response_model=CreateSceneWithImageResponse)
+async def create_scene_with_image(
+    project_id: str = Path(..., description="项目 UUID"),
+    name: str = Form(..., description="场景名称"),
+    use_project_style: bool = Form(False, description="是否使用项目风格重绘"),
+    file: UploadFile = File(..., description="场景图片文件"),
+):
+    """
+    创建场景并上传图片
+    
+    - **name**: 场景名称（必填）
+    - **use_project_style**: 是否使用项目风格重绘
+      - True: 根据项目风格重绘图片（异步进行）
+      - False: 直接使用上传的原图
+    - **file**: 场景图片文件（16:9 比例最佳）
+    
+    返回：
+    - 如果 use_project_style=False，图片立即可用
+    - 如果 use_project_style=True，返回 is_redrawing=True，图片将在后台重绘
+    """
+    # 设置项目上下文
+    if not set_project_context(project_id):
+        return CreateSceneWithImageResponse(
+            success=False,
+            message=f"项目 {project_id} 不存在",
+        )
+    
+    session = get_db_session()
+    
+    try:
+        db_id = get_current_db_id()
+        
+        # 检查文件类型
+        if file.content_type not in ["image/jpeg", "image/png", "image/webp"]:
+            return CreateSceneWithImageResponse(
+                success=False,
+                message="只支持 JPG、PNG、WebP 格式的图片",
+            )
+        
+        # 获取项目风格锚点（用于获取风格提示词）
+        style_anchor = session.query(StyleAnchor).filter(
+            StyleAnchor.project_id == db_id
+        ).first()
+        
+        # 确定 prompt
+        db_prompt = ""
+        task_prompt = ""
+        
+        if use_project_style and style_anchor:
+            # 获取项目风格
+            project_style = style_anchor.style_prompt or ""
+            
+            # 保存到数据库的描述词
+            if project_style:
+                db_prompt = f"风格：{project_style}"
+            
+            # 提交任务的 prompt
+            if project_style:
+                task_prompt = f"帮我把参考图生成以下风格：{project_style}"
+        
+        # 获取当前最大 scene_number
+        max_scene_number = session.query(Scene.scene_number).filter(
+            Scene.project_id == db_id
+        ).order_by(Scene.scene_number.desc()).first()
+        next_scene_number = (max_scene_number[0] + 1) if max_scene_number else 1
+        
+        # 创建场景记录
+        now = now_datetime()
+        scene = Scene(
+            project_id=db_id,
+            scene_number=next_scene_number,
+            name=name,
+            prompt=db_prompt,
+            is_visible=True,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(scene)
+        session.flush()  # 获取 scene.id
+        
+        scene_id = scene.id
+        
+        # 保存上传的图片
+        storage_dir = _get_scene_asset_storage_path(project_id, scene_id)
+        file_ext = file.filename.split(".")[-1] if file.filename else "png"
+        if file_ext.lower() not in ["jpg", "jpeg", "png", "webp"]:
+            file_ext = "png"
+        
+        # 生成文件名
+        asset_id = generate_uuid()
+        saved_filename = f"{asset_id}.{file_ext}"
+        saved_path = storage_dir / saved_filename
+        
+        # 保存文件
+        with open(saved_path, "wb") as f:
+            content = await file.read()
+            f.write(content)
+        
+        saved_path_str = str(saved_path)
+        
+        # 生成访问 URL
+        relative_path = saved_path.relative_to(PROJECT_ROOT)
+        image_url = f"http://127.0.0.1:8765/static/{str(relative_path).replace(chr(92), '/')}"
+        
+        if use_project_style and style_anchor:
+            # 需要重绘：创建 pending 状态的 asset，提交图生图任务
+            asset = ProjectAsset(
+                id=asset_id,
+                project_id=db_id,
+                owner_type="scene",
+                owner_id=scene_id,
+                asset_type="image",
+                asset_category="background",
+                view_type="wide",
+                file_path=saved_path_str,
+                generation_mode="img2img",
+                model_id="seedream-4.5",
+                prompt_used=task_prompt,
+                version=1,
+                is_current=True,
+                status="pending",
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(asset)
+            session.commit()
+            
+            # 提交图生图任务到队列
+            from backend.db_tools.queue_tools import create_task
+            task_result = create_task.invoke({
+                "task_type": "image",
+                "task_subtype": "img2img",
+                "entity_type": "scene",
+                "entity_id": scene_id,
+                "project_id": project_id,
+                "priority": 3,
+                "input_params": json.dumps({
+                    "prompt": task_prompt,
+                    "reference_image": saved_path_str,
+                    "model": "seedream-4.5",
+                    "size": "2K",
+                    "aspect_ratio": "16:9",
+                    "strength": 0.65,
+                    "sync": False,
+                }, ensure_ascii=False),
+            })
+            
+            return CreateSceneWithImageResponse(
+                success=True,
+                message="场景创建成功，图片正在重绘中",
+                scene_id=scene_id,
+                is_redrawing=True,
+                image_url=image_url,
+            )
+        else:
+            # 不需要重绘：直接创建 completed 状态的 asset
+            asset = ProjectAsset(
+                id=asset_id,
+                project_id=db_id,
+                owner_type="scene",
+                owner_id=scene_id,
+                asset_type="image",
+                asset_category="background",
+                view_type="wide",
+                file_path=saved_path_str,
+                file_url=image_url,
+                generation_mode="upload",
+                version=1,
+                is_current=True,
+                status="completed",
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(asset)
+            session.commit()
+            
+            return CreateSceneWithImageResponse(
+                success=True,
+                message="场景创建成功",
+                scene_id=scene_id,
+                is_redrawing=False,
+                image_url=image_url,
+            )
+            
+    except Exception as e:
+        session.rollback()
+        return CreateSceneWithImageResponse(
+            success=False,
+            message=f"创建失败: {str(e)}",
+        )
+    finally:
+        session.close()
 
 
 @router.post("/{project_id}/scenes/reorder", response_model=OperationResponse)
@@ -570,6 +805,71 @@ async def batch_create_camera_angles(
             success=False,
             message="解析响应失败",
         )
+
+
+@router.put("/scenes/{scene_id}/angles/{angle_index}", response_model=OperationResponse)
+async def update_scene_angle_by_index(
+    scene_id: int = Path(..., description="场景 ID"),
+    angle_index: int = Path(..., description="角度索引"),
+    request: UpdateCameraAngleRequest = ...,
+):
+    """根据场景 ID 和角度索引更新镜头角度信息"""
+    session = get_db_session()
+    try:
+        # 查找对应的角度记录
+        angle = session.query(SceneCameraAngle).filter(
+            SceneCameraAngle.scene_id == scene_id,
+            SceneCameraAngle.angle_index == angle_index
+        ).first()
+        
+        if not angle:
+            return OperationResponse(
+                success=False,
+                message=f"未找到场景 {scene_id} 的角度 {angle_index}",
+            )
+        
+        # 更新字段
+        if request.angle_name is not None:
+            angle.angle_name = request.angle_name
+        if request.shot_type is not None:
+            angle.shot_type = request.shot_type
+        if request.camera_position is not None:
+            angle.camera_position = request.camera_position
+        if request.camera_height is not None:
+            angle.camera_height = request.camera_height
+        if request.focal_length is not None:
+            angle.focal_length = request.focal_length
+        if request.shooting_distance is not None:
+            angle.shooting_distance = request.shooting_distance
+        if request.depth_of_field is not None:
+            angle.depth_of_field = request.depth_of_field
+        if request.focus_point is not None:
+            angle.focus_point = request.focus_point
+        if request.camera_angle_sentence is not None:
+            angle.camera_angle_sentence = request.camera_angle_sentence
+        if request.composition_description is not None:
+            angle.composition_description = request.composition_description
+        if request.prompt is not None:
+            angle.prompt = request.prompt
+        if request.image_url is not None:
+            angle.image_url = request.image_url
+        
+        angle.updated_at = now_datetime()
+        session.commit()
+        
+        return OperationResponse(
+            success=True,
+            message="更新成功",
+            scene_id=scene_id,
+        )
+    except Exception as e:
+        session.rollback()
+        return OperationResponse(
+            success=False,
+            message=f"更新失败: {str(e)}",
+        )
+    finally:
+        session.close()
 
 
 @router.put("/camera-angles/{angle_id}", response_model=OperationResponse)

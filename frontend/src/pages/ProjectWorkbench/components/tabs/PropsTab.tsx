@@ -3,13 +3,16 @@
  * 
  * 展示道具列表，支持查看详情、筛选、生成图片、查看历史版本等功能
  */
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
   Package,
   Plus,
   Trash2,
+  XCircle,
+  ChevronDown,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -75,6 +78,8 @@ export default function PropsTab({
   const [isLoading, setIsLoading] = useState(true);
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
+  const [showBatchMenu, setShowBatchMenu] = useState(false);
+  const batchMenuRef = useRef<HTMLDivElement>(null);
 
   // 弹窗状态
   const [showModal, setShowModal] = useState(false);
@@ -103,6 +108,9 @@ export default function PropsTab({
   
   // 正在重绘中的道具 ID 集合
   const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
+  
+  // 图片放大弹窗状态
+  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
@@ -267,21 +275,30 @@ export default function PropsTab({
   }, [analysisId, generatingIds, props]);
 
   // 批量生成道具图片
-  const handleBatchGenerate = useCallback(async () => {
+  const handleBatchGenerate = useCallback(async (regenerateAll: boolean) => {
     if (!analysisId || isBatchGenerating) return;
 
+    setShowBatchMenu(false);
     setIsBatchGenerating(true);
 
-    // 标记所有待生成的道具为生成中
-    const pendingIds = props
-      .filter((p) => !p.image_path && !p.image_url)
-      .map((p) => p.id);
+    // 根据模式选择要生成的道具
+    let targetIds: number[];
+    if (regenerateAll) {
+      // 重新生成全部：所有道具
+      targetIds = props.map((p) => p.id);
+    } else {
+      // 仅生成待处理：没有图片的道具
+      targetIds = props
+        .filter((p) => !p.image_path && !p.image_url)
+        .map((p) => p.id);
+    }
 
-    setGeneratingIds(new Set(pendingIds));
+    // 设置所有目标道具为生成中状态
+    setGeneratingIds(new Set(targetIds));
 
     try {
       const response = await api.batchGeneratePropImages(analysisId, {
-        pending_only: true,
+        pending_only: !regenerateAll,
         size: '2K',
         aspect_ratio: '1:1',
         concurrency: 3,
@@ -310,10 +327,41 @@ export default function PropsTab({
     }
   }, [analysisId, isBatchGenerating, props, onRefresh, loadProps]);
 
+  // 点击外部关闭下拉菜单
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (batchMenuRef.current && !batchMenuRef.current.contains(event.target as Node)) {
+        setShowBatchMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   // 初始加载
   useEffect(() => {
     loadProps();
   }, [loadProps]);
+
+  // ========== 初始化时根据 image_status 设置生成状态 ==========
+  useEffect(() => {
+    // 遍历道具列表，将 image_status === 'generating' 的道具添加到生成中集合
+    const generatingPropIds: number[] = [];
+    props.forEach((prop) => {
+      const imageStatus = (prop as any).image_status;
+      if (imageStatus === 'generating') {
+        generatingPropIds.push(prop.id);
+      }
+    });
+    
+    if (generatingPropIds.length > 0) {
+      setGeneratingIds((prev) => {
+        const next = new Set(prev);
+        generatingPropIds.forEach((id) => next.add(id));
+        return next;
+      });
+    }
+  }, [props]);
 
   // 加载中状态
   if ((isLoading || parentLoading) && props.length === 0) {
@@ -365,24 +413,62 @@ export default function PropsTab({
           共 <span className="text-white/70">{props.length}</span> 个道具
         </span>
 
-        <motion.button
-          whileHover={{ scale: 1.02, y: -1 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={handleBatchGenerate}
-          disabled={isBatchGenerating || pendingCount === 0}
-          className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
-        >
-          {isBatchGenerating ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 size={12} className="animate-spin" />
-              正在急速生成...
-            </span>
-          ) : (
-            <span>
-              批量生成 {pendingCount > 0 && `(${pendingCount})`}
-            </span>
-          )}
-        </motion.button>
+        <div className="relative" ref={batchMenuRef}>
+          <motion.button
+            whileHover={{ scale: 1.02, y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => setShowBatchMenu(!showBatchMenu)}
+            disabled={isBatchGenerating || props.length === 0}
+            className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20 flex items-center gap-1.5"
+          >
+            {isBatchGenerating ? (
+              <span className="flex items-center gap-1.5">
+                <Loader2 size={12} className="animate-spin" />
+                生成中...
+              </span>
+            ) : (
+              <>
+                <span>批量生成</span>
+                <ChevronDown size={12} className={`transition-transform ${showBatchMenu ? 'rotate-180' : ''}`} />
+              </>
+            )}
+          </motion.button>
+
+          {/* 下拉菜单 */}
+          <AnimatePresence>
+            {showBatchMenu && !isBatchGenerating && (
+              <motion.div
+                initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                transition={{ duration: 0.15 }}
+                className="absolute right-0 mt-2 w-48 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
+              >
+                <button
+                  onClick={() => handleBatchGenerate(false)}
+                  disabled={pendingCount === 0}
+                  className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                >
+                  <span>仅生成待处理</span>
+                  {pendingCount > 0 && (
+                    <span className="text-xs text-violet-400 bg-violet-500/20 px-2 py-0.5 rounded-full">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={() => handleBatchGenerate(true)}
+                  className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between border-t border-white/5"
+                >
+                  <span>重新生成全部</span>
+                  <span className="text-xs text-fuchsia-400 bg-fuchsia-500/20 px-2 py-0.5 rounded-full">
+                    {props.length}
+                  </span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       {/* 道具网格 */}
@@ -395,8 +481,10 @@ export default function PropsTab({
         >
           {props.map((prop) => {
             const imageUrl = convertToStaticPath(prop.image_path) || prop.image_url;
-            const isGenerating = generatingIds.has(prop.id);
+            const imageStatus = (prop as any).image_status || 'pending';
+            const isGenerating = generatingIds.has(prop.id) || imageStatus === 'generating';
             const isRedrawing = redrawingIds.has(prop.id);
+            const isFailed = imageStatus === 'failed';
             
             // 名称显示限制
             const displayedName = prop.name.length > 8 ? `${prop.name.substring(0, 8)}...` : prop.name;
@@ -408,7 +496,10 @@ export default function PropsTab({
                 whileHover={{ y: -4 }}
                 className="group cursor-pointer"
               >
-                <div className="relative aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all">
+                <div 
+                  className="group/image relative aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all cursor-pointer"
+                  onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
+                >
                   {/* 右上角删除按钮 - 常显 */}
                   {deletingId !== prop.id && (
                     <button
@@ -428,7 +519,7 @@ export default function PropsTab({
                     <img
                       src={imageUrl}
                       alt={prop.name}
-                      className="absolute inset-0 w-full h-full object-cover"
+                      className="absolute inset-0 w-full h-full object-cover cursor-zoom-in"
                     />
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -468,8 +559,17 @@ export default function PropsTab({
                     )}
                   </AnimatePresence>
 
+                  {/* 生成失败覆盖层 */}
+                  {isFailed && !isGenerating && !isRedrawing && (
+                    <div className="absolute inset-0 bg-red-900/70 backdrop-blur-sm flex flex-col items-center justify-center">
+                      <XCircle size={28} className="text-red-400 mb-2" />
+                      <span className="text-white/80 text-xs font-medium">生成失败</span>
+                      <span className="text-white/50 text-[10px] mt-0.5">请尝试重新绘制</span>
+                    </div>
+                  )}
+
                   {/* 悬浮操作层 - 精简文字按钮 */}
-                  <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/70 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center pb-3">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover/image:opacity-100 transition-opacity duration-200 flex items-end justify-center pb-3 pointer-events-none group-hover/image:pointer-events-auto">
                     <div className="flex items-center gap-3 text-xs font-medium text-white/70">
                       <motion.button
                         whileHover={{ scale: 1.1, color: '#fff' }}
@@ -618,6 +718,34 @@ export default function PropsTab({
         onConfirm={confirmDeleteProp}
         onCancel={() => setConfirmDeleteId(null)}
       />
+
+      {/* 图片放大弹窗 - 点击空白区域关闭 */}
+      {typeof document !== 'undefined' && ReactDOM.createPortal(
+        <AnimatePresence>
+          {zoomImageUrl && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="fixed inset-0 z-[999999] flex items-center justify-center bg-black/90 cursor-pointer"
+              onClick={() => setZoomImageUrl(null)}
+            >
+              <motion.img
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.9, opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                src={zoomImageUrl}
+                alt="放大图片"
+                className="max-w-[75vw] max-h-[80vh] object-contain rounded-xl shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 }

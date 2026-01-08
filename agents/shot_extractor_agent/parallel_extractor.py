@@ -79,10 +79,20 @@ class SceneTaskInput:
     description: Optional[str] = None
     source_text: Optional[str] = None
     db_scene_id: Optional[int] = None
+    camera_angles: List[Dict] = field(default_factory=list)  # 场景多角度信息
     
     @classmethod
     def from_extracted_scene(cls, scene: ExtractedScene) -> "SceneTaskInput":
         """从 ExtractedScene 创建"""
+        # 提取场景角度信息
+        camera_angles = []
+        if hasattr(scene, 'camera_angles') and scene.camera_angles:
+            for angle in scene.camera_angles:
+                if isinstance(angle, dict):
+                    camera_angles.append(angle)
+                elif hasattr(angle, 'to_dict'):
+                    camera_angles.append(angle.to_dict())
+        
         return cls(
             scene_number=scene.scene_number,
             name=scene.name,
@@ -94,6 +104,7 @@ class SceneTaskInput:
             description=scene.description,
             source_text=scene.source_text,
             db_scene_id=scene.db_scene_id,
+            camera_angles=camera_angles,
         )
     
     def to_dict(self) -> Dict[str, Any]:
@@ -106,6 +117,7 @@ class SceneTaskInput:
             "weather": self.weather,
             "atmosphere": self.atmosphere,
             "description": self.description,
+            "camera_angles": self.camera_angles,
         }
 
 
@@ -137,9 +149,12 @@ class ShotResult:
     db_scene_id: Optional[int] = None
     status: str = "success"
     error_msg: Optional[str] = None
+    # 新增字段：参考图映射和匹配的场景角度
+    reference_images: List[Dict] = field(default_factory=list)
+    matched_scene_angle_id: Optional[int] = None
     
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        result = {
             "scene_number": self.scene_number,
             "shot_number": self.shot_number,
             "shot_type": self.shot_type,
@@ -165,6 +180,12 @@ class ShotResult:
             "db_scene_id": self.db_scene_id,
             "status": self.status,
         }
+        # 添加参考图相关字段
+        if self.reference_images:
+            result["reference_images"] = self.reference_images
+        if self.matched_scene_angle_id:
+            result["matched_scene_angle_id"] = self.matched_scene_angle_id
+        return result
 
 
 @dataclass
@@ -301,8 +322,23 @@ def _get_props_json(props: List[Dict]) -> str:
     return json.dumps(props, ensure_ascii=False, indent=2)
 
 
+def _get_scene_angles_json(scene) -> str:
+    """获取场景多角度信息 JSON"""
+    camera_angles = []
+    
+    if hasattr(scene, 'camera_angles') and scene.camera_angles:
+        camera_angles = scene.camera_angles
+    elif isinstance(scene, dict) and scene.get("camera_angles"):
+        camera_angles = scene.get("camera_angles", [])
+    
+    if not camera_angles:
+        return "[]"
+    
+    return json.dumps(camera_angles, ensure_ascii=False, indent=2)
+
+
 def _parse_shot_response(response: str, scene_number: int, db_scene_id: Optional[int] = None) -> List[ShotResult]:
-    """解析 LLM 返回的分镜数据"""
+    """解析 LLM 返回的分镜数据，包括参考图映射"""
     result, error = parse_json_safely(response, default=None, repair=True)
     
     if result is None:
@@ -347,6 +383,9 @@ def _parse_shot_response(response: str, scene_number: int, db_scene_id: Optional
             appearing_props=shot_data.get("appearing_props", []),
             db_scene_id=db_scene_id,
             status="success",
+            # 新增字段
+            reference_images=shot_data.get("reference_images", []),
+            matched_scene_angle_id=shot_data.get("matched_scene_angle_id"),
         )
         shots.append(shot)
     
@@ -361,7 +400,7 @@ def load_context_node(state: ParallelShotState) -> Dict:
     """
     加载项目上下文节点
     
-    从数据库加载角色、风格、道具等共享上下文。
+    从数据库加载角色、风格、道具等共享上下文，包括参考图 URL。
     """
     project_id = state.get("project_id")
     
@@ -372,7 +411,7 @@ def load_context_node(state: ParallelShotState) -> Dict:
     if project_id:
         try:
             from backend.db_tools.base_tools import resolve_project_id, set_project_context
-            from backend.models.project_db import Character, StyleAnchor, StyleTemplate, Prop, get_project_database
+            from backend.models.project_db import Character, StyleAnchor, StyleTemplate, Prop, ProjectAsset, get_project_database
             
             result = resolve_project_id(project_id)
             if result:
@@ -383,14 +422,14 @@ def load_context_node(state: ParallelShotState) -> Dict:
                 session = db.get_session()
                 
                 try:
-                    # 加载角色
+                    # 加载角色及其图片
                     chars = session.query(Character).filter(
                         Character.project_id == db_id,
                         Character.is_visible == True
                     ).all()
                     
                     for char in chars:
-                        characters.append({
+                        char_dict = {
                             "id": char.id,
                             "name": char.name,
                             "aliases": char.name_aliases or [],
@@ -398,7 +437,24 @@ def load_context_node(state: ParallelShotState) -> Dict:
                             "role_type": char.role_type,
                             "appearance": char.appearance,
                             "personality": char.personality,
-                        })
+                        }
+                        
+                        # 查找角色的参考图
+                        char_asset = session.query(ProjectAsset).filter(
+                            ProjectAsset.project_id == db_id,
+                            ProjectAsset.owner_type == "character",
+                            ProjectAsset.owner_id == char.id,
+                            ProjectAsset.is_current == True,
+                            ProjectAsset.status == "completed"
+                        ).first()
+                        
+                        if char_asset:
+                            char_dict["image_url"] = char_asset.file_url or char_asset.file_path
+                            char_dict["has_reference_image"] = True
+                        else:
+                            char_dict["has_reference_image"] = False
+                        
+                        characters.append(char_dict)
                     
                     # 加载风格
                     anchor = session.query(StyleAnchor).filter(
@@ -425,19 +481,36 @@ def load_context_node(state: ParallelShotState) -> Dict:
                             "lighting_style": anchor.lighting_style or "",
                         }
                     
-                    # 加载道具
+                    # 加载道具及其图片
                     props_db = session.query(Prop).filter(
                         Prop.project_id == db_id,
                         Prop.is_visible == True
                     ).all()
                     
                     for prop in props_db:
-                        props.append({
+                        prop_dict = {
                             "id": prop.id,
                             "name": prop.name,
                             "category": prop.category,
                             "description": prop.description,
-                        })
+                        }
+                        
+                        # 查找道具的参考图
+                        prop_asset = session.query(ProjectAsset).filter(
+                            ProjectAsset.project_id == db_id,
+                            ProjectAsset.owner_type == "prop",
+                            ProjectAsset.owner_id == prop.id,
+                            ProjectAsset.is_current == True,
+                            ProjectAsset.status == "completed"
+                        ).first()
+                        
+                        if prop_asset:
+                            prop_dict["image_url"] = prop_asset.file_url or prop_asset.file_path
+                            prop_dict["has_reference_image"] = True
+                        else:
+                            prop_dict["has_reference_image"] = False
+                        
+                        props.append(prop_dict)
                         
                 finally:
                     session.close()
@@ -456,7 +529,7 @@ def prepare_scenes_node(state: ParallelShotState) -> Dict:
     """
     准备场景列表节点
     
-    从数据库加载场景，或使用传入的场景列表。
+    从数据库加载场景及其多角度信息，或使用传入的场景列表。
     """
     project_id = state.get("project_id")
     scenes = state.get("scenes", [])
@@ -474,7 +547,7 @@ def prepare_scenes_node(state: ParallelShotState) -> Dict:
     if project_id:
         try:
             from backend.db_tools.base_tools import resolve_project_id, set_project_context
-            from backend.models.project_db import Scene, get_project_database
+            from backend.models.project_db import Scene, SceneCameraAngle, get_project_database
             
             result = resolve_project_id(project_id)
             if result:
@@ -493,7 +566,29 @@ def prepare_scenes_node(state: ParallelShotState) -> Dict:
                         extra_data = scene.extra_data or {}
                         scene_type = extra_data.get("scene_type") if extra_data else None
                         
-                        loaded_scenes.append(SceneTaskInput(
+                        # 加载场景多角度信息
+                        camera_angles = []
+                        angles_db = session.query(SceneCameraAngle).filter(
+                            SceneCameraAngle.scene_id == scene.id
+                        ).order_by(SceneCameraAngle.angle_index).all()
+                        
+                        for angle in angles_db:
+                            angle_dict = {
+                                "id": angle.id,
+                                "angle_index": angle.angle_index,
+                                "angle_name": angle.angle_name,
+                                "shot_type": angle.shot_type,
+                                "camera_position": angle.camera_position,
+                                "camera_height": angle.camera_height,
+                                "focal_length": angle.focal_length,
+                                "depth_of_field": angle.depth_of_field,
+                                "composition_description": angle.composition_description,
+                                "image_url": angle.image_url,
+                                "has_reference_image": bool(angle.image_url and angle.status == "completed"),
+                            }
+                            camera_angles.append(angle_dict)
+                        
+                        scene_input = SceneTaskInput(
                             scene_number=scene.scene_number,
                             name=scene.name,
                             scene_type=scene_type,
@@ -504,7 +599,11 @@ def prepare_scenes_node(state: ParallelShotState) -> Dict:
                             description=scene.description,
                             source_text=scene.source_text,
                             db_scene_id=scene.id,
-                        ))
+                        )
+                        # 添加相机角度信息到场景
+                        scene_input.camera_angles = camera_angles
+                        
+                        loaded_scenes.append(scene_input)
                 finally:
                     session.close()
                     
@@ -555,6 +654,7 @@ def extract_shot_worker(state: WorkerState) -> Dict:
     分镜提取 Worker 节点
     
     为单个场景提取分镜，多个 Worker 并行执行。
+    支持场景多角度匹配和结构化参考图输出。
     """
     scene = state["scene"]
     
@@ -564,6 +664,7 @@ def extract_shot_worker(state: WorkerState) -> Dict:
         # 构建 Prompt
         characters_json = _get_characters_json(state.get("characters", []))
         props_json = _get_props_json(state.get("props", []))
+        scene_angles_json = _get_scene_angles_json(scene)
         style_info = _get_style_context(state.get("style", {}))
         
         scene_info = scene.to_dict() if hasattr(scene, 'to_dict') else scene
@@ -572,6 +673,7 @@ def extract_shot_worker(state: WorkerState) -> Dict:
             scene_info_json=json.dumps(scene_info, ensure_ascii=False, indent=2),
             characters_json=characters_json,
             props_json=props_json,
+            scene_angles_json=scene_angles_json,
             style_info=style_info,
             dialogue_strategy=state.get("dialogue_strategy", "shot_reverse"),
             scene_number=scene.scene_number if hasattr(scene, 'scene_number') else scene.get("scene_number", 1),
@@ -668,7 +770,7 @@ def save_to_db_node(state: ParallelShotState) -> Dict:
     """
     保存到数据库节点
     
-    批量保存分镜到数据库。
+    批量保存分镜到数据库，包括参考图映射和匹配的场景角度。
     """
     project_id = state.get("project_id")
     final_result = state.get("final_result", {})
@@ -681,47 +783,91 @@ def save_to_db_node(state: ParallelShotState) -> Dict:
     save_errors = []
     
     try:
-        from backend.db_tools.shot_tools import create_shot
-        from backend.db_tools.base_tools import set_project_context
-        import re
+        from backend.db_tools.base_tools import set_project_context, get_db_session
+        from backend.models.project_db import Shot, Scene
+        from sqlalchemy import func
         
         set_project_context(project_id)
+        session = get_db_session()
         
-        for shot in all_shots:
-            try:
+        try:
+            # 按场景分组处理
+            shots_by_scene = {}
+            for shot in all_shots:
                 if shot.db_scene_id is None:
                     continue
+                if shot.db_scene_id not in shots_by_scene:
+                    shots_by_scene[shot.db_scene_id] = []
+                shots_by_scene[shot.db_scene_id].append(shot)
+            
+            from datetime import datetime
+            now = datetime.utcnow()
+            
+            for scene_id, scene_shots in shots_by_scene.items():
+                # 验证场景存在
+                scene = session.query(Scene).filter(Scene.id == scene_id).first()
+                if not scene:
+                    continue
                 
-                result = create_shot.invoke({
-                    "scene_id": shot.db_scene_id,
-                    "shot_type": shot.shot_type or "medium",
-                    "camera_angle": shot.camera_angle or "eye_level",
-                    "camera_movement": shot.camera_movement or "static",
-                    "composition": shot.composition or "",
-                    "action_description": shot.action_description or "",
-                    "dialogue": shot.dialogue or "",
-                    "dialogue_speaker": shot.dialogue_speaker or "",
-                    "dialogue_type": shot.dialogue_type or "dialogue",
-                    "image_prompt": shot.image_prompt or "",
-                    "video_prompt": shot.video_prompt or "",
-                    "duration_seconds": shot.duration_seconds,
-                })
+                # 获取当前最大序号
+                max_num = session.query(func.max(Shot.shot_number)).filter(
+                    Shot.scene_id == scene_id
+                ).scalar() or 0
                 
-                if "创建成功" in result:
-                    saved_count += 1
-                else:
-                    save_errors.append({
-                        "scene_number": shot.scene_number,
-                        "shot_number": shot.shot_number,
-                        "error": result,
-                    })
-                    
-            except Exception as e:
-                save_errors.append({
-                    "scene_number": shot.scene_number,
-                    "shot_number": shot.shot_number,
-                    "error": str(e),
-                })
+                # 按 shot_number 排序
+                scene_shots_sorted = sorted(scene_shots, key=lambda x: x.shot_number)
+                
+                for i, shot_data in enumerate(scene_shots_sorted):
+                    try:
+                        # 构建 extra_data
+                        extra_data = {}
+                        if shot_data.reference_images:
+                            extra_data["reference_images"] = shot_data.reference_images
+                        if shot_data.matched_scene_angle_id:
+                            extra_data["matched_scene_angle_id"] = shot_data.matched_scene_angle_id
+                        
+                        shot = Shot(
+                            scene_id=scene_id,
+                            shot_number=max_num + i + 1,
+                            shot_type=shot_data.shot_type or "medium",
+                            camera_angle=shot_data.camera_angle or "eye_level",
+                            camera_movement=shot_data.camera_movement or "static",
+                            composition=shot_data.composition,
+                            action_description=shot_data.action_description,
+                            dialogue=shot_data.dialogue,
+                            dialogue_speaker=shot_data.dialogue_speaker,
+                            dialogue_type=shot_data.dialogue_type,
+                            image_prompt=shot_data.image_prompt,
+                            video_prompt=shot_data.video_prompt,
+                            duration_seconds=shot_data.duration_seconds,
+                            sound_effects=shot_data.sound_effects,
+                            bgm_hint=shot_data.bgm_hint,
+                            is_visible=True,
+                            created_at=now,
+                            updated_at=now
+                        )
+                        
+                        # 设置 extra_data
+                        if extra_data:
+                            shot.extra_data = extra_data
+                        
+                        session.add(shot)
+                        saved_count += 1
+                        
+                    except Exception as e:
+                        save_errors.append({
+                            "scene_number": shot_data.scene_number,
+                            "shot_number": shot_data.shot_number,
+                            "error": str(e),
+                        })
+            
+            session.commit()
+            
+        except Exception as e:
+            session.rollback()
+            save_errors.append({"error": f"保存失败: {str(e)}"})
+        finally:
+            session.close()
                 
     except ImportError as e:
         save_errors.append({"error": f"无法导入数据库工具: {str(e)}"})

@@ -15,6 +15,7 @@ export interface CameraAngleItem {
   shot_type?: string;
   prompt?: string;
   image_url?: string | null;
+  status?: 'pending' | 'generating' | 'completed' | 'failed';
 }
 
 interface SceneAngleThumbnailsProps {
@@ -155,7 +156,9 @@ export default function SceneAngleThumbnails({
       {cameraAngles.map((angle) => {
         const angleUrl = convertToStaticPath(angle.image_url);
         const hasImage = !!angleUrl && !imageErrors.has(angle.id);
-        const isGenerating = generatingAngleIds.has(angle.id);
+        // 优先使用后端返回的 status 字段，兼容前端本地的 generatingAngleIds
+        const isGenerating = angle.status === 'generating' || generatingAngleIds.has(angle.id);
+        const isFailed = angle.status === 'failed';
         const isSelected = selectedIndex === angle.angle_index;
 
         return (
@@ -187,6 +190,10 @@ export default function SceneAngleThumbnails({
               ) : isGenerating ? (
                 <div className="w-full h-full bg-violet-500/10 flex items-center justify-center">
                   <Loader2 size={12} className="text-violet-400 animate-spin" />
+                </div>
+              ) : isFailed ? (
+                <div className="w-full h-full bg-red-500/10 flex items-center justify-center" title="生成失败，点击重试">
+                  <ImageIcon size={10} className="text-red-400/60" />
                 </div>
               ) : (
                 <div className="w-full h-full bg-white/[0.03] flex items-center justify-center">

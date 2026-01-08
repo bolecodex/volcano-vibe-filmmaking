@@ -863,6 +863,7 @@ class SceneCameraAngle(ProjectBase):
     
     # 生成的图像
     image_url = Column(Text, nullable=True, comment='生成的图像URL')
+    status = Column(String(20), default='pending', comment='生成状态: pending/generating/completed/failed')
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -893,6 +894,7 @@ class SceneCameraAngle(ProjectBase):
             "composition_description": self.composition_description,
             "prompt": self.prompt,
             "image_url": self.image_url,
+            "status": self.status or 'pending',
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

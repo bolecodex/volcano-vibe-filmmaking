@@ -426,12 +426,17 @@ class ImageWorker:
                 if asset_id:
                     self._update_asset_completed(asset_id, result)
                 
-                # ⭐ 如果是场景角度图生成完成，更新 SceneCameraAngle 的 image_url
+                # ⭐ 如果是场景角度图生成完成，更新 SceneCameraAngle 的 image_url 和 status
                 camera_angle_id = input_params.get("camera_angle_id")
                 if camera_angle_id and entity_type == "scene":
                     image_url = result.get("urls", [None])[0]
                     if image_url:
-                        self._update_camera_angle_image(camera_angle_id, image_url, result.get("files"))
+                        self._update_camera_angle_image(
+                            camera_angle_id, 
+                            image_url, 
+                            result.get("files"),
+                            project_id=project_id,
+                        )
                 
                 # ⭐ 如果是场景主图(wide)生成成功，自动触发多角度图片生成
                 view_type = input_params.get("view_type", "wide")
@@ -491,6 +496,15 @@ class ImageWorker:
                         "status": "failed",
                         "error_message": error_msg
                     })
+                
+                # ⭐ 如果是场景角度图失败，更新角度状态
+                camera_angle_id = input_params.get("camera_angle_id")
+                if camera_angle_id and entity_type == "scene":
+                    self._update_camera_angle_failed(
+                        camera_angle_id,
+                        error_msg,
+                        project_id=project_id,
+                    )
                 
                 # 广播失败事件（内部订阅者）
                 self._broadcast_event({
@@ -714,15 +728,17 @@ class ImageWorker:
         self,
         camera_angle_id: int,
         image_url: str,
-        files: Optional[List[str]] = None
+        files: Optional[List[str]] = None,
+        project_id: str = "",
     ):
         """
-        更新场景角度图的 image_url
+        更新场景角度图的 image_url 和 status
         
         Args:
             camera_angle_id: SceneCameraAngle 的 ID
             image_url: 生成的图片 URL
             files: 本地文件路径列表
+            project_id: 项目 ID（用于发送 SSE）
         """
         try:
             from backend.db_tools.base_tools import get_db_session
@@ -736,18 +752,78 @@ class ImageWorker:
                 
                 if angle:
                     # 优先使用本地文件路径（如果有）
-                    if files and len(files) > 0:
-                        angle.image_url = files[0]
-                    else:
-                        angle.image_url = image_url
+                    final_url = files[0] if files and len(files) > 0 else image_url
+                    angle.image_url = final_url
+                    angle.status = 'completed'  # ⭐ 更新状态为已完成
                     session.commit()
-                    logger.info(f"📸 更新角度图 {angle.angle_name} 的 image_url")
+                    logger.info(f"📸 更新角度图 {angle.angle_name} 的 image_url，状态: completed")
+                    
+                    # ⭐ 发送 SSE 通知前端角度图生成完成
+                    broadcast_sync(
+                        "scene:angle_completed",
+                        {
+                            "scene_id": angle.scene_id,
+                            "angle_id": angle.id,
+                            "angle_index": angle.angle_index,
+                            "angle_name": angle.angle_name,
+                            "image_url": final_url,
+                        },
+                        project_id=project_id
+                    )
                 else:
                     logger.warning(f"⚠️ 未找到 camera_angle_id={camera_angle_id}")
             finally:
                 session.close()
         except Exception as e:
             logger.error(f"更新角度图 image_url 失败: {e}")
+    
+    def _update_camera_angle_failed(
+        self,
+        camera_angle_id: int,
+        error_msg: str,
+        project_id: str = "",
+    ):
+        """
+        更新场景角度图的状态为失败
+        
+        Args:
+            camera_angle_id: SceneCameraAngle 的 ID
+            error_msg: 错误信息
+            project_id: 项目 ID（用于发送 SSE）
+        """
+        try:
+            from backend.db_tools.base_tools import get_db_session
+            from backend.models.project_db import SceneCameraAngle
+            
+            session = get_db_session()
+            try:
+                angle = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.id == camera_angle_id
+                ).first()
+                
+                if angle:
+                    angle.status = 'failed'
+                    session.commit()
+                    logger.warning(f"❌ 角度图 {angle.angle_name} 生成失败: {error_msg}")
+                    
+                    # ⭐ 发送 SSE 通知前端角度图生成失败
+                    broadcast_sync(
+                        "scene:angle_failed",
+                        {
+                            "scene_id": angle.scene_id,
+                            "angle_id": angle.id,
+                            "angle_index": angle.angle_index,
+                            "angle_name": angle.angle_name,
+                            "error": error_msg,
+                        },
+                        project_id=project_id
+                    )
+                else:
+                    logger.warning(f"⚠️ 未找到 camera_angle_id={camera_angle_id}")
+            finally:
+                session.close()
+        except Exception as e:
+            logger.error(f"更新角度图状态失败: {e}")
     
     def _auto_generate_scene_angles(
         self,
@@ -854,6 +930,22 @@ class ImageWorker:
                         if task_result.get("success"):
                             created_count += 1
                             logger.info(f"📸 创建角度图任务: {angle.angle_name}")
+                            
+                            # ⭐ 更新角度状态为 generating
+                            angle.status = 'generating'
+                            session.commit()
+                            
+                            # ⭐ 发送 SSE 通知前端角度图开始生成
+                            broadcast_sync(
+                                "scene:angle_generating",
+                                {
+                                    "scene_id": scene_id,
+                                    "angle_id": angle.id,
+                                    "angle_index": angle.angle_index,
+                                    "angle_name": angle.angle_name,
+                                },
+                                project_id=project_id
+                            )
                             
                     except Exception as e:
                         logger.error(f"创建 {angle.angle_name} 任务失败: {e}")

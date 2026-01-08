@@ -47,6 +47,9 @@ export const SSE_EVENTS = {
     CREATED: 'scene:created',
     UPDATED: 'scene:updated',
     DELETED: 'scene:deleted',
+    ANGLE_GENERATING: 'scene:angle_generating',
+    ANGLE_COMPLETED: 'scene:angle_completed',
+    ANGLE_FAILED: 'scene:angle_failed',
   },
   
   // ===== Shot =====
@@ -179,6 +182,32 @@ export interface SceneUpdatedPayload {
 /** 场景删除 payload */
 export interface SceneDeletedPayload {
   id: number;
+}
+
+/** 场景角度图开始生成 payload */
+export interface SceneAngleGeneratingPayload {
+  scene_id: number;
+  angle_id: number;
+  angle_index: number;
+  angle_name: string;
+}
+
+/** 场景角度图生成完成 payload */
+export interface SceneAngleCompletedPayload {
+  scene_id: number;
+  angle_id: number;
+  angle_index: number;
+  angle_name: string;
+  image_url: string;
+}
+
+/** 场景角度图生成失败 payload */
+export interface SceneAngleFailedPayload {
+  scene_id: number;
+  angle_id: number;
+  angle_index: number;
+  angle_name: string;
+  error: string;
 }
 
 /** 分镜创建 payload */
