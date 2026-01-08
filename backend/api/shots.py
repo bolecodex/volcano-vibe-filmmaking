@@ -92,6 +92,16 @@ class SetAudioHintsRequest(BaseModel):
     bgm_hint: str = ""
 
 
+class MatchedSceneAngle(BaseModel):
+    """匹配的场景角度信息"""
+    id: int
+    angle_name: str
+    shot_type: Optional[str] = None
+    camera_position: Optional[str] = None
+    image_url: Optional[str] = None
+    has_reference_image: bool = False
+
+
 class ShotResponse(BaseModel):
     id: int
     scene_id: int
@@ -106,6 +116,8 @@ class ShotResponse(BaseModel):
     dialogue_type: Optional[str] = None
     dialogues: List[DialogueItem] = []
     characters: List[str] = []
+    props: List[str] = []  # 新增：道具列表
+    matched_scene_angle: Optional[MatchedSceneAngle] = None  # 新增：匹配的场景角度
     image_prompt: Optional[str] = None
     video_prompt: Optional[str] = None
     image_path: Optional[str] = None
@@ -159,6 +171,8 @@ class OperationResponse(BaseModel):
 
 def shot_to_response(shot: Shot, session=None) -> ShotResponse:
     """将 ORM 模型转换为响应模型"""
+    from backend.models.project_db import SceneCameraAngle
+    
     # 解析 dialogues JSON
     dialogues = []
     if shot.dialogue:
@@ -175,6 +189,13 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
             if sc.character and sc.character.name:
                 characters.append(sc.character.name)
     
+    # 获取关联道具
+    props = []
+    if shot.shot_props:
+        for sp in shot.shot_props:
+            if sp.prop and sp.prop.name:
+                props.append(sp.prop.name)
+    
     # 从 ProjectAsset 表获取图片和视频信息
     image_path = None
     image_url = None
@@ -182,6 +203,7 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
     video_url = None
     image_status = "pending"
     video_status = "pending"
+    matched_scene_angle = None
     
     if session:
         # 查询图片资产（取当前版本的第一个）
@@ -209,6 +231,30 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
             video_path = video_asset.file_path
             video_url = video_asset.file_url
             video_status = video_asset.status or "pending"
+        
+        # 获取匹配的场景角度
+        extra_data = {}
+        if shot.extra_data_json:
+            try:
+                extra_data = json.loads(shot.extra_data_json)
+            except:
+                pass
+        
+        matched_angle_id = extra_data.get("matched_scene_angle_id")
+        if matched_angle_id:
+            angle = session.query(SceneCameraAngle).filter(
+                SceneCameraAngle.id == matched_angle_id
+            ).first()
+            
+            if angle:
+                matched_scene_angle = MatchedSceneAngle(
+                    id=angle.id,
+                    angle_name=angle.angle_name or "",
+                    shot_type=angle.shot_type,
+                    camera_position=angle.camera_position,
+                    image_url=angle.image_url,
+                    has_reference_image=bool(angle.image_url and angle.status == "completed"),
+                )
     
     return ShotResponse(
         id=shot.id,
@@ -224,6 +270,8 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
         dialogue_type=shot.dialogue_type,
         dialogues=dialogues,
         characters=characters,
+        props=props,
+        matched_scene_angle=matched_scene_angle,
         image_prompt=shot.image_prompt,
         video_prompt=shot.video_prompt,
         image_path=image_path,

@@ -775,21 +775,28 @@ export default function StoryboardTab({
                       );
                     })}
                     
-                    {/* 场景 */}
+                    {/* 场景（含角度信息） */}
                     {selectedShot.scene && (() => {
+                      const matchedAngle = (selectedShot.shot as any).matched_scene_angle;
+                      // 优先使用匹配角度的图片，其次使用场景主图
+                      const angleImageUrl = matchedAngle?.image_url ? getDisplayImageUrl(null, matchedAngle.image_url) : null;
                       const sceneData = projectScenes.find(s => s.elementCtx?.name === selectedShot.scene.scene_name);
                       const sceneImage = sceneData?.images?.find(img => img.is_current);
-                      const imageUrl = sceneImage ? getDisplayImageUrl(sceneImage.path, sceneImage.url) : null;
+                      const sceneImageUrl = sceneImage ? getDisplayImageUrl(sceneImage.path, sceneImage.url) : null;
+                      const displayImageUrl = angleImageUrl || sceneImageUrl;
+                      const displayName = matchedAngle?.angle_name 
+                        ? `${selectedShot.scene.scene_name} · ${matchedAngle.angle_name}`
+                        : (selectedShot.scene.scene_name || `场景${selectedShot.scene.scene_id}`);
                       
                       return (
                         <div 
-                          onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
-                          className={`flex items-center gap-1.5 px-2 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/20 ${imageUrl ? 'cursor-pointer hover:bg-emerald-500/20 transition-colors' : ''}`}
+                          onClick={() => displayImageUrl && setZoomImageUrl(displayImageUrl)}
+                          className={`flex items-center gap-1.5 px-2 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/20 ${displayImageUrl ? 'cursor-pointer hover:bg-emerald-500/20 transition-colors' : ''}`}
                         >
-                          {imageUrl ? (
+                          {displayImageUrl ? (
                             <img
-                              src={imageUrl}
-                              alt={selectedShot.scene.scene_name}
+                              src={displayImageUrl}
+                              alt={displayName}
                               className="w-5 h-5 rounded object-cover"
                             />
                           ) : (
@@ -797,7 +804,7 @@ export default function StoryboardTab({
                               <span className="text-[8px] text-emerald-300">{selectedShot.scene.scene_name?.charAt(0) || 'S'}</span>
                             </div>
                           )}
-                          <span className="text-[10px] text-emerald-300 font-medium">{selectedShot.scene.scene_name || `场景${selectedShot.scene.scene_id}`}</span>
+                          <span className="text-[10px] text-emerald-300 font-medium">{displayName}</span>
                         </div>
                       );
                     })()}
