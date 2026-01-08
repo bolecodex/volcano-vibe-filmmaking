@@ -809,7 +809,7 @@ class MediaWorker:
                 update_task_status.invoke({
                     "task_id": task_id,
                     "status": "completed",
-                    "result": json.dumps(result, ensure_ascii=False)
+                    "output_result": json.dumps(result, ensure_ascii=False)
                 })
                 
                 # 广播成功事件
@@ -823,6 +823,25 @@ class MediaWorker:
                     "result": result,
                     "timestamp": datetime.utcnow().isoformat()
                 })
+                
+                # ⭐ 广播 asset:generated 事件到前端（前端监听此事件更新界面）
+                entity_type = task.get("entity_type")
+                entity_id = task.get("entity_id")
+                asset_id = input_params.get("asset_id")
+                if entity_type and entity_id:
+                    broadcast_sync(
+                        "asset:generated",
+                        {
+                            "entity_type": entity_type,
+                            "entity_id": entity_id,
+                            "asset_id": asset_id,
+                            "image_url": result.get("urls", [None])[0] if result.get("urls") else None,
+                            "image_path": result.get("files", [None])[0] if result.get("files") else None,
+                            "view_type": input_params.get("view_type", "main"),
+                            "generation_mode": task.get("task_subtype", "txt2img"),
+                        },
+                        project_id=task.get("project_id")
+                    )
             else:
                 # 任务失败
                 error = result.get("error", "未知错误")
@@ -835,7 +854,7 @@ class MediaWorker:
                 update_task_status.invoke({
                     "task_id": task_id,
                     "status": "failed",
-                    "error": error
+                    "error_message": error
                 })
                 
                 # 更新 Asset 状态
@@ -858,6 +877,21 @@ class MediaWorker:
                     "timestamp": datetime.utcnow().isoformat()
                 })
                 
+                # ⭐ 广播 asset:failed 事件到前端
+                entity_type = task.get("entity_type")
+                entity_id = task.get("entity_id")
+                if entity_type and entity_id:
+                    broadcast_sync(
+                        "asset:failed",
+                        {
+                            "entity_type": entity_type,
+                            "entity_id": entity_id,
+                            "asset_id": input_params.get("asset_id"),
+                            "error": error,
+                        },
+                        project_id=task.get("project_id")
+                    )
+                
         except Exception as e:
             error_msg = str(e)
             logger.exception(f"❌ 处理任务异常: {task_id}")
@@ -866,7 +900,7 @@ class MediaWorker:
                 update_task_status.invoke({
                     "task_id": task_id,
                     "status": "failed",
-                    "error": error_msg
+                    "error_message": error_msg
                 })
                 
                 input_params = task.get("input_params", {})
