@@ -24,6 +24,7 @@ from pydantic import BaseModel
 
 from backend.api import api_router
 from backend.services.media_worker import start_media_worker, stop_media_worker, get_media_worker
+from backend.services.download_worker import get_download_worker
 
 # 保留旧导入以兼容其他可能使用的地方
 from backend.services.image_worker import start_image_worker, stop_image_worker
@@ -68,6 +69,10 @@ async def lifespan(app: FastAPI):
     worker_types_str = os.environ.get("MEDIA_WORKER_TYPES", "image,video")
     worker_types = [t.strip() for t in worker_types_str.split(",") if t.strip()]
     
+    # 下载 Worker
+    download_worker = None
+    download_worker_enabled = os.environ.get("DOWNLOAD_WORKER_ENABLED", "true").lower() == "true"
+    
     if worker_enabled:
         types_display = ", ".join(worker_types)
         print(f"   🎬 统一媒体 Worker 启动中 (并发数: {worker_concurrency}, 类型: [{types_display}])...")
@@ -78,9 +83,21 @@ async def lifespan(app: FastAPI):
     else:
         print("   ⚠️ 媒体 Worker 已禁用 (MEDIA_WORKER_ENABLED=false)")
     
+    # 启动下载 Worker（使用数据库队列模式）
+    if download_worker_enabled:
+        print("   📥 下载 Worker 启动中...")
+        download_worker = get_download_worker(use_db_queue=True)
+        download_worker.start()
+    else:
+        print("   ⚠️ 下载 Worker 已禁用 (DOWNLOAD_WORKER_ENABLED=false)")
+    
     yield
     
     # 关闭时
+    if download_worker_enabled and download_worker:
+        print("   🛑 停止下载 Worker...")
+        download_worker.stop()
+    
     if worker_enabled:
         print("   🛑 停止媒体 Worker...")
         stop_media_worker()
