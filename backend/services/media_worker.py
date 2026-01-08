@@ -775,6 +775,22 @@ class MediaWorker:
                 "status": "running"
             })
             
+            # 解析输入参数（提前解析以便更新资产状态）
+            input_params = task.get("input_params", {})
+            if isinstance(input_params, str):
+                input_params = json.loads(input_params)
+            
+            # ⭐ 更新资产状态为 generating（任务开始执行时）
+            asset_id = input_params.get("asset_id")
+            if asset_id:
+                try:
+                    set_asset_status.invoke({
+                        "asset_id": asset_id,
+                        "status": "generating"
+                    })
+                except Exception as e:
+                    logger.warning(f"更新资产状态为 generating 失败: {e}")
+            
             # 广播开始事件
             self._broadcast_event({
                 "type": "task_started",
@@ -784,11 +800,6 @@ class MediaWorker:
                 "entity_id": task.get("entity_id"),
                 "timestamp": datetime.utcnow().isoformat()
             })
-            
-            # 解析输入参数
-            input_params = task.get("input_params", {})
-            if isinstance(input_params, str):
-                input_params = json.loads(input_params)
             
             # 获取处理器
             handler = self.get_handler(task_type)

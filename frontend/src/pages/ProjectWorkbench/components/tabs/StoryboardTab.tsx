@@ -26,6 +26,7 @@ import {
   MessageCircle,
   ChevronDown,
   Settings,
+  XCircle,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -1458,6 +1459,11 @@ export default function StoryboardTab({
                           {!isGenerating && shot.image_status === 'completed' && (
                             <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-emerald-500/80 flex items-center justify-center">
                               <Check size={6} className="text-white" />
+                            </div>
+                          )}
+                          {!isGenerating && shot.image_status === 'failed' && (
+                            <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-red-500/80 flex items-center justify-center">
+                              <XCircle size={6} className="text-white" />
                             </div>
                           )}
 
