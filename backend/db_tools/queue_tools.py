@@ -32,6 +32,7 @@ from backend.models.project_db import (
     get_project_database,
     TaskQueue,
     TaskBatch,
+    ProjectAsset,
 )
 
 
@@ -334,8 +335,8 @@ def list_tasks(
         if batch_id:
             query = query.filter(TaskQueue.batch_id == batch_id)
         
-        # 按优先级和创建时间排序
-        query = query.order_by(TaskQueue.priority.asc(), TaskQueue.created_at.asc())
+        # 按创建时间倒序排列（最新的在前面），便于监控面板查看
+        query = query.order_by(TaskQueue.created_at.desc())
         
         total = query.count()
         tasks = query.offset(offset).limit(limit).all()
@@ -705,6 +706,9 @@ def cancel_task(task_id: str) -> str:
     """
     取消任务
     
+    同时会更新关联的素材（ProjectAsset）状态为 failed，
+    并标注错误信息为"任务已取消"。
+    
     Args:
         task_id: 任务ID
     
@@ -731,17 +735,42 @@ def cancel_task(task_id: str) -> str:
         task.status = "cancelled"
         task.completed_at = datetime.utcnow()
         
+        # 同步更新关联的素材状态
+        asset_id = None
+        asset_updated = False
+        if task.input_params:
+            try:
+                input_params = json.loads(task.input_params)
+                asset_id = input_params.get("asset_id")
+            except json.JSONDecodeError:
+                pass
+        
+        if asset_id:
+            # 更新关联的 ProjectAsset 状态为 failed（cancelled 不在支持列表中）
+            asset = session.query(ProjectAsset).filter(
+                ProjectAsset.id == asset_id
+            ).first()
+            if asset and asset.status in ["pending", "generating"]:
+                asset.status = "failed"
+                asset.error_message = "任务已取消"
+                asset_updated = True
+        
         if task.batch_id:
             _update_batch_stats(session, task.batch_id)
         
         session.commit()
         
-        return json.dumps({
+        result = {
             "success": True,
             "task_id": task_id,
             "old_status": old_status,
             "message": "任务已取消"
-        }, ensure_ascii=False)
+        }
+        if asset_updated:
+            result["asset_id"] = asset_id
+            result["asset_status"] = "failed"
+        
+        return json.dumps(result, ensure_ascii=False)
         
     except Exception as e:
         session.rollback()
@@ -757,6 +786,9 @@ def cancel_task(task_id: str) -> str:
 def cancel_batch(batch_id: str) -> str:
     """
     取消整个批次的所有待执行任务
+    
+    同时会更新关联的素材（ProjectAsset）状态为 failed，
+    并标注错误信息为"任务已取消"。
     
     Args:
         batch_id: 批次ID
@@ -774,14 +806,39 @@ def cancel_batch(batch_id: str) -> str:
                 "error": f"批次不存在: {batch_id}"
             }, ensure_ascii=False)
         
-        # 取消所有待执行和排队中的任务
-        cancelled_count = session.query(TaskQueue).filter(
+        # 获取待取消的任务列表，用于更新关联的素材
+        tasks_to_cancel = session.query(TaskQueue).filter(
             TaskQueue.batch_id == batch_id,
             TaskQueue.status.in_(["pending", "queued"])
-        ).update(
-            {"status": "cancelled", "completed_at": datetime.utcnow()},
-            synchronize_session=False
-        )
+        ).all()
+        
+        # 收集需要更新的 asset_id
+        asset_ids = []
+        for task in tasks_to_cancel:
+            if task.input_params:
+                try:
+                    input_params = json.loads(task.input_params)
+                    asset_id = input_params.get("asset_id")
+                    if asset_id:
+                        asset_ids.append(asset_id)
+                except json.JSONDecodeError:
+                    pass
+            # 更新任务状态
+            task.status = "cancelled"
+            task.completed_at = datetime.utcnow()
+        
+        cancelled_count = len(tasks_to_cancel)
+        
+        # 批量更新关联的素材状态
+        assets_updated = 0
+        if asset_ids:
+            assets_updated = session.query(ProjectAsset).filter(
+                ProjectAsset.id.in_(asset_ids),
+                ProjectAsset.status.in_(["pending", "generating"])
+            ).update(
+                {"status": "failed", "error_message": "任务已取消"},
+                synchronize_session=False
+            )
         
         # 更新批次状态
         batch.status = "cancelled"
@@ -794,7 +851,8 @@ def cancel_batch(batch_id: str) -> str:
             "success": True,
             "batch_id": batch_id,
             "cancelled_count": cancelled_count,
-            "message": f"批次已取消，共取消 {cancelled_count} 个任务"
+            "assets_updated": assets_updated,
+            "message": f"批次已取消，共取消 {cancelled_count} 个任务，更新 {assets_updated} 个素材状态"
         }, ensure_ascii=False)
         
     except Exception as e:

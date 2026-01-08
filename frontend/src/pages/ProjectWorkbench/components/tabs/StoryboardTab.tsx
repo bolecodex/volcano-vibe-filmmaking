@@ -24,6 +24,8 @@ import {
   FolderOpen,
   Play,
   MessageCircle,
+  ChevronDown,
+  Settings,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -36,6 +38,17 @@ import type {
   SceneWithImages,
 } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
+
+// 模型信息类型
+interface ModelInfo {
+  model_id: string;
+  model_name: string;
+  provider_id: string;
+  provider_name: string;
+  media_type: string;
+  quality_tier: string;
+  supports_modes: string[];
+}
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -115,6 +128,72 @@ export default function StoryboardTab({
   
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
+
+  // 模型列表和选择状态
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>('seedream-4.5');
+  const [isLoadingModels, setIsLoadingModels] = useState(false);
+  const [showModelDropdown, setShowModelDropdown] = useState(false);
+  const modelDropdownRef = useRef<HTMLDivElement>(null);
+
+  // 尺寸设置
+  const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>('2K');
+  const [selectedAspectRatio, setSelectedAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:3' | '3:4'>('16:9');
+  const [showSizeDropdown, setShowSizeDropdown] = useState(false);
+  const sizeDropdownRef = useRef<HTMLDivElement>(null);
+
+  // 尺寸选项配置
+  const sizeOptions: Array<{ value: '2K' | '4K'; label: string; description: string }> = [
+    { value: '2K', label: '2K', description: '标准画质 (推荐)' },
+    { value: '4K', label: '4K', description: '超高清画质' },
+  ];
+
+  const aspectRatioOptions: Array<{ value: '16:9' | '9:16' | '1:1' | '4:3' | '3:4'; label: string; icon: string }> = [
+    { value: '16:9', label: '16:9', icon: '▬' },
+    { value: '9:16', label: '9:16', icon: '▮' },
+    { value: '1:1', label: '1:1', icon: '■' },
+    { value: '4:3', label: '4:3', icon: '▭' },
+    { value: '3:4', label: '3:4', icon: '▯' },
+  ];
+
+  // ========== 加载模型列表 ==========
+  useEffect(() => {
+    const loadModels = async () => {
+      setIsLoadingModels(true);
+      try {
+        const response = await api.getMediaModels('image');
+        if (response.success && response.models) {
+          setModels(response.models);
+          // 如果有模型且当前选中的不在列表中，选中第一个
+          if (response.models.length > 0) {
+            const modelIds = response.models.map(m => m.model_id);
+            if (!modelIds.includes(selectedModel)) {
+              setSelectedModel(response.models[0].model_id);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('加载模型列表失败:', err);
+      } finally {
+        setIsLoadingModels(false);
+      }
+    };
+    loadModels();
+  }, []);
+
+  // 点击外部关闭下拉菜单
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (modelDropdownRef.current && !modelDropdownRef.current.contains(event.target as Node)) {
+        setShowModelDropdown(false);
+      }
+      if (sizeDropdownRef.current && !sizeDropdownRef.current.contains(event.target as Node)) {
+        setShowSizeDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
@@ -291,7 +370,7 @@ export default function StoryboardTab({
     }
   };
 
-  // 批量生成
+  // 批量生成（使用统一媒体生成接口，逐个串行提交）
   const handleBatchGenerate = useCallback(async () => {
     if (!analysisId || isBatchGenerating) return;
 
@@ -301,32 +380,65 @@ export default function StoryboardTab({
     setModalMessage('正在提交生成任务...');
     setIsBatchGenerating(true);
 
-    // 标记所有待生成的镜头为生成中
-    const pendingIds = allShots
-      .filter(({ shot }) => {
-        const hasImage = shot.image_path || shot.image_url;
-        return !hasImage && shot.image_status !== 'completed';
-      })
-      .map(({ shot }) => shot.id);
+    // 获取所有待生成的镜头
+    const pendingShots = allShots.filter(({ shot }) => {
+      const hasImage = shot.image_path || shot.image_url;
+      return !hasImage && shot.image_status !== 'completed';
+    });
 
+    const pendingIds = pendingShots.map(({ shot }) => shot.id);
+
+    // 标记所有待生成的镜头为生成中
     setGeneratingShotIds(new Set(pendingIds));
 
     try {
-      const response = await api.batchGenerateShotImages(analysisId, {
-        pending_only: true,
-        size: '2K',
-        aspect_ratio: '16:9',
-        concurrency: 3,
-      });
+      // 逐个串行提交生成任务（使用统一媒体生成接口 POST /api/media/generate）
+      let successCount = 0;
+      let failCount = 0;
 
-      if (response.success) {
+      for (let i = 0; i < pendingShots.length; i++) {
+        const { scene, shot } = pendingShots[i];
+        const shotPrompt = shot.image_prompt || shot.composition || '';
+        
+        // 更新进度提示
+        setModalMessage(`正在提交生成任务... (${i + 1}/${pendingShots.length})`);
+        
+        try {
+          // 调用统一媒体生成接口 POST /api/media/generate
+          const response = await api.generateMedia({
+            prompt: shotPrompt || 'Cinematic shot, high quality, detailed composition',
+            model: selectedModel,
+            mode: 't2i',
+            aspect_ratio: selectedAspectRatio,
+            size: selectedSize,
+            project_id: analysisId,
+            entity_type: 'shot',
+            entity_id: shot.id,
+            sync: false,  // 异步模式
+            priority: 5,
+          });
+
+          if (response.success && response.task_id) {
+            successCount++;
+            console.log(`📸 分镜 S${scene.scene_id}-${shot.shot_number} 任务已提交:`, response.task_id);
+          } else {
+            failCount++;
+            console.error(`❌ 分镜 S${scene.scene_id}-${shot.shot_number} 提交失败:`, response.error_message);
+          }
+        } catch (err) {
+          failCount++;
+          console.error(`❌ 分镜 S${scene.scene_id}-${shot.shot_number} 提交失败:`, err);
+        }
+      }
+
+      if (successCount > 0) {
         setModalStatus('success');
-        setModalMessage(`已提交 ${pendingIds.length} 个分镜图片生成任务`);
+        setModalMessage(`已提交 ${successCount} 个分镜图片生成任务${failCount > 0 ? `，${failCount} 个提交失败` : ''}`);
         // 刷新分镜数据（只刷新 storyboard，不影响其他 Tab）
         setTimeout(() => onRefresh('storyboard'), 1500);
       } else {
         setModalStatus('error');
-        setModalMessage('提交失败，请重试');
+        setModalMessage('所有任务提交失败，请重试');
         setGeneratingShotIds(new Set());
       }
     } catch (err) {
@@ -337,7 +449,7 @@ export default function StoryboardTab({
     } finally {
       setIsBatchGenerating(false);
     }
-  }, [analysisId, isBatchGenerating, allShots, onRefresh]);
+  }, [analysisId, isBatchGenerating, allShots, onRefresh, selectedModel, selectedSize, selectedAspectRatio]);
 
   // 设置当前版本
   // 注意：后端暂未实现此接口，功能暂时禁用
@@ -376,29 +488,59 @@ export default function StoryboardTab({
     // }
   };
 
-  // 生成单个镜头图片
+  // 生成单个镜头图片（使用统一媒体生成接口）
   const handleGenerateSingle = async () => {
     if (!analysisId || !selectedShot || isGeneratingSingle) return;
 
     // 获取分镜的 image_prompt
     const shotPrompt = selectedShot.shot.image_prompt || selectedShot.shot.composition || '';
+    const shotId = selectedShot.shot.id;
 
     setIsGeneratingSingle(true);
+    // 添加到生成中集合
+    setGeneratingShotIds((prev) => new Set(prev).add(shotId));
+
     try {
-      const response = await api.generateShotImage(analysisId, selectedShot.shot.id, {
+      // 使用统一媒体生成接口（异步模式）
+      const response = await api.generateMedia({
         prompt: shotPrompt || 'Cinematic shot, high quality, detailed composition',
-        size: '2K',
-        aspect_ratio: '16:9',
+        model: selectedModel,
+        mode: 't2i',
+        aspect_ratio: selectedAspectRatio,
+        size: selectedSize,
+        project_id: analysisId,
+        entity_type: 'shot',
+        entity_id: shotId,
+        sync: false,  // 异步模式
+        priority: 5,
       });
-      if (response.success) {
-        loadShotHistory();
-        onRefresh('storyboard');
+
+      if (response.success && response.task_id) {
+        console.log('📸 分镜图片生成任务已提交:', response.task_id);
+        // 任务提交成功，通过 SSE 事件监听结果
+        // 不需要在这里等待，SSE 会推送完成事件
+      } else {
+        console.error('生成任务提交失败:', response.error_message);
+        // 任务提交失败，从生成中集合移除
+        setGeneratingShotIds((prev) => {
+          const next = new Set(prev);
+          next.delete(shotId);
+          return next;
+        });
+        setIsGeneratingSingle(false);
       }
     } catch (err) {
       console.error('生成失败:', err);
-    } finally {
+      // 请求失败，从生成中集合移除
+      setGeneratingShotIds((prev) => {
+        const next = new Set(prev);
+        next.delete(shotId);
+        return next;
+      });
       setIsGeneratingSingle(false);
     }
+    // 注意：不在这里 setIsGeneratingSingle(false)
+    // 而是在 SSE 事件回调中处理完成/失败状态
   };
 
   // 获取当前图片的原始路径（用于判断是否为本地文件）
@@ -532,24 +674,195 @@ export default function StoryboardTab({
           <span className="text-white/40 text-sm">选择镜头</span>
         )}
 
-        <motion.button
-          whileHover={{ scale: 1.02, y: -1 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={handleBatchGenerate}
-          disabled={isBatchGenerating || pendingShotsCount === 0}
-          className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
-        >
-          {isBatchGenerating ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 size={12} className="animate-spin" />
-              正在急速生成...
-            </span>
-          ) : (
-            <span>
-              批量生成 {pendingShotsCount > 0 && `(${pendingShotsCount})`}
-            </span>
-          )}
-        </motion.button>
+        <div className="flex items-center gap-3">
+          {/* 模型选择器 */}
+          <div className="relative" ref={modelDropdownRef}>
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => setShowModelDropdown(!showModelDropdown)}
+              className="flex items-center gap-2 px-3 py-1.5 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
+            >
+              <Settings size={12} className="text-violet-400" />
+              <span className="max-w-[120px] truncate">
+                {isLoadingModels ? '加载中...' : (
+                  models.find(m => m.model_id === selectedModel)?.model_name || selectedModel
+                )}
+              </span>
+              <ChevronDown size={12} className={`transition-transform ${showModelDropdown ? 'rotate-180' : ''}`} />
+            </motion.button>
+
+            {/* 模型下拉菜单 */}
+            <AnimatePresence>
+              {showModelDropdown && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute right-0 top-full mt-1 w-56 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
+                >
+                  <div className="p-2 border-b border-white/[0.06]">
+                    <p className="text-[10px] text-white/40 uppercase tracking-wider px-2">选择生成模型</p>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto storyboard-scrollbar p-1">
+                    {models.length === 0 && !isLoadingModels && (
+                      <div className="px-3 py-4 text-center text-white/30 text-xs">
+                        暂无可用模型
+                      </div>
+                    )}
+                    {models.map((model) => (
+                      <motion.button
+                        key={model.model_id}
+                        whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
+                        onClick={() => {
+                          setSelectedModel(model.model_id);
+                          setShowModelDropdown(false);
+                        }}
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
+                          selectedModel === model.model_id 
+                            ? 'bg-violet-500/20 border border-violet-500/30' 
+                            : 'hover:bg-white/[0.03]'
+                        }`}
+                      >
+                        <div className="flex-1 text-left">
+                          <div className="flex items-center gap-2">
+                            <span className={`text-xs font-medium ${
+                              selectedModel === model.model_id ? 'text-violet-300' : 'text-white/80'
+                            }`}>
+                              {model.model_name}
+                            </span>
+                            {model.quality_tier === 'premium' && (
+                              <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[8px] rounded font-medium">
+                                PRO
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-white/40 mt-0.5">
+                            {model.provider_name}
+                          </p>
+                        </div>
+                        {selectedModel === model.model_id && (
+                          <Check size={14} className="text-violet-400" />
+                        )}
+                      </motion.button>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* 尺寸选择器 */}
+          <div className="relative" ref={sizeDropdownRef}>
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => setShowSizeDropdown(!showSizeDropdown)}
+              className="flex items-center gap-2 px-3 py-1.5 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
+            >
+              <span className="text-fuchsia-400 font-mono">{selectedAspectRatio}</span>
+              <span className="text-white/40">|</span>
+              <span className="text-emerald-400 font-mono">{selectedSize}</span>
+              <ChevronDown size={12} className={`transition-transform ${showSizeDropdown ? 'rotate-180' : ''}`} />
+            </motion.button>
+
+            {/* 尺寸下拉菜单 */}
+            <AnimatePresence>
+              {showSizeDropdown && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute right-0 top-full mt-1 w-64 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
+                >
+                  {/* 宽高比选择 */}
+                  <div className="p-3 border-b border-white/[0.06]">
+                    <p className="text-[10px] text-white/40 uppercase tracking-wider mb-2">宽高比</p>
+                    <div className="flex gap-1.5">
+                      {aspectRatioOptions.map((option) => (
+                        <motion.button
+                          key={option.value}
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={() => setSelectedAspectRatio(option.value)}
+                          className={`flex-1 flex flex-col items-center gap-1 px-2 py-2 rounded-lg cursor-pointer transition-colors ${
+                            selectedAspectRatio === option.value 
+                              ? 'bg-fuchsia-500/20 border border-fuchsia-500/30' 
+                              : 'bg-white/[0.03] border border-transparent hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <span className={`text-sm ${
+                            selectedAspectRatio === option.value ? 'text-fuchsia-300' : 'text-white/40'
+                          }`}>
+                            {option.icon}
+                          </span>
+                          <span className={`text-[10px] font-mono ${
+                            selectedAspectRatio === option.value ? 'text-fuchsia-300' : 'text-white/60'
+                          }`}>
+                            {option.label}
+                          </span>
+                        </motion.button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 分辨率选择 */}
+                  <div className="p-3">
+                    <p className="text-[10px] text-white/40 uppercase tracking-wider mb-2">分辨率</p>
+                    <div className="flex gap-2">
+                      {sizeOptions.map((option) => (
+                        <motion.button
+                          key={option.value}
+                          whileHover={{ scale: 1.02 }}
+                          whileTap={{ scale: 0.98 }}
+                          onClick={() => setSelectedSize(option.value)}
+                          className={`flex-1 flex flex-col items-center gap-1 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
+                            selectedSize === option.value 
+                              ? 'bg-emerald-500/20 border border-emerald-500/30' 
+                              : 'bg-white/[0.03] border border-transparent hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <span className={`text-sm font-bold font-mono ${
+                            selectedSize === option.value ? 'text-emerald-300' : 'text-white/70'
+                          }`}>
+                            {option.label}
+                          </span>
+                          <span className={`text-[9px] ${
+                            selectedSize === option.value ? 'text-emerald-400/60' : 'text-white/30'
+                          }`}>
+                            {option.description}
+                          </span>
+                        </motion.button>
+                      ))}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* 批量生成按钮 */}
+          <motion.button
+            whileHover={{ scale: 1.02, y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={handleBatchGenerate}
+            disabled={isBatchGenerating || pendingShotsCount === 0}
+            className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
+          >
+            {isBatchGenerating ? (
+              <span className="flex items-center gap-1.5">
+                <Loader2 size={12} className="animate-spin" />
+                正在急速生成...
+              </span>
+            ) : (
+              <span>
+                批量生成 {pendingShotsCount > 0 && `(${pendingShotsCount})`}
+              </span>
+            )}
+          </motion.button>
+        </div>
       </div>
 
       {/* 主内容区 - 两栏布局 */}

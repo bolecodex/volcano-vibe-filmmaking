@@ -4,6 +4,7 @@ import CharacterLibraryPage from './pages/CharacterLibrary';
 import ProjectWorkbenchPage from './pages/ProjectWorkbench';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { SSEMonitor } from './components/DevTools/SSEMonitor';
+import { TaskQueueMonitor } from './components/DevTools/TaskQueueMonitor';
 
 console.log('App.tsx loaded');
 
@@ -26,7 +27,12 @@ function App() {
         </Routes>
       </BrowserRouter>
       {/* 开发者工具 - 仅在开发模式下显示 */}
-      {SHOW_DEV_TOOLS && <SSEMonitor />}
+      {SHOW_DEV_TOOLS && (
+        <>
+          <SSEMonitor />
+          <TaskQueueMonitor />
+        </>
+      )}
     </NotificationProvider>
   );
 }
