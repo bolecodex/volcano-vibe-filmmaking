@@ -194,7 +194,7 @@ export default function ScenesTab({
           return next;
         });
         
-        // 更新场景图片
+        // 更新场景图片和状态
         setScenes((prev) =>
           prev.map((s) =>
             s.id === entity_id
@@ -202,6 +202,7 @@ export default function ScenesTab({
                   ...s,
                   image_path: image_path || (s as any).image_path,
                   image_url: image_url || (s as any).image_url,
+                  image_status: 'completed' as const,
                   images: image_path || image_url
                     ? [
                         {
@@ -245,6 +246,15 @@ export default function ScenesTab({
           next.delete(entity_id);
           return next;
         });
+        
+        // 更新场景状态为失败
+        setScenes((prev) =>
+          prev.map((s) =>
+            s.id === entity_id
+              ? { ...s, image_status: 'failed' as const }
+              : s
+          )
+        );
       }
     });
     
@@ -347,21 +357,23 @@ export default function ScenesTab({
 
   // ========== 初始化时根据 image_status 设置生成状态 ==========
   useEffect(() => {
-    // 遍历场景列表，将 image_status === 'generating' 或 'pending' 的场景添加到生成中集合
-    // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
+    // 遍历场景列表，将 image_status === 'generating' 的场景添加到生成中集合
+    // 注意：'pending' 表示"从未生成过"，不应该显示为 loading
+    // 只有 'generating' 才表示正在生成中
     const generatingSceneIds: number[] = [];
     const generatingAngleIdsList: number[] = [];
     
     scenes.forEach((scene) => {
       const imageStatus = (scene as any).image_status;
-      if (imageStatus === 'generating' || imageStatus === 'pending') {
+      if (imageStatus === 'generating') {
         generatingSceneIds.push(scene.id);
       }
       
-      // 遍历角度图，检查是否有生成中或等待中的角度
+      // 遍历角度图，检查是否有正在生成中的角度
+      // 注意：'pending' 或 'none' 表示"从未生成过"，不是正在生成
       const cameraAngles = (scene as any).camera_angles || [];
       cameraAngles.forEach((angle: any) => {
-        if (angle.status === 'generating' || angle.status === 'pending') {
+        if (angle.status === 'generating') {
           generatingAngleIdsList.push(angle.id);
         }
       });
@@ -395,7 +407,7 @@ export default function ScenesTab({
     (s) => !s.images?.length || s.images.every((img) => !img.path && !img.url)
   ).length;
 
-  // 生成单个场景图片
+  // 生成单个场景图片（异步模式，依赖 SSE 事件更新状态）
   const handleGenerateImage = useCallback(
     async (sceneId: number) => {
       if (!analysisId || generatingIds.has(sceneId)) return;
@@ -404,47 +416,49 @@ export default function ScenesTab({
       const scene = scenes.find((s) => s.id === sceneId);
       const scenePrompt = (scene as any)?.prompt || scene?.elementCtx?.prompt || '';
 
+      // 添加到生成中集合
       setGeneratingIds((prev) => new Set(prev).add(sceneId));
 
       try {
-        const response = await api.generateSceneImage(analysisId, sceneId, {
+        // 使用统一媒体生成接口（异步模式）
+        const response = await api.generateMedia({
           prompt: scenePrompt || 'Scene background, high quality, detailed, cinematic lighting',
-          size: '2K',
+          model: 'seedream-4.5',
+          mode: 't2i',
           aspect_ratio: '16:9',
+          size: '2K',
+          project_id: analysisId,
+          entity_type: 'scene',
+          entity_id: sceneId,
+          sync: false,  // 异步模式
+          priority: 5,
         });
 
-        if (response.success) {
-          // 更新场景图片
-          setScenes((prev) =>
-            prev.map((s) =>
-              s.id === sceneId
-                ? {
-                  ...s,
-                  images: [
-                    {
-                      id: Date.now(),
-                      path: response.image_path || '',
-                      url: response.image_url || '',
-                      is_current: true,
-                      created_at: new Date().toISOString(),
-                    },
-                  ],
-                }
-                : s
-            )
-          );
+        if (response.success && response.task_id) {
+          console.log('📸 场景图片生成任务已提交:', response.task_id);
+          // 任务提交成功，通过 SSE 事件监听结果
+          // 不需要在这里等待，SSE 会推送完成事件
+        } else {
+          console.error('生成任务提交失败:', response);
+          // 任务提交失败，从生成中集合移除
+          setGeneratingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(sceneId);
+            return next;
+          });
         }
       } catch (err) {
         console.error('生成图片失败:', err);
-      } finally {
+        // 请求失败，从生成中集合移除
         setGeneratingIds((prev) => {
           const next = new Set(prev);
           next.delete(sceneId);
           return next;
         });
       }
+      // 注意：不在 finally 中清除状态，而是在 SSE 事件回调中处理
     },
-    [analysisId, generatingIds, setScenes, scenes]
+    [analysisId, generatingIds, scenes]
   );
 
   // 生成单个角度图片
@@ -774,7 +788,9 @@ export default function ScenesTab({
             const finalFullUrl = imageUrlDirect || convertToStaticPath(imagePath) || currentImage?.url || convertToStaticPath(currentImage?.path);
 
             const mainImageUrl = finalThumbUrl || finalFullUrl;
-            const isGenerating = generatingIds.has(scene.id);
+            const imageStatus = (scene as any).image_status || 'none';
+            // 只有 'generating' 才表示正在生成中，'pending' 和 'none' 表示从未生成过
+            const isGenerating = generatingIds.has(scene.id) || imageStatus === 'generating';
             
             // 获取多角度镜头数据（包含 status 字段）
             const cameraAngles: CameraAngleItem[] = ((scene as any).camera_angles || []).map((a: any) => ({
@@ -784,7 +800,7 @@ export default function ScenesTab({
               shot_type: a.shot_type,
               prompt: a.prompt,
               image_url: a.image_url,
-              status: a.status || 'pending',
+              status: a.status || 'none',  // 默认为 'none'（从未生成过）
             }));
             
             // 当前选中的角度索引（-1 表示主图）
@@ -814,9 +830,9 @@ export default function ScenesTab({
               ? cameraAngles.find(a => a.angle_index === selectedAngle) 
               : null;
             // 优先使用后端的 status 字段，兼容前端本地的 generatingAngleIds
-            // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
+            // 只有 'generating' 才表示正在生成中，'pending' 和 'none' 表示从未生成过
             const isAngleGenerating = isAngleSelected && selectedAngleData
-              ? (selectedAngleData.status === 'generating' || selectedAngleData.status === 'pending' || generatingAngleIds.has(selectedAngleData.id))
+              ? (selectedAngleData.status === 'generating' || generatingAngleIds.has(selectedAngleData.id))
               : false;
             const isAngleFailed = isAngleSelected && selectedAngleData?.status === 'failed';
             const isRedrawing = redrawingIds.has(scene.id);
@@ -1041,7 +1057,7 @@ export default function ScenesTab({
         if (!currentScene) return null;
         
         const mainImageUrl = currentScene.image_url || currentScene.image_path;
-        const mainImageStatus = (currentScene as any).image_status || 'pending';
+        const mainImageStatus = (currentScene as any).image_status || 'none';
         const cameraAngles = currentScene.camera_angles || [];
         
         // 确定主图状态：如果有 generating 状态的资源，显示 generating
@@ -1053,9 +1069,9 @@ export default function ScenesTab({
           { url: mainImageUrl, label: '主图', isMain: true, status: mainStatus as any },
           // 角度图
           ...cameraAngles.map(angle => {
-            // 确定角度状态
+            // 确定角度状态：只有 'generating' 才表示正在生成
             const isAngleGenerating = generatingAngleIds.has(angle.id) || angle.status === 'generating';
-            const angleStatus = isAngleGenerating ? 'generating' : (angle.status || 'pending');
+            const angleStatus = isAngleGenerating ? 'generating' : (angle.status || 'none');
             return {
               url: angle.image_url,
               label: angle.angle_name,

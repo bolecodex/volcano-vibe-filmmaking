@@ -617,18 +617,35 @@ def prepare_scenes_node(state: ParallelShotState) -> Dict:
     }
 
 
+def should_process_shots(state: ParallelShotState) -> str:
+    """
+    条件判断：是否需要提取分镜
+    
+    检查是否有场景需要处理，如果没有则直接跳到聚合节点。
+    
+    Returns:
+        "process_shots": 有场景需要处理
+        "skip_to_aggregate": 没有场景，直接聚合
+    """
+    scenes = state.get("scenes", [])
+    
+    if not scenes:
+        return "skip_to_aggregate"
+    
+    return "process_shots"
+
+
 def assign_workers(state: ParallelShotState) -> List[Send]:
     """
     条件边函数：为每个场景创建一个 Worker
     
     使用 LangGraph Send API 实现动态并行。
     每个 Send 创建一个独立的 Worker 实例。
+    
+    注意：此函数仅在 should_process_shots 返回 "process_shots" 时调用，
+    所以不需要处理空场景的情况。
     """
     scenes = state.get("scenes", [])
-    
-    if not scenes:
-        # 没有场景，直接跳到聚合
-        return []
     
     workers = []
     for scene in scenes:
@@ -978,6 +995,13 @@ def create_parallel_shot_extractor_graph(
     """
     创建并行分镜提取 Graph
     
+    使用两阶段条件边：
+    1. 先判断是否有场景需要处理
+    2. 如果有，则分发到并行 Worker
+    3. 如果没有，直接跳到聚合节点
+    
+    修复了空场景时跳过 aggregate_shots 的问题。
+    
     Args:
         checkpointer: 检查点存储（用于断点恢复）
         save_to_db: 是否保存到数据库
@@ -1000,9 +1024,26 @@ def create_parallel_shot_extractor_graph(
     builder.add_edge(START, "load_context")
     builder.add_edge("load_context", "prepare_scenes")
     
-    # 使用 Send API 实现动态并行
+    # 第一步：判断是否有场景需要处理
     builder.add_conditional_edges(
         "prepare_scenes",
+        should_process_shots,
+        {
+            "process_shots": "dispatch_workers",
+            "skip_to_aggregate": "aggregate_shots",
+        }
+    )
+    
+    # 添加分发节点
+    def dispatch_workers_node(state: ParallelShotState):
+        """分发节点 - 空操作，只用于触发 conditional edges"""
+        return {}
+    
+    builder.add_node("dispatch_workers", dispatch_workers_node)
+    
+    # 第二步：从分发节点创建并行 Worker
+    builder.add_conditional_edges(
+        "dispatch_workers",
         assign_workers,
         ["extract_shot_worker"]
     )

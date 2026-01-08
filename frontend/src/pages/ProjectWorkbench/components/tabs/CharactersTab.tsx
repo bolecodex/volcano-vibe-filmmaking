@@ -192,7 +192,7 @@ export default function CharactersTab({
           return next;
         });
         
-        // 更新角色图片
+        // 更新角色图片和状态
         setCharacters((prev) =>
           prev.map((c) =>
             c.id === entity_id
@@ -200,6 +200,7 @@ export default function CharactersTab({
                   ...c,
                   front_image_path: image_path || (c as any).front_image_path,
                   front_image_url: image_url || (c as any).front_image_url,
+                  image_status: 'completed' as const,
                 }
               : c
           )
@@ -225,6 +226,15 @@ export default function CharactersTab({
           next.delete(entity_id);
           return next;
         });
+        
+        // 更新角色状态为失败
+        setCharacters((prev) =>
+          prev.map((c) =>
+            c.id === entity_id
+              ? { ...c, image_status: 'failed' as const }
+              : c
+          )
+        );
       }
     });
     
@@ -245,7 +255,7 @@ export default function CharactersTab({
     (c) => !c.images?.length || c.images.every((img) => !img.path && !img.url)
   ).length;
 
-  // 生成单个角色图片
+  // 生成单个角色图片（异步模式，依赖 SSE 事件更新状态）
   const handleGenerateImage = useCallback(
     async (characterId: number) => {
       if (!analysisId || generatingIds.has(characterId)) return;
@@ -254,50 +264,49 @@ export default function CharactersTab({
       const character = characters.find((c) => c.id === characterId);
       const characterPrompt = (character as any)?.prompt || character?.elementCtx?.prompt || '';
 
+      // 添加到生成中集合
       setGeneratingIds((prev) => new Set(prev).add(characterId));
 
       try {
-        const response = await api.generateCharacterImage(analysisId, characterId, {
+        // 使用统一媒体生成接口（异步模式）
+        const response = await api.generateMedia({
           prompt: characterPrompt || 'Character portrait, high quality, detailed, anime style',
+          model: 'seedream-4.5',
+          mode: 't2i',
+          aspect_ratio: '3:4',
           size: '2K',
+          project_id: analysisId,
+          entity_type: 'character',
+          entity_id: characterId,
+          sync: false,  // 异步模式
+          priority: 5,
         });
 
-        if (response.success) {
-          // 更新角色图片（同时更新 front_image_path/url 和 images 数组）
-          setCharacters((prev) =>
-            prev.map((c) =>
-              c.id === characterId
-                ? {
-                  ...c,
-                  // 更新直接字段，确保优先显示新图片
-                  front_image_path: response.image_path || (c as any).front_image_path,
-                  front_image_url: response.image_url || (c as any).front_image_url,
-                  // 同时更新 images 数组
-                  images: [
-                    {
-                      id: Date.now(),
-                      path: response.image_path || '',
-                      url: response.image_url || '',
-                      is_current: true,
-                      created_at: new Date().toISOString(),
-                    },
-                  ],
-                }
-                : c
-            )
-          );
+        if (response.success && response.task_id) {
+          console.log('📸 角色图片生成任务已提交:', response.task_id);
+          // 任务提交成功，通过 SSE 事件监听结果
+          // 不需要在这里等待，SSE 会推送完成事件
+        } else {
+          console.error('生成任务提交失败:', response);
+          // 任务提交失败，从生成中集合移除
+          setGeneratingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(characterId);
+            return next;
+          });
         }
       } catch (err) {
         console.error('生成图片失败:', err);
-      } finally {
+        // 请求失败，从生成中集合移除
         setGeneratingIds((prev) => {
           const next = new Set(prev);
           next.delete(characterId);
           return next;
         });
       }
+      // 注意：不在 finally 中清除状态，而是在 SSE 事件回调中处理
     },
-    [analysisId, generatingIds, setCharacters, characters]
+    [analysisId, generatingIds, characters]
   );
 
   // 批量生成

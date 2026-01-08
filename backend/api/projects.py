@@ -1268,11 +1268,12 @@ async def get_project_scenes(
         scene_ids = [s.id for s in scenes]
         
         # 批量查询场景的已完成主图（不管 is_current，取最新的）
+        # 兼容 'wide' 和 'default' 两种 view_type（历史数据可能使用 'default'）
         completed_assets = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'scene',
             ProjectAsset.owner_id.in_(scene_ids),
             ProjectAsset.asset_type == 'image',
-            ProjectAsset.view_type == 'wide',  # 只查询主图
+            ProjectAsset.view_type.in_(['wide', 'default']),  # 兼容主图的两种类型
             ProjectAsset.status == 'completed',
         ).order_by(ProjectAsset.updated_at.desc()).all()
         
@@ -1281,7 +1282,7 @@ async def get_project_scenes(
             ProjectAsset.owner_type == 'scene',
             ProjectAsset.owner_id.in_(scene_ids),
             ProjectAsset.asset_type == 'image',
-            ProjectAsset.view_type == 'wide',  # 只查询主图
+            ProjectAsset.view_type.in_(['wide', 'default']),  # 兼容主图的两种类型
             ProjectAsset.status.in_(['pending', 'generating'])
         ).all()
         

@@ -36,13 +36,12 @@ def assign_camera_angle_workers(state: SceneExtractionState) -> List[Send]:
     条件边函数：为每个场景创建一个镜头角度 Worker
     
     使用 LangGraph Send API 实现动态并行。
+    
+    注意：此函数仅在 should_generate_camera_angles 返回 "generate_angles" 时调用，
+    所以不需要处理空场景的情况。
     """
     scenes = state.get("extracted_scenes", [])
     style = state.get("style", {})
-    
-    if not scenes:
-        # 没有场景，直接返回空列表
-        return []
     
     workers = []
     for scene in scenes:
@@ -59,6 +58,31 @@ def assign_camera_angle_workers(state: SceneExtractionState) -> List[Send]:
         workers.append(Send("camera_angle_worker", worker_state))
     
     return workers
+
+
+def should_process_camera_angles(state: SceneExtractionState) -> str:
+    """
+    条件判断：是否需要生成镜头角度
+    
+    检查是否有已保存到数据库的场景（有 db_scene_id），
+    如果没有则直接跳到 aggregate_and_save。
+    
+    Returns:
+        "generate_angles": 有场景需要处理，进入并行 Worker
+        "skip_to_aggregate": 没有场景，直接聚合结果
+    """
+    scenes = state.get("extracted_scenes", [])
+    
+    if not scenes:
+        return "skip_to_aggregate"
+    
+    # 检查是否有场景被保存（有 db_scene_id）
+    saved_scenes = [s for s in scenes if s.db_scene_id is not None]
+    
+    if not saved_scenes:
+        return "skip_to_aggregate"
+    
+    return "generate_angles"
 
 
 def should_generate_camera_angles(state: SceneExtractionState) -> str:
@@ -160,7 +184,12 @@ def create_scene_extraction_graph_v2(
     """
     创建场景提取 Graph (改进版)
     
-    使用更简洁的边定义方式。
+    使用两阶段条件边：
+    1. 先判断是否有场景需要处理
+    2. 如果有，则分发到并行 Worker
+    3. 如果没有，直接跳到聚合节点
+    
+    修复了空场景时跳过 aggregate_and_save 的问题。
     
     Args:
         checkpointer: 是否启用检查点
@@ -183,10 +212,29 @@ def create_scene_extraction_graph_v2(
     graph.add_edge("load_context", "extract_scenes")
     graph.add_edge("extract_scenes", "save_scenes")
     
-    # 从 save_scenes 分发到多个 worker
-    # 使用 conditional_edges + Send
+    # 第一步：判断是否需要生成镜头角度
+    # - "generate_angles": 有场景需要处理
+    # - "skip_to_aggregate": 没有场景，直接跳到聚合
     graph.add_conditional_edges(
         "save_scenes",
+        should_process_camera_angles,
+        {
+            "generate_angles": "dispatch_workers",
+            "skip_to_aggregate": "aggregate_and_save",
+        }
+    )
+    
+    # 添加一个虚拟的分发节点，用于触发 Send
+    # 这个节点不做任何处理，只是作为 Send 的来源
+    def dispatch_workers_node(state: SceneExtractionState):
+        """分发节点 - 空操作，只用于触发 conditional edges"""
+        return {}
+    
+    graph.add_node("dispatch_workers", dispatch_workers_node)
+    
+    # 第二步：从分发节点创建并行 Worker
+    graph.add_conditional_edges(
+        "dispatch_workers",
         assign_camera_angle_workers,  # 返回 List[Send]
         ["camera_angle_worker"],  # 可能的目标节点
     )

@@ -863,7 +863,7 @@ class SceneCameraAngle(ProjectBase):
     
     # 生成的图像
     image_url = Column(Text, nullable=True, comment='生成的图像URL')
-    status = Column(String(20), default='pending', comment='生成状态: pending/generating/completed/failed')
+    status = Column(String(20), default='none', comment='生成状态: none/pending/generating/completed/failed')
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
