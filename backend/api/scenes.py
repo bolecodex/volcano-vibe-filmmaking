@@ -82,7 +82,7 @@ class CameraAngleItem(BaseModel):
     shot_type: Optional[str] = None
     prompt: Optional[str] = None
     image_url: Optional[str] = None
-    status: str = "pending"  # pending/generating/completed/failed
+    status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
 
 
 class SceneResponse(BaseModel):
@@ -98,7 +98,7 @@ class SceneResponse(BaseModel):
     prompt: Optional[str] = None
     image_path: Optional[str] = None
     image_url: Optional[str] = None
-    image_status: str = "pending"  # pending/generating/completed/failed（主图状态）
+    image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
     thumbnail_url: Optional[str] = None
     shot_count: int = 0
     is_visible: bool = True
@@ -154,7 +154,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     """
     image_path: Optional[str] = None
     image_url: Optional[str] = None
-    image_status: str = "pending"
+    image_status: str = "none"  # 默认为 none（从未生成过）
     thumbnail_url: Optional[str] = None
     camera_angles_list: List[CameraAngleItem] = []
     
@@ -212,7 +212,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                     shot_type=angle.shot_type,
                     prompt=angle.prompt,
                     image_url=angle.image_url,
-                    status=angle.status or "pending",
+                    status=angle.status or "none",  # 默认为 none（从未生成过）
                 ))
         except Exception as e:
             # 查询失败时不影响返回

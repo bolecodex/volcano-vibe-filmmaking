@@ -84,7 +84,7 @@ class CharacterResponse(BaseModel):
     voice_sample_url: Optional[str] = None
     front_image_path: Optional[str] = None
     front_image_url: Optional[str] = None
-    image_status: str = "pending"  # pending/generating/completed/failed
+    image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -116,7 +116,7 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
     """将 ORM 模型转换为响应模型，包含图片资源"""
     front_image_path = None
     front_image_url = None
-    image_status = "pending"
+    image_status = "none"  # 默认为 none（从未生成过）
     
     # 从 ProjectAsset 查找角色的正面图片
     if session:

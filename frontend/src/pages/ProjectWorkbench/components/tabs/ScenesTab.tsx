@@ -347,20 +347,21 @@ export default function ScenesTab({
 
   // ========== 初始化时根据 image_status 设置生成状态 ==========
   useEffect(() => {
-    // 遍历场景列表，将 image_status === 'generating' 的场景添加到生成中集合
+    // 遍历场景列表，将 image_status === 'generating' 或 'pending' 的场景添加到生成中集合
+    // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
     const generatingSceneIds: number[] = [];
     const generatingAngleIdsList: number[] = [];
     
     scenes.forEach((scene) => {
       const imageStatus = (scene as any).image_status;
-      if (imageStatus === 'generating') {
+      if (imageStatus === 'generating' || imageStatus === 'pending') {
         generatingSceneIds.push(scene.id);
       }
       
-      // 遍历角度图，检查是否有生成中的角度
+      // 遍历角度图，检查是否有生成中或等待中的角度
       const cameraAngles = (scene as any).camera_angles || [];
       cameraAngles.forEach((angle: any) => {
-        if (angle.status === 'generating') {
+        if (angle.status === 'generating' || angle.status === 'pending') {
           generatingAngleIdsList.push(angle.id);
         }
       });
@@ -813,8 +814,9 @@ export default function ScenesTab({
               ? cameraAngles.find(a => a.angle_index === selectedAngle) 
               : null;
             // 优先使用后端的 status 字段，兼容前端本地的 generatingAngleIds
+            // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
             const isAngleGenerating = isAngleSelected && selectedAngleData
-              ? (selectedAngleData.status === 'generating' || generatingAngleIds.has(selectedAngleData.id))
+              ? (selectedAngleData.status === 'generating' || selectedAngleData.status === 'pending' || generatingAngleIds.has(selectedAngleData.id))
               : false;
             const isAngleFailed = isAngleSelected && selectedAngleData?.status === 'failed';
             const isRedrawing = redrawingIds.has(scene.id);

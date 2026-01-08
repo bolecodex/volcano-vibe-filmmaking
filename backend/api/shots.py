@@ -124,8 +124,8 @@ class ShotResponse(BaseModel):
     image_url: Optional[str] = None
     video_path: Optional[str] = None
     video_url: Optional[str] = None
-    image_status: str = "pending"
-    video_status: str = "pending"
+    image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
+    video_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
     sound_effects: Optional[str] = None
     bgm_hint: Optional[str] = None
     duration_seconds: float = 3.0
@@ -201,8 +201,8 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
     image_url = None
     video_path = None
     video_url = None
-    image_status = "pending"
-    video_status = "pending"
+    image_status = "none"  # 默认为 none（从未生成过）
+    video_status = "none"  # 默认为 none（从未生成过）
     matched_scene_angle = None
     
     if session:
@@ -217,7 +217,7 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
         if image_asset:
             image_path = image_asset.file_path
             image_url = image_asset.file_url
-            image_status = image_asset.status or "pending"
+            image_status = image_asset.status or "none"  # 如果 status 为空，默认为 none
         
         # 查询视频资产
         video_asset = session.query(ProjectAsset).filter(
@@ -230,7 +230,7 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
         if video_asset:
             video_path = video_asset.file_path
             video_url = video_asset.file_url
-            video_status = video_asset.status or "pending"
+            video_status = video_asset.status or "none"  # 如果 status 为空，默认为 none
         
         # 获取匹配的场景角度
         extra_data = {}
