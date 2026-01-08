@@ -593,13 +593,24 @@ class NovelAnalyzerOrchestrator:
             if shot_result.get("success"):
                 self._parse_shot_result(shot_result)
                 self.state.phase_status["phase5"] = "completed"
-                self._log("✅ Phase 5 完成")
+                
+                # 检查是否已保存到数据库
+                saved_to_db = shot_result.get("saved_to_db", False)
+                saved_count = shot_result.get("saved_count", 0)
+                
+                if saved_to_db:
+                    self._log(f"✅ Phase 5 完成 (已保存 {saved_count} 个分镜)")
+                else:
+                    self._log("✅ Phase 5 完成 (未保存到数据库)")
+                
                 self._emit_progress("phase5", "分镜头提取完成", 92)
                 
                 # 推送 Phase 5 结果
                 phase5_result = {
                     "total_shots": shot_result.get("total_shots", 0),
                     "scenes_processed": len(shot_result.get("scenes_with_shots", [])),
+                    "saved_to_db": saved_to_db,
+                    "saved_count": saved_count,
                 }
                 self._emit_phase_result("shots", phase5_result)
                 
@@ -1169,15 +1180,21 @@ class NovelAnalyzerOrchestrator:
                     elif event_type == "aggregation_complete":
                         total_shots = event.get("total_shots", 0)
                         error_count = event.get("error_count", 0)
+                        # 先创建临时结果，等待 saved_to_db 事件确认保存完成
                         result = {
                             "success": error_count == 0 or total_shots > 0,
                             "total_shots": total_shots,
                             "error_count": error_count,
+                            "saved_to_db": False,  # 等待 saved_to_db 事件更新
                         }
                         
                     elif event_type == "saved_to_db":
                         saved_count = event.get("saved_count", 0)
                         self._log(f"   💾 已保存 {saved_count} 个分镜到数据库")
+                        # 更新 result，标记数据库保存已完成
+                        if result:
+                            result["saved_to_db"] = True
+                            result["saved_count"] = saved_count
                 
                 # 如果没有获取到结果，构建一个
                 if not result:
@@ -1185,6 +1202,7 @@ class NovelAnalyzerOrchestrator:
                         "success": scenes_completed > 0,
                         "total_shots": 0,
                         "scenes_completed": scenes_completed,
+                        "saved_to_db": False,
                     }
                 
                 if result.get("success"):

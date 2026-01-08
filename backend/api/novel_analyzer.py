@@ -180,7 +180,14 @@ def _build_streaming_response(project_id: str, save_to_db: bool) -> StreamingRes
                         yield _sse_data(
                             {
                                 "type": "refresh",
-                                "data": {"scope": "scenes", "message": "场景和分镜数据已更新"},
+                                "data": {"scope": "scenes", "message": "场景数据已更新"},
+                            }
+                        )
+                    elif phase == "shots":
+                        yield _sse_data(
+                            {
+                                "type": "refresh",
+                                "data": {"scope": "storyboard", "message": "分镜头数据已更新"},
                             }
                         )
                 else:

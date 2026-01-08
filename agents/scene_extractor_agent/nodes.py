@@ -464,21 +464,36 @@ async def camera_angle_worker(state: CameraAngleWorkerState) -> Dict:
     
     为单个场景生成 3-5 个镜头角度。
     多个 Worker 并行执行。
+    
+    增强的错误处理：
+    - 超时保护（60秒）
+    - 重试机制（最多2次）
+    - 解析错误容错
+    - 确保返回结构化结果，不抛出异常
     """
+    import asyncio
+    
     scene = state["scene"]
     style = state.get("style", {})
     
     scene_id = scene.db_scene_id
     scene_number = scene.scene_number
+    scene_name = getattr(scene, 'name', f'场景{scene_number}')
     
-    if scene_id is None:
+    # 辅助函数：创建失败结果
+    def make_failure_result(error_msg: str) -> Dict:
         return {
-            "errors": [SceneError(
+            "camera_angle_results": [CameraAngleResult(
+                scene_id=scene_id or 0,
                 scene_number=scene_number,
-                error="场景未保存到数据库",
-                phase="camera_angle",
+                angles=[],
+                success=False,
+                error=error_msg,
             )],
         }
+    
+    if scene_id is None:
+        return make_failure_result("场景未保存到数据库")
     
     try:
         llm = get_llm()
@@ -513,12 +528,49 @@ async def camera_angle_worker(state: CameraAngleWorkerState) -> Dict:
             HumanMessage(content=user_prompt),
         ]
         
-        # 使用异步调用实现真正的并行
-        response = await llm.ainvoke(messages)
-        response_text = response.content
+        # 带超时和重试的 LLM 调用
+        max_retries = 2
+        timeout_seconds = 60
+        last_error = None
+        response_text = None
         
-        # 解析镜头角度
-        angles = _parse_camera_angles_response(response_text, scene_id)
+        for attempt in range(max_retries):
+            try:
+                response = await asyncio.wait_for(
+                    llm.ainvoke(messages),
+                    timeout=timeout_seconds
+                )
+                response_text = response.content
+                break  # 成功，跳出重试循环
+            except asyncio.TimeoutError:
+                last_error = f"LLM 调用超时 ({timeout_seconds}秒)"
+                if attempt < max_retries - 1:
+                    print(f"   ⚠️ 场景 {scene_name} 超时，重试 {attempt + 2}/{max_retries}...")
+                    await asyncio.sleep(1)  # 短暂等待后重试
+                continue
+            except Exception as e:
+                last_error = str(e)
+                if attempt < max_retries - 1:
+                    print(f"   ⚠️ 场景 {scene_name} 失败，重试 {attempt + 2}/{max_retries}: {e}")
+                    await asyncio.sleep(1)
+                continue
+        
+        # 如果所有重试都失败
+        if response_text is None:
+            print(f"   ❌ 场景 {scene_name} 镜头角度生成失败: {last_error}")
+            return make_failure_result(last_error or "LLM 调用失败")
+        
+        # 解析镜头角度（带容错）
+        try:
+            angles = _parse_camera_angles_response(response_text, scene_id)
+        except Exception as parse_error:
+            print(f"   ❌ 场景 {scene_name} 镜头角度解析失败: {parse_error}")
+            return make_failure_result(f"解析失败: {parse_error}")
+        
+        # 检查是否解析出有效结果
+        if not angles:
+            print(f"   ⚠️ 场景 {scene_name} 未能解析出镜头角度")
+            return make_failure_result("未能解析出有效的镜头角度")
         
         result = CameraAngleResult(
             scene_id=scene_id,
@@ -532,13 +584,10 @@ async def camera_angle_worker(state: CameraAngleWorkerState) -> Dict:
         }
         
     except Exception as e:
-        return {
-            "errors": [SceneError(
-                scene_number=scene_number,
-                error=str(e),
-                phase="camera_angle",
-            )],
-        }
+        # 兜底异常处理：确保不会抛出未处理的异常导致整个 Graph 中断
+        error_msg = f"未预期的错误: {str(e)}"
+        print(f"   ❌ 场景 {scene_name} 镜头角度生成异常: {error_msg}")
+        return make_failure_result(error_msg)
 
 
 @traceable(name="aggregate_and_save_node", run_type="chain")

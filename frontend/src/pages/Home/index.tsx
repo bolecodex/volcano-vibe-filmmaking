@@ -31,6 +31,7 @@ import TopBar from '@/components/TopBar';
 import StatusBar from '@/components/StatusBar';
 import CreateDraftModal from '@/components/CreateDraftModal';
 import SettingsModal from '@/components/SettingsModal';
+import ConfirmModal from '@/components/ConfirmModal';
 import { api } from '@/services/api';
 import type { ProjectItem } from '@/types/novelAnalyzer';
 
@@ -101,6 +102,9 @@ export default function HomePage() {
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [sortField, setSortField] = useState<SortField>('updated_at');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+
+  // 删除确认弹窗状态
+  const [deleteTarget, setDeleteTarget] = useState<ProjectItem | null>(null);
 
   const viewMenuRef = useRef<HTMLDivElement>(null);
   const sortMenuRef = useRef<HTMLDivElement>(null);
@@ -174,13 +178,18 @@ export default function HomePage() {
     navigate(`/project/${project.project_id}`);
   };
 
-  // 删除项目
-  const handleDeleteProject = async (e: React.MouseEvent, project: ProjectItem) => {
+  // 删除项目 - 打开确认弹窗
+  const handleDeleteProject = (e: React.MouseEvent, project: ProjectItem) => {
     e.stopPropagation();
-    if (!confirm(`确定要删除项目 "${project.name}" 吗？此操作不可逆！`)) return;
+    setDeleteTarget(project);
+  };
+
+  // 确认删除项目
+  const confirmDeleteProject = async () => {
+    if (!deleteTarget) return;
 
     try {
-      const response = await api.deleteProject(project.project_id, true);
+      const response = await api.deleteProject(deleteTarget.project_id, true);
       if (response.success) {
         loadProjects();
       } else {
@@ -188,6 +197,8 @@ export default function HomePage() {
       }
     } catch (error) {
       alert((error as Error).message || '删除失败');
+    } finally {
+      setDeleteTarget(null);
     }
   };
 
@@ -590,6 +601,17 @@ export default function HomePage() {
         )}
       </AnimatePresence>
 
+      {/* 删除确认弹窗 */}
+      <ConfirmModal
+        isOpen={deleteTarget !== null}
+        message={`确定要删除「${deleteTarget?.name || ''}」吗？此操作无法撤销。`}
+        confirmText="删除"
+        cancelText="取消"
+        confirmType="danger"
+        onConfirm={confirmDeleteProject}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
       {/* 清理弹窗 */}
       <AnimatePresence>
         {showCleanupModal && (
@@ -784,12 +806,9 @@ function ProjectGridItem({ project, onClick, onResume, onDelete }: ProjectItemPr
 
         {/* 类型标签 - 右上角精致标签 */}
         {project.genre && (
-          <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-md 
-                          bg-gradient-to-r from-violet-500/20 to-fuchsia-500/20 
-                          backdrop-blur-md border border-white/10
-                          shadow-lg shadow-purple-500/5">
-            <span className="text-[10px] font-medium bg-gradient-to-r from-violet-300 to-fuchsia-300 
-                           bg-clip-text text-transparent">{project.genre}</span>
+          <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded 
+                          bg-black/40 backdrop-blur-sm">
+            <span className="text-[10px] text-white/70">{project.genre}</span>
           </div>
         )}
       </div>

@@ -548,8 +548,9 @@ export default function ProjectWorkbenchPage() {
         }
 
         if (phase === 'shots') {
-          // 分镜头提取完成 - 设置分镜 Tab 完成
-          updateTabStatus('storyboard', 'completed');
+          // 分镜头提取完成 - 不在这里设置完成状态
+          // 等待 refresh 事件 (scope === 'storyboard') 时再设置，确保数据已保存
+          // updateTabStatus('storyboard', 'completed'); // 移到 onRefresh 中处理
         }
       },
 
@@ -579,6 +580,12 @@ export default function ProjectWorkbenchPage() {
         }
         if (scope === 'scenes' && pid) {
           loadEntities(pid);
+        }
+        if (scope === 'storyboard' && pid) {
+          // 分镜头数据更新完成，刷新分镜头列表
+          loadEntities(pid);
+          // 设置分镜头 Tab 状态为完成
+          updateTabStatus('storyboard', 'completed');
         }
       },
 
