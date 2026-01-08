@@ -770,21 +770,41 @@ def save_to_db_node(state: ParallelShotState) -> Dict:
     """
     保存到数据库节点
     
-    批量保存分镜到数据库，包括参考图映射和匹配的场景角度。
+    批量保存分镜到数据库，包括参考图映射、匹配的场景角度、角色关联和道具关联。
     """
     project_id = state.get("project_id")
     final_result = state.get("final_result", {})
     all_shots = state.get("completed_shots", [])
+    characters_context = state.get("characters", [])  # 获取角色上下文用于名称匹配
+    props_context = state.get("props", [])  # 获取道具上下文用于名称匹配
     
     if not project_id or not all_shots:
         return {"final_result": final_result}
     
     saved_count = 0
+    saved_char_relations = 0
+    saved_prop_relations = 0
     save_errors = []
+    
+    # 构建角色名到 ID 的映射（用于名称匹配）
+    name_to_char_id = {}
+    for char in characters_context:
+        if char.get("id") and char.get("name"):
+            name_to_char_id[char["name"]] = char["id"]
+            # 也添加别名
+            for alias in char.get("aliases", []):
+                if alias:
+                    name_to_char_id[alias] = char["id"]
+    
+    # 构建道具名到 ID 的映射
+    name_to_prop_id = {}
+    for prop in props_context:
+        if prop.get("id") and prop.get("name"):
+            name_to_prop_id[prop["name"]] = prop["id"]
     
     try:
         from backend.db_tools.base_tools import set_project_context, get_db_session
-        from backend.models.project_db import Shot, Scene
+        from backend.models.project_db import Shot, Scene, ShotCharacter, ShotProp
         from sqlalchemy import func
         
         set_project_context(project_id)
@@ -852,7 +872,73 @@ def save_to_db_node(state: ParallelShotState) -> Dict:
                             shot.extra_data = extra_data
                         
                         session.add(shot)
+                        session.flush()  # 刷新以获取 shot.id
                         saved_count += 1
+                        
+                        # 保存分镜-角色关联
+                        for char_info in shot_data.appearing_characters:
+                            if not isinstance(char_info, dict):
+                                continue
+                            
+                            # 获取角色 ID：优先使用 LLM 返回的 ID，否则通过名称匹配
+                            char_id = char_info.get("character_id")
+                            char_name = char_info.get("character_name", "")
+                            
+                            # 验证 ID 是否有效
+                            if char_id:
+                                valid_id = any(c.get("id") == char_id for c in characters_context)
+                                if not valid_id:
+                                    # ID 无效，尝试用名字匹配
+                                    char_id = name_to_char_id.get(char_name)
+                            elif char_name:
+                                # 没有 ID，用名字匹配
+                                char_id = name_to_char_id.get(char_name)
+                            
+                            if char_id:
+                                try:
+                                    shot_char = ShotCharacter(
+                                        shot_id=shot.id,
+                                        character_id=char_id,
+                                        position_hint=char_info.get("position_hint"),
+                                        action=char_info.get("action"),
+                                        expression=char_info.get("expression"),
+                                        is_main_focus=char_info.get("is_main_focus", False),
+                                    )
+                                    session.add(shot_char)
+                                    saved_char_relations += 1
+                                except Exception:
+                                    pass  # 忽略重复或无效的关联
+                        
+                        # 保存分镜-道具关联
+                        for prop_info in shot_data.appearing_props:
+                            if not isinstance(prop_info, dict):
+                                continue
+                            
+                            # 获取道具 ID：优先使用 LLM 返回的 ID，否则通过名称匹配
+                            prop_id = prop_info.get("prop_id")
+                            prop_name = prop_info.get("prop_name", "")
+                            
+                            # 验证 ID 是否有效
+                            if prop_id:
+                                valid_id = any(p.get("id") == prop_id for p in props_context)
+                                if not valid_id:
+                                    prop_id = name_to_prop_id.get(prop_name)
+                            elif prop_name:
+                                prop_id = name_to_prop_id.get(prop_name)
+                            
+                            if prop_id:
+                                try:
+                                    shot_prop = ShotProp(
+                                        shot_id=shot.id,
+                                        prop_id=prop_id,
+                                        position_hint=prop_info.get("position_hint"),
+                                        state=prop_info.get("state"),
+                                        is_main_focus=prop_info.get("is_main_focus", False),
+                                    )
+                                    session.add(shot_prop)
+                                    saved_prop_relations += 1
+                                except Exception:
+                                    pass  # 忽略重复或无效的关联
                         
                     except Exception as e:
                         save_errors.append({
@@ -874,6 +960,8 @@ def save_to_db_node(state: ParallelShotState) -> Dict:
     
     # 更新最终结果
     final_result["saved_count"] = saved_count
+    final_result["saved_char_relations"] = saved_char_relations
+    final_result["saved_prop_relations"] = saved_prop_relations
     final_result["save_errors"] = save_errors
     
     return {"final_result": final_result}
@@ -1188,6 +1276,8 @@ def extract_shots_parallel_stream(
             yield {
                 "event": "saved_to_db",
                 "saved_count": final_result.get("saved_count", 0),
+                "saved_char_relations": final_result.get("saved_char_relations", 0),
+                "saved_prop_relations": final_result.get("saved_prop_relations", 0),
             }
     
     # 添加处理时间

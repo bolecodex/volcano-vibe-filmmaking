@@ -309,7 +309,8 @@ export default function ProjectWorkbenchPage() {
   }, [updateTabStatus]);
 
   // ========== 加载实体数据 ==========
-  const loadEntities = useCallback(async (id: string) => {
+  // updateStatus: 是否更新 Tab 状态（分析进行中时应传 false，避免提前设置为 completed）
+  const loadEntities = useCallback(async (id: string, updateStatus: boolean = true) => {
     try {
       // 使用新的项目资源 API - 并行加载所有数据
       const [charactersResponse, propsResponse, scenesResponse, storyboardResponse] = await Promise.all([
@@ -350,7 +351,7 @@ export default function ProjectWorkbenchPage() {
         }));
         setCharacters(characterData);
         
-        if (characterData.length > 0) {
+        if (updateStatus && characterData.length > 0) {
           updateTabStatus('characters', 'completed');
         }
       }
@@ -359,7 +360,7 @@ export default function ProjectWorkbenchPage() {
       if (propsResponse.success && propsResponse.data) {
         setProps(propsResponse.data);
         
-        if (propsResponse.data.length > 0) {
+        if (updateStatus && propsResponse.data.length > 0) {
           updateTabStatus('props', 'completed');
         }
       }
@@ -392,7 +393,7 @@ export default function ProjectWorkbenchPage() {
         }));
         setScenes(sceneData);
         
-        if (sceneData.length > 0) {
+        if (updateStatus && sceneData.length > 0) {
           updateTabStatus('scenes', 'completed');
         }
       }
@@ -400,7 +401,7 @@ export default function ProjectWorkbenchPage() {
       // 处理分镜头数据
       if (storyboardResponse.success && storyboardResponse.data?.scenes) {
         setStoryboardScenes(storyboardResponse.data.scenes || []);
-        if (storyboardResponse.data.scenes?.length > 0) {
+        if (updateStatus && storyboardResponse.data.scenes?.length > 0) {
           updateTabStatus('storyboard', 'completed');
         }
       }
@@ -558,7 +559,7 @@ export default function ProjectWorkbenchPage() {
         console.log('[REFRESH]', scope, message);
         addLog(`📝 ${message}`, 'info');
 
-        // 根据 scope 刷新数据
+        // 根据 scope 刷新数据 - 使用细粒度刷新，避免触发其他 Tab 状态变化
         if (scope === 'screenplay' && pid) {
           // 触发 ScreenplayTab 重新加载数据
           setScreenplayRefreshTrigger((prev) => prev + 1);
@@ -576,16 +577,48 @@ export default function ProjectWorkbenchPage() {
           loadStyleData(pid);
         }
         if (scope === 'entities' && pid) {
-          loadEntities(pid);
+          // 分析进行中，只刷新数据不更新 Tab 状态
+          loadEntities(pid, false);
         }
         if (scope === 'scenes' && pid) {
-          loadEntities(pid);
+          // 细粒度刷新：只刷新场景数据，不触发分镜头加载
+          api.getProjectScenes(pid).then((response) => {
+            if (response.success && response.data) {
+              const sceneData = response.data.map((s: any) => ({
+                id: s.id,
+                elementCtx: {
+                  name: s.name,
+                  style: s.atmosphere,
+                  prompt: s.prompt,
+                },
+                name: s.name,
+                style: s.atmosphere,
+                prompt: s.prompt,
+                image_path: s.image_path,
+                image_url: s.image_url,
+                image_status: s.image_status,
+                images: s.image_path || s.image_url ? [{
+                  id: 1,
+                  path: s.image_path || '',
+                  url: s.image_url || '',
+                  is_current: true,
+                  created_at: s.created_at,
+                }] : [],
+                camera_angles: s.camera_angles || [],
+              }));
+              setScenes(sceneData);
+            }
+          }).catch(() => {});
         }
         if (scope === 'storyboard' && pid) {
-          // 分镜头数据更新完成，刷新分镜头列表
-          loadEntities(pid);
-          // 设置分镜头 Tab 状态为完成
-          updateTabStatus('storyboard', 'completed');
+          // 分镜头数据更新完成，刷新分镜头列表并设置完成状态
+          api.getProjectStoryboard(pid).then((response) => {
+            if (response.success && response.data?.scenes) {
+              setStoryboardScenes(response.data.scenes);
+              // 分镜头刷新事件表示 phase5 完成，设置 Tab 状态为完成
+              updateTabStatus('storyboard', 'completed');
+            }
+          }).catch(() => {});
         }
       },
 
