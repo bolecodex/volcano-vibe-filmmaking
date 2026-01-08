@@ -1,0 +1,218 @@
+# -*- coding: utf-8 -*-
+"""
+Seedance 视频生成供应商实现 (via FAL.ai)
+
+特点：
+- 异步队列 API：提交后返回 request_id，需要轮询
+- 支持 text_to_video 和 image_to_video
+"""
+
+import os
+import uuid
+import requests
+from typing import List, Dict, Any
+
+from ...base_provider import BaseProvider
+from ...models import (
+    MediaGenerationRequest, MediaGenerationResult,
+    GeneratedAsset, TaskStatus, ApiType, MediaType
+)
+from .config import SEEDANCE_CONFIG
+
+
+class SeedanceProvider(BaseProvider):
+    """
+    Seedance 视频生成供应商 (via FAL.ai)
+    
+    特点：
+    - 异步队列 API：提交后返回 request_id，需要轮询
+    - 支持 text_to_video 和 image_to_video
+    """
+    
+    # API 配置
+    FAL_QUEUE_URL = SEEDANCE_CONFIG["fal_queue_url"]
+    API_KEY_ENV = SEEDANCE_CONFIG["api_key_env"]
+    BYTEDANCE_REQUESTS_BASE = SEEDANCE_CONFIG["bytedance_requests_base"]
+    
+    @property
+    def provider_id(self) -> str:
+        return "seedance"
+    
+    @property
+    def provider_name(self) -> str:
+        return "Seedance"
+    
+    @property
+    def api_type(self) -> ApiType:
+        return ApiType.ASYNC
+    
+    @property
+    def media_type(self) -> MediaType:
+        return MediaType.VIDEO
+    
+    def get_supported_models(self) -> List[Dict[str, Any]]:
+        return SEEDANCE_CONFIG["models"]
+    
+    def _get_headers(self) -> Dict[str, str]:
+        api_key = os.environ.get(self.API_KEY_ENV, "")
+        return {
+            "Authorization": f"Key {api_key}",
+            "Content-Type": "application/json",
+        }
+    
+    def _do_async_submit(
+        self, 
+        request: MediaGenerationRequest
+    ) -> MediaGenerationResult:
+        """异步提交视频生成任务"""
+        task_id = str(uuid.uuid4())
+        
+        api_key = os.environ.get(self.API_KEY_ENV, "")
+        if not api_key:
+            return self._error_result(f"未设置 {self.API_KEY_ENV} 环境变量")
+        
+        # 确定端点
+        model_id = request.model
+        mode_key = "i2v" if request.input_image else "t2v"
+        
+        endpoints = SEEDANCE_CONFIG["endpoints"].get(
+            model_id, 
+            SEEDANCE_CONFIG["endpoints"]["seedance-1.5-pro"]
+        )
+        endpoint = endpoints.get(mode_key)
+        
+        if not endpoint:
+            return self._error_result(f"不支持的模式: {mode_key}")
+        
+        # 构建请求
+        payload = {
+            "prompt": request.prompt,
+            "aspect_ratio": request.aspect_ratio,
+            "resolution": request.resolution,
+            "duration": request.duration,
+            "generate_audio": request.generate_audio,
+        }
+        
+        # 额外参数
+        if request.extra_params.get("enable_safety_checker") is not None:
+            payload["enable_safety_checker"] = request.extra_params["enable_safety_checker"]
+        
+        # 图生视频
+        if request.input_image:
+            payload["image_url"] = request.input_image
+        
+        try:
+            response = requests.post(
+                f"{self.FAL_QUEUE_URL}/{endpoint}",
+                headers=self._get_headers(),
+                json=payload,
+                timeout=60,
+            )
+            response.raise_for_status()
+            data = response.json()
+            
+            request_id = data.get("request_id", "")
+            if not request_id:
+                return self._error_result("未获取到 request_id")
+            
+            return MediaGenerationResult(
+                task_id=task_id,
+                request_id=request_id,
+                status=TaskStatus.RUNNING,
+                success=True,
+                provider=self._build_provider_info(),
+                model=self._build_model_info(model_id),
+            )
+            
+        except requests.exceptions.Timeout:
+            return self._error_result("请求超时", "TIMEOUT")
+        except requests.exceptions.HTTPError as e:
+            error_detail = ""
+            try:
+                error_detail = e.response.json()
+            except Exception:
+                error_detail = e.response.text[:200] if e.response else ""
+            return self._error_result(
+                f"HTTP 错误: {e.response.status_code} - {error_detail}", 
+                "HTTP_ERROR"
+            )
+        except Exception as e:
+            return self._error_result(str(e))
+    
+    def _do_async_query(self, request_id: str) -> MediaGenerationResult:
+        """查询任务状态"""
+        status_url = f"{self.FAL_QUEUE_URL}/{self.BYTEDANCE_REQUESTS_BASE}/{request_id}/status"
+        result_url = f"{self.FAL_QUEUE_URL}/{self.BYTEDANCE_REQUESTS_BASE}/{request_id}"
+        
+        try:
+            # 查询状态
+            response = requests.get(status_url, headers=self._get_headers(), timeout=30)
+            response.raise_for_status()
+            data = response.json()
+            
+            status = data.get("status", "")
+            
+            if status == "COMPLETED":
+                # 获取结果
+                result_response = requests.get(
+                    result_url, 
+                    headers=self._get_headers(), 
+                    timeout=60
+                )
+                result_response.raise_for_status()
+                result_data = result_response.json()
+                
+                # 提取视频 URL - 兼容多种响应格式
+                video = result_data.get("video", {})
+                if not video:
+                    output = result_data.get("output", {})
+                    video = output.get("video", {})
+                
+                video_url = video.get("url", "") if isinstance(video, dict) else str(video)
+                
+                assets = []
+                if video_url:
+                    assets.append(GeneratedAsset(
+                        id=str(uuid.uuid4()),
+                        url=video_url,
+                        media_type=MediaType.VIDEO,
+                        file_format="mp4",
+                    ))
+                
+                return MediaGenerationResult(
+                    task_id=request_id,
+                    request_id=request_id,
+                    status=TaskStatus.GENERATED,
+                    success=True,
+                    assets=assets,
+                    provider=self._build_provider_info(),
+                )
+            
+            elif status == "FAILED":
+                logs = data.get("logs", [])
+                error_msg = "视频生成失败"
+                if logs:
+                    last_log = logs[-1] if isinstance(logs[-1], str) else logs[-1].get("message", "")
+                    error_msg += f": {last_log}"
+                return MediaGenerationResult(
+                    task_id=request_id,
+                    request_id=request_id,
+                    status=TaskStatus.FAILED,
+                    success=False,
+                    error_message=error_msg,
+                )
+            
+            else:
+                # 仍在处理中 (IN_QUEUE, IN_PROGRESS)
+                queue_position = data.get("queue_position")
+                return MediaGenerationResult(
+                    task_id=request_id,
+                    request_id=request_id,
+                    status=TaskStatus.RUNNING,
+                    success=True,
+                    progress=queue_position,
+                )
+                
+        except Exception as e:
+            return self._error_result(str(e))
+

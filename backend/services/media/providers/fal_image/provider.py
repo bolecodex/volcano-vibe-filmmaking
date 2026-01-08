@@ -1,0 +1,635 @@
+# -*- coding: utf-8 -*-
+"""
+Fal.ai 图片生成供应商实现
+
+特点：
+- 同步 API：调用后直接返回结果
+- 支持 text_to_image (t2i) 和 image_to_image (i2i)
+- 支持本地图片路径自动转换为 base64
+- 支持多种分辨率和宽高比
+
+支持的模型系列：
+- Seedream (即梦): seedream-4.5, seedream-4.0
+- Nano Banana: nano-banana, nano-banana-pro
+"""
+
+import os
+import uuid
+import time
+import base64
+import mimetypes
+import requests
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+
+from ...base_provider import BaseProvider
+from ...models import (
+    MediaGenerationRequest, MediaGenerationResult,
+    GeneratedAsset, TaskStatus, ApiType, MediaType,
+    GenerationMode
+)
+from .config import (
+    FAL_IMAGE_CONFIG,
+    DEFAULT_MODEL, DEFAULT_SIZE,
+    get_model_series, get_model_endpoint,
+    is_seedream_model, is_nano_banana_model,
+)
+
+
+class FalImageProvider(BaseProvider):
+    """
+    Fal.ai 图片生成供应商
+    
+    支持多个模型系列：
+    - Seedream (即梦): 风格一致性强，质量高
+    - Nano Banana: 轻量级，速度快
+    
+    特点：
+    - 同步 API：调用后直接返回结果
+    - 支持 text_to_image 和 image_to_image
+    - 支持本地图片自动转 base64
+    """
+    
+    # API 配置
+    API_URL = FAL_IMAGE_CONFIG["api_url"]
+    API_KEY_ENV = FAL_IMAGE_CONFIG["api_key_env"]
+    
+    @property
+    def provider_id(self) -> str:
+        return "fal_image"
+    
+    @property
+    def provider_name(self) -> str:
+        return "Fal 图片"
+    
+    @property
+    def api_type(self) -> ApiType:
+        return ApiType.SYNC
+    
+    @property
+    def media_type(self) -> MediaType:
+        return MediaType.IMAGE
+    
+    def get_supported_models(self) -> List[Dict[str, Any]]:
+        """返回支持的模型列表"""
+        return FAL_IMAGE_CONFIG["models"]
+    
+    def get_models_by_series(self, series: str) -> List[Dict[str, Any]]:
+        """获取指定系列的模型列表"""
+        return FAL_IMAGE_CONFIG.get("model_series", {}).get(series, [])
+    
+    # ========================================================================
+    #                              辅助方法
+    # ========================================================================
+    
+    def _normalize_size(self, size: str) -> str:
+        """
+        标准化尺寸参数，将简化格式转换为 API 格式
+        
+        Args:
+            size: 尺寸参数 ("2K", "4K", "auto_2K", "auto_4K", "custom")
+        
+        Returns:
+            API 格式的尺寸参数
+        """
+        size_mapping = FAL_IMAGE_CONFIG.get("size_mapping", {})
+        return size_mapping.get(size, "auto_2K")
+    
+    def _is_local_path(self, path: str) -> bool:
+        """
+        判断路径是否为本地文件路径
+        
+        Args:
+            path: 路径字符串
+        
+        Returns:
+            是否为本地路径
+        """
+        if not path:
+            return False
+        if path.startswith("http://") or path.startswith("https://"):
+            return False
+        if path.startswith("data:"):
+            return False
+        return True
+    
+    def _image_to_data_url(self, image_path: str) -> str:
+        """
+        将本地图片转换为 data URL (base64)
+        
+        Args:
+            image_path: 本地图片路径
+        
+        Returns:
+            data URL 格式的图片数据
+        
+        Raises:
+            FileNotFoundError: 图片文件不存在
+        """
+        path = Path(image_path)
+        if not path.exists():
+            raise FileNotFoundError(f"图片文件不存在: {image_path}")
+        
+        # 获取 MIME 类型
+        mime_type, _ = mimetypes.guess_type(str(path))
+        if mime_type is None:
+            ext = path.suffix.lower()
+            mime_map = {
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".png": "image/png",
+                ".gif": "image/gif",
+                ".webp": "image/webp",
+                ".bmp": "image/bmp",
+            }
+            mime_type = mime_map.get(ext, "image/png")
+        
+        with open(path, "rb") as f:
+            image_data = f.read()
+        
+        base64_data = base64.b64encode(image_data).decode("utf-8")
+        return f"data:{mime_type};base64,{base64_data}"
+    
+    def _process_image_urls(self, image_urls: List[str]) -> List[str]:
+        """
+        处理图片 URL 列表，将本地路径转换为 data URL
+        
+        Args:
+            image_urls: 图片 URL 或本地路径列表
+        
+        Returns:
+            处理后的 URL 列表
+        """
+        processed = []
+        for url in image_urls:
+            if self._is_local_path(url):
+                processed.append(self._image_to_data_url(url))
+            else:
+                processed.append(url)
+        return processed
+    
+    def _parse_image_size(
+        self,
+        image_size: str,
+        width: Optional[int] = None,
+        height: Optional[int] = None,
+    ):
+        """
+        解析图像尺寸参数
+        
+        Args:
+            image_size: 预设尺寸或 "custom"
+            width: 自定义宽度 (1920-4096)
+            height: 自定义高度 (1920-4096)
+        
+        Returns:
+            尺寸字符串或字典
+        """
+        if image_size == "custom" and width and height:
+            return {
+                "width": max(1920, min(4096, width)),
+                "height": max(1920, min(4096, height)),
+            }
+        return image_size
+    
+    # ========================================================================
+    #                          模型特定参数构建
+    # ========================================================================
+    
+    def _build_seedream_params(
+        self, 
+        request: MediaGenerationRequest,
+        is_edit: bool = False
+    ) -> Dict[str, Any]:
+        """
+        构建 Seedream 模型的请求参数
+        """
+        # 处理 prompt (添加宽高比)
+        final_prompt = request.prompt
+        aspect_ratio = request.aspect_ratio or request.extra_params.get("aspect_ratio")
+        if aspect_ratio and aspect_ratio not in ("1:1", "match_input_image"):
+            final_prompt = f"{request.prompt}, {aspect_ratio} aspect ratio"
+        
+        # 构建 input 参数
+        num_images = request.extra_params.get("num_images", 1)
+        max_images = request.extra_params.get("max_images", 1)
+        
+        input_params: Dict[str, Any] = {
+            "prompt": final_prompt,
+            "num_images": max(1, min(6, num_images)),
+            "max_images": max(1, min(6, max_images)),
+            "enable_safety_checker": request.extra_params.get("enable_safety_checker", True),
+        }
+        
+        # 处理图像尺寸
+        size = request.size or request.extra_params.get("size", DEFAULT_SIZE)
+        image_size = self._normalize_size(size)
+        
+        # 自定义尺寸
+        width = request.extra_params.get("width")
+        height = request.extra_params.get("height")
+        parsed_size = self._parse_image_size(image_size, width, height)
+        input_params["image_size"] = parsed_size
+        
+        # 随机种子
+        seed = request.extra_params.get("seed")
+        if seed is not None and seed >= 0:
+            input_params["seed"] = seed
+        
+        return input_params
+    
+    def _build_nano_banana_params(
+        self, 
+        request: MediaGenerationRequest,
+        is_edit: bool = False
+    ) -> Dict[str, Any]:
+        """
+        构建 nano-banana 模型的请求参数
+        
+        nano-banana 文生图参数:
+        - prompt (required): 图像描述
+        - num_images (1-4, default 1): 生成数量
+        - aspect_ratio (default "1:1"): 宽高比
+        - output_format (jpeg/png/webp, default png): 输出格式
+        - sync_mode (boolean): 同步模式
+        - limit_generations (boolean): 限制生成数量
+        
+        nano-banana 图片编辑参数 (额外):
+        - image_urls (required): 输入图片 URL 列表
+        - aspect_ratio (default "auto"): 宽高比，编辑模式默认为 auto
+        """
+        input_params: Dict[str, Any] = {
+            "prompt": request.prompt,
+        }
+        
+        # 生成数量 (1-4)
+        num_images = request.extra_params.get("num_images", 1)
+        input_params["num_images"] = max(1, min(4, num_images))
+        
+        # 宽高比 - 编辑模式支持 "auto"，默认值也是 "auto"
+        default_ratio = "auto" if is_edit else "1:1"
+        aspect_ratio = request.aspect_ratio or request.extra_params.get("aspect_ratio", default_ratio)
+        # 验证宽高比是否在支持范围内
+        supported_ratios = ["auto", "21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16"]
+        if aspect_ratio in supported_ratios:
+            input_params["aspect_ratio"] = aspect_ratio
+        else:
+            input_params["aspect_ratio"] = default_ratio
+        
+        # 输出格式
+        output_format = request.extra_params.get("output_format", "png")
+        if output_format in ["jpeg", "png", "webp"]:
+            input_params["output_format"] = output_format
+        
+        # 同步模式
+        sync_mode = request.extra_params.get("sync_mode")
+        if sync_mode is not None:
+            input_params["sync_mode"] = sync_mode
+        
+        # 限制生成数量
+        limit_generations = request.extra_params.get("limit_generations")
+        if limit_generations is not None:
+            input_params["limit_generations"] = limit_generations
+        
+        return input_params
+    
+    def _build_nano_banana_pro_params(
+        self, 
+        request: MediaGenerationRequest,
+        is_edit: bool = False
+    ) -> Dict[str, Any]:
+        """
+        构建 nano-banana-pro 模型的请求参数
+        
+        nano-banana-pro 额外支持:
+        - resolution (1K/2K/4K, default 1K): 分辨率
+        - enable_web_search (boolean): 启用网络搜索增强
+        """
+        # 基于 nano-banana 参数
+        input_params = self._build_nano_banana_params(request, is_edit)
+        
+        # 分辨率 (nano-banana-pro 特有)
+        resolution = request.extra_params.get("resolution", "1K")
+        if resolution in ["1K", "2K", "4K"]:
+            input_params["resolution"] = resolution
+        else:
+            input_params["resolution"] = "1K"
+        
+        # 启用网络搜索 (nano-banana-pro 特有)
+        enable_web_search = request.extra_params.get("enable_web_search")
+        if enable_web_search is not None:
+            input_params["enable_web_search"] = enable_web_search
+        
+        return input_params
+    
+    def _build_model_params(
+        self,
+        request: MediaGenerationRequest,
+        model_id: str,
+        is_edit: bool = False
+    ) -> Dict[str, Any]:
+        """
+        根据模型类型构建相应的参数
+        
+        Args:
+            request: 生成请求
+            model_id: 模型 ID
+            is_edit: 是否为编辑模式
+        
+        Returns:
+            模型特定的参数字典
+        """
+        if model_id == "nano-banana-pro":
+            return self._build_nano_banana_pro_params(request, is_edit)
+        elif model_id == "nano-banana":
+            return self._build_nano_banana_params(request, is_edit)
+        else:
+            # Seedream 系列及其他模型使用默认参数构建
+            return self._build_seedream_params(request, is_edit)
+    
+    # ========================================================================
+    #                              核心生成方法
+    # ========================================================================
+    
+    def _do_sync_generate(
+        self, 
+        request: MediaGenerationRequest
+    ) -> MediaGenerationResult:
+        """
+        同步生成图片
+        
+        支持 text_to_image 和 image_to_image 两种模式
+        """
+        task_id = str(uuid.uuid4())
+        start_time = time.time()
+        
+        # 获取 API Key
+        api_key = os.environ.get(self.API_KEY_ENV, "")
+        if not api_key:
+            return self._error_result(f"未设置 {self.API_KEY_ENV} 环境变量")
+        
+        # 判断是文生图还是图生图
+        is_i2i = bool(request.input_image or request.input_images)
+        
+        # 获取模型端点
+        model_id = request.model or DEFAULT_MODEL
+        model_endpoint = get_model_endpoint(model_id, is_edit=is_i2i)
+        
+        if not model_endpoint:
+            return self._error_result(f"未知模型: {model_id}")
+        
+        # 根据模型类型构建参数
+        input_params = self._build_model_params(request, model_id, is_edit=is_i2i)
+        
+        # 图生图模式 - 添加图片 URLs
+        if is_i2i:
+            try:
+                if request.input_image:
+                    input_urls = [request.input_image]
+                else:
+                    input_urls = list(request.input_images)
+                
+                # 处理本地路径转 base64
+                processed_urls = self._process_image_urls(input_urls)
+                input_params["image_urls"] = processed_urls
+                
+            except FileNotFoundError as e:
+                return self._error_result(str(e), "FILE_NOT_FOUND")
+            except Exception as e:
+                return self._error_result(f"处理图片失败: {str(e)}", "IMAGE_PROCESS_ERROR")
+        
+        # 构建请求体
+        payload = {
+            "model": model_endpoint,
+            "input": input_params,
+        }
+        
+        try:
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            }
+            
+            # 增加超时时间以支持批量生成
+            timeout = request.extra_params.get("timeout", 300)
+            
+            response = requests.post(
+                self.API_URL,
+                headers=headers,
+                json=payload,
+                timeout=timeout,
+            )
+            response.raise_for_status()
+            data = response.json()
+            
+            # 解析响应 - 兼容多种响应格式
+            images = self._extract_images_from_response(data)
+            
+            if not images:
+                return self._error_result("未返回图片", "NO_IMAGES")
+            
+            # 构建资产列表
+            assets = []
+            for idx, img in enumerate(images):
+                if isinstance(img, dict):
+                    url = img.get("url", "")
+                    width = img.get("width")
+                    height = img.get("height")
+                else:
+                    url = str(img)
+                    width = None
+                    height = None
+                
+                if url:
+                    # 检测文件格式
+                    file_format = "png"
+                    if ".jpg" in url.lower() or ".jpeg" in url.lower():
+                        file_format = "jpg"
+                    elif ".webp" in url.lower():
+                        file_format = "webp"
+                    
+                    assets.append(GeneratedAsset(
+                        id=f"{task_id}_{idx}",
+                        url=url,
+                        media_type=MediaType.IMAGE,
+                        file_format=file_format,
+                        width=width,
+                        height=height,
+                    ))
+            
+            if not assets:
+                return self._error_result("未能解析图片 URL", "PARSE_ERROR")
+            
+            elapsed = round(time.time() - start_time, 1)
+            
+            result = MediaGenerationResult(
+                task_id=task_id,
+                status=TaskStatus.GENERATED,
+                success=True,
+                assets=assets,
+                provider=self._build_provider_info(),
+                model=self._build_model_info(model_id),
+                elapsed_seconds=elapsed,
+            )
+            
+            return result
+            
+        except requests.exceptions.Timeout:
+            return self._error_result("请求超时", "TIMEOUT")
+        except requests.exceptions.HTTPError as e:
+            error_detail = ""
+            try:
+                error_detail = e.response.json()
+            except Exception:
+                error_detail = e.response.text[:200] if e.response else ""
+            return self._error_result(
+                f"HTTP 错误: {e.response.status_code} - {error_detail}", 
+                "HTTP_ERROR"
+            )
+        except Exception as e:
+            return self._error_result(str(e), "UNKNOWN_ERROR")
+    
+    def _extract_images_from_response(self, data: Dict[str, Any]) -> List:
+        """
+        从 API 响应中提取图片列表
+        
+        兼容多种响应格式
+        """
+        images = []
+        
+        # 格式 1: {"data": {"images": [...]}}
+        if "data" in data and isinstance(data["data"], dict):
+            if "images" in data["data"]:
+                images = data["data"]["images"]
+        
+        # 格式 2: {"images": [...]}
+        if not images and "images" in data:
+            images = data["images"]
+        
+        # 格式 3: {"output": {"images": [...]}}
+        if not images and "output" in data:
+            output = data["output"]
+            if isinstance(output, dict):
+                if "images" in output:
+                    images = output["images"]
+            elif isinstance(output, list):
+                images = output
+        
+        return images
+    
+    def _extract_seed_from_response(self, data: Dict[str, Any]) -> Optional[int]:
+        """
+        从 API 响应中提取 seed
+        """
+        # 直接在顶层
+        if "seed" in data:
+            return data["seed"]
+        
+        # 在 output 中
+        if "output" in data and isinstance(data["output"], dict):
+            if "seed" in data["output"]:
+                return data["output"]["seed"]
+        
+        # 在 data 中
+        if "data" in data and isinstance(data["data"], dict):
+            if "seed" in data["data"]:
+                return data["data"]["seed"]
+        
+        return None
+    
+    # ========================================================================
+    #                              便捷方法
+    # ========================================================================
+    
+    def text_to_image(
+        self,
+        prompt: str,
+        model: str = DEFAULT_MODEL,
+        size: str = DEFAULT_SIZE,
+        aspect_ratio: str = "1:1",
+        num_images: int = 1,
+        seed: Optional[int] = None,
+        **kwargs
+    ) -> MediaGenerationResult:
+        """
+        文生图便捷方法
+        
+        Args:
+            prompt: 图像描述提示词
+            model: 模型 ID (seedream-4.5, seedream-4.0, nano-banana, nano-banana-pro)
+            size: 尺寸 (2K, 4K, auto_2K, auto_4K) - Seedream 专用
+            aspect_ratio: 宽高比 (1:1, 16:9, 9:16, 等)
+            num_images: 生成数量 (1-6 for Seedream, 1-4 for Nano Banana)
+            seed: 随机种子 (仅 Seedream 支持)
+            **kwargs: 其他参数
+        
+        Returns:
+            MediaGenerationResult
+        """
+        extra_params = {
+            "num_images": num_images,
+            "size": size,
+            "aspect_ratio": aspect_ratio,
+            **kwargs
+        }
+        if seed is not None:
+            extra_params["seed"] = seed
+        
+        request = MediaGenerationRequest(
+            prompt=prompt,
+            model=model,
+            mode=GenerationMode.TEXT_TO_IMAGE,
+            size=size,
+            aspect_ratio=aspect_ratio,
+            extra_params=extra_params,
+        )
+        
+        return self.generate(request)
+    
+    def image_to_image(
+        self,
+        prompt: str,
+        image_urls: List[str],
+        model: str = DEFAULT_MODEL,
+        size: str = DEFAULT_SIZE,
+        num_images: int = 1,
+        seed: Optional[int] = None,
+        **kwargs
+    ) -> MediaGenerationResult:
+        """
+        图生图便捷方法
+        
+        Args:
+            prompt: 编辑指令
+            image_urls: 输入图片列表 (支持网络 URL 和本地路径)
+            model: 模型 ID
+            size: 尺寸 - Seedream 专用
+            num_images: 生成数量
+            seed: 随机种子 (仅 Seedream 支持)
+            **kwargs: 其他参数
+        
+        Returns:
+            MediaGenerationResult
+        """
+        extra_params = {
+            "num_images": num_images,
+            "size": size,
+            **kwargs
+        }
+        if seed is not None:
+            extra_params["seed"] = seed
+        
+        request = MediaGenerationRequest(
+            prompt=prompt,
+            model=model,
+            mode=GenerationMode.IMAGE_TO_IMAGE,
+            size=size,
+            input_images=image_urls,
+            extra_params=extra_params,
+        )
+        
+        return self.generate(request)
+
+
+# 向后兼容别名
+SeedreamProvider = FalImageProvider

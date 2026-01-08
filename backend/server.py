@@ -23,6 +23,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.api import api_router
+from backend.services.media_worker import start_media_worker, stop_media_worker, get_media_worker
+
+# 保留旧导入以兼容其他可能使用的地方
 from backend.services.image_worker import start_image_worker, stop_image_worker
 
 
@@ -36,6 +39,16 @@ class HealthResponse(BaseModel):
     python_backend: bool = True
 
 
+class WorkerStatsResponse(BaseModel):
+    """Worker 统计响应"""
+    running: bool
+    max_workers: int
+    task_types: list
+    active_tasks_count: int
+    active_by_type: dict
+    registered_handlers: list
+
+
 # ============ 生命周期管理 ============
 
 @asynccontextmanager
@@ -46,22 +59,31 @@ async def lifespan(app: FastAPI):
     print(f"   工作目录: {os.getcwd()}")
     print(f"   Python 版本: {sys.version}")
     
-    # 启动图片生成 Worker
-    worker_enabled = os.environ.get("IMAGE_WORKER_ENABLED", "true").lower() == "true"
-    worker_concurrency = int(os.environ.get("IMAGE_WORKER_CONCURRENCY", "3"))
+    # 启动统一媒体 Worker
+    worker_enabled = os.environ.get("MEDIA_WORKER_ENABLED", "true").lower() == "true"
+    worker_concurrency = int(os.environ.get("MEDIA_WORKER_CONCURRENCY", "3"))
+    
+    # 支持通过环境变量配置要处理的任务类型
+    # 例如: MEDIA_WORKER_TYPES=image,video
+    worker_types_str = os.environ.get("MEDIA_WORKER_TYPES", "image,video")
+    worker_types = [t.strip() for t in worker_types_str.split(",") if t.strip()]
     
     if worker_enabled:
-        print(f"   🖼️ 图片生成 Worker 启动中 (并发数: {worker_concurrency})...")
-        start_image_worker(max_workers=worker_concurrency)
+        types_display = ", ".join(worker_types)
+        print(f"   🎬 统一媒体 Worker 启动中 (并发数: {worker_concurrency}, 类型: [{types_display}])...")
+        start_media_worker(
+            max_workers=worker_concurrency,
+            task_types=worker_types,
+        )
     else:
-        print("   ⚠️ 图片生成 Worker 已禁用 (IMAGE_WORKER_ENABLED=false)")
+        print("   ⚠️ 媒体 Worker 已禁用 (MEDIA_WORKER_ENABLED=false)")
     
     yield
     
     # 关闭时
     if worker_enabled:
-        print("   🛑 停止图片生成 Worker...")
-        stop_image_worker()
+        print("   🛑 停止媒体 Worker...")
+        stop_media_worker()
     
     print("👋 Novel-to-Anime Backend 关闭")
 
@@ -151,6 +173,19 @@ async def health_check():
         version="1.0.0",
         python_backend=True
     )
+
+
+# Worker 状态查询
+@app.get("/api/worker/stats", response_model=WorkerStatsResponse, tags=["系统"])
+async def get_worker_stats():
+    """
+    获取 MediaWorker 统计信息
+    
+    返回当前 Worker 的运行状态、活跃任务数等信息
+    """
+    worker = get_media_worker()
+    stats = worker.get_stats()
+    return WorkerStatsResponse(**stats)
 
 
 # 注册 API 路由

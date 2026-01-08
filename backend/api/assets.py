@@ -21,9 +21,11 @@
 - GET  /assets/tasks/{task_id}           - 查询任务状态
 - GET  /assets/tasks/stream              - SSE 订阅任务进度
 
-重构说明:
-- 使用 ImageGenerationService 统一处理所有实体类型的图像生成
-- 消除了 4 个单实体接口和 4 个批量接口的重复代码
+重构说明 (2024-01):
+- 所有 /assets/images/* 图片生成接口已重构为转发到统一媒体生成服务 (MediaService)
+- 保持旧接口的请求/响应格式不变，确保向后兼容
+- 内部统一使用 /api/media/generate 的实现逻辑
+- 4 个单实体接口 + 4 个批量接口均已转发
 """
 
 import json
@@ -46,6 +48,16 @@ from backend.db_tools.asset_tools import (
 from backend.db_tools.base_tools import set_project_context
 from backend.services.image_worker import get_image_worker
 from backend.services.image_service import get_image_service
+
+# === 统一媒体生成服务（新架构）===
+from backend.services.media import (
+    get_media_service,
+    MediaGenerationRequest,
+    MediaGenerationResult,
+    GenerationMode,
+    ExecutionMode,
+    TaskStatus,
+)
 
 router = APIRouter()
 
@@ -190,7 +202,7 @@ def _handle_single_generate_response(
     result: Dict[str, Any],
     sync: bool,
 ) -> Any:
-    """统一处理单实体生成响应"""
+    """统一处理单实体生成响应（旧 ImageService 格式）"""
     if not result.get("success"):
         raise HTTPException(status_code=500, detail=result.get("error", "生成失败"))
     
@@ -212,6 +224,44 @@ def _handle_single_generate_response(
     )
 
 
+def _convert_media_result_to_response(
+    result: MediaGenerationResult,
+    sync: bool,
+) -> Any:
+    """
+    将 MediaGenerationResult 转换为旧接口响应格式
+    
+    统一转发层 - 保持旧接口的响应格式兼容
+    """
+    if not result.success:
+        raise HTTPException(
+            status_code=500, 
+            detail=result.error_message or "生成失败"
+        )
+    
+    if sync:
+        # 同步模式：返回图片结果
+        urls = [asset.url for asset in result.assets if asset.url]
+        files = [asset.local_path for asset in result.assets if asset.local_path]
+        
+        return ImageResultResponse(
+            success=True,
+            asset_id=result.assets[0].id if result.assets else "",
+            urls=urls,
+            files=files,
+            model=result.model.model_id if result.model else "",
+            model_version="",
+        )
+    
+    # 异步模式：返回任务信息
+    return TaskResponse(
+        success=True,
+        task_id=result.task_id,
+        asset_id="",  # 异步模式下暂时不返回 asset_id
+        message="任务已创建，通过 SSE 订阅进度",
+    )
+
+
 def _handle_batch_generate_response(result: Dict[str, Any]) -> BatchTaskResponse:
     """统一处理批量生成响应"""
     if not result.get("success") and result.get("error"):
@@ -224,6 +274,140 @@ def _handle_batch_generate_response(result: Dict[str, Any]) -> BatchTaskResponse
         task_ids=result.get("task_ids", []),
         message=result.get("message", ""),
     )
+
+
+def _create_batch_via_media_service(
+    entity_type: str,
+    entity_ids: Optional[List[int]],
+    pending_only: bool,
+    view_type: Optional[str],
+    model: str,
+    size: str,
+    aspect_ratio: str,
+    project_id: str,
+    priority: int,
+) -> Dict[str, Any]:
+    """
+    通过 MediaService 创建批量生成任务
+    
+    由于 MediaService 不直接支持批量，这里通过循环调用单个生成来实现。
+    每个任务都会进入队列，由 Worker 异步处理。
+    
+    Returns:
+        Dict 格式与旧 ImageService.generate_batch() 兼容
+    """
+    from backend.db_tools.base_tools import get_db_session
+    from backend.models.project_db import Character, Scene, Shot, Prop, ProjectAsset
+    
+    if project_id:
+        set_project_context(project_id)
+    
+    session = get_db_session()
+    service = get_media_service()
+    
+    try:
+        # 获取实体模型
+        entity_models = {
+            "character": Character,
+            "scene": Scene,
+            "shot": Shot,
+            "prop": Prop,
+        }
+        
+        model_class = entity_models.get(entity_type)
+        if not model_class:
+            return {"success": False, "error": f"不支持的实体类型: {entity_type}"}
+        
+        # 构建查询
+        query = session.query(model_class).filter(model_class.is_visible == True)
+        
+        if entity_ids:
+            query = query.filter(model_class.id.in_(entity_ids))
+        
+        entities = query.all()
+        
+        if not entities:
+            return {
+                "success": True,
+                "batch_id": "",
+                "total_count": 0,
+                "task_ids": [],
+                "message": f"没有找到需要生成的{entity_type}",
+            }
+        
+        # 如果 pending_only，过滤掉已有完成素材的实体
+        if pending_only:
+            entity_ids_with_completed = set()
+            for entity in entities:
+                has_completed = session.query(ProjectAsset).filter(
+                    ProjectAsset.owner_type == entity_type,
+                    ProjectAsset.owner_id == entity.id,
+                    ProjectAsset.asset_type == "image",
+                    ProjectAsset.status == "completed",
+                ).first() is not None
+                
+                if has_completed:
+                    entity_ids_with_completed.add(entity.id)
+            
+            entities = [e for e in entities if e.id not in entity_ids_with_completed]
+        
+        if not entities:
+            return {
+                "success": True,
+                "batch_id": "",
+                "total_count": 0,
+                "task_ids": [],
+                "message": f"所有{entity_type}都已生成完成",
+            }
+        
+        # 生成批次 ID
+        batch_id = str(uuid.uuid4())[:8]
+        task_ids = []
+        
+        # 为每个实体创建生成任务
+        for entity in entities:
+            # 获取实体的 prompt
+            prompt = getattr(entity, "prompt", None) or getattr(entity, "visual_description", None) or f"{entity_type} {entity.id}"
+            
+            # 构建 MediaGenerationRequest
+            extra_params = {
+                "priority": priority,
+                "batch_id": batch_id,
+            }
+            if view_type:
+                extra_params["view_type"] = view_type
+            
+            request = MediaGenerationRequest(
+                prompt=prompt,
+                model=model,
+                mode=GenerationMode.TEXT_TO_IMAGE,
+                aspect_ratio=aspect_ratio or "1:1",
+                size=size,
+                execution_mode=ExecutionMode.QUEUE,  # 批量总是异步
+                project_id=project_id,
+                entity_type=entity_type,
+                entity_id=entity.id,
+                extra_params=extra_params,
+            )
+            
+            # 调用 MediaService
+            result = service.generate(request)
+            
+            if result.success and result.task_id:
+                task_ids.append(result.task_id)
+        
+        return {
+            "success": True,
+            "batch_id": batch_id,
+            "total_count": len(task_ids),
+            "task_ids": task_ids,
+            "message": f"已创建 {len(task_ids)} 个{entity_type}图片生成任务",
+        }
+    
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+    finally:
+        session.close()
 
 
 # ============================================================================
@@ -558,7 +742,7 @@ async def set_current_image(
 
 
 # ============================================================================
-#                              单实体图片生成（统一使用 Service）
+#                              单实体图片生成（转发到统一 MediaService）
 # ============================================================================
 
 @router.post("/images/character", response_model=None, summary="单个角色生图")
@@ -569,26 +753,41 @@ async def generate_character_image(
     """
     生成单个角色的图片
     
-    - sync=True: 同步执行，直接返回生成结果（在线程池中执行，不阻塞其他请求）
+    - sync=True: 同步执行，直接返回生成结果
     - sync=False: 异步执行，返回任务 ID，通过 SSE 订阅进度
+    
+    **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
     """
-    service = get_image_service()
-    # 使用异步版本，避免 sync=True 时阻塞事件循环
-    result = await service.generate_single_async(
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 构建额外参数
+    extra_params = {
+        "priority": request.priority,
+        "view_type": request.view_type,
+    }
+    if request.style_prompt:
+        extra_params["style_prompt"] = request.style_prompt
+    
+    # 构建统一请求
+    media_request = MediaGenerationRequest(
+        prompt=request.prompt,
+        model=request.model,
+        mode=GenerationMode.TEXT_TO_IMAGE,
+        aspect_ratio=request.aspect_ratio or "1:1",
+        size=request.size,
+        execution_mode=ExecutionMode.SYNC if request.sync else ExecutionMode.QUEUE,
+        project_id=project_id,
         entity_type="character",
         entity_id=request.character_id,
-        prompt=request.prompt,
-        view_type=request.view_type,
-        model=request.model,
-        size=request.size,
-        aspect_ratio=request.aspect_ratio,
-        sync=request.sync,
-        project_id=_get_project_id_from_query(analysis_id),
-        priority=request.priority,
-        extra_params={"style_prompt": request.style_prompt},
+        extra_params=extra_params,
     )
     
-    return _handle_single_generate_response(result, request.sync)
+    # 调用统一媒体服务
+    # 使用 asyncio.to_thread 避免阻塞事件循环
+    service = get_media_service()
+    result = await asyncio.to_thread(service.generate, media_request)
+    
+    return _convert_media_result_to_response(result, request.sync)
 
 
 @router.post("/images/scene", response_model=None, summary="单个场景生图")
@@ -596,25 +795,42 @@ async def generate_scene_image(
     request: SceneImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
-    """生成单个场景的图片（使用异步版本，不阻塞其他请求）"""
-    service = get_image_service()
-    result = await service.generate_single_async(
-        entity_type="scene",
-        entity_id=request.scene_id,
+    """
+    生成单个场景的图片
+    
+    **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
+    """
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 构建额外参数
+    extra_params = {
+        "priority": request.priority,
+    }
+    if request.time_of_day:
+        extra_params["time_of_day"] = request.time_of_day
+    if request.weather:
+        extra_params["weather"] = request.weather
+    
+    # 构建统一请求
+    media_request = MediaGenerationRequest(
         prompt=request.prompt,
         model=request.model,
+        mode=GenerationMode.TEXT_TO_IMAGE,
+        aspect_ratio=request.aspect_ratio or "16:9",  # 场景默认使用 16:9
         size=request.size,
-        aspect_ratio=request.aspect_ratio,
-        sync=request.sync,
-        project_id=_get_project_id_from_query(analysis_id),
-        priority=request.priority,
-        extra_params={
-            "time_of_day": request.time_of_day,
-            "weather": request.weather,
-        },
+        execution_mode=ExecutionMode.SYNC if request.sync else ExecutionMode.QUEUE,
+        project_id=project_id,
+        entity_type="scene",
+        entity_id=request.scene_id,
+        extra_params=extra_params,
     )
     
-    return _handle_single_generate_response(result, request.sync)
+    # 调用统一媒体服务
+    # 使用 asyncio.to_thread 避免阻塞事件循环
+    service = get_media_service()
+    result = await asyncio.to_thread(service.generate, media_request)
+    
+    return _convert_media_result_to_response(result, request.sync)
 
 
 @router.post("/images/prop", response_model=None, summary="单个道具生图")
@@ -622,22 +838,39 @@ async def generate_prop_image(
     request: PropImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
-    """生成单个道具的图片（使用异步版本，不阻塞其他请求）"""
-    service = get_image_service()
-    result = await service.generate_single_async(
+    """
+    生成单个道具的图片
+    
+    **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
+    """
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 构建额外参数
+    extra_params = {
+        "priority": request.priority,
+        "view_type": request.view_type,
+    }
+    
+    # 构建统一请求
+    media_request = MediaGenerationRequest(
+        prompt=request.prompt,
+        model=request.model,
+        mode=GenerationMode.TEXT_TO_IMAGE,
+        aspect_ratio=request.aspect_ratio or "1:1",
+        size=request.size,
+        execution_mode=ExecutionMode.SYNC if request.sync else ExecutionMode.QUEUE,
+        project_id=project_id,
         entity_type="prop",
         entity_id=request.prop_id,
-        prompt=request.prompt,
-        view_type=request.view_type,
-        model=request.model,
-        size=request.size,
-        aspect_ratio=request.aspect_ratio,
-        sync=request.sync,
-        project_id=_get_project_id_from_query(analysis_id),
-        priority=request.priority,
+        extra_params=extra_params,
     )
     
-    return _handle_single_generate_response(result, request.sync)
+    # 调用统一媒体服务
+    # 使用 asyncio.to_thread 避免阻塞事件循环
+    service = get_media_service()
+    result = await asyncio.to_thread(service.generate, media_request)
+    
+    return _convert_media_result_to_response(result, request.sync)
 
 
 @router.post("/images/shot", response_model=None, summary="单个分镜生图")
@@ -645,26 +878,44 @@ async def generate_shot_image(
     request: ShotImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
 ):
-    """生成单个分镜的图片（使用异步版本，不阻塞其他请求）"""
-    service = get_image_service()
-    result = await service.generate_single_async(
-        entity_type="shot",
-        entity_id=request.shot_id,
+    """
+    生成单个分镜的图片
+    
+    **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
+    """
+    project_id = _get_project_id_from_query(analysis_id)
+    
+    # 构建额外参数
+    extra_params = {
+        "priority": request.priority,
+    }
+    if request.camera_angle:
+        extra_params["camera_angle"] = request.camera_angle
+    
+    # 构建统一请求
+    media_request = MediaGenerationRequest(
         prompt=request.prompt,
         model=request.model,
+        mode=GenerationMode.TEXT_TO_IMAGE,
+        aspect_ratio=request.aspect_ratio or "16:9",  # 分镜默认使用 16:9
         size=request.size,
-        aspect_ratio=request.aspect_ratio,
-        sync=request.sync,
-        project_id=_get_project_id_from_query(analysis_id),
-        priority=request.priority,
-        extra_params={"camera_angle": request.camera_angle},
+        execution_mode=ExecutionMode.SYNC if request.sync else ExecutionMode.QUEUE,
+        project_id=project_id,
+        entity_type="shot",
+        entity_id=request.shot_id,
+        extra_params=extra_params,
     )
     
-    return _handle_single_generate_response(result, request.sync)
+    # 调用统一媒体服务
+    # 使用 asyncio.to_thread 避免阻塞事件循环
+    service = get_media_service()
+    result = await asyncio.to_thread(service.generate, media_request)
+    
+    return _convert_media_result_to_response(result, request.sync)
 
 
 # ============================================================================
-#                              批量图片生成（统一使用 Service）
+#                              批量图片生成（转发到统一 MediaService）
 # ============================================================================
 
 @router.post("/images/characters/batch", response_model=BatchTaskResponse, summary="批量角色生图")
@@ -678,9 +929,12 @@ async def batch_generate_character_images(
     - 如果 character_ids 为空，则获取所有待生成的角色
     - pending_only=True 时，只处理没有 completed 状态素材的角色
     - 返回批次 ID，通过 SSE 订阅进度
+    
+    **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
     """
-    service = get_image_service()
-    result = service.generate_batch(
+    # 使用 asyncio.to_thread 避免阻塞事件循环
+    result = await asyncio.to_thread(
+        _create_batch_via_media_service,
         entity_type="character",
         entity_ids=request.character_ids or None,
         pending_only=request.pending_only,
@@ -704,15 +958,19 @@ async def batch_generate_scene_images(
     批量生成场景图片
     
     - pending_only=True 时，只处理没有 completed 状态素材的场景
+    
+    **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
     """
-    service = get_image_service()
-    result = service.generate_batch(
+    # 使用 asyncio.to_thread 避免阻塞事件循环
+    result = await asyncio.to_thread(
+        _create_batch_via_media_service,
         entity_type="scene",
         entity_ids=request.scene_ids or None,
         pending_only=request.pending_only,
+        view_type=None,  # 场景没有 view_type
         model=request.model,
         size=request.size,
-        aspect_ratio=request.aspect_ratio,
+        aspect_ratio=request.aspect_ratio or "16:9",  # 场景默认 16:9
         project_id=_get_project_id_from_query(analysis_id),
         priority=request.priority,
     )
@@ -729,12 +987,16 @@ async def batch_generate_prop_images(
     批量生成道具图片
     
     - pending_only=True 时，只处理没有 completed 状态素材的道具
+    
+    **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
     """
-    service = get_image_service()
-    result = service.generate_batch(
+    # 使用 asyncio.to_thread 避免阻塞事件循环
+    result = await asyncio.to_thread(
+        _create_batch_via_media_service,
         entity_type="prop",
         entity_ids=request.prop_ids or None,
         pending_only=request.pending_only,
+        view_type=None,  # 道具暂不支持 view_type 批量
         model=request.model,
         size=request.size,
         aspect_ratio=request.aspect_ratio,
@@ -756,6 +1018,8 @@ async def batch_generate_shot_images(
     - shot_ids: 指定分镜 ID 列表
     - scene_ids: 按场景筛选分镜（优先于 shot_ids）
     - pending_only: 只生成待生成状态的分镜
+    
+    **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
     """
     # 如果指定了 scene_ids，需要先获取这些场景下的分镜 IDs
     entity_ids = None
@@ -779,14 +1043,16 @@ async def batch_generate_shot_images(
     elif request.shot_ids:
         entity_ids = request.shot_ids
     
-    service = get_image_service()
-    result = service.generate_batch(
+    # 使用 asyncio.to_thread 避免阻塞事件循环
+    result = await asyncio.to_thread(
+        _create_batch_via_media_service,
         entity_type="shot",
         entity_ids=entity_ids,
         pending_only=request.pending_only,
+        view_type=None,
         model=request.model,
         size=request.size,
-        aspect_ratio=request.aspect_ratio,
+        aspect_ratio=request.aspect_ratio or "16:9",  # 分镜默认 16:9
         project_id=_get_project_id_from_query(analysis_id),
         priority=request.priority,
     )

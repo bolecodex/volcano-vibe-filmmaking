@@ -415,6 +415,160 @@ print(get_tool_count())
 
 ---
 
+## 🚫 禁止阻塞事件循环
+
+### 关键原则
+
+**FastAPI 使用 asyncio 事件循环处理请求。任何阻塞操作都会导致整个服务无法响应其他请求！**
+
+### 1. 必须使用 `asyncio.to_thread()` 包装长时间运行的同步操作
+
+**✅ 正确写法：**
+
+```python
+import asyncio
+
+@router.post("/generate")
+async def generate_image(request: GenerateRequest):
+    service = get_media_service()
+    
+    # ✅ 使用 asyncio.to_thread 将同步操作放到线程池
+    result = await asyncio.to_thread(service.generate, media_request)
+    
+    return result
+```
+
+**❌ 错误写法：**
+
+```python
+@router.post("/generate")
+async def generate_image(request: GenerateRequest):
+    service = get_media_service()
+    
+    # ❌ 直接调用同步方法会阻塞事件循环
+    result = service.generate(media_request)
+    
+    return result
+```
+
+### 2. 禁止在 async 函数中使用 `time.sleep()`
+
+**✅ 正确写法：**
+
+```python
+@router.get("/poll")
+async def poll_status():
+    while not completed:
+        # ✅ 使用 asyncio.sleep
+        await asyncio.sleep(1)
+        check_status()
+```
+
+**❌ 错误写法：**
+
+```python
+@router.get("/poll")
+async def poll_status():
+    while not completed:
+        # ❌ time.sleep 会阻塞整个事件循环
+        time.sleep(1)
+        check_status()
+```
+
+### 3. 外部 API 调用必须使用异步或线程池
+
+**✅ 正确写法：**
+
+```python
+@router.post("/test-llm")
+async def test_llm_model():
+    llm = create_llm()
+    
+    # ✅ LLM 调用可能需要数秒，必须放入线程池
+    response = await asyncio.to_thread(llm.invoke, "测试消息")
+    
+    return {"response": response.content}
+```
+
+**❌ 错误写法：**
+
+```python
+@router.post("/test-llm")
+async def test_llm_model():
+    llm = create_llm()
+    
+    # ❌ 直接调用会阻塞 3-30 秒
+    response = llm.invoke("测试消息")
+    
+    return {"response": response.content}
+```
+
+### 4. 需要包装的常见操作
+
+| 操作类型 | 阻塞风险 | 处理方式 |
+|---------|---------|---------|
+| AI/LLM 调用 | 🔴 高 (3-60秒) | `await asyncio.to_thread()` |
+| 图片/视频生成 API | 🔴 高 (5-300秒) | `await asyncio.to_thread()` |
+| 大文件下载 | 🔴 高 | 使用异步 HTTP 库或线程池 |
+| 数据库批量操作 | 🟡 中 | 考虑使用线程池 |
+| 快速数据库查询 | 🟢 低 | 可直接调用 |
+| 文件系统操作 | 🟢 低 | 通常可直接调用 |
+
+### 5. 长时间运行任务的推荐模式
+
+对于需要较长时间（>5秒）的任务，推荐使用 **任务队列模式**：
+
+```python
+@router.post("/generate")
+async def generate_async(request: GenerateRequest):
+    # 1. 创建任务记录，立即返回 task_id
+    task_id = create_task(request)
+    
+    return {"task_id": task_id, "status": "pending"}
+
+
+@router.get("/tasks/{task_id}")
+async def get_task_status(task_id: str):
+    # 2. 前端轮询任务状态
+    task = get_task(task_id)
+    return task
+
+
+# 3. 后台 Worker 处理任务（独立进程）
+def worker_process():
+    while True:
+        task = fetch_pending_task()
+        if task:
+            execute_task(task)
+```
+
+### 6. 使用 `run_in_executor` 处理复杂场景
+
+对于需要线程池的复杂场景：
+
+```python
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+
+# 创建专用线程池
+_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="api-worker")
+
+@router.post("/complex-operation")
+async def complex_operation():
+    loop = asyncio.get_running_loop()
+    
+    # 在线程池中执行
+    result = await loop.run_in_executor(
+        _executor,
+        sync_heavy_function,
+        arg1, arg2
+    )
+    
+    return result
+```
+
+---
+
 ## ⚠️ 常见错误
 
 ### 1. 忘记设置项目上下文
@@ -474,5 +628,6 @@ async def get_character(id: int):
 
 | 日期 | 版本 | 说明 |
 |------|------|------|
+| 2026-01-08 | 1.1 | 添加 "禁止阻塞事件循环" 规范 |
 | 2026-01-05 | 1.0 | 初始版本 |
 

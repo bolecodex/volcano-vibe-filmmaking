@@ -16,6 +16,7 @@ from .novel_project import router as novel_project_router
 from .queue import router as queue_router
 from .assets import router as assets_router
 from .notifications import router as notifications_router
+from .media import router as media_router
 
 # 创建主路由
 api_router = APIRouter()
@@ -29,6 +30,7 @@ api_router.include_router(novel_project_router, prefix="/novel-project", tags=["
 api_router.include_router(queue_router, prefix="/queue", tags=["任务队列"])
 api_router.include_router(assets_router, prefix="/assets", tags=["素材生成"])
 api_router.include_router(notifications_router, prefix="/notifications", tags=["消息通知"])
+api_router.include_router(media_router, prefix="/media", tags=["统一媒体生成"])
 
 # 角色、场景、分镜管理
 # 注意：这些路由包含 /projects/{project_id}/... 和独立路由 /characters/..., /scenes/..., /shots/...

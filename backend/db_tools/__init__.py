@@ -30,6 +30,7 @@ from .style_tools import STYLE_TOOLS
 from .public_library_tools import PUBLIC_LIBRARY_TOOLS
 from .queue_tools import QUEUE_TOOLS
 from .image_generation_tools import IMAGE_GENERATION_TOOLS
+from .download_tools import DOWNLOAD_TOOLS
 from .tool_factory import (
     create_all_tools,
     create_entity_tools,
@@ -87,6 +88,7 @@ __all__ = [
     'PUBLIC_LIBRARY_TOOLS',
     'QUEUE_TOOLS',
     'IMAGE_GENERATION_TOOLS',
+    'DOWNLOAD_TOOLS',
     
     # 工厂函数（全量模式）
     'create_all_tools',

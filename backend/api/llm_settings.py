@@ -5,6 +5,7 @@
 提供 LLM 模型配置的 RESTful API 接口
 """
 import json
+import asyncio
 from typing import Optional, List
 
 from fastapi import APIRouter, HTTPException
@@ -230,8 +231,9 @@ async def test_llm_model(request: ModelTestRequest = None):
         )
         
         # 创建 LLM 并测试
+        # 使用 asyncio.to_thread 避免阻塞事件循环
         llm = test_config.create_llm()
-        response = llm.invoke("你好，请简单回复'连接成功'")
+        response = await asyncio.to_thread(llm.invoke, "你好，请简单回复'连接成功'")
         
         # 提取响应内容
         response_text = response.content if hasattr(response, 'content') else str(response)

@@ -34,11 +34,7 @@ except ImportError:
 # ============================================================================
 
 FAL_QUEUE_API_URL = "https://queue.fal.run"
-FAL_API_KEY = (
-    os.environ.get("TEST_FAL_KEY", "")
-    or os.environ.get("FAL_KEY", "") 
-    or os.environ.get("FAL_API_KEY", "")
-)
+FAL_API_KEY = "3802154a-f13a-4da6-ae7d-ac0f712255d5:79b6802a789ca2afa90afe1e8d97359c"
 
 # 模型端点 - Seedance 1.5 Pro
 SEEDANCE_T2V_ENDPOINT = "fal-ai/bytedance/seedance/v1.5/pro/text-to-video"

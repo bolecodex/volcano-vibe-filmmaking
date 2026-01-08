@@ -208,29 +208,31 @@ class SeedanceVideoAgent:
 
     def chat_stream(self, message: str, thread_id: Optional[str] = None):
         """
-        流式对话
+        流式对话（token 级别流式输出）
         
         Args:
             message: 用户消息
             thread_id: 可选的线程ID
             
         Yields:
-            流式输出的内容片段
+            流式输出的内容片段（token by token）
         """
         if thread_id:
             self._thread_id = thread_id
 
         config = {"configurable": {"thread_id": self._thread_id}}
 
-        for event in self._agent.stream(
+        # 使用 stream_mode="messages" 来流式输出 LLM tokens
+        for chunk, metadata in self._agent.stream(
             {"messages": [HumanMessage(content=message)]},
             config=config,
-            stream_mode="values",
+            stream_mode="messages",
         ):
-            if "messages" in event and event["messages"]:
-                last_msg = event["messages"][-1]
-                if isinstance(last_msg, AIMessage) and last_msg.content:
-                    yield last_msg.content
+            # 只处理 AI 消息的内容
+            if hasattr(chunk, 'content') and chunk.content:
+                # 检查是否是 agent 节点的输出
+                if metadata.get("langgraph_node") in ["agent", "model"]:
+                    yield chunk.content
 
 
 # ============================================================================
@@ -308,16 +310,27 @@ def run_agent_stream(
     query: str, agent=None, thread_id: str = None, config: dict = None
 ):
     """
-    流式运行 Agent
+    流式运行 Agent（token 级别流式输出）
+    
+    使用 stream_mode="messages" 流式输出 LLM tokens。
     
     Args:
         query: 用户查询
-        agent: Agent 实例
-        thread_id: 线程ID
-        config: 额外配置
+        agent: Agent 实例（可选，不传则创建新的）
+        thread_id: 对话线程 ID，用于维持多轮对话上下文（可选）
+        config: 自定义配置（可选，会覆盖 thread_id）
         
     Yields:
-        流式输出内容
+        流式输出的内容块（token by token）
+        
+    使用示例:
+        ```python
+        from agents.seedance_video_agent import create_seedance_video_agent, run_agent_stream
+        
+        agent, _ = create_seedance_video_agent()
+        for chunk in run_agent_stream("生成一个跳舞视频", agent=agent):
+            print(chunk, end="", flush=True)
+        ```
     """
     if agent is None:
         agent, _ = create_seedance_video_agent()
@@ -327,12 +340,14 @@ def run_agent_stream(
     if thread_id and "configurable" not in config:
         config["configurable"] = {"thread_id": thread_id}
 
-    for event in agent.stream(
+    # 使用 stream_mode="messages" 来流式输出 LLM tokens
+    for chunk, metadata in agent.stream(
         {"messages": [HumanMessage(content=query)]},
         config=config,
-        stream_mode="values",
+        stream_mode="messages",
     ):
-        if "messages" in event and event["messages"]:
-            last_msg = event["messages"][-1]
-            if isinstance(last_msg, AIMessage) and last_msg.content:
-                yield last_msg.content
+        # 只处理 AI 消息的内容
+        if hasattr(chunk, 'content') and chunk.content:
+            # 检查是否是 agent 节点的输出
+            if metadata.get("langgraph_node") in ["agent", "model"]:
+                yield chunk.content
