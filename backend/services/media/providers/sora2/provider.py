@@ -1,3 +1,4 @@
+
 # -*- coding: utf-8 -*-
 """
 Sora2 视频生成供应商实现
@@ -12,7 +13,6 @@ import os
 import uuid
 import requests
 from typing import List, Dict, Any
-from pathlib import Path
 
 from ...base_provider import BaseProvider
 from ...models import (
@@ -61,96 +61,71 @@ class Sora2Provider(BaseProvider):
             headers["Content-Type"] = content_type
         return headers
     
-    def _is_local_path(self, path: str) -> bool:
-        """判断是否为本地文件路径"""
-        if not path:
-            return False
-        if path.startswith("http://") or path.startswith("https://"):
-            return False
-        return True
+
+    def _get_headers_multipart(self) -> Dict[str, str]:
+        """获取 multipart/form-data 请求头（不设置 Content-Type，由 requests 自动处理）"""
+        api_key = os.environ.get(self.API_KEY_ENV, "")
+        return {"Authorization": f"Bearer {api_key}"}
     
     def _do_async_submit(
         self, 
         request: MediaGenerationRequest
     ) -> MediaGenerationResult:
-        """异步提交视频生成任务"""
+        """异步提交视频生成任务 (multipart/form-data 格式)"""
         task_id = str(uuid.uuid4())
         
         api_key = os.environ.get(self.API_KEY_ENV, "")
         if not api_key:
             return self._error_result(f"未设置 {self.API_KEY_ENV} 环境变量")
         
-        # 构建基础请求
-        payload = {
-            "prompt": request.prompt,
-            "model": request.model,
+        # 构建 multipart/form-data 表单数据
+        # 根据 OpenAPI 规范，只需要 model 和 prompt 字段
+        form_data = {
+            "model": (None, request.model),
+            "prompt": (None, request.prompt),
         }
         
-        # 风格参数
-        style = request.extra_params.get("style", "")
-        if style:
-            payload["style"] = style
-        
-        # 故事板模式
-        if request.extra_params.get("storyboard"):
-            payload["storyboard"] = True
-        
-        # 删除首帧
-        if request.extra_params.get("trim"):
-            payload["trim"] = True
+        # 图生视频 (Image-to-Video) - 使用 input_reference 字段
+        if request.input_image:
+            # 如果是 URL，需要先下载图片
+            if request.input_image.startswith(("http://", "https://")):
+                try:
+                    img_response = requests.get(request.input_image, timeout=30)
+                    img_response.raise_for_status()
+                    # 获取文件扩展名
+                    content_type = img_response.headers.get("Content-Type", "image/png")
+                    ext = "png" if "png" in content_type else "jpg"
+                    form_data["input_reference"] = (f"image.{ext}", img_response.content, content_type)
+                except Exception as e:
+                    return self._error_result(f"下载输入图片失败: {e}")
+            else:
+                # 假设是 base64 或本地文件路径
+                import base64
+                try:
+                    if os.path.isfile(request.input_image):
+                        with open(request.input_image, "rb") as f:
+                            img_data = f.read()
+                        form_data["input_reference"] = ("image.png", img_data, "image/png")
+                    else:
+                        # 尝试解码 base64
+                        img_data = base64.b64decode(request.input_image)
+                        form_data["input_reference"] = ("image.png", img_data, "image/png")
+                except Exception as e:
+                    return self._error_result(f"处理输入图片失败: {e}")
         
         try:
-            # 判断是否有本地图片
-            if request.input_image and self._is_local_path(request.input_image):
-                # 本地文件 - 使用 form-data
-                path = Path(request.input_image)
-                if not path.exists():
-                    return self._error_result(f"文件不存在: {request.input_image}")
-                
-                form_data = {
-                    "prompt": request.prompt,
-                    "model": request.model,
-                }
-                if style:
-                    form_data["style"] = style
-                if request.extra_params.get("storyboard"):
-                    form_data["storyboard"] = "true"
-                if request.extra_params.get("trim"):
-                    form_data["trim"] = "true"
-                
-                headers = {"Authorization": f"Bearer {api_key}"}
-                with open(path, "rb") as f:
-                    files = {"input_reference": (path.name, f, "image/png")}
-                    response = requests.post(
-                        self.API_URL,
-                        headers=headers,
-                        data=form_data,
-                        files=files,
-                        timeout=300,
-                    )
-            else:
-                # URL 或纯文本 - 使用 JSON
-                if request.input_image:
-                    payload["image_url"] = request.input_image
-                
-                response = requests.post(
-                    self.API_URL,
-                    headers=self._get_headers(),
-                    json=payload,
-                    timeout=300,
-                )
+            response = requests.post(
+                self.API_URL,
+                headers=self._get_headers_multipart(),
+                files=form_data,
+                timeout=300,
+            )
             
             response.raise_for_status()
             data = response.json()
             
-            # 提取任务 ID
-            video_id = ""
-            if "data" in data:
-                video_id = data["data"].get("id", "") or data["data"].get("task_id", "")
-            elif "id" in data:
-                video_id = data["id"]
-            elif "task_id" in data:
-                video_id = data["task_id"]
+            # 根据 OpenAPI 规范，响应返回 id 字段
+            video_id = data.get("id", "")
             
             if not video_id:
                 return self._error_result("未获取到任务 ID")
@@ -180,30 +155,20 @@ class Sora2Provider(BaseProvider):
             return self._error_result(str(e))
     
     def _do_async_query(self, request_id: str) -> MediaGenerationResult:
-        """查询任务状态"""
-        url = f"{self.API_URL}/{request_id}"
+        """查询任务状态 (sora2 API)"""
+        status_url = f"{self.API_URL}/{request_id}"
         
         try:
-            response = requests.get(url, headers=self._get_headers(""), timeout=60)
+            response = requests.get(status_url, headers=self._get_headers_multipart(), timeout=60)
             response.raise_for_status()
             data = response.json()
             
-            # 获取状态 - 兼容多种响应格式
-            status = ""
-            if "status" in data:
-                status = data["status"].lower()
-            elif "data" in data and "status" in data["data"]:
-                status = data["data"]["status"].lower()
+            # 获取状态 (sora2: completed, failed, 或其他进行中状态)
+            status = data.get("status", "").lower()
             
-            if status in ("completed", "succeeded", "success"):
-                # 提取视频 URL
-                video_url = ""
-                if "data" in data:
-                    video_url = data["data"].get("url", "") or data["data"].get("video_url", "")
-                elif "url" in data:
-                    video_url = data["url"]
-                elif "video_url" in data:
-                    video_url = data["video_url"]
+            if status == "completed":
+                # 从响应中获取视频 URL
+                video_url = data.get("video_url", "")
                 
                 assets = []
                 if video_url:
@@ -223,10 +188,13 @@ class Sora2Provider(BaseProvider):
                     provider=self._build_provider_info(),
                 )
             
-            elif status in ("failed", "error"):
-                error_msg = data.get("error", "") or data.get("message", "任务失败")
-                if "data" in data:
-                    error_msg = data["data"].get("error", "") or error_msg
+            elif status == "failed":
+                error_data = data.get("error", {})
+                error_msg = "视频生成失败"
+                if isinstance(error_data, dict):
+                    error_msg = error_data.get("message", error_msg)
+                elif isinstance(error_data, str):
+                    error_msg = error_data
                 return MediaGenerationResult(
                     task_id=request_id,
                     request_id=request_id,
@@ -236,10 +204,8 @@ class Sora2Provider(BaseProvider):
                 )
             
             else:
-                # 仍在处理中
+                # 仍在处理中 (queued, in_progress)
                 progress = data.get("progress", 0)
-                if "data" in data:
-                    progress = data["data"].get("progress", 0)
                 return MediaGenerationResult(
                     task_id=request_id,
                     request_id=request_id,

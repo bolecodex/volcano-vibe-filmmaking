@@ -6,8 +6,8 @@ Sora2 供应商配置
 SORA2_CONFIG = {
     "provider_id": "sora2",
     "provider_name": "Sora2",
-    "api_url": "https://api.dyuapi.com/v1/videos",
-    "api_key_env": "SORA2_API_KEY",
+    "api_url": "https://api.sora2.pub/v1/videos",
+    "api_key_env": "IMAGE_GEN_API_KEY",
     "api_type": "async",
     "media_type": "video",
     

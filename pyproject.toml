@@ -1,0 +1,25 @@
+
+[project]
+# PEP 621 project metadata
+# See https://www.python.org/dev/peps/pep-0621/
+dependencies = [
+    "langchain>=1.2.0",
+    "langgraph>=1.0.5",
+    "deepagents>=0.3.1",
+    "python-dotenv>=1.2.1",
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "python-multipart>=0.0.6",
+    "sse-starlette>=2.0.0",
+    "pydantic>=2.5.0",
+    "aiofiles>=23.2.1",
+    "orjson>=3.9.12",
+    "json-repair>=0.30.0",
+    "replicate>=0.25.0",
+    "httpx>=0.27.0",
+    "oss2>=2.18.0",
+    "tos>=2.6.0",
+    "cryptography>=42.0.0",
+    "mutagen>=1.47.0",
+]
+requires-python = ">=3.14"
