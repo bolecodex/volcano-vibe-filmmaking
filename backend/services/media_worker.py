@@ -455,66 +455,60 @@ class ImageTaskHandler(BaseTaskHandler):
         input_params: Dict[str, Any],
         result: Dict[str, Any]
     ):
-        """图片生成成功后的处理"""
-        from backend.services.image_worker import (
-            get_asset_storage_path,
-            download_image_to_local,
-        )
-        
+        """图片生成成功后的处理 - 使用下载队列"""
         asset_id = input_params.get("asset_id")
-        project_id = task.get("project_id", "")
-        entity_type = task.get("entity_type", "")
-        entity_id = task.get("entity_id", 0)
-        
-        if not asset_id or not project_id:
+        if not asset_id:
             return
         
-        # 下载到本地
         urls = result.get("urls", [])
-        if urls and entity_type and entity_id:
-            save_dir = get_asset_storage_path(
-                project_id=project_id,
-                owner_type=entity_type,
-                owner_id=entity_id,
-                asset_id=asset_id
-            )
-            
-            local_files = []
-            for idx, url in enumerate(urls):
-                filename = f"{asset_id[:8]}_{idx}" if len(urls) > 1 else asset_id[:8]
-                local_path = download_image_to_local(url, save_dir, filename)
-                if local_path:
-                    local_files.append(local_path)
-            
-            if local_files:
-                result["files"] = local_files
+        task_id_short = task.get("id", "")[:8]
         
-        # 更新 Asset 状态
-        self._update_asset_completed(asset_id, result)
-    
-    def _update_asset_completed(self, asset_id: str, result: Dict[str, Any]):
-        """更新素材为完成状态"""
+        # 从 URL 推断文件格式
+        file_format = "png"
+        if urls:
+            url_lower = urls[0].lower()
+            if ".jpg" in url_lower or ".jpeg" in url_lower:
+                file_format = "jpg"
+            elif ".webp" in url_lower:
+                file_format = "webp"
+        
         try:
-            urls = result.get("urls", [])
-            files = result.get("files", [])
-            
-            file_format = "png"
-            if files:
-                file_path_str = files[0]
-                if file_path_str.endswith((".jpg", ".jpeg")):
-                    file_format = "jpg"
-                elif file_path_str.endswith(".webp"):
-                    file_format = "webp"
-            
+            # 更新 Asset 状态为 "generated"（等待下载）
             set_asset_status.invoke({
                 "asset_id": asset_id,
-                "status": "completed",
+                "status": "generated",  # 图片生成后进入下载队列
                 "file_url": urls[0] if urls else "",
-                "file_path": files[0] if files else "",
                 "file_format": file_format,
             })
+            
+            # 创建下载任务
+            if urls:
+                self._create_download_task(task, input_params, urls[0], asset_id)
         except Exception as e:
-            logger.error(f"更新素材状态失败: {e}")
+            logger.error(f"🖼️ [{task_id_short}] 更新图片素材状态失败: {e}")
+    
+    def _create_download_task(
+        self,
+        task: Dict[str, Any],
+        input_params: Dict[str, Any],
+        url: str,
+        asset_id: str
+    ):
+        """创建下载任务"""
+        try:
+            from backend.db_tools.download_tools import create_download_task
+            
+            create_download_task.invoke({
+                "url": url,
+                "media_type": "image",
+                "project_id": task.get("project_id", ""),
+                "entity_type": task.get("entity_type", ""),
+                "entity_id": task.get("entity_id", 0),
+                "asset_id": asset_id,
+            })
+            logger.info(f"🖼️ 已创建图片下载任务: {asset_id[:8]}")
+        except Exception as e:
+            logger.error(f"🖼️ 创建图片下载任务失败: {e}")
 
 
 # ============================================================================

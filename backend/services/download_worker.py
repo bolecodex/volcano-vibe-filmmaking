@@ -691,10 +691,39 @@ class DownloadWorker:
             except Exception as e:
                 logger.error(f"❌ 更新数据库失败: {e}")
         
+        # ⭐ 更新关联的 Asset 状态为 completed
+        if task.asset_id:
+            try:
+                from backend.db_tools.asset_tools import set_asset_status
+                
+                # 推断文件格式
+                file_format = "png"
+                if task.local_path:
+                    path_lower = task.local_path.lower()
+                    if path_lower.endswith((".jpg", ".jpeg")):
+                        file_format = "jpg"
+                    elif path_lower.endswith(".webp"):
+                        file_format = "webp"
+                    elif path_lower.endswith(".mp4"):
+                        file_format = "mp4"
+                    elif path_lower.endswith(".mp3"):
+                        file_format = "mp3"
+                
+                set_asset_status.invoke({
+                    "asset_id": task.asset_id,
+                    "status": "completed",
+                    "file_path": task.local_path or "",
+                    "file_format": file_format,
+                })
+                logger.info(f"✅ Asset 状态已更新为 completed: {task.asset_id[:8]}")
+            except Exception as e:
+                logger.error(f"❌ 更新 Asset 状态失败: {e}")
+        
         # 广播 SSE 事件
         try:
             broadcast_sync("download_complete", {
                 "task_id": task.id,
+                "asset_id": task.asset_id,
                 "local_path": task.local_path,
                 "thumbnail_path": task.thumbnail_path,
             })
@@ -714,10 +743,24 @@ class DownloadWorker:
             except Exception:
                 pass
         
+        # ⭐ 更新关联的 Asset 状态为 failed
+        if task.asset_id:
+            try:
+                from backend.db_tools.asset_tools import set_asset_status
+                set_asset_status.invoke({
+                    "asset_id": task.asset_id,
+                    "status": "failed",
+                    "error_message": f"下载失败: {str(error)}",
+                })
+                logger.warning(f"⚠️ Asset 状态已更新为 failed: {task.asset_id[:8]}")
+            except Exception as e:
+                logger.error(f"❌ 更新 Asset 状态失败: {e}")
+        
         # 广播 SSE 事件
         try:
             broadcast_sync("download_error", {
                 "task_id": task.id,
+                "asset_id": task.asset_id,
                 "error": str(error),
             })
         except Exception:

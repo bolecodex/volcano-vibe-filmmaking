@@ -195,6 +195,9 @@ class SeedanceProvider(BaseProvider):
     
     def _do_async_query(self, request_id: str) -> MediaGenerationResult:
         """查询任务状态"""
+        import logging
+        logger = logging.getLogger(__name__)
+        
         # sora2.pub 代理格式的查询 URL
         # 格式: https://api.sora2.pub/v1/va/predictions/{id}
         base_url = "https://api.sora2.pub/v1/va/predictions"
@@ -213,12 +216,34 @@ class SeedanceProvider(BaseProvider):
             if status in ("COMPLETED", "SUCCESS"):
                 # 直接从当前响应中提取结果（无需再次请求）
                 # 提取视频 URL - 兼容多种响应格式
+                # 📝 调试：打印原始响应
+                logger.info(f"📹 [{request_id[:8]}] 响应数据 keys: {list(data.keys())}")
+                
                 video = data.get("video", {})
                 if not video:
                     output = data.get("output", {})
                     video = output.get("video", {})
+                    logger.info(f"📹 [{request_id[:8]}] 尝试从 output.video 获取: {video}")
+                else:
+                    logger.info(f"📹 [{request_id[:8]}] 从 video 字段获取: {video}")
                 
-                video_url = video.get("url", "") if isinstance(video, dict) else str(video)
+                # 如果 video 还是空的，尝试其他可能的字段
+                if not video:
+                    # 尝试直接从 output 获取 url
+                    output = data.get("output", {})
+                    if isinstance(output, dict) and "url" in output:
+                        video_url = output.get("url", "")
+                        logger.info(f"📹 [{request_id[:8]}] 从 output.url 获取: {video_url}")
+                    elif isinstance(output, str):
+                        video_url = output
+                        logger.info(f"📹 [{request_id[:8]}] output 是字符串 URL: {video_url}")
+                    else:
+                        # 打印完整响应便于调试
+                        import json
+                        logger.warning(f"📹 [{request_id[:8]}] 无法提取视频 URL，完整响应: {json.dumps(data, ensure_ascii=False)[:500]}")
+                        video_url = ""
+                else:
+                    video_url = video.get("url", "") if isinstance(video, dict) else str(video)
                 
                 assets = []
                 if video_url:
@@ -228,6 +253,9 @@ class SeedanceProvider(BaseProvider):
                         media_type=MediaType.VIDEO,
                         file_format="mp4",
                     ))
+                    logger.info(f"📹 [{request_id[:8]}] 成功提取视频 URL: {video_url[:80]}...")
+                else:
+                    logger.warning(f"📹 [{request_id[:8]}] 未能提取视频 URL")
                 
                 return MediaGenerationResult(
                     task_id=request_id,
