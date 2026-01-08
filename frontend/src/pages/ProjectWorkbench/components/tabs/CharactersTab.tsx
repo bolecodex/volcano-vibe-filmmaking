@@ -120,11 +120,12 @@ export default function CharactersTab({
 
   // ========== 初始化时根据 image_status 设置生成状态 ==========
   useEffect(() => {
-    // 遍历角色列表，将 image_status === 'generating' 的角色添加到生成中集合
+    // 遍历角色列表，将 image_status === 'generating' 或 'pending' 的角色添加到生成中集合
+    // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
     const generatingCharacterIds: number[] = [];
     characters.forEach((char) => {
       const imageStatus = (char as any).image_status;
-      if (imageStatus === 'generating') {
+      if (imageStatus === 'generating' || imageStatus === 'pending') {
         generatingCharacterIds.push(char.id);
       }
     });
@@ -496,8 +497,9 @@ export default function CharactersTab({
             const frontImagePath = (character as any).front_image_path;
             const frontImageUrl = (character as any).front_image_url;
             const imageUrl = convertToStaticPath(frontImagePath) || frontImageUrl || convertToStaticPath(currentImage?.path) || currentImage?.url;
-            const imageStatus = (character as any).image_status || 'pending';
-            const isGenerating = generatingIds.has(character.id) || imageStatus === 'generating';
+            const imageStatus = (character as any).image_status || 'none';
+            // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
+            const isGenerating = generatingIds.has(character.id) || imageStatus === 'generating' || imageStatus === 'pending';
             const isRedrawing = redrawingIds.has(character.id);
             const isFailed = imageStatus === 'failed';
 

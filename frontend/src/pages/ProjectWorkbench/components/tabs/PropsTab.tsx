@@ -364,11 +364,12 @@ export default function PropsTab({
 
   // ========== 初始化时根据 image_status 设置生成状态 ==========
   useEffect(() => {
-    // 遍历道具列表，将 image_status === 'generating' 的道具添加到生成中集合
+    // 遍历道具列表，将 image_status === 'generating' 或 'pending' 的道具添加到生成中集合
+    // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
     const generatingPropIds: number[] = [];
     props.forEach((prop) => {
       const imageStatus = (prop as any).image_status;
-      if (imageStatus === 'generating') {
+      if (imageStatus === 'generating' || imageStatus === 'pending') {
         generatingPropIds.push(prop.id);
       }
     });
@@ -500,8 +501,9 @@ export default function PropsTab({
         >
           {props.map((prop) => {
             const imageUrl = convertToStaticPath(prop.image_path) || prop.image_url;
-            const imageStatus = (prop as any).image_status || 'pending';
-            const isGenerating = generatingIds.has(prop.id) || imageStatus === 'generating';
+            const imageStatus = (prop as any).image_status || 'none';
+            // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
+            const isGenerating = generatingIds.has(prop.id) || imageStatus === 'generating' || imageStatus === 'pending';
             const isRedrawing = redrawingIds.has(prop.id);
             const isFailed = imageStatus === 'failed';
             

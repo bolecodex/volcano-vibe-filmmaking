@@ -476,10 +476,10 @@ export interface StoryboardShotDetail {
   composition: string;
   image_prompt: string;
   video_prompt: string;
-  image_status: 'pending' | 'generating' | 'completed' | 'error';
+  image_status: 'none' | 'pending' | 'generating' | 'completed' | 'failed';  // none: 从未生成, pending: 队列等待中
   image_url: string | null;
   image_path: string | null;
-  video_status: 'pending' | 'generating' | 'completed' | 'error';
+  video_status: 'none' | 'pending' | 'generating' | 'completed' | 'failed';  // none: 从未生成, pending: 队列等待中
   video_url: string | null;
   video_path: string | null;
   characters: string[];

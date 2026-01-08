@@ -702,7 +702,7 @@ class CharacterItem(BaseModel):
     voice_description: Optional[str] = None
     front_image_path: Optional[str] = None
     front_image_url: Optional[str] = None
-    image_status: str = "pending"  # pending/generating/completed/failed
+    image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -729,7 +729,7 @@ class PropItem(BaseModel):
     owner_character_name: Optional[str] = None
     image_path: Optional[str] = None  # 道具图片路径
     image_url: Optional[str] = None   # 道具图片URL
-    image_status: str = "pending"  # pending/generating/completed/failed
+    image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -752,7 +752,7 @@ class SceneCameraAngleItem(BaseModel):
     shot_type: Optional[str] = None
     prompt: Optional[str] = None
     image_url: Optional[str] = None
-    status: str = "pending"  # pending/generating/completed/failed
+    status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
 
 
 class SceneItem(BaseModel):
@@ -769,7 +769,7 @@ class SceneItem(BaseModel):
     prompt: Optional[str] = None
     image_path: Optional[str] = None  # 场景图片路径
     image_url: Optional[str] = None   # 场景图片URL
-    image_status: str = "pending"  # pending/generating/completed/failed（主图状态）
+    image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
     shot_count: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -1011,13 +1011,13 @@ async def get_project_characters(
         items = []
         for char in characters:
             asset = asset_map.get(char.id)
-            # 确定图片状态：generating/pending > completed > pending
+            # 确定图片状态：generating/pending > completed > none
             if char.id in generating_set:
-                image_status = 'generating'
+                image_status = 'generating'  # pending 和 generating 都视为正在生成
             elif asset:
                 image_status = 'completed'
             else:
-                image_status = 'pending'
+                image_status = 'none'  # 从未生成过
             
             items.append(CharacterItem(
                 id=char.id,
@@ -1146,13 +1146,13 @@ async def get_project_props(
         items = []
         for prop in props:
             asset = asset_map.get(prop.id)
-            # 确定图片状态：generating/pending > completed > pending
+            # 确定图片状态：generating/pending > completed > none
             if prop.id in generating_set:
-                image_status = 'generating'
+                image_status = 'generating'  # pending 和 generating 都视为正在生成
             elif asset:
                 image_status = 'completed'
             else:
-                image_status = 'pending'
+                image_status = 'none'  # 从未生成过
             
             items.append(PropItem(
                 id=prop.id,
@@ -1311,7 +1311,7 @@ async def get_project_scenes(
                 shot_type=angle.shot_type,
                 prompt=angle.prompt,
                 image_url=angle.image_url,
-                status=angle.status or "pending",
+                status=angle.status or "none",  # 默认为 none（从未生成过）
             ))
         
         # 构建响应数据
@@ -1323,13 +1323,13 @@ async def get_project_scenes(
             ).count()
             
             asset = asset_map.get(scene.id)
-            # 确定主图状态：generating > completed > pending
+            # 确定主图状态：generating/pending > completed > none
             if scene.id in scene_generating_set:
-                image_status = 'generating'
+                image_status = 'generating'  # pending 和 generating 都视为正在生成
             elif asset:
                 image_status = 'completed'
             else:
-                image_status = 'pending'
+                image_status = 'none'  # 从未生成过
             
             items.append(SceneItem(
                 id=scene.id,

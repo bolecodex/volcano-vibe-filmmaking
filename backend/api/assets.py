@@ -1090,7 +1090,7 @@ class SceneAngleImageResponse(BaseModel):
     angle: str
     url: Optional[str] = None
     path: Optional[str] = None
-    status: str = "pending"
+    status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
 
 
 class SceneAngleImagesResponse(BaseModel):
@@ -1144,12 +1144,12 @@ async def get_scene_angle_images(
                     angle=view_type,
                     url=asset.file_url,
                     path=asset.file_path,
-                    status=asset.status or "pending"
+                    status=asset.status or "none"  # 如果 status 为空，默认为 none
                 ))
             else:
                 images.append(SceneAngleImageResponse(
                     angle=view_type,
-                    status="pending"
+                    status="none"  # 从未生成过
                 ))
         
         return SceneAngleImagesResponse(

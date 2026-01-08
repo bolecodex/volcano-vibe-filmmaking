@@ -285,12 +285,12 @@ export default function StoryboardTab({
       )
     : -1;
 
-  // 待生成镜头数量
+  // 待生成镜头数量（只计算从未生成过的，不包括正在等待/生成中的）
   const pendingShotsCount = scenes.reduce(
     (acc, scene) =>
       acc +
       scene.shots.filter(
-        (s) => s.image_status === 'pending' || !s.image_status
+        (s) => s.image_status === 'none' || !s.image_status
       ).length,
     0
   );
@@ -1396,7 +1396,8 @@ export default function StoryboardTab({
                       const isSelected = selectedShot?.scene.id === scene.id && selectedShot?.shot.id === shot.id;
                       const imageUrl = getDisplayImageUrl(shot.image_path, shot.image_url);
                       const hasDialogues = shot.dialogues && shot.dialogues.length > 0;
-                      const isGenerating = generatingShotIds.has(shot.id) || shot.image_status === 'generating';
+                      // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
+                      const isGenerating = generatingShotIds.has(shot.id) || shot.image_status === 'generating' || shot.image_status === 'pending';
 
                       return (
                         <motion.div
