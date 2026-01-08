@@ -237,6 +237,10 @@ class SeedanceProvider(BaseProvider):
                     elif isinstance(output, str):
                         video_url = output
                         logger.info(f"📹 [{request_id[:8]}] output 是字符串 URL: {video_url}")
+                    elif isinstance(output, dict) and "video_url" in output:
+                        # 新格式: output.video_url
+                        video_url = output.get("video_url", "")
+                        logger.info(f"📹 [{request_id[:8]}] 从 output.video_url 获取: {video_url}")
                     else:
                         # 打印完整响应便于调试
                         import json
@@ -244,6 +248,36 @@ class SeedanceProvider(BaseProvider):
                         video_url = ""
                 else:
                     video_url = video.get("url", "") if isinstance(video, dict) else str(video)
+                
+                # 最后尝试：直接搜索响应中任何包含视频 URL 的字段
+                if not video_url:
+                    # 递归搜索所有可能的 URL 字段
+                    def find_video_url(obj, depth=0):
+                        if depth > 3:  # 限制搜索深度
+                            return None
+                        if isinstance(obj, str) and ('.mp4' in obj or 'video' in obj.lower()) and obj.startswith('http'):
+                            return obj
+                        if isinstance(obj, dict):
+                            for key, value in obj.items():
+                                if key in ('url', 'video_url', 'video', 'media_url', 'file_url'):
+                                    if isinstance(value, str) and value.startswith('http'):
+                                        return value
+                                    elif isinstance(value, dict) and 'url' in value:
+                                        return value['url']
+                                result = find_video_url(value, depth + 1)
+                                if result:
+                                    return result
+                        if isinstance(obj, list):
+                            for item in obj:
+                                result = find_video_url(item, depth + 1)
+                                if result:
+                                    return result
+                        return None
+                    
+                    found_url = find_video_url(data)
+                    if found_url:
+                        video_url = found_url
+                        logger.info(f"📹 [{request_id[:8]}] 通过递归搜索找到 URL: {video_url[:80]}...")
                 
                 assets = []
                 if video_url:
