@@ -682,9 +682,20 @@ export default function StoryboardTab({
     const videoPrompt = selectedShot.shot.video_prompt || selectedShot.shot.image_prompt || selectedShot.shot.composition || '';
     const shotId = selectedShot.shot.id;
     
-    // 获取当前镜头的图片作为 i2v 的输入
-    const currentImage = getCurrentImage();
-    const useI2V = currentImage != null;
+    // 获取当前镜头的图片路径作为 i2v 的输入
+    // 优先使用绝对路径 (image_path)，后端可直接读取文件
+    // 如果没有本地路径，则使用远程 URL (image_url)
+    const imagePath = getCurrentImagePath();
+    // 获取对应的 image_url 作为备选（处理历史版本的情况）
+    let imageUrl: string | null = null;
+    if (selectedVersion !== null && imageHistory.length > 0) {
+      const version = imageHistory.find((v) => v.version === selectedVersion);
+      imageUrl = version?.image_url || null;
+    } else {
+      imageUrl = selectedShot.shot.image_url || null;
+    }
+    const inputImage = imagePath || imageUrl || null;
+    const useI2V = inputImage != null;
 
     setIsGeneratingVideo(true);
     // 添加到视频生成中集合
@@ -699,7 +710,7 @@ export default function StoryboardTab({
         aspect_ratio: selectedAspectRatio,
         duration: videoDuration,
         resolution: videoResolution,
-        input_image: useI2V ? currentImage : undefined,
+        input_image: useI2V ? inputImage : undefined,
         project_id: analysisId,
         entity_type: 'shot',
         entity_id: shotId,

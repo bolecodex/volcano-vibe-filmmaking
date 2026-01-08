@@ -8,9 +8,14 @@ Seedance 视频生成供应商实现 (via FAL.ai)
 """
 
 import os
+import json
 import uuid
+import base64
+import logging
 import requests
-from typing import List, Dict, Any
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+from urllib.parse import urlparse
 
 from ...base_provider import BaseProvider
 from ...models import (
@@ -18,6 +23,8 @@ from ...models import (
     GeneratedAsset, TaskStatus, ApiType, MediaType
 )
 from .config import SEEDANCE_CONFIG
+
+logger = logging.getLogger(__name__)
 
 
 class SeedanceProvider(BaseProvider):
@@ -33,6 +40,120 @@ class SeedanceProvider(BaseProvider):
     FAL_QUEUE_URL = SEEDANCE_CONFIG["fal_queue_url"]
     API_KEY_ENV = SEEDANCE_CONFIG["api_key_env"]
     BYTEDANCE_REQUESTS_BASE = SEEDANCE_CONFIG["bytedance_requests_base"]
+    
+    # 项目根目录（用于解析本地静态文件路径）
+    PROJECT_ROOT = Path(__file__).parent.parent.parent.parent.parent
+    
+    def _is_absolute_path(self, path: str) -> bool:
+        """
+        检测是否为绝对文件路径（支持多系统）
+        
+        支持：
+        - Unix/Linux/macOS: /Users/xxx/...
+        - Windows: C:\\Users\\xxx\\... 或 C:/Users/xxx/...
+        - UNC 路径: \\\\server\\share\\...
+        """
+        if not path:
+            return False
+        # 排除 URL（包含 ://）
+        if "://" in path:
+            return False
+        # 使用 Path.is_absolute() 进行跨平台判断
+        return Path(path).is_absolute()
+    
+    def _is_local_url(self, url: str) -> bool:
+        """检测是否为本地服务器 URL"""
+        if not url:
+            return False
+        parsed = urlparse(url)
+        return parsed.hostname in ("127.0.0.1", "localhost") or parsed.netloc.startswith("127.0.0.1:")
+    
+    def _local_url_to_file_path(self, url: str) -> Optional[Path]:
+        """
+        将本地 URL 转换为文件系统路径
+        
+        映射规则：
+        - /static/output/... -> {PROJECT_ROOT}/output/...
+        - /static/data/... -> {PROJECT_ROOT}/data/...
+        """
+        parsed = urlparse(url)
+        path = parsed.path
+        
+        if path.startswith("/static/output/"):
+            relative = path[len("/static/output/"):]
+            return self.PROJECT_ROOT / "output" / relative
+        elif path.startswith("/static/data/"):
+            relative = path[len("/static/data/"):]
+            return self.PROJECT_ROOT / "data" / relative
+        
+        return None
+    
+    def _file_to_data_url(self, file_path: Path) -> Optional[str]:
+        """
+        将文件转换为 base64 data URL
+        
+        Returns:
+            成功返回 data URL，失败返回 None
+        """
+        if not file_path.exists():
+            logger.warning(f"文件不存在: {file_path}")
+            return None
+        
+        # 根据文件扩展名确定 MIME 类型
+        suffix = file_path.suffix.lower()
+        mime_types = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".gif": "image/gif",
+            ".webp": "image/webp",
+        }
+        mime_type = mime_types.get(suffix, "image/png")
+        
+        try:
+            with open(file_path, "rb") as f:
+                image_data = f.read()
+            base64_data = base64.b64encode(image_data).decode("utf-8")
+            data_url = f"data:{mime_type};base64,{base64_data}"
+            logger.info(f"🖼️ 本地图片已转换为 base64: {file_path.name} ({len(image_data)} bytes)")
+            return data_url
+        except Exception as e:
+            logger.error(f"读取本地图片失败: {file_path}, 错误: {e}")
+            return None
+    
+    def _convert_to_data_url(self, url_or_path: str) -> str:
+        """
+        将图片 URL 或路径转换为可用的 URL
+        
+        支持三种输入：
+        1. 绝对文件路径 (如 /Users/.../xxx.png) -> 转换为 base64 data URL
+        2. 本地服务器 URL (如 http://127.0.0.1:8765/static/...) -> 转换为 base64 data URL
+        3. 远程 URL (如 https://...) -> 直接返回
+        """
+        if not url_or_path:
+            return url_or_path
+        
+        # 情况1: 绝对文件路径
+        if self._is_absolute_path(url_or_path):
+            file_path = Path(url_or_path)
+            data_url = self._file_to_data_url(file_path)
+            if data_url:
+                return data_url
+            logger.warning(f"无法读取绝对路径文件: {url_or_path}，返回原值")
+            return url_or_path
+        
+        # 情况2: 本地服务器 URL
+        if self._is_local_url(url_or_path):
+            file_path = self._local_url_to_file_path(url_or_path)
+            if file_path:
+                data_url = self._file_to_data_url(file_path)
+                if data_url:
+                    return data_url
+            logger.warning(f"无法解析本地 URL: {url_or_path}，返回原值")
+            return url_or_path
+        
+        # 情况3: 远程 URL，直接返回
+        return url_or_path
     
     @property
     def provider_id(self) -> str:
@@ -137,14 +258,19 @@ class SeedanceProvider(BaseProvider):
                     return self._error_result(
                         f"参考图片数量必须在 {min_images} 到 {max_images} 张之间，当前: {len(reference_image_urls)}"
                     )
-            input_params["reference_image_urls"] = reference_image_urls
+            # 转换所有参考图片 URL（处理本地路径）
+            converted_urls = [self._convert_to_data_url(url) for url in reference_image_urls]
+            input_params["reference_image_urls"] = converted_urls
         # 图生视频 (Image-to-Video)
         elif request.input_image:
-            input_params["image_url"] = request.input_image
+            # 将本地图片 URL 转换为 base64 data URL
+            image_url = self._convert_to_data_url(request.input_image)
+            input_params["image_url"] = image_url
             
             # 支持 end_image_url（视频结束帧）
             if request.extra_params.get("end_image_url"):
-                input_params["end_image_url"] = request.extra_params["end_image_url"]
+                end_image_url = self._convert_to_data_url(request.extra_params["end_image_url"])
+                input_params["end_image_url"] = end_image_url
         
         # 构建请求体（与 fal_image 相同格式）
         payload = {
@@ -195,8 +321,6 @@ class SeedanceProvider(BaseProvider):
     
     def _do_async_query(self, request_id: str) -> MediaGenerationResult:
         """查询任务状态"""
-        import logging
-        logger = logging.getLogger(__name__)
         
         # sora2.pub 代理格式的查询 URL
         # 格式: https://api.sora2.pub/v1/va/predictions/{id}
@@ -243,7 +367,6 @@ class SeedanceProvider(BaseProvider):
                         logger.info(f"📹 [{request_id[:8]}] 从 output.video_url 获取: {video_url}")
                     else:
                         # 打印完整响应便于调试
-                        import json
                         logger.warning(f"📹 [{request_id[:8]}] 无法提取视频 URL，完整响应: {json.dumps(data, ensure_ascii=False)[:500]}")
                         video_url = ""
                 else:

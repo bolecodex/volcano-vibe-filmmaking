@@ -681,6 +681,16 @@ function TaskItem({
             )}
           </div>
 
+          {/* 输入参数 */}
+          {task.input_params && (
+            <ParamsDisplay label="输入参数" params={task.input_params} />
+          )}
+
+          {/* 输出结果 */}
+          {task.output_result && (
+            <ParamsDisplay label="输出结果" params={task.output_result} isOutput />
+          )}
+
           {/* 错误信息 */}
           {task.error_message && (
             <div className="text-xs text-red-400 bg-red-500/10 px-2 py-1 rounded">
@@ -767,6 +777,222 @@ function StatusBadge({ status }: { status: string }) {
       {icon}
       {getStatusLabel(status)}
     </span>
+  );
+}
+
+// 参数展示组件
+function ParamsDisplay({ 
+  label, 
+  params, 
+  isOutput = false 
+}: { 
+  label: string; 
+  params: string | Record<string, unknown>; 
+  isOutput?: boolean;
+}) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  
+  // 处理 params 可能是对象或字符串的情况
+  let parsedParams: Record<string, unknown> | null = null;
+  let parseError = false;
+  let rawString: string = '';
+  
+  if (typeof params === 'object' && params !== null) {
+    // params 已经是对象
+    parsedParams = params as Record<string, unknown>;
+    rawString = JSON.stringify(params, null, 2);
+  } else if (typeof params === 'string') {
+    rawString = params;
+    try {
+      parsedParams = JSON.parse(params);
+    } catch {
+      parseError = true;
+    }
+  } else {
+    rawString = String(params);
+    parseError = true;
+  }
+  
+  // 过滤掉过长的值（如 base64 图片）用于预览
+  const getPreviewValue = (value: unknown): string => {
+    if (typeof value === 'string') {
+      if (value.startsWith('data:image') || value.startsWith('http')) {
+        return value.length > 60 ? value.slice(0, 60) + '...' : value;
+      }
+      return value.length > 100 ? value.slice(0, 100) + '...' : value;
+    }
+    if (typeof value === 'object' && value !== null) {
+      return JSON.stringify(value).slice(0, 80) + '...';
+    }
+    return String(value);
+  };
+  
+  // 获取关键参数预览
+  const getKeyParams = () => {
+    if (!parsedParams) return null;
+    
+    // 输出结果的关键字段
+    if (isOutput) {
+      const outputKeys = ['url', 'file_path', 'media_url', 'result', 'output'];
+      for (const key of outputKeys) {
+        if (parsedParams[key]) {
+          return { [key]: getPreviewValue(parsedParams[key]) };
+        }
+      }
+    }
+    
+    // 输入参数的关键字段
+    const inputKeys = ['prompt', 'model', 'provider', 'image_url', 'video_url', 'aspect_ratio', 'duration'];
+    const preview: Record<string, string> = {};
+    for (const key of inputKeys) {
+      if (parsedParams[key]) {
+        preview[key] = getPreviewValue(parsedParams[key]);
+      }
+    }
+    return Object.keys(preview).length > 0 ? preview : null;
+  };
+  
+  const keyParams = getKeyParams();
+  const bgColor = isOutput ? 'bg-emerald-500/10' : 'bg-blue-500/10';
+  const borderColor = isOutput ? 'border-emerald-500/30' : 'border-blue-500/30';
+  const labelColor = isOutput ? 'text-emerald-400' : 'text-blue-400';
+  
+  return (
+    <div className={`text-xs rounded border ${borderColor} ${bgColor} overflow-hidden`}>
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full flex items-center justify-between px-2 py-1.5 hover:bg-white/5 transition-colors"
+      >
+        <span className={`font-medium ${labelColor}`}>{label}</span>
+        <div className="flex items-center gap-1 text-gray-400">
+          {!isExpanded && keyParams && (
+            <span className="text-[10px] text-gray-500 max-w-[200px] truncate">
+              {Object.entries(keyParams).map(([k, v]) => `${k}: ${v}`).join(', ')}
+            </span>
+          )}
+          {isExpanded ? (
+            <ChevronUp className="w-3 h-3" />
+          ) : (
+            <ChevronDown className="w-3 h-3" />
+          )}
+        </div>
+      </button>
+      
+      {isExpanded && (
+        <div className="px-2 py-1.5 border-t border-gray-700/30 bg-gray-900/50">
+          {parseError ? (
+            <pre className="text-[10px] text-gray-400 whitespace-pre-wrap break-all font-mono">
+              {rawString}
+            </pre>
+          ) : (
+            <div className="space-y-1">
+              {parsedParams && Object.entries(parsedParams).map(([key, value]) => (
+                <ParamItem key={key} paramKey={key} value={value} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 单个参数项
+function ParamItem({ paramKey, value }: { paramKey: string; value: unknown }) {
+  const [showFull, setShowFull] = useState(false);
+  
+  // 处理不同类型的值
+  const renderValue = () => {
+    if (value === null || value === undefined) {
+      return <span className="text-gray-500 italic">null</span>;
+    }
+    
+    if (typeof value === 'boolean') {
+      return <span className={value ? 'text-emerald-400' : 'text-red-400'}>{String(value)}</span>;
+    }
+    
+    if (typeof value === 'number') {
+      return <span className="text-amber-400">{value}</span>;
+    }
+    
+    if (typeof value === 'string') {
+      // 检测是否是 URL 或图片
+      if (value.startsWith('http')) {
+        const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(value) || value.includes('replicate.delivery');
+        return (
+          <a 
+            href={value} 
+            target="_blank" 
+            rel="noopener noreferrer"
+            className="text-blue-400 hover:underline break-all"
+          >
+            {isImage ? '🖼️ ' : '🔗 '}
+            {value.length > 60 ? value.slice(0, 60) + '...' : value}
+          </a>
+        );
+      }
+      
+      // 检测是否是 base64 图片
+      if (value.startsWith('data:image')) {
+        return (
+          <span className="text-gray-400">
+            📷 [Base64 图片, {Math.round(value.length / 1024)}KB]
+          </span>
+        );
+      }
+      
+      // 长文本处理
+      if (value.length > 150) {
+        return (
+          <div>
+            <span className="text-gray-300 break-all">
+              {showFull ? value : value.slice(0, 150) + '...'}
+            </span>
+            <button 
+              onClick={(e) => { e.stopPropagation(); setShowFull(!showFull); }}
+              className="ml-1 text-blue-400 hover:underline"
+            >
+              {showFull ? '收起' : '展开'}
+            </button>
+          </div>
+        );
+      }
+      
+      return <span className="text-gray-300 break-all">{value}</span>;
+    }
+    
+    if (typeof value === 'object') {
+      const jsonStr = JSON.stringify(value, null, 2);
+      if (jsonStr.length > 200) {
+        return (
+          <div>
+            <pre className="text-[10px] text-gray-400 whitespace-pre-wrap break-all font-mono">
+              {showFull ? jsonStr : jsonStr.slice(0, 200) + '...'}
+            </pre>
+            <button 
+              onClick={(e) => { e.stopPropagation(); setShowFull(!showFull); }}
+              className="text-blue-400 hover:underline text-[10px]"
+            >
+              {showFull ? '收起' : '展开'}
+            </button>
+          </div>
+        );
+      }
+      return (
+        <pre className="text-[10px] text-gray-400 whitespace-pre-wrap break-all font-mono">
+          {jsonStr}
+        </pre>
+      );
+    }
+    
+    return <span className="text-gray-300">{String(value)}</span>;
+  };
+  
+  return (
+    <div className="flex gap-2">
+      <span className="text-gray-500 shrink-0">{paramKey}:</span>
+      <div className="flex-1 min-w-0">{renderValue()}</div>
+    </div>
   );
 }
 
