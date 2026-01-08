@@ -3,7 +3,7 @@
  * 
  * 展示场景列表，支持生成图片、编辑场景信息、查看历史版本等功能
  */
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
@@ -402,10 +402,28 @@ export default function ScenesTab({
     return name.toLowerCase().includes(searchQuery.toLowerCase());
   });
 
-  // 获取待生成场景数量
-  const pendingCount = scenes.filter(
-    (s) => !s.images?.length || s.images.every((img) => !img.path && !img.url)
-  ).length;
+  // 获取待生成图片数量（主图 + 角度图的总数）
+  const pendingCount = useMemo(() => {
+    let count = 0;
+    
+    scenes.forEach((s) => {
+      const imagePath = (s as any).image_path;
+      const imageUrl = (s as any).image_url;
+      const currentImage = s.images?.find((img: any) => img.is_current);
+      const hasMainImage = imagePath || imageUrl || currentImage?.path || currentImage?.url;
+      
+      // 没有主图 → 计入待处理
+      if (!hasMainImage) {
+        count++;
+      }
+      
+      // 统计未生成的角度图数量
+      const cameraAngles = (s as any).camera_angles || [];
+      count += cameraAngles.filter((a: any) => !a.image_url).length;
+    });
+    
+    return count;
+  }, [scenes]);
 
   // 生成单个场景图片（异步模式，依赖 SSE 事件更新状态）
   const handleGenerateImage = useCallback(
@@ -589,27 +607,6 @@ export default function ScenesTab({
     setShowBatchMenu(false);
     setIsBatchGenerating(true);
 
-    // 根据模式选择要生成的场景
-    let targetIds: number[];
-    if (regenerateAll) {
-      // 重新生成全部：所有场景
-      targetIds = scenes.map((s) => s.id);
-    } else {
-      // 仅生成待处理：没有图片的场景
-      targetIds = scenes
-        .filter((s) => {
-          const imagePath = (s as any).image_path;
-          const imageUrlDirect = (s as any).image_url;
-          const currentImage = s.images?.find((img) => img.is_current);
-          const hasImage = imagePath || imageUrlDirect || currentImage?.path || currentImage?.url;
-          return !hasImage;
-        })
-        .map((s) => s.id);
-    }
-
-    // 设置所有目标场景为生成中状态
-    setGeneratingIds(new Set(targetIds));
-
     try {
       const response = await api.batchGenerateSceneImages(analysisId, {
         pending_only: !regenerateAll,
@@ -617,47 +614,31 @@ export default function ScenesTab({
         aspect_ratio: '16:9',
       });
 
+      // ✅ 任务提交后立即清除按钮加载状态
+      setIsBatchGenerating(false);
+
       if (response.success) {
-        // 使用轮询刷新来检测完成状态（每5秒刷新一次）
-        let pollCount = 0;
-        const maxPolls = 60; // 最多轮询5分钟
-
-        const pollInterval = setInterval(() => {
-          pollCount++;
-          console.log(`🔄 刷新场景数据 (${pollCount}/${maxPolls})...`);
-          onRefresh('scenes');
-
-          // 超时后停止轮询并清除状态
-          if (pollCount >= maxPolls) {
-            console.log('⏰ 轮询超时，停止刷新');
-            clearInterval(pollInterval);
-            setGeneratingIds(new Set());
-            setIsBatchGenerating(false);
-          }
-        }, 5000);
-
-        // 30秒后清除加载状态（让用户知道可以继续操作）
-        setTimeout(() => {
-          setGeneratingIds(new Set());
-          setIsBatchGenerating(false);
-        }, 30000);
-
+        console.log('📤 批量生成任务已提交:', response.message);
+        // 显示成功提示
+        setShowModal(true);
+        setModalStatus('success');
+        setModalMessage(response.message || '任务已提交到队列');
+        
+        // 刷新场景数据以显示最新状态（SSE 也会推送更新）
+        onRefresh('scenes');
       } else {
         setShowModal(true);
         setModalStatus('error');
-        setModalMessage('提交失败，请重试');
-        setGeneratingIds(new Set());
-        setIsBatchGenerating(false);
+        setModalMessage(response.message || '提交失败，请重试');
       }
     } catch (err) {
       console.error('批量生成失败:', err);
+      setIsBatchGenerating(false);
       setShowModal(true);
       setModalStatus('error');
       setModalMessage('提交失败，请重试');
-      setGeneratingIds(new Set());
-      setIsBatchGenerating(false);
     }
-  }, [analysisId, isBatchGenerating, scenes, onRefresh]);
+  }, [analysisId, isBatchGenerating, onRefresh]);
 
   // 加载中状态
   if (isLoading && scenes.length === 0) {

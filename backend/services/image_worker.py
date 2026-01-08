@@ -428,15 +428,22 @@ class ImageWorker:
                 
                 # ⭐ 如果是场景角度图生成完成，更新 SceneCameraAngle 的 image_url 和 status
                 camera_angle_id = input_params.get("camera_angle_id")
+                logger.info(f"🔍 [DEBUG] 检查角度图更新条件: camera_angle_id={camera_angle_id}, entity_type={entity_type}")
                 if camera_angle_id and entity_type == "scene":
                     image_url = result.get("urls", [None])[0]
+                    logger.info(f"🔍 [DEBUG] 角度图条件满足: camera_angle_id={camera_angle_id}, image_url={image_url}")
                     if image_url:
+                        logger.info(f"🔧 开始更新角度图: camera_angle_id={camera_angle_id}")
                         self._update_camera_angle_image(
                             camera_angle_id, 
                             image_url, 
                             result.get("files"),
                             project_id=project_id,
                         )
+                    else:
+                        logger.warning(f"⚠️ 角度图 image_url 为空，跳过更新: camera_angle_id={camera_angle_id}")
+                else:
+                    logger.debug(f"🔍 [DEBUG] 角度图条件不满足: camera_angle_id={camera_angle_id}, entity_type={entity_type}")
                 
                 # ⭐ 如果是场景主图(wide)生成成功，自动触发多角度图片生成
                 view_type = input_params.get("view_type", "wide")

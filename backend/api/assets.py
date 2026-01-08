@@ -420,6 +420,259 @@ def _create_batch_via_media_service(
         session.close()
 
 
+def _create_scene_batch_with_angles(
+    entity_ids: Optional[List[int]],
+    pending_only: bool,
+    model: str,
+    size: str,
+    aspect_ratio: str,
+    project_id: str,
+    priority: int,
+) -> Dict[str, Any]:
+    """
+    批量生成场景图片（包含角度图处理）
+    
+    业务逻辑：
+    - 没有主图的场景：创建主图任务（view_type="wide"），主图完成后自动触发角度图生成
+    - 有主图但有未生成角度图的场景：直接创建角度图任务（使用现有主图作为参考）
+    - 重新生成全部时：所有场景都重新生成主图，主图完成后自动触发角度图生成
+    """
+    from backend.db_tools.base_tools import get_db_session, get_current_db_id, set_project_context as set_ctx
+    from backend.db_tools.queue_tools import create_task
+    from backend.db_tools.asset_tools import create_asset
+    from backend.models.project_db import Scene, ProjectAsset, SceneCameraAngle
+    import json
+    
+    # 确保项目上下文正确设置
+    if not project_id:
+        return {"success": False, "error": "未提供项目 ID"}
+    
+    # 设置项目上下文
+    if not set_project_context(project_id):
+        return {"success": False, "error": f"项目不存在: {project_id}"}
+    
+    # 验证上下文设置成功
+    db_id = get_current_db_id()
+    if not db_id:
+        return {"success": False, "error": "项目上下文设置失败"}
+    
+    session = get_db_session()
+    service = get_media_service()
+    
+    try:
+        # 构建查询
+        query = session.query(Scene).filter(Scene.is_visible == True)
+        
+        # 按项目 ID 筛选
+        query = query.filter(Scene.project_id == db_id)
+        
+        if entity_ids:
+            query = query.filter(Scene.id.in_(entity_ids))
+        
+        scenes = query.all()
+        
+        if not scenes:
+            return {
+                "success": True,
+                "batch_id": "",
+                "total_count": 0,
+                "task_ids": [],
+                "message": "没有找到需要生成的场景",
+            }
+        
+        batch_id = str(uuid.uuid4())[:8]
+        task_ids = []
+        main_image_count = 0
+        angle_image_count = 0
+        
+        for scene in scenes:
+            # 检查场景是否有已完成的主图
+            main_asset = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == "scene",
+                ProjectAsset.owner_id == scene.id,
+                ProjectAsset.asset_type == "image",
+                ProjectAsset.view_type.in_(["wide", "default"]),
+                ProjectAsset.status == "completed",
+            ).order_by(ProjectAsset.updated_at.desc()).first()
+            
+            has_main_image = main_asset is not None
+            main_image_url = main_asset.file_url or main_asset.file_path if main_asset else None
+            
+            # 获取该场景的所有角度
+            camera_angles = session.query(SceneCameraAngle).filter(
+                SceneCameraAngle.scene_id == scene.id
+            ).order_by(SceneCameraAngle.angle_index).all()
+            
+            # 检查未生成的角度
+            pending_angles = [a for a in camera_angles if not a.image_url]
+            
+            if pending_only:
+                # 仅生成待处理模式
+                if not has_main_image:
+                    # 没有主图：创建主图任务（完成后自动触发角度图生成）
+                    prompt = scene.prompt or f"场景背景: {scene.name}"
+                    extra_params = {
+                        "priority": priority,
+                        "batch_id": batch_id,
+                        "view_type": "wide",  # 关键：设置 view_type 以触发自动角度生成
+                    }
+                    
+                    request = MediaGenerationRequest(
+                        prompt=prompt,
+                        model=model,
+                        mode=GenerationMode.TEXT_TO_IMAGE,
+                        aspect_ratio=aspect_ratio,
+                        size=size,
+                        execution_mode=ExecutionMode.QUEUE,
+                        project_id=project_id,
+                        entity_type="scene",
+                        entity_id=scene.id,
+                        extra_params=extra_params,
+                    )
+                    
+                    result = service.generate(request)
+                    if result.success and result.task_id:
+                        task_ids.append(result.task_id)
+                        main_image_count += 1
+                        
+                elif pending_angles:
+                    # 有主图但有未生成的角度图：直接创建角度图任务
+                    for angle in pending_angles:
+                        if not angle.prompt:
+                            continue
+                        
+                        # 创建 Asset 记录
+                        view_type = f"angle_{angle.angle_index}"
+                        asset_result_str = create_asset.invoke({
+                            "owner_type": "scene",
+                            "owner_id": scene.id,
+                            "asset_type": "image",
+                            "asset_category": "background",
+                            "view_type": view_type,
+                            "prompt_used": angle.prompt,
+                            "generation_mode": "img2img",
+                            "model_id": model,
+                        })
+                        
+                        # 检查返回值是否为有效 JSON
+                        if not asset_result_str or asset_result_str.startswith("❌"):
+                            logger.warning(f"创建角度图 Asset 失败: {asset_result_str}")
+                            continue
+                            
+                        try:
+                            asset_result = json.loads(asset_result_str)
+                        except json.JSONDecodeError:
+                            logger.warning(f"解析 Asset 结果失败: {asset_result_str}")
+                            continue
+                        
+                        if not asset_result.get("success"):
+                            continue
+                        
+                        asset_id = asset_result["asset_id"]
+                        
+                        # 创建 img2img 任务
+                        input_params = {
+                            "prompt": angle.prompt,
+                            "model": model,
+                            "size": size,
+                            "aspect_ratio": aspect_ratio,
+                            "view_type": view_type,
+                            "task_subtype": "img2img",
+                            "input_image": main_image_url,
+                            "strength": 0.5,
+                            "asset_id": asset_id,
+                            "camera_angle_id": angle.id,
+                        }
+                        
+                        task_result_str = create_task.invoke({
+                            "task_type": "image",
+                            "task_subtype": "img2img",
+                            "priority": priority + 1,  # 稍低优先级
+                            "project_id": project_id,
+                            "entity_type": "scene",
+                            "entity_id": scene.id,
+                            "batch_id": batch_id,
+                            "input_params": json.dumps(input_params, ensure_ascii=False),
+                        })
+                        
+                        # 检查返回值是否为有效 JSON
+                        if not task_result_str or task_result_str.startswith("❌"):
+                            logger.warning(f"创建角度图任务失败: {task_result_str}")
+                            continue
+                            
+                        try:
+                            task_result = json.loads(task_result_str)
+                        except json.JSONDecodeError:
+                            logger.warning(f"解析任务结果失败: {task_result_str}")
+                            continue
+                        
+                        if task_result.get("success"):
+                            task_ids.append(task_result["task_id"])
+                            angle_image_count += 1
+                            
+                            # 更新角度状态为 generating
+                            angle.status = 'generating'
+                            session.commit()
+            else:
+                # 重新生成全部模式：所有场景都重新生成主图
+                prompt = scene.prompt or f"场景背景: {scene.name}"
+                extra_params = {
+                    "priority": priority,
+                    "batch_id": batch_id,
+                    "view_type": "wide",  # 关键：设置 view_type 以触发自动角度生成
+                }
+                
+                request = MediaGenerationRequest(
+                    prompt=prompt,
+                    model=model,
+                    mode=GenerationMode.TEXT_TO_IMAGE,
+                    aspect_ratio=aspect_ratio,
+                    size=size,
+                    execution_mode=ExecutionMode.QUEUE,
+                    project_id=project_id,
+                    entity_type="scene",
+                    entity_id=scene.id,
+                    extra_params=extra_params,
+                )
+                
+                result = service.generate(request)
+                if result.success and result.task_id:
+                    task_ids.append(result.task_id)
+                    main_image_count += 1
+        
+        if not task_ids:
+            return {
+                "success": True,
+                "batch_id": "",
+                "total_count": 0,
+                "task_ids": [],
+                "message": "所有场景和角度图都已生成完成",
+            }
+        
+        # 构建消息
+        message_parts = []
+        if main_image_count > 0:
+            message_parts.append(f"{main_image_count} 个主图")
+        if angle_image_count > 0:
+            message_parts.append(f"{angle_image_count} 个角度图")
+        message = f"已创建 {' + '.join(message_parts)} 生成任务"
+        
+        return {
+            "success": True,
+            "batch_id": batch_id,
+            "total_count": len(task_ids),
+            "task_ids": task_ids,
+            "message": message,
+        }
+    
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {"success": False, "error": str(e)}
+    finally:
+        session.close()
+
+
 # ============================================================================
 #                              素材查询
 # ============================================================================
@@ -968,20 +1221,21 @@ async def batch_generate_scene_images(
     批量生成场景图片
     
     - pending_only=True 时，只处理没有 completed 状态素材的场景
+    - 主图生成完成后会自动触发多角度图片生成
     
     **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
     """
+    project_id = _get_project_id_from_query(analysis_id)
+    
     # 使用 asyncio.to_thread 避免阻塞事件循环
     result = await asyncio.to_thread(
-        _create_batch_via_media_service,
-        entity_type="scene",
+        _create_scene_batch_with_angles,
         entity_ids=request.scene_ids or None,
         pending_only=request.pending_only,
-        view_type=None,  # 场景没有 view_type
         model=request.model,
         size=request.size,
-        aspect_ratio=request.aspect_ratio or "16:9",  # 场景默认 16:9
-        project_id=_get_project_id_from_query(analysis_id),
+        aspect_ratio=request.aspect_ratio or "16:9",
+        project_id=project_id,
         priority=request.priority,
     )
     
