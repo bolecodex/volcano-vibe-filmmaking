@@ -190,7 +190,7 @@ export default function PropsTab({
           return next;
         });
         
-        // 更新道具图片
+        // 更新道具图片和状态
         setProps((prev) =>
           prev.map((p) =>
             p.id === entity_id
@@ -198,6 +198,7 @@ export default function PropsTab({
                   ...p,
                   image_path: image_path || p.image_path,
                   image_url: image_url || p.image_url,
+                  image_status: 'completed' as const,
                 }
               : p
           )
@@ -223,6 +224,15 @@ export default function PropsTab({
           next.delete(entity_id);
           return next;
         });
+        
+        // 更新道具状态为失败
+        setProps((prev) =>
+          prev.map((p) =>
+            p.id === entity_id
+              ? { ...p, image_status: 'failed' as const }
+              : p
+          )
+        );
       }
     });
     
@@ -232,46 +242,55 @@ export default function PropsTab({
     };
   }, [subscribe]);
 
-  // 处理生成单个道具图片
+  // 处理生成单个道具图片（异步模式，依赖 SSE 事件更新状态）
   const handleGenerateImage = useCallback(async (propId: number) => {
     if (!analysisId || generatingIds.has(propId)) return;
     
     // 获取道具的 prompt
     const prop = props.find((p) => p.id === propId);
-    const propPrompt = prop?.description || '';
+    const propPrompt = prop?.prompt || prop?.description || '';
     
+    // 添加到生成中集合
     setGeneratingIds((prev) => new Set(prev).add(propId));
     
     try {
-      const response = await api.generatePropImage(analysisId, propId, {
+      // 使用统一媒体生成接口（异步模式）
+      const response = await api.generateMedia({
         prompt: propPrompt || 'Prop item, high quality, detailed, clean background',
-        size: '2K',
+        model: 'seedream-4.5',
+        mode: 't2i',
         aspect_ratio: '1:1',
+        size: '2K',
+        project_id: analysisId,
+        entity_type: 'prop',
+        entity_id: propId,
+        sync: false,  // 异步模式
+        priority: 5,
       });
 
-      if (response.success) {
-        // 更新道具图片
-        setProps((prev) =>
-          prev.map((p) =>
-            p.id === propId
-              ? {
-                  ...p,
-                  image_path: response.image_path || p.image_path,
-                  image_url: response.image_url || p.image_url,
-                }
-              : p
-          )
-        );
+      if (response.success && response.task_id) {
+        console.log('📸 道具图片生成任务已提交:', response.task_id);
+        // 任务提交成功，通过 SSE 事件监听结果
+        // 不需要在这里等待，SSE 会推送完成事件
+      } else {
+        console.error('生成任务提交失败:', response);
+        // 任务提交失败，从生成中集合移除
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(propId);
+          return next;
+        });
       }
     } catch (err) {
       console.error('生成道具图片失败:', err);
-    } finally {
+      // 请求失败，从生成中集合移除
       setGeneratingIds((prev) => {
         const next = new Set(prev);
         next.delete(propId);
         return next;
       });
     }
+    // 注意：不在 finally 中清除状态，而是在 SSE 事件回调中处理
   }, [analysisId, generatingIds, props]);
 
   // 批量生成道具图片

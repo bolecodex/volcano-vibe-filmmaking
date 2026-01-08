@@ -296,7 +296,7 @@ def _create_batch_via_media_service(
     Returns:
         Dict 格式与旧 ImageService.generate_batch() 兼容
     """
-    from backend.db_tools.base_tools import get_db_session
+    from backend.db_tools.base_tools import get_db_session, get_current_db_id
     from backend.models.project_db import Character, Scene, Shot, Prop, ProjectAsset
     
     if project_id:
@@ -320,6 +320,16 @@ def _create_batch_via_media_service(
         
         # 构建查询
         query = session.query(model_class).filter(model_class.is_visible == True)
+        
+        # 【关键】按项目 ID 筛选，确保只返回当前项目的实体
+        db_id = get_current_db_id()
+        if db_id:
+            if entity_type == "shot":
+                # Shot 没有直接的 project_id，需要通过 Scene 关联
+                query = query.join(Scene, Shot.scene_id == Scene.id).filter(Scene.project_id == db_id)
+            else:
+                # Character, Scene, Prop 直接有 project_id
+                query = query.filter(model_class.project_id == db_id)
         
         if entity_ids:
             query = query.filter(model_class.id.in_(entity_ids))
