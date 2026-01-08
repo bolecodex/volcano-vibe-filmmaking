@@ -702,6 +702,7 @@ class CharacterItem(BaseModel):
     voice_description: Optional[str] = None
     front_image_path: Optional[str] = None
     front_image_url: Optional[str] = None
+    image_status: str = "pending"  # pending/generating/completed/failed
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -728,6 +729,7 @@ class PropItem(BaseModel):
     owner_character_name: Optional[str] = None
     image_path: Optional[str] = None  # 道具图片路径
     image_url: Optional[str] = None   # 道具图片URL
+    image_status: str = "pending"  # pending/generating/completed/failed
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -767,6 +769,7 @@ class SceneItem(BaseModel):
     prompt: Optional[str] = None
     image_path: Optional[str] = None  # 场景图片路径
     image_url: Optional[str] = None   # 场景图片URL
+    image_status: str = "pending"  # pending/generating/completed/failed（主图状态）
     shot_count: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -976,23 +979,46 @@ async def get_project_characters(
         # 获取所有角色的 ID
         char_ids = [c.id for c in characters]
         
-        # 批量查询角色的正面图片
-        assets = session.query(ProjectAsset).filter(
+        # 批量查询角色的已完成图片（不管 is_current，取最新的）
+        # 这样即使在重绘期间，也能显示之前完成的图片
+        completed_assets = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'character',
             ProjectAsset.owner_id.in_(char_ids),
             ProjectAsset.asset_type == 'image',
             ProjectAsset.view_type == 'front',
             ProjectAsset.status == 'completed',
-            ProjectAsset.is_current == True
+        ).order_by(ProjectAsset.updated_at.desc()).all()
+        
+        # 批量查询角色的生成中或等待中的图片（pending 和 generating 都视为正在生成）
+        pending_or_generating_assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'character',
+            ProjectAsset.owner_id.in_(char_ids),
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'front',
+            ProjectAsset.status.in_(['pending', 'generating'])
         ).all()
         
-        # 构建 char_id -> asset 映射
-        asset_map = {a.owner_id: a for a in assets}
+        # 构建映射：每个角色取最新的已完成图片
+        asset_map = {}
+        for a in completed_assets:
+            if a.owner_id not in asset_map:
+                asset_map[a.owner_id] = a
+        
+        # 正在生成的角色集合
+        generating_set = {a.owner_id for a in pending_or_generating_assets}
         
         # 构建响应数据
         items = []
         for char in characters:
             asset = asset_map.get(char.id)
+            # 确定图片状态：generating/pending > completed > pending
+            if char.id in generating_set:
+                image_status = 'generating'
+            elif asset:
+                image_status = 'completed'
+            else:
+                image_status = 'pending'
+            
             items.append(CharacterItem(
                 id=char.id,
                 name=char.name,
@@ -1009,6 +1035,7 @@ async def get_project_characters(
                 voice_description=char.voice_description,
                 front_image_path=asset.file_path if asset else None,
                 front_image_url=asset.file_url if asset else None,
+                image_status=image_status,
                 sort_order=char.sort_order or 0,
                 is_visible=char.is_visible if char.is_visible is not None else True,
                 created_at=char.created_at.isoformat() if char.created_at else None,
@@ -1081,17 +1108,30 @@ async def get_project_props(
         # 获取所有道具的 ID
         prop_ids = [p.id for p in props]
         
-        # 批量查询道具的图片
-        assets = session.query(ProjectAsset).filter(
+        # 批量查询道具的已完成图片（不管 is_current，取最新的）
+        completed_assets = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'prop',
             ProjectAsset.owner_id.in_(prop_ids),
             ProjectAsset.asset_type == 'image',
             ProjectAsset.status == 'completed',
-            ProjectAsset.is_current == True
+        ).order_by(ProjectAsset.updated_at.desc()).all()
+        
+        # 批量查询道具的生成中或等待中的图片
+        pending_or_generating_assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'prop',
+            ProjectAsset.owner_id.in_(prop_ids),
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.status.in_(['pending', 'generating'])
         ).all()
         
-        # 构建 prop_id -> asset 映射
-        asset_map = {a.owner_id: a for a in assets}
+        # 构建映射：每个道具取最新的已完成图片
+        asset_map = {}
+        for a in completed_assets:
+            if a.owner_id not in asset_map:
+                asset_map[a.owner_id] = a
+        
+        # 正在生成的道具集合
+        generating_set = {a.owner_id for a in pending_or_generating_assets}
         
         # 获取所有持有者的名称
         owner_ids = [p.owner_character_id for p in props if p.owner_character_id]
@@ -1106,6 +1146,14 @@ async def get_project_props(
         items = []
         for prop in props:
             asset = asset_map.get(prop.id)
+            # 确定图片状态：generating/pending > completed > pending
+            if prop.id in generating_set:
+                image_status = 'generating'
+            elif asset:
+                image_status = 'completed'
+            else:
+                image_status = 'pending'
+            
             items.append(PropItem(
                 id=prop.id,
                 name=prop.name,
@@ -1117,6 +1165,7 @@ async def get_project_props(
                 owner_character_name=owner_names.get(prop.owner_character_id) if prop.owner_character_id else None,
                 image_path=asset.file_path if asset else None,
                 image_url=asset.file_url if asset else None,
+                image_status=image_status,
                 sort_order=prop.sort_order or 0,
                 is_visible=prop.is_visible if prop.is_visible is not None else True,
                 created_at=prop.created_at.isoformat() if prop.created_at else None,
@@ -1218,18 +1267,32 @@ async def get_project_scenes(
         # 获取所有场景的 ID
         scene_ids = [s.id for s in scenes]
         
-        # 批量查询场景的主图（view_type='wide'）
-        assets = session.query(ProjectAsset).filter(
+        # 批量查询场景的已完成主图（不管 is_current，取最新的）
+        completed_assets = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'scene',
             ProjectAsset.owner_id.in_(scene_ids),
             ProjectAsset.asset_type == 'image',
             ProjectAsset.view_type == 'wide',  # 只查询主图
             ProjectAsset.status == 'completed',
-            ProjectAsset.is_current == True
+        ).order_by(ProjectAsset.updated_at.desc()).all()
+        
+        # 批量查询场景的生成中或等待中主图
+        pending_or_generating_assets = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'scene',
+            ProjectAsset.owner_id.in_(scene_ids),
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'wide',  # 只查询主图
+            ProjectAsset.status.in_(['pending', 'generating'])
         ).all()
         
-        # 构建 scene_id -> asset 映射
-        asset_map = {a.owner_id: a for a in assets}
+        # 构建映射：每个场景取最新的已完成图片
+        asset_map = {}
+        for a in completed_assets:
+            if a.owner_id not in asset_map:
+                asset_map[a.owner_id] = a
+        
+        # 正在生成的场景集合
+        scene_generating_set = {a.owner_id for a in pending_or_generating_assets}
         
         # 批量查询所有场景的 camera_angles
         all_camera_angles = session.query(SceneCameraAngle).filter(
@@ -1260,6 +1323,14 @@ async def get_project_scenes(
             ).count()
             
             asset = asset_map.get(scene.id)
+            # 确定主图状态：generating > completed > pending
+            if scene.id in scene_generating_set:
+                image_status = 'generating'
+            elif asset:
+                image_status = 'completed'
+            else:
+                image_status = 'pending'
+            
             items.append(SceneItem(
                 id=scene.id,
                 scene_number=scene.scene_number,
@@ -1273,6 +1344,7 @@ async def get_project_scenes(
                 prompt=scene.prompt,
                 image_path=asset.file_path if asset else None,
                 image_url=asset.file_url if asset else None,
+                image_status=image_status,
                 shot_count=shot_count,
                 is_visible=scene.is_visible if scene.is_visible is not None else True,
                 created_at=scene.created_at.isoformat() if scene.created_at else None,

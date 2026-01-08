@@ -98,6 +98,7 @@ class SceneResponse(BaseModel):
     prompt: Optional[str] = None
     image_path: Optional[str] = None
     image_url: Optional[str] = None
+    image_status: str = "pending"  # pending/generating/completed/failed（主图状态）
     thumbnail_url: Optional[str] = None
     shot_count: int = 0
     is_visible: bool = True
@@ -153,23 +154,26 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     """
     image_path: Optional[str] = None
     image_url: Optional[str] = None
+    image_status: str = "pending"
     thumbnail_url: Optional[str] = None
     camera_angles_list: List[CameraAngleItem] = []
     
     # 从 ProjectAsset 表查询场景的当前图片
     if session:
         try:
+            # 查询最新的已完成主图（不管 is_current，这样重绘期间也能显示旧图）
             asset = session.query(ProjectAsset).filter(
                 ProjectAsset.owner_type == 'scene',
                 ProjectAsset.owner_id == scene.id,
                 ProjectAsset.asset_type == 'image',
-                ProjectAsset.is_current == True,
+                ProjectAsset.view_type == 'wide',
                 ProjectAsset.status == 'completed'
             ).order_by(ProjectAsset.updated_at.desc()).first()
             
             if asset:
                 image_path = asset.file_path
                 image_url = asset.file_url
+                image_status = "completed"
                 
                 # 处理缩略图 URL
                 if asset.thumbnail_path:
@@ -182,6 +186,18 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                         base_url = os.path.dirname(image_url)
                         thumb_filename = os.path.basename(asset.thumbnail_path)
                         thumbnail_url = f"{base_url}/{thumb_filename}"
+            
+            # 检查是否有正在生成或等待中的主图（优先显示生成状态）
+            pending_or_generating = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == 'scene',
+                ProjectAsset.owner_id == scene.id,
+                ProjectAsset.asset_type == 'image',
+                ProjectAsset.view_type == 'wide',
+                ProjectAsset.status.in_(['pending', 'generating'])
+            ).first()
+            
+            if pending_or_generating:
+                image_status = "generating"
             
             # 查询多角度镜头数据
             angles = session.query(SceneCameraAngle).filter(
@@ -215,6 +231,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
         prompt=scene.prompt,
         image_path=image_path,
         image_url=image_url,
+        image_status=image_status,
         thumbnail_url=thumbnail_url,
         shot_count=len(scene.shots) if scene.shots else 0,
         is_visible=scene.is_visible if scene.is_visible is not None else True,

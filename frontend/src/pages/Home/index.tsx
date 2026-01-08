@@ -732,7 +732,6 @@ interface ProjectItemProps {
 }
 
 function ProjectGridItem({ project, onClick, onResume, onDelete }: ProjectItemProps) {
-  const status = getStatusInfo(project);
   const coverImageUrl = convertToStaticPath(project.cover_image_path) || project.cover_image_url;
 
   return (
@@ -783,18 +782,14 @@ function ProjectGridItem({ project, onClick, onResume, onDelete }: ProjectItemPr
           </div>
         )}
 
-        {/* 状态徽章 */}
-        <div className={`absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2 py-1 
-                        rounded-full ${status.bgColor} border border-white/5 backdrop-blur-sm`}>
-          <span className={status.color}>{status.icon}</span>
-          <span className={`text-[10px] font-medium ${status.color}`}>{status.label}</span>
-        </div>
-        
-        {/* 类型标签 */}
+        {/* 类型标签 - 右上角精致标签 */}
         {project.genre && (
-          <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full 
-                          bg-black/40 backdrop-blur-sm border border-white/10">
-            <span className="text-[9px] text-gray-300">{project.genre}</span>
+          <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-md 
+                          bg-gradient-to-r from-violet-500/20 to-fuchsia-500/20 
+                          backdrop-blur-md border border-white/10
+                          shadow-lg shadow-purple-500/5">
+            <span className="text-[10px] font-medium bg-gradient-to-r from-violet-300 to-fuchsia-300 
+                           bg-clip-text text-transparent">{project.genre}</span>
           </div>
         )}
       </div>

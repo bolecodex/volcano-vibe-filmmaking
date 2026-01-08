@@ -7,12 +7,13 @@
 import React, { useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Star, ImageIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Star, ImageIcon, Loader2, XCircle } from 'lucide-react';
 
 export interface LightboxImage {
   url: string | null;
   label: string;
   isMain?: boolean;
+  status?: 'pending' | 'generating' | 'completed' | 'failed';
 }
 
 interface ImageLightboxProps {
@@ -163,6 +164,35 @@ export default function ImageLightbox({
                     alt={currentImage?.label || '图片预览'}
                     className="max-w-[75vw] max-h-[70vh] object-contain rounded-xl shadow-2xl"
                   />
+                ) : currentImage?.status === 'generating' ? (
+                  /* 图片生成中 */
+                  <div className="w-[400px] h-[300px] bg-white/5 rounded-xl flex flex-col items-center justify-center">
+                    <motion.div
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                      className="mb-4"
+                    >
+                      <Loader2 size={48} className="text-purple-400" />
+                    </motion.div>
+                    <span className="text-white/60 text-sm">图片生成中...</span>
+                    <div className="flex items-center gap-1 mt-2">
+                      {[0, 1, 2].map((i) => (
+                        <motion.div
+                          key={i}
+                          className="w-1.5 h-1.5 rounded-full bg-purple-400"
+                          animate={{ opacity: [0.3, 1, 0.3] }}
+                          transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : currentImage?.status === 'failed' ? (
+                  /* 图片生成失败 */
+                  <div className="w-[400px] h-[300px] bg-white/5 rounded-xl flex flex-col items-center justify-center">
+                    <XCircle size={48} className="text-red-400/60 mb-3" />
+                    <span className="text-red-300/80 text-sm">图片生成失败</span>
+                    <span className="text-white/30 text-xs mt-2">请关闭弹窗后点击重绘按钮重试</span>
+                  </div>
                 ) : (
                   <div className="w-[400px] h-[300px] bg-white/5 rounded-xl flex flex-col items-center justify-center">
                     <ImageIcon size={48} className="text-white/20 mb-3" />
@@ -231,6 +261,14 @@ export default function ImageLightbox({
                           </div>
                         )}
                       </>
+                    ) : img.status === 'generating' ? (
+                      <div className="w-full h-full bg-purple-500/10 flex items-center justify-center">
+                        <Loader2 size={14} className="text-purple-400 animate-spin" />
+                      </div>
+                    ) : img.status === 'failed' ? (
+                      <div className="w-full h-full bg-red-500/10 flex items-center justify-center">
+                        <XCircle size={14} className="text-red-400" />
+                      </div>
                     ) : (
                       <div className="w-full h-full bg-white/5 flex items-center justify-center">
                         <ImageIcon size={16} className="text-white/20" />

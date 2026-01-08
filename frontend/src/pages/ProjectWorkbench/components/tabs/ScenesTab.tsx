@@ -345,6 +345,44 @@ export default function ScenesTab({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // ========== 初始化时根据 image_status 设置生成状态 ==========
+  useEffect(() => {
+    // 遍历场景列表，将 image_status === 'generating' 的场景添加到生成中集合
+    const generatingSceneIds: number[] = [];
+    const generatingAngleIdsList: number[] = [];
+    
+    scenes.forEach((scene) => {
+      const imageStatus = (scene as any).image_status;
+      if (imageStatus === 'generating') {
+        generatingSceneIds.push(scene.id);
+      }
+      
+      // 遍历角度图，检查是否有生成中的角度
+      const cameraAngles = (scene as any).camera_angles || [];
+      cameraAngles.forEach((angle: any) => {
+        if (angle.status === 'generating') {
+          generatingAngleIdsList.push(angle.id);
+        }
+      });
+    });
+    
+    if (generatingSceneIds.length > 0) {
+      setGeneratingIds((prev) => {
+        const next = new Set(prev);
+        generatingSceneIds.forEach((id) => next.add(id));
+        return next;
+      });
+    }
+    
+    if (generatingAngleIdsList.length > 0) {
+      setGeneratingAngleIds((prev) => {
+        const next = new Set(prev);
+        generatingAngleIdsList.forEach((id) => next.add(id));
+        return next;
+      });
+    }
+  }, [scenes]);
+
   // 过滤场景（兼容两种数据格式）
   const filteredScenes = scenes.filter((scene) => {
     const name = (scene as any).name || scene.elementCtx?.name || '';
@@ -787,10 +825,10 @@ export default function ScenesTab({
                 key={scene.id}
                 variants={cardVariants}
                 whileHover={{ y: -4 }}
-                className="group"
               >
+                {/* 大图区域 - 独立的 group 控制悬浮操作按钮显示 */}
                 <div 
-                  className="relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-purple-500/30 transition-all cursor-pointer"
+                  className="group/image relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] hover:border-purple-500/30 transition-all cursor-pointer"
                   onClick={() => handleImageClick(scene.id, selectedAngle)}
                 >
                   {/* 右上角删除按钮 - 常显 */}
@@ -875,8 +913,8 @@ export default function ScenesTab({
                     )}
                   </AnimatePresence>
 
-                  {/* 悬浮操作层 - 编辑 | 重绘 | 图集 */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-end justify-center pb-3 pointer-events-none group-hover:pointer-events-auto">
+                  {/* 悬浮操作层 - 编辑 | 重绘 | 图集 - 只在大图区域触发 */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover/image:opacity-100 transition-opacity duration-200 flex items-end justify-center pb-3 pointer-events-none group-hover/image:pointer-events-auto">
                     <div className="flex items-center text-xs font-medium">
                       {/* 编辑 */}
                       <button
@@ -956,7 +994,7 @@ export default function ScenesTab({
 
                 {/* 场景信息 */}
                 <div className="mt-2">
-                  <h3 className="text-sm font-medium text-white truncate group-hover:text-purple-300 transition-colors">
+                  <h3 className="text-sm font-medium text-white truncate transition-colors">
                     {name}
                   </h3>
                   <p className="text-xs text-white/40 mt-1 line-clamp-2">{prompt}</p>
@@ -970,12 +1008,12 @@ export default function ScenesTab({
             variants={cardVariants}
             whileHover={{ scale: 1.02 }}
             onClick={() => setShowAddScene(true)}
-            className="aspect-video rounded-xl border-2 border-dashed border-white/[0.08] hover:border-purple-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
+            className="group/add aspect-video rounded-xl border-2 border-dashed border-white/[0.08] hover:border-purple-500/30 flex flex-col items-center justify-center cursor-pointer transition-all"
           >
-            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-purple-500/10 flex items-center justify-center mb-3 transition-colors">
-              <Plus size={24} className="text-white/20 group-hover:text-purple-400 transition-colors" />
+            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover/add:bg-purple-500/10 flex items-center justify-center mb-3 transition-colors">
+              <Plus size={24} className="text-white/20 group-hover/add:text-purple-400 transition-colors" />
             </div>
-            <span className="text-white/30 group-hover:text-purple-300 text-sm transition-colors">
+            <span className="text-white/30 group-hover/add:text-purple-300 text-sm transition-colors">
               添加场景
             </span>
           </motion.div>
@@ -1001,17 +1039,28 @@ export default function ScenesTab({
         if (!currentScene) return null;
         
         const mainImageUrl = currentScene.image_url || currentScene.image_path;
+        const mainImageStatus = (currentScene as any).image_status || 'pending';
         const cameraAngles = currentScene.camera_angles || [];
+        
+        // 确定主图状态：如果有 generating 状态的资源，显示 generating
+        const isMainGenerating = generatingIds.has(currentScene.id) || redrawingIds.has(currentScene.id);
+        const mainStatus = isMainGenerating ? 'generating' : mainImageStatus;
         
         const lightboxImages = [
           // 主图
-          { url: mainImageUrl, label: '主图', isMain: true },
+          { url: mainImageUrl, label: '主图', isMain: true, status: mainStatus as any },
           // 角度图
-          ...cameraAngles.map(angle => ({
-            url: angle.image_url,
-            label: angle.angle_name,
-            isMain: false,
-          }))
+          ...cameraAngles.map(angle => {
+            // 确定角度状态
+            const isAngleGenerating = generatingAngleIds.has(angle.id) || angle.status === 'generating';
+            const angleStatus = isAngleGenerating ? 'generating' : (angle.status || 'pending');
+            return {
+              url: angle.image_url,
+              label: angle.angle_name,
+              isMain: false,
+              status: angleStatus as any,
+            };
+          })
         ];
         
         return (

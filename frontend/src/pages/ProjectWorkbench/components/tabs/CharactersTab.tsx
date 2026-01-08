@@ -3,7 +3,8 @@
  * 
  * 展示角色列表，支持生成图片、编辑角色信息、查看历史版本等功能
  */
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Loader2,
@@ -11,6 +12,8 @@ import {
   Plus,
   User,
   Trash2,
+  XCircle,
+  ChevronDown,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -78,6 +81,8 @@ export default function CharactersTab({
   const [searchQuery, setSearchQuery] = useState('');
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
+  const [showBatchMenu, setShowBatchMenu] = useState(false);
+  const batchMenuRef = useRef<HTMLDivElement>(null);
 
   // 弹窗状态
   const [showModal, setShowModal] = useState(false);
@@ -107,8 +112,31 @@ export default function CharactersTab({
   // 正在重绘中的角色 ID 集合
   const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
   
+  // 图片放大弹窗状态
+  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
+
+  // ========== 初始化时根据 image_status 设置生成状态 ==========
+  useEffect(() => {
+    // 遍历角色列表，将 image_status === 'generating' 的角色添加到生成中集合
+    const generatingCharacterIds: number[] = [];
+    characters.forEach((char) => {
+      const imageStatus = (char as any).image_status;
+      if (imageStatus === 'generating') {
+        generatingCharacterIds.push(char.id);
+      }
+    });
+    
+    if (generatingCharacterIds.length > 0) {
+      setGeneratingIds((prev) => {
+        const next = new Set(prev);
+        generatingCharacterIds.forEach((id) => next.add(id));
+        return next;
+      });
+    }
+  }, [characters]);
 
   // 处理添加角色成功
   const handleAddCharacterSuccess = useCallback((characterId: number, isRedrawing: boolean) => {
@@ -272,27 +300,36 @@ export default function CharactersTab({
   );
 
   // 批量生成
-  const handleBatchGenerate = useCallback(async () => {
+  const handleBatchGenerate = useCallback(async (regenerateAll: boolean) => {
     if (!analysisId || isBatchGenerating) return;
 
+    setShowBatchMenu(false);
     setIsBatchGenerating(true);
 
-    // 标记所有待生成的角色为生成中
-    const pendingIds = characters
-      .filter((c) => {
-        const frontImagePath = (c as any).front_image_path;
-        const frontImageUrl = (c as any).front_image_url;
-        const currentImage = c.images?.find((img) => img.is_current);
-        const hasImage = frontImagePath || frontImageUrl || currentImage?.path || currentImage?.url;
-        return !hasImage;
-      })
-      .map((c) => c.id);
+    // 根据模式选择要生成的角色
+    let targetIds: number[];
+    if (regenerateAll) {
+      // 重新生成全部：所有角色
+      targetIds = characters.map((c) => c.id);
+    } else {
+      // 仅生成待处理：没有图片的角色
+      targetIds = characters
+        .filter((c) => {
+          const frontImagePath = (c as any).front_image_path;
+          const frontImageUrl = (c as any).front_image_url;
+          const currentImage = c.images?.find((img) => img.is_current);
+          const hasImage = frontImagePath || frontImageUrl || currentImage?.path || currentImage?.url;
+          return !hasImage;
+        })
+        .map((c) => c.id);
+    }
 
-    setGeneratingIds(new Set(pendingIds));
+    // 设置所有目标角色为生成中状态
+    setGeneratingIds(new Set(targetIds));
 
     try {
       const response = await api.batchGenerateCharacterImages(analysisId, {
-        pending_only: true,
+        pending_only: !regenerateAll,
         size: '2K',
         concurrency: 3,
       });
@@ -316,6 +353,25 @@ export default function CharactersTab({
       setIsBatchGenerating(false);
     }
   }, [analysisId, isBatchGenerating, characters, onRefresh]);
+
+  // 点击外部关闭下拉菜单
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (batchMenuRef.current && !batchMenuRef.current.contains(event.target as Node)) {
+        setShowBatchMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // 组件挂载时刷新数据，确保获取最新的 image_status
+  useEffect(() => {
+    if (analysisId) {
+      onRefresh('characters');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysisId]);
 
   // 加载中状态
   if (isLoading && characters.length === 0) {
@@ -364,24 +420,62 @@ export default function CharactersTab({
           共 <span className="text-white/70">{characters.length}</span> 个角色
         </span>
 
-        <motion.button
-          whileHover={{ scale: 1.02, y: -1 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={handleBatchGenerate}
-          disabled={isBatchGenerating || pendingCount === 0}
-          className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
-        >
-          {isBatchGenerating ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 size={12} className="animate-spin" />
-              正在急速生成...
-            </span>
-          ) : (
-            <span>
-              批量生成 {pendingCount > 0 && `(${pendingCount})`}
-            </span>
-          )}
-        </motion.button>
+        <div className="relative" ref={batchMenuRef}>
+          <motion.button
+            whileHover={{ scale: 1.02, y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => setShowBatchMenu(!showBatchMenu)}
+            disabled={isBatchGenerating || characters.length === 0}
+            className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20 flex items-center gap-1.5"
+          >
+            {isBatchGenerating ? (
+              <span className="flex items-center gap-1.5">
+                <Loader2 size={12} className="animate-spin" />
+                生成中...
+              </span>
+            ) : (
+              <>
+                <span>批量生成</span>
+                <ChevronDown size={12} className={`transition-transform ${showBatchMenu ? 'rotate-180' : ''}`} />
+              </>
+            )}
+          </motion.button>
+
+          {/* 下拉菜单 */}
+          <AnimatePresence>
+            {showBatchMenu && !isBatchGenerating && (
+              <motion.div
+                initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                transition={{ duration: 0.15 }}
+                className="absolute right-0 mt-2 w-48 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
+              >
+                <button
+                  onClick={() => handleBatchGenerate(false)}
+                  disabled={pendingCount === 0}
+                  className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                >
+                  <span>仅生成待处理</span>
+                  {pendingCount > 0 && (
+                    <span className="text-xs text-violet-400 bg-violet-500/20 px-2 py-0.5 rounded-full">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={() => handleBatchGenerate(true)}
+                  className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between border-t border-white/5"
+                >
+                  <span>重新生成全部</span>
+                  <span className="text-xs text-fuchsia-400 bg-fuchsia-500/20 px-2 py-0.5 rounded-full">
+                    {characters.length}
+                  </span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       {/* 角色网格 - 优化：减少列数让卡片更大 */}
@@ -402,8 +496,10 @@ export default function CharactersTab({
             const frontImagePath = (character as any).front_image_path;
             const frontImageUrl = (character as any).front_image_url;
             const imageUrl = convertToStaticPath(frontImagePath) || frontImageUrl || convertToStaticPath(currentImage?.path) || currentImage?.url;
-            const isGenerating = generatingIds.has(character.id);
+            const imageStatus = (character as any).image_status || 'pending';
+            const isGenerating = generatingIds.has(character.id) || imageStatus === 'generating';
             const isRedrawing = redrawingIds.has(character.id);
+            const isFailed = imageStatus === 'failed';
 
             return (
               <motion.div
@@ -413,7 +509,10 @@ export default function CharactersTab({
                 className="group cursor-pointer"
               >
                 {/* 更大的卡片，使用 2:3 比例让人物更完整显示 */}
-                <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all shadow-lg">
+                <div 
+                  className="group/image relative aspect-[2/3] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all shadow-lg cursor-pointer"
+                  onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
+                >
                   {/* 右上角删除按钮 - 常显 */}
                   {deletingId !== character.id && (
                     <button
@@ -433,7 +532,7 @@ export default function CharactersTab({
                     <img
                       src={imageUrl}
                       alt={name}
-                      className="absolute inset-0 w-full h-full object-cover object-top"
+                      className="absolute inset-0 w-full h-full object-cover object-top cursor-zoom-in"
                     />
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -477,8 +576,17 @@ export default function CharactersTab({
                     )}
                   </AnimatePresence>
 
+                  {/* 生成失败覆盖层 */}
+                  {isFailed && !isGenerating && !isRedrawing && (
+                    <div className="absolute inset-0 bg-red-900/70 backdrop-blur-sm flex flex-col items-center justify-center">
+                      <XCircle size={32} className="text-red-400 mb-3" />
+                      <span className="text-white/80 text-sm font-medium">生成失败</span>
+                      <span className="text-white/50 text-xs mt-1">请尝试重新绘制</span>
+                    </div>
+                  )}
+
                   {/* 悬浮操作层 - 精简文字按钮 */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-end justify-center pb-3">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover/image:opacity-100 transition-opacity duration-200 flex items-end justify-center pb-3 pointer-events-none group-hover/image:pointer-events-auto">
                     <div className="flex items-center text-xs font-medium">
                       {/* 编辑 */}
                       <button
@@ -619,6 +727,34 @@ export default function CharactersTab({
         onConfirm={confirmDeleteCharacter}
         onCancel={() => setConfirmDeleteId(null)}
       />
+
+      {/* 图片放大弹窗 - 点击空白区域关闭 */}
+      {typeof document !== 'undefined' && ReactDOM.createPortal(
+        <AnimatePresence>
+          {zoomImageUrl && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="fixed inset-0 z-[999999] flex items-center justify-center bg-black/90 cursor-pointer"
+              onClick={() => setZoomImageUrl(null)}
+            >
+              <motion.img
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.9, opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                src={zoomImageUrl}
+                alt="放大图片"
+                className="max-w-[75vw] max-h-[80vh] object-contain rounded-xl shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 }

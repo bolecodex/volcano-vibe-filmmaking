@@ -84,6 +84,7 @@ class CharacterResponse(BaseModel):
     voice_sample_url: Optional[str] = None
     front_image_path: Optional[str] = None
     front_image_url: Optional[str] = None
+    image_status: str = "pending"  # pending/generating/completed/failed
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -115,21 +116,35 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
     """将 ORM 模型转换为响应模型，包含图片资源"""
     front_image_path = None
     front_image_url = None
+    image_status = "pending"
     
     # 从 ProjectAsset 查找角色的正面图片
     if session:
+        # 查找最新的已完成图片（不管 is_current，这样重绘期间也能显示旧图）
         asset = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'character',
             ProjectAsset.owner_id == char.id,
             ProjectAsset.asset_type == 'image',
             ProjectAsset.view_type == 'front',
             ProjectAsset.status == 'completed',
-            ProjectAsset.is_current == True
-        ).first()
+        ).order_by(ProjectAsset.updated_at.desc()).first()
         
         if asset:
             front_image_path = asset.file_path
             front_image_url = asset.file_url
+            image_status = "completed"
+        
+        # 检查是否有正在生成或等待中的图片（优先显示生成状态）
+        pending_or_generating = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'character',
+            ProjectAsset.owner_id == char.id,
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'front',
+            ProjectAsset.status.in_(['pending', 'generating'])
+        ).first()
+        
+        if pending_or_generating:
+            image_status = "generating"
     
     return CharacterResponse(
         id=char.id,
@@ -148,6 +163,7 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
         voice_sample_url=char.voice_sample_url,
         front_image_path=front_image_path,
         front_image_url=front_image_url,
+        image_status=image_status,
         sort_order=char.sort_order or 0,
         is_visible=char.is_visible if char.is_visible is not None else True,
         created_at=char.created_at.isoformat() if char.created_at else None,

@@ -339,6 +339,7 @@ export default function ProjectWorkbenchPage() {
           prompt: c.prompt,
           front_image_path: c.front_image_path,
           front_image_url: c.front_image_url,
+          image_status: c.image_status,  // 添加 image_status 字段
           images: c.front_image_path || c.front_image_url ? [{
             id: 1,
             path: c.front_image_path || '',
@@ -378,6 +379,7 @@ export default function ProjectWorkbenchPage() {
           prompt: s.prompt,
           image_path: s.image_path,
           image_url: s.image_url,
+          image_status: s.image_status,  // 添加 image_status 字段
           images: s.image_path || s.image_url ? [{
             id: 1,
             path: s.image_path || '',
@@ -793,6 +795,7 @@ export default function ProjectWorkbenchPage() {
             prompt: c.prompt,
             front_image_path: c.front_image_path,
             front_image_url: c.front_image_url,
+            image_status: c.image_status,  // 添加 image_status 字段
             images: c.front_image_path || c.front_image_url ? [{
               id: 1,
               path: c.front_image_path || '',
@@ -823,6 +826,7 @@ export default function ProjectWorkbenchPage() {
             prompt: s.prompt,
             image_path: s.image_path,
             image_url: s.image_url,
+            image_status: s.image_status,  // 添加 image_status 字段
             images: s.image_path || s.image_url ? [{
               id: 1,
               path: s.image_path || '',

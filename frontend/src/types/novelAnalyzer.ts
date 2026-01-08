@@ -1857,6 +1857,7 @@ export interface ProjectCharacterItem {
   current_image_id?: string;
   image_url?: string;
   image_path?: string;
+  image_status?: 'pending' | 'generating' | 'completed' | 'failed';
   created_at?: string;
 }
 
@@ -1887,6 +1888,7 @@ export interface ProjectPropItem {
   current_image_id?: string;
   image_url?: string;
   image_path?: string;
+  image_status?: 'pending' | 'generating' | 'completed' | 'failed';
   created_at?: string;
 }
 
@@ -1916,6 +1918,7 @@ export interface ProjectSceneItem {
   current_image_id?: string;
   image_url?: string;
   image_path?: string;
+  image_status?: 'pending' | 'generating' | 'completed' | 'failed';
   shot_count?: number;
   created_at?: string;
   // 多角度镜头
