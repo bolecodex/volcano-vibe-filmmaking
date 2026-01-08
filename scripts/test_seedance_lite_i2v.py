@@ -1,121 +1,122 @@
 # -*- coding: utf-8 -*-
 """
-Seedance 1.0 Lite 图生视频 API 测试脚本
-
-使用 ByteDance Seedance 1.0 Lite 模型，根据起始图像和文本提示生成视频。
+测试 Seedance 1.0 Lite Image-to-Video
 """
 
 import os
-# 禁用 LangSmith 追踪（必须在导入 langchain 之前设置）
-os.environ["LANGCHAIN_TRACING_V2"] = "false"
-os.environ["LANGSMITH_TRACING"] = "false"
-import json
-from pathlib import Path
+import time
+import requests
 from dotenv import load_dotenv
 
-# 加载项目根目录的 .env 文件
-project_root = Path(__file__).parent.parent.parent
-load_dotenv(project_root / ".env")
+load_dotenv()
 
-from tools import seedance_lite_image_to_video, seedance_query_task, seedance_wait_for_task
+# 配置
+API_KEY = os.environ.get("TEST_API_KEY", "")
+FAL_QUEUE_URL = "https://queue.fal.run"
+ENDPOINT = "fal-ai/bytedance/seedance/v1/lite/image-to-video"
+STATUS_BASE = "fal-ai/bytedance/requests"
 
 
-def test_lite_image_to_video(auto_wait: bool = False):
-    """
-    测试 Seedance 1.0 Lite 图生视频
+def submit_task():
+    """提交视频生成任务"""
+    headers = {
+        "Authorization": f"Key {API_KEY}",
+        "Content-Type": "application/json",
+    }
     
-    Args:
-        auto_wait: 如果为 True，自动等待视频生成完成（用于 agent 自动化运行）
-    """
+    payload = {
+        "prompt": "A little dog is running in the sunshine. The camera follows the dog as it plays in a garden.",
+        "image_url": "https://fal.media/files/koala/f_xmiodPjhiKjdBkFmTu1.png",
+        "aspect_ratio": "auto",
+        "resolution": "720p",
+        "duration": "5",
+        "enable_safety_checker": True,
+    }
     
-    print("=" * 60)
-    print("🎬 测试 Seedance 1.0 Lite 图生视频 API")
-    print("=" * 60)
+    print("📤 提交任务...")
+    print(f"   Prompt: {payload['prompt'][:60]}...")
+    print(f"   Image: {payload['image_url']}")
     
-    # 检查 API 密钥
-    fal_key = os.environ.get("TEST_API_KEY") or os.environ.get("FAL_KEY") or os.environ.get("TEST_FAL_KEY")
-    if not fal_key:
-        print("❌ 错误: 未设置 API 密钥环境变量")
-        print("   请在 .env 文件中设置: TEST_API_KEY=your_api_key")
-        return {"success": False, "error": "未设置 API 密钥"}
+    response = requests.post(
+        f"{FAL_QUEUE_URL}/{ENDPOINT}",
+        headers=headers,
+        json=payload,
+        timeout=60,
+    )
+    response.raise_for_status()
+    data = response.json()
     
-    print(f"✅ FAL_KEY 已设置 (前8位: {fal_key[:8]}...)")
+    request_id = data.get("request_id")
+    print(f"✅ 提交成功! Request ID: {request_id}")
+    return request_id
+
+
+def query_status(request_id):
+    """查询任务状态"""
+    headers = {"Authorization": f"Key {API_KEY}"}
     
-    # 测试参数 (使用 fal.ai 官方示例)
-    image_url = "https://fal.media/files/koala/f_xmiodPjhiKjdBkFmTu1.png"
-    prompt = "A little dog is running in the sunshine. The camera follows the dog as it plays in a garden."
+    status_url = f"{FAL_QUEUE_URL}/{STATUS_BASE}/{request_id}/status"
+    result_url = f"{FAL_QUEUE_URL}/{STATUS_BASE}/{request_id}"
     
-    print(f"\n📷 输入图片: {image_url}")
-    print(f"📝 提示词: {prompt}")
+    response = requests.get(status_url, headers=headers, timeout=30)
+    response.raise_for_status()
+    data = response.json()
     
-    # 1. 提交请求
-    print("\n⏳ 正在提交请求...")
-    result = seedance_lite_image_to_video.invoke({
-        "image_url": image_url,
-        "prompt": prompt,
-        "preserve_aspect_ratio": True,
-    })
+    status = data.get("status")
+    print(f"📊 状态: {status}")
     
-    result_data = json.loads(result)
-    print(f"\n📤 请求结果:")
-    print(json.dumps(result_data, ensure_ascii=False, indent=2))
+    if status == "COMPLETED":
+        result_response = requests.get(result_url, headers=headers, timeout=60)
+        result_response.raise_for_status()
+        result_data = result_response.json()
+        
+        video = result_data.get("video", {})
+        video_url = video.get("url", "") if isinstance(video, dict) else str(video)
+        seed = result_data.get("seed")
+        
+        if video_url:
+            print(f"🎥 视频 URL: {video_url}")
+        if seed:
+            print(f"🎲 Seed: {seed}")
+        return "COMPLETED", video_url
     
-    if not result_data.get("success"):
-        print(f"\n❌ 请求失败: {result_data.get('error')}")
-        return {"success": False, "error": result_data.get("error")}
+    elif status == "FAILED":
+        print(f"❌ 失败: {data.get('logs', [])}")
+        return "FAILED", None
     
-    request_id = result_data.get("request_id")
-    print(f"\n✅ 请求成功! Request ID: {request_id}")
-    
-    # 2. 查询状态
-    print("\n⏳ 查询任务状态...")
-    status_result = seedance_query_task.invoke({"request_id": request_id})
-    status_data = json.loads(status_result)
-    print(json.dumps(status_data, ensure_ascii=False, indent=2))
-    
-    # 3. 决定是否等待完成
-    if auto_wait:
-        # 自动模式：直接等待
-        should_wait = True
-        print("\n🤖 自动模式: 等待视频生成完成...")
     else:
-        # 交互模式：询问用户
-        wait_input = input("\n🤔 是否等待视频生成完成? (y/n, 默认 n): ").strip().lower()
-        should_wait = (wait_input == 'y')
+        queue_pos = data.get("queue_position", "N/A")
+        print(f"⏳ 处理中... 队列位置: {queue_pos}")
+        return status, None
+
+
+def main():
+    print("\n🚀 Seedance 1.0 Lite I2V 测试\n")
     
-    if should_wait:
-        print("\n⏳ 等待视频生成完成 (最长等待 10 分钟)...")
-        print("   提示: 视频生成通常需要 2-5 分钟\n")
+    if not API_KEY:
+        print("❌ 未设置 TEST_API_KEY")
+        return
+    
+    print(f"✅ API Key: {API_KEY[:8]}...\n")
+    
+    # 提交
+    request_id = submit_task()
+    
+    # 轮询状态
+    print("\n⏳ 等待生成完成...\n")
+    for i in range(60):
+        time.sleep(5)
+        status, url = query_status(request_id)
         
-        final_result = seedance_wait_for_task.invoke({
-            "request_id": request_id, 
-            "timeout": 600, 
-            "poll_interval": 10
-        })
-        final_data = json.loads(final_result)
-        
-        print("\n📥 最终结果:")
-        print(json.dumps(final_data, ensure_ascii=False, indent=2))
-        
-        if final_data.get("success"):
-            video_url = final_data.get("video_url")
-            print(f"\n🎉 视频生成成功!")
-            print(f"🔗 视频链接: {video_url}")
-            return {"success": True, "video_url": video_url, "data": final_data}
-        else:
-            print(f"\n❌ 视频生成失败: {final_data.get('error')}")
-            return {"success": False, "error": final_data.get("error")}
+        if status == "COMPLETED":
+            print("\n✨ 完成!")
+            break
+        elif status == "FAILED":
+            print("\n💥 失败!")
+            break
     else:
-        print(f"\n💡 稍后可使用以下命令查询结果:")
-        print(f'   seedance_query_task("{request_id}")')
-        print(f'   seedance_wait_for_task("{request_id}")')
-        return {"success": True, "request_id": request_id, "status": "submitted"}
+        print("\n⏰ 超时")
 
 
 if __name__ == "__main__":
-    import sys
-    
-    # 解析命令行参数
-    auto_mode = "--auto" in sys.argv or "-a" in sys.argv
-    
-    test_lite_image_to_video(auto_wait=auto_mode)
+    main()

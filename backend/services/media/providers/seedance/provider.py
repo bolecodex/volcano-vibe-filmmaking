@@ -71,9 +71,17 @@ class SeedanceProvider(BaseProvider):
         if not api_key:
             return self._error_result(f"未设置 {self.API_KEY_ENV} 环境变量")
         
-        # 确定端点
+        # 确定端点和模式
         model_id = request.model
-        mode_key = "i2v" if request.input_image else "t2v"
+        
+        # 检查是否为 Reference-to-Video 模式
+        reference_image_urls = request.extra_params.get("reference_image_urls", [])
+        if reference_image_urls:
+            mode_key = "r2v"
+        elif request.input_image:
+            mode_key = "i2v"
+        else:
+            mode_key = "t2v"
         
         endpoints = SEEDANCE_CONFIG["endpoints"].get(
             model_id, 
@@ -84,22 +92,59 @@ class SeedanceProvider(BaseProvider):
         if not endpoint:
             return self._error_result(f"不支持的模式: {mode_key}")
         
+        # 获取模型配置
+        model_config = self.get_model_config(model_id)
+        
+        # 根据模型配置设置默认值
+        default_aspect_ratio = model_config.get("default_aspect_ratio", "16:9") if model_config else "16:9"
+        default_resolution = model_config.get("default_resolution", "720p") if model_config else "720p"
+        default_duration = model_config.get("default_duration", "5") if model_config else "5"
+        supports_audio = model_config.get("supports_audio", False) if model_config else False
+        
         # 构建请求
         payload = {
             "prompt": request.prompt,
-            "aspect_ratio": request.aspect_ratio,
-            "resolution": request.resolution,
-            "duration": request.duration,
-            "generate_audio": request.generate_audio,
+            "aspect_ratio": request.aspect_ratio or default_aspect_ratio,
+            "resolution": request.resolution or default_resolution,
+            "duration": request.duration or default_duration,
         }
+        
+        # 只有支持音频的模型才添加 generate_audio 参数
+        if supports_audio:
+            payload["generate_audio"] = request.generate_audio if request.generate_audio is not None else True
         
         # 额外参数
         if request.extra_params.get("enable_safety_checker") is not None:
             payload["enable_safety_checker"] = request.extra_params["enable_safety_checker"]
+        else:
+            payload["enable_safety_checker"] = True
         
-        # 图生视频
-        if request.input_image:
+        # camera_fixed 参数
+        if request.extra_params.get("camera_fixed") is not None:
+            payload["camera_fixed"] = request.extra_params["camera_fixed"]
+        
+        # seed 参数
+        if request.extra_params.get("seed") is not None:
+            payload["seed"] = request.extra_params["seed"]
+        
+        # Reference-to-Video 模式 (使用多张参考图片)
+        if reference_image_urls:
+            # 验证参考图片数量
+            if model_config:
+                min_images = model_config.get("min_reference_images", 1)
+                max_images = model_config.get("max_reference_images", 4)
+                if len(reference_image_urls) < min_images or len(reference_image_urls) > max_images:
+                    return self._error_result(
+                        f"参考图片数量必须在 {min_images} 到 {max_images} 张之间，当前: {len(reference_image_urls)}"
+                    )
+            payload["reference_image_urls"] = reference_image_urls
+        # 图生视频 (Image-to-Video)
+        elif request.input_image:
             payload["image_url"] = request.input_image
+            
+            # 支持 end_image_url（视频结束帧）
+            if request.extra_params.get("end_image_url"):
+                payload["end_image_url"] = request.extra_params["end_image_url"]
         
         try:
             response = requests.post(
