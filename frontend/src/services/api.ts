@@ -1952,6 +1952,14 @@ class ApiService {
   }
 
   /**
+   * 发布角色到公共库
+   */
+  async publishCharacterToPublic(projectId: string, characterId: number, tags: string): Promise<{ success: boolean; message: string; new_id?: number }> {
+    const { data } = await this.client.post(`/projects/${projectId}/characters/${characterId}/publish`, { tags });
+    return data;
+  }
+
+  /**
    * 获取角色库统计信息
    */
   async getCharacterLibraryStats(): Promise<CharacterLibraryStatsResponse> {

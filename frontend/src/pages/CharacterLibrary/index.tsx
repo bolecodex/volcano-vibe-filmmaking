@@ -77,9 +77,9 @@ const containerVariants = {
 
 const itemVariants = {
   hidden: { opacity: 0, y: 20, scale: 0.95 },
-  visible: { 
-    opacity: 1, 
-    y: 0, 
+  visible: {
+    opacity: 1,
+    y: 0,
     scale: 1,
     transition: { duration: 0.3, ease: [0.4, 0, 0.2, 1] }
   }
@@ -87,7 +87,7 @@ const itemVariants = {
 
 export default function CharacterLibraryPage() {
   const navigate = useNavigate();
-  
+
   // 状态
   const [characters, setCharacters] = useState<CharacterLibraryItem[]>([]);
   const [projects, setProjects] = useState<CharacterLibraryProjectInfo[]>([]);
@@ -96,23 +96,23 @@ export default function CharacterLibraryPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 24;
-  
+
   // 筛选状态
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProject, setSelectedProject] = useState<number | null>(null);
   const [selectedGender, setSelectedGender] = useState<string | null>(null);
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [hasImage, setHasImage] = useState<boolean | null>(null);
-  
+
   // 下拉菜单状态
   const [showProjectFilter, setShowProjectFilter] = useState(false);
   const [showGenderFilter, setShowGenderFilter] = useState(false);
   const [showTypeFilter, setShowTypeFilter] = useState(false);
   const [showImageFilter, setShowImageFilter] = useState(false);
-  
+
   // 角色详情弹窗
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterLibraryItem | null>(null);
-  
+
   // 角色创建助手状态
   const [showChatPanel, setShowChatPanel] = useState(false);
   const [isChatMaximized, setIsChatMaximized] = useState(false);
@@ -175,8 +175,8 @@ export default function CharacterLibraryPage() {
   };
 
   // 是否有筛选条件
-  const hasFilters = searchQuery || selectedProject !== null || selectedGender !== null || 
-                     selectedType !== null || hasImage !== null;
+  const hasFilters = searchQuery || selectedProject !== null || selectedGender !== null ||
+    selectedType !== null || hasImage !== null;
 
   return (
     <div className="h-full flex flex-col bg-[#0a0a0c] overflow-hidden relative">
@@ -188,14 +188,17 @@ export default function CharacterLibraryPage() {
         <div className="absolute inset-0 bg-grid opacity-20" />
       </div>
 
-      {/* 顶部导航栏 */}
-      <div className="h-14 flex items-center justify-between px-6 relative z-20 border-b border-white/5">
+      {/* 顶部导航栏 - 适配 macOS 窗口控制区域 */}
+      <div className="pt-10 pb-3 px-6 flex items-center justify-between relative z-20 border-b border-white/5 window-drag-region bg-[#0a0a0c]/80 backdrop-blur-md">
         <div className="flex items-center gap-4">
+
           <motion.button
+
+
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => navigate('/')}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
+            className="p-2 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer window-no-drag"
           >
             <ChevronLeft size={20} />
           </motion.button>
@@ -211,22 +214,22 @@ export default function CharacterLibraryPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 window-no-drag">
           {/* 角色创建助手按钮 */}
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setShowChatPanel(!showChatPanel)}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors cursor-pointer
-              ${showChatPanel 
-                ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30' 
+              ${showChatPanel
+                ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'
                 : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 border border-white/10'}`}
             title="角色创建助手"
           >
             <Sparkles size={16} />
             <span className="text-sm font-medium">创建助手</span>
           </motion.button>
-          
+
           <motion.button
             whileHover={{ rotate: 180 }}
             transition={{ duration: 0.3 }}
@@ -284,13 +287,13 @@ export default function CharacterLibraryPage() {
             <button
               onClick={() => { setShowProjectFilter(!showProjectFilter); setShowGenderFilter(false); setShowTypeFilter(false); setShowImageFilter(false); }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors cursor-pointer
-                ${selectedProject !== null 
-                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300' 
+                ${selectedProject !== null
+                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
                   : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`}
             >
               <Filter size={14} />
               <span className="text-sm">
-                {selectedProject !== null 
+                {selectedProject !== null
                   ? projects.find(p => p.id === selectedProject)?.name || '项目'
                   : '项目'}
               </span>
@@ -332,8 +335,8 @@ export default function CharacterLibraryPage() {
             <button
               onClick={() => { setShowGenderFilter(!showGenderFilter); setShowProjectFilter(false); setShowTypeFilter(false); setShowImageFilter(false); }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors cursor-pointer
-                ${selectedGender !== null 
-                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300' 
+                ${selectedGender !== null
+                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
                   : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`}
             >
               <span className="text-sm">{selectedGender || '性别'}</span>
@@ -373,8 +376,8 @@ export default function CharacterLibraryPage() {
             <button
               onClick={() => { setShowTypeFilter(!showTypeFilter); setShowProjectFilter(false); setShowGenderFilter(false); setShowImageFilter(false); }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors cursor-pointer
-                ${selectedType !== null 
-                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300' 
+                ${selectedType !== null
+                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
                   : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`}
             >
               <span className="text-sm">{selectedType ? (typeConfig[selectedType]?.label || selectedType) : '类型'}</span>
@@ -414,8 +417,8 @@ export default function CharacterLibraryPage() {
             <button
               onClick={() => { setShowImageFilter(!showImageFilter); setShowProjectFilter(false); setShowGenderFilter(false); setShowTypeFilter(false); }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors cursor-pointer
-                ${hasImage !== null 
-                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300' 
+                ${hasImage !== null
+                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
                   : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`}
             >
               <ImageIcon size={14} />
@@ -490,7 +493,7 @@ export default function CharacterLibraryPage() {
             <span className="text-sm text-gray-500">加载中...</span>
           </div>
         ) : characters.length === 0 ? (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className="flex flex-col items-center justify-center py-24"
@@ -508,16 +511,16 @@ export default function CharacterLibraryPage() {
           </motion.div>
         ) : (
           <>
-            <motion.div 
+            <motion.div
               className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-4"
               variants={containerVariants}
               initial="hidden"
               animate="visible"
             >
               {characters.map((char) => (
-                <CharacterCard 
-                  key={char.id} 
-                  character={char} 
+                <CharacterCard
+                  key={char.id}
+                  character={char}
                   onClick={() => setSelectedCharacter(char)}
                 />
               ))}
@@ -534,7 +537,7 @@ export default function CharacterLibraryPage() {
                 >
                   <ChevronLeft size={18} />
                 </button>
-                
+
                 <div className="flex items-center gap-1">
                   {Array.from({ length: Math.min(7, totalPages) }, (_, i) => {
                     let pageNum: number;
@@ -547,14 +550,14 @@ export default function CharacterLibraryPage() {
                     } else {
                       pageNum = page - 3 + i;
                     }
-                    
+
                     return (
                       <button
                         key={pageNum}
                         onClick={() => setPage(pageNum)}
                         className={`min-w-[36px] h-9 px-3 rounded-lg text-sm font-medium transition-colors cursor-pointer
-                          ${page === pageNum 
-                            ? 'bg-indigo-500 text-white' 
+                          ${page === pageNum
+                            ? 'bg-indigo-500 text-white'
                             : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
                       >
                         {pageNum}
@@ -607,10 +610,10 @@ export default function CharacterLibraryPage() {
 }
 
 // 角色卡片组件
-function CharacterCard({ 
-  character, 
-  onClick 
-}: { 
+function CharacterCard({
+  character,
+  onClick
+}: {
   character: CharacterLibraryItem;
   onClick: () => void;
 }) {
@@ -631,8 +634,8 @@ function CharacterCard({
                     shadow-lg group-hover:shadow-indigo-500/10">
         {/* 图片或占位符 */}
         {imageUrl ? (
-          <img 
-            src={imageUrl} 
+          <img
+            src={imageUrl}
             alt={character.name}
             className="absolute inset-0 w-full h-full object-cover"
             onError={(e) => {
@@ -696,20 +699,20 @@ function CharacterDetailModal({
 }) {
   const imageUrl = getImageUrl(character.image_url);
   const typeInfo = typeConfig[character.character_type || ''] || typeConfig.minor;
-  
+
   // 素材相关状态
   const [activeTab, setActiveTab] = useState<'info' | 'assets'>('info');
   const [assetsData, setAssetsData] = useState<CharacterAssetView | null>(null);
   const [isLoadingAssets, setIsLoadingAssets] = useState(false);
   const [assetsError, setAssetsError] = useState<string>('');
-  
+
   // 加载素材数据
   const loadAssets = useCallback(async () => {
     if (!character.id) return;
-    
+
     setIsLoadingAssets(true);
     setAssetsError('');
-    
+
     try {
       const response = await api.getCharacterAllAssets(character.id);
       if (response.success && response.data) {
@@ -724,7 +727,7 @@ function CharacterDetailModal({
       setIsLoadingAssets(false);
     }
   }, [character.id]);
-  
+
   // 切换到素材标签时加载
   useEffect(() => {
     if (activeTab === 'assets' && !assetsData && !isLoadingAssets) {
@@ -765,8 +768,8 @@ function CharacterDetailModal({
           {/* 图片区域 */}
           <div className="w-full md:w-2/5 aspect-[3/4] md:aspect-auto relative bg-gradient-to-br from-indigo-500/10 to-purple-500/10 flex-shrink-0">
             {imageUrl ? (
-              <img 
-                src={imageUrl} 
+              <img
+                src={imageUrl}
                 alt={character.name}
                 className="w-full h-full object-cover"
               />
@@ -775,7 +778,7 @@ function CharacterDetailModal({
                 <User size={80} className="text-gray-600" />
               </div>
             )}
-            
+
             {/* 关闭按钮 */}
             <button
               onClick={onClose}
@@ -801,14 +804,14 @@ function CharacterDetailModal({
                 {character.age_group && ` · ${character.age_group}`}
               </p>
             </div>
-            
+
             {/* Tab 切换 */}
             <div className="flex items-center gap-1 px-6 pt-4 border-b border-white/5">
               <button
                 onClick={() => setActiveTab('info')}
                 className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors cursor-pointer
-                  ${activeTab === 'info' 
-                    ? 'text-indigo-400 bg-indigo-500/10 border-b-2 border-indigo-500' 
+                  ${activeTab === 'info'
+                    ? 'text-indigo-400 bg-indigo-500/10 border-b-2 border-indigo-500'
                     : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
               >
                 <User size={16} />
@@ -817,8 +820,8 @@ function CharacterDetailModal({
               <button
                 onClick={() => setActiveTab('assets')}
                 className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors cursor-pointer
-                  ${activeTab === 'assets' 
-                    ? 'text-indigo-400 bg-indigo-500/10 border-b-2 border-indigo-500' 
+                  ${activeTab === 'assets'
+                    ? 'text-indigo-400 bg-indigo-500/10 border-b-2 border-indigo-500'
                     : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
               >
                 <Layers size={16} />
@@ -899,7 +902,7 @@ function CharacterDetailModal({
                           </span>
                         </div>
                       </div>
-                      
+
                       {/* 直属素材 - 按类别分组 */}
                       {Object.keys(assetsData.own_assets).length > 0 && (
                         <div>
@@ -920,8 +923,8 @@ function CharacterDetailModal({
                                       <motion.div
                                         key={asset.id}
                                         className={`aspect-square rounded-lg overflow-hidden border-2 transition-all
-                                          ${asset.is_current 
-                                            ? 'border-indigo-500/60 ring-2 ring-indigo-500/20' 
+                                          ${asset.is_current
+                                            ? 'border-indigo-500/60 ring-2 ring-indigo-500/20'
                                             : 'border-white/10 hover:border-white/20'}`}
                                         whileHover={{ scale: 1.03 }}
                                       >
@@ -954,7 +957,7 @@ function CharacterDetailModal({
                           </div>
                         </div>
                       )}
-                      
+
                       {/* 出镜素材 */}
                       {assetsData.appearances.length > 0 && (
                         <div>
@@ -993,7 +996,7 @@ function CharacterDetailModal({
                           </div>
                         </div>
                       )}
-                      
+
                       {/* 无素材提示 */}
                       {Object.keys(assetsData.own_assets).length === 0 && assetsData.appearances.length === 0 && (
                         <div className="flex flex-col items-center justify-center py-12">
@@ -1032,7 +1035,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
     const elements: JSX.Element[] = [];
     let currentList: string[] = [];
     let listType: 'bullet' | 'number' | null = null;
-    
+
     const flushList = () => {
       if (currentList.length > 0 && listType) {
         elements.push(
@@ -1051,13 +1054,13 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         listType = null;
       }
     };
-    
+
     // 解析行内格式（粗体等）
     const parseInlineFormatting = (text: string): (string | JSX.Element)[] => {
       const result: (string | JSX.Element)[] = [];
       let remaining = text;
       let keyIndex = 0;
-      
+
       // 处理粗体 **text**
       while (remaining.length > 0) {
         const boldMatch = remaining.match(/\*\*(.+?)\*\*/);
@@ -1078,20 +1081,20 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
           break;
         }
       }
-      
+
       return result;
     };
-    
+
     lines.forEach((line, idx) => {
       const trimmedLine = line.trim();
-      
+
       // 空行
       if (trimmedLine === '') {
         flushList();
         elements.push(<div key={`empty-${idx}`} className="h-2" />);
         return;
       }
-      
+
       // ### 标题（大分类）
       if (trimmedLine.startsWith('### ')) {
         flushList();
@@ -1103,7 +1106,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         );
         return;
       }
-      
+
       // #### 标题（小分类）
       if (trimmedLine.startsWith('#### ')) {
         flushList();
@@ -1115,7 +1118,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         );
         return;
       }
-      
+
       // 数字列表项 (1. 2. 等)
       const numberMatch = trimmedLine.match(/^(\d+)\.\s+(.+)$/);
       if (numberMatch) {
@@ -1126,7 +1129,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         currentList.push(numberMatch[2]);
         return;
       }
-      
+
       // 无序列表项 (- 或 •)
       if (trimmedLine.startsWith('- ') || trimmedLine.startsWith('• ')) {
         if (listType !== 'bullet') {
@@ -1136,7 +1139,7 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         currentList.push(trimmedLine.slice(2));
         return;
       }
-      
+
       // 普通文本行
       flushList();
       elements.push(
@@ -1145,13 +1148,13 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
         </div>
       );
     });
-    
+
     // 最后刷新剩余列表
     flushList();
-    
+
     return elements;
   };
-  
+
   return (
     <div className="chat-markdown space-y-0.5">
       {renderContent()}
@@ -1217,14 +1220,14 @@ function CharacterCreatorChatPanel({
   // 初始化时创建会话
   useEffect(() => {
     createSession();
-    
+
     // 清理函数
     return () => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
       if (sessionId) {
-        api.deleteCharacterCreatorSession(sessionId).catch(() => {});
+        api.deleteCharacterCreatorSession(sessionId).catch(() => { });
       }
     };
   }, []);
@@ -1263,7 +1266,7 @@ function CharacterCreatorChatPanel({
                 timestamp: new Date(),
               };
               setMessages(msgs => [...msgs, assistantMessage]);
-              
+
               // 检查是否创建了角色，刷新列表
               if (prev.includes('角色创建成功') || prev.includes('✅')) {
                 onCharacterCreated();
@@ -1294,7 +1297,7 @@ function CharacterCreatorChatPanel({
       abortControllerRef.current.abort();
     }
     if (sessionId) {
-      await api.deleteCharacterCreatorSession(sessionId).catch(() => {});
+      await api.deleteCharacterCreatorSession(sessionId).catch(() => { });
     }
     setMessages([]);
     setCurrentResponse('');
@@ -1311,8 +1314,8 @@ function CharacterCreatorChatPanel({
   };
 
   // 面板尺寸
-  const panelSize = isMaximized 
-    ? 'fixed inset-4 z-50' 
+  const panelSize = isMaximized
+    ? 'fixed inset-4 z-50'
     : 'fixed bottom-4 right-4 w-[420px] h-[600px] z-50';
 
   return (
@@ -1385,11 +1388,10 @@ function CharacterCreatorChatPanel({
                 animate={{ opacity: 1, y: 0 }}
                 className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
-                <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${
-                  msg.role === 'user'
-                    ? 'bg-indigo-500 text-white'
-                    : 'bg-white/5 text-gray-200 border border-white/5'
-                }`}>
+                <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${msg.role === 'user'
+                  ? 'bg-indigo-500 text-white'
+                  : 'bg-white/5 text-gray-200 border border-white/5'
+                  }`}>
                   {msg.role === 'user' ? (
                     <div className="text-sm whitespace-pre-wrap break-words leading-relaxed">
                       {msg.content}
@@ -1400,7 +1402,7 @@ function CharacterCreatorChatPanel({
                 </div>
               </motion.div>
             ))}
-            
+
             {/* 流式响应显示 */}
             {currentResponse && (
               <motion.div
@@ -1413,7 +1415,7 @@ function CharacterCreatorChatPanel({
                 </div>
               </motion.div>
             )}
-            
+
             {/* 加载指示器 */}
             {isLoading && !currentResponse && (
               <div className="flex justify-start">
@@ -1425,7 +1427,7 @@ function CharacterCreatorChatPanel({
                 </div>
               </div>
             )}
-            
+
             <div ref={messagesEndRef} />
           </>
         )}

@@ -14,6 +14,8 @@ import {
   Trash2,
   XCircle,
   ChevronDown,
+  Share2,
+  Check,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -88,7 +90,7 @@ export default function CharactersTab({
   const [showModal, setShowModal] = useState(false);
   const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
   const [modalMessage, setModalMessage] = useState('');
-  
+
   // 历史弹窗状态
   const [showHistory, setShowHistory] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<{ id: number; name: string } | null>(null);
@@ -99,7 +101,7 @@ export default function CharactersTab({
   // 删除确认状态
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  
+
   // 编辑角色弹窗状态
   const [showEditCharacter, setShowEditCharacter] = useState(false);
   const [editingCharacter, setEditingCharacter] = useState<{
@@ -108,13 +110,19 @@ export default function CharactersTab({
     prompt: string;
     imageUrl: string | null;
   } | null>(null);
-  
+
   // 正在重绘中的角色 ID 集合
   const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
-  
+
+  // 发布到公共库状态
+  const [publishingCharacter, setPublishingCharacter] = useState<{ id: number; name: string } | null>(null);
+  const [publishTags, setPublishTags] = useState('');
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishSuccess, setPublishSuccess] = useState(false);
+
   // 图片放大弹窗状态
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
-  
+
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
 
@@ -129,7 +137,7 @@ export default function CharactersTab({
         generatingCharacterIds.push(char.id);
       }
     });
-    
+
     if (generatingCharacterIds.length > 0) {
       setGeneratingIds((prev) => {
         const next = new Set(prev);
@@ -152,10 +160,10 @@ export default function CharactersTab({
   // 确认删除角色
   const confirmDeleteCharacter = useCallback(async () => {
     if (!confirmDeleteId || !analysisId || deletingId) return;
-    
+
     setDeletingId(confirmDeleteId);
     setConfirmDeleteId(null);
-    
+
     try {
       const response = await api.deleteCharacter(analysisId, confirmDeleteId);
       if (response.success) {
@@ -168,53 +176,77 @@ export default function CharactersTab({
     }
   }, [confirmDeleteId, analysisId, deletingId, onRefresh]);
 
+  // 发布角色到公共库
+  const handlePublishCharacter = useCallback(async () => {
+    if (!publishingCharacter || !analysisId || isPublishing) return;
+
+    setIsPublishing(true);
+    try {
+      const response = await api.publishCharacterToPublic(analysisId, publishingCharacter.id, publishTags);
+      if (response.success) {
+        setPublishSuccess(true);
+        setTimeout(() => {
+          setPublishingCharacter(null);
+          setPublishTags('');
+          setPublishSuccess(false);
+        }, 1500);
+      } else {
+        console.error('发布失败:', response.message);
+      }
+    } catch (err) {
+      console.error('发布失败:', err);
+    } finally {
+      setIsPublishing(false);
+    }
+  }, [publishingCharacter, analysisId, isPublishing, publishTags]);
+
   // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
     // 订阅素材生成完成事件
     const unsubGenerated = subscribe(SSE_EVENTS.ASSET.GENERATED, (payload) => {
       const { entity_type, entity_id, image_url, image_path } = payload as AssetGeneratedPayload;
-      
+
       // 只处理角色类型的事件
       if (entity_type === 'character') {
         console.log('📸 CharactersTab: 收到角色图片生成完成', entity_id);
-        
+
         // 从重绘中集合移除
         setRedrawingIds((prev) => {
           const next = new Set(prev);
           next.delete(entity_id);
           return next;
         });
-        
+
         // 从生成中集合移除
         setGeneratingIds((prev) => {
           const next = new Set(prev);
           next.delete(entity_id);
           return next;
         });
-        
+
         // 更新角色图片和状态
         setCharacters((prev) =>
           prev.map((c) =>
             c.id === entity_id
               ? {
-                  ...c,
-                  front_image_path: image_path || (c as any).front_image_path,
-                  front_image_url: image_url || (c as any).front_image_url,
-                  image_status: 'completed' as const,
-                }
+                ...c,
+                front_image_path: image_path || (c as any).front_image_path,
+                front_image_url: image_url || (c as any).front_image_url,
+                image_status: 'completed' as const,
+              }
               : c
           )
         );
       }
     });
-    
+
     // 订阅素材生成失败事件
     const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
       const { entity_type, entity_id, error } = payload as AssetFailedPayload;
-      
+
       if (entity_type === 'character') {
         console.warn('❌ CharactersTab: 角色图片生成失败', entity_id, error);
-        
+
         // 从状态集合中移除
         setRedrawingIds((prev) => {
           const next = new Set(prev);
@@ -226,7 +258,7 @@ export default function CharactersTab({
           next.delete(entity_id);
           return next;
         });
-        
+
         // 更新角色状态为失败
         setCharacters((prev) =>
           prev.map((c) =>
@@ -237,7 +269,7 @@ export default function CharactersTab({
         );
       }
     });
-    
+
     return () => {
       unsubGenerated();
       unsubFailed();
@@ -333,7 +365,7 @@ export default function CharactersTab({
     }
 
     const targetIds = targetCharacters.map((c) => c.id);
-    
+
     if (targetIds.length === 0) {
       setIsBatchGenerating(false);
       return;
@@ -346,7 +378,7 @@ export default function CharactersTab({
       // 使用统一媒体生成接口，并发提交所有任务
       const generatePromises = targetCharacters.map(async (character) => {
         const characterPrompt = (character as any)?.prompt || character?.elementCtx?.prompt || '';
-        
+
         try {
           const response = await api.generateMedia({
             prompt: characterPrompt || 'Character portrait, high quality, detailed, anime style',
@@ -360,7 +392,7 @@ export default function CharactersTab({
             sync: false,  // 异步模式
             priority: 5,
           });
-          
+
           return { characterId: character.id, success: response.success, taskId: response.task_id };
         } catch (err) {
           console.error(`角色 ${character.id} 生成任务提交失败:`, err);
@@ -371,14 +403,14 @@ export default function CharactersTab({
       // 等待所有任务提交完成
       const results = await Promise.all(generatePromises);
       const successCount = results.filter(r => r.success).length;
-      
+
       if (successCount > 0) {
         console.log(`📸 批量角色图片生成任务已提交: ${successCount}/${targetIds.length} 个成功`);
         // 任务提交成功，通过 SSE 事件监听结果
         // 刷新数据以获取最新状态
         setTimeout(() => onRefresh('characters'), 500);
       }
-      
+
       // 移除提交失败的角色的生成中状态
       const failedIds = results.filter(r => !r.success).map(r => r.characterId);
       if (failedIds.length > 0) {
@@ -387,7 +419,7 @@ export default function CharactersTab({
           failedIds.forEach(id => next.delete(id));
           return next;
         });
-        
+
         if (successCount === 0) {
           setShowModal(true);
           setModalStatus('error');
@@ -561,10 +593,22 @@ export default function CharactersTab({
                 className="group cursor-pointer"
               >
                 {/* 更大的卡片，使用 2:3 比例让人物更完整显示 */}
-                <div 
+                <div
                   className="group/image relative aspect-[2/3] rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all shadow-lg cursor-pointer"
                   onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
                 >
+                  {/* 左上角发布按钮 - 悬浮显示 */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPublishingCharacter({ id: character.id, name });
+                    }}
+                    className="absolute top-2 left-2 p-1.5 rounded-lg bg-black/60 hover:bg-emerald-600/90 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-all z-10 duration-200 transform hover:scale-105"
+                    title="发布到公共库"
+                  >
+                    <Share2 size={14} className="text-white/90" />
+                  </button>
+
                   {/* 右上角删除按钮 - 常显 */}
                   {deletingId !== character.id && (
                     <button
@@ -605,11 +649,10 @@ export default function CharactersTab({
                         <motion.div
                           animate={{ rotate: 360 }}
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-                          className={`w-12 h-12 rounded-full border-2 mb-3 ${
-                            isRedrawing 
-                              ? 'border-cyan-500/30 border-t-cyan-400' 
-                              : 'border-violet-500/30 border-t-violet-400'
-                          }`}
+                          className={`w-12 h-12 rounded-full border-2 mb-3 ${isRedrawing
+                            ? 'border-cyan-500/30 border-t-cyan-400'
+                            : 'border-violet-500/30 border-t-violet-400'
+                            }`}
                         />
                         <span className="text-white/80 text-sm font-medium">
                           {isRedrawing ? '正在重绘中...' : '正在急速生成...'}
@@ -664,7 +707,7 @@ export default function CharactersTab({
                           handleGenerateImage(character.id);
                         }}
                         disabled={isGenerating}
-                        className="px-3 py-1.5 text-violet-300 hover:text-violet-200 hover:bg-violet-500/10 transition-colors disabled:opacity-50 cursor-pointer"
+                        className={`px-3 py-1.5 text-violet-300 hover:text-violet-200 hover:bg-violet-500/10 transition-colors disabled:opacity-50 cursor-pointer ${!imageUrl ? 'rounded-r-md' : ''}`}
                       >
                         重绘
                       </button>
@@ -687,6 +730,7 @@ export default function CharactersTab({
                     </div>
                   </div>
                 </div>
+
 
                 {/* 角色信息 - 简洁展示 */}
                 <div className="mt-3 px-0.5">
@@ -726,48 +770,54 @@ export default function CharactersTab({
       />
 
       {/* 历史图片弹窗 */}
-      {analysisId && selectedCharacter && (
-        <EntityImageHistoryModal
-          isOpen={showHistory}
-          onClose={() => {
-            setShowHistory(false);
-            setSelectedCharacter(null);
-          }}
-          analysisId={analysisId}
-          entityType="character"
-          entityId={selectedCharacter.id}
-          entityName={selectedCharacter.name}
-          onVersionChange={onRefresh}
-        />
-      )}
+      {
+        analysisId && selectedCharacter && (
+          <EntityImageHistoryModal
+            isOpen={showHistory}
+            onClose={() => {
+              setShowHistory(false);
+              setSelectedCharacter(null);
+            }}
+            analysisId={analysisId}
+            entityType="character"
+            entityId={selectedCharacter.id}
+            entityName={selectedCharacter.name}
+            onVersionChange={onRefresh}
+          />
+        )
+      }
 
       {/* 添加角色弹窗 */}
-      {analysisId && (
-        <AddCharacterModal
-          isOpen={showAddCharacter}
-          onClose={() => setShowAddCharacter(false)}
-          projectId={analysisId}
-          hasStyleAnchor={hasStyleAnchor}
-          projectStyleName={projectStyleName}
-          onSuccess={handleAddCharacterSuccess}
-        />
-      )}
+      {
+        analysisId && (
+          <AddCharacterModal
+            isOpen={showAddCharacter}
+            onClose={() => setShowAddCharacter(false)}
+            projectId={analysisId}
+            hasStyleAnchor={hasStyleAnchor}
+            projectStyleName={projectStyleName}
+            onSuccess={handleAddCharacterSuccess}
+          />
+        )
+      }
 
       {/* 编辑角色弹窗 */}
-      {editingCharacter && (
-        <EditCharacterModal
-          isOpen={showEditCharacter}
-          onClose={() => {
-            setShowEditCharacter(false);
-            setEditingCharacter(null);
-          }}
-          characterId={editingCharacter.id}
-          initialName={editingCharacter.name}
-          initialPrompt={editingCharacter.prompt}
-          imageUrl={editingCharacter.imageUrl}
-          onSuccess={onRefresh}
-        />
-      )}
+      {
+        editingCharacter && (
+          <EditCharacterModal
+            isOpen={showEditCharacter}
+            onClose={() => {
+              setShowEditCharacter(false);
+              setEditingCharacter(null);
+            }}
+            characterId={editingCharacter.id}
+            initialName={editingCharacter.name}
+            initialPrompt={editingCharacter.prompt}
+            imageUrl={editingCharacter.imageUrl}
+            onSuccess={onRefresh}
+          />
+        )
+      }
 
       {/* 删除确认弹窗 */}
       <ConfirmModal
@@ -780,34 +830,122 @@ export default function CharactersTab({
         onCancel={() => setConfirmDeleteId(null)}
       />
 
-      {/* 图片放大弹窗 - 点击空白区域关闭 */}
-      {typeof document !== 'undefined' && ReactDOM.createPortal(
-        <AnimatePresence>
-          {zoomImageUrl && (
+      {/* 发布到公共库弹窗 */}
+      <AnimatePresence>
+        {publishingCharacter && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+            onClick={() => {
+              if (!isPublishing) {
+                setPublishingCharacter(null);
+                setPublishTags('');
+              }
+            }}
+          >
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="fixed inset-0 z-[999999] flex items-center justify-center bg-black/90 cursor-pointer"
-              onClick={() => setZoomImageUrl(null)}
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-gray-800 border border-white/10 rounded-2xl p-6 w-96 shadow-2xl"
             >
-              <motion.img
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.9, opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                src={zoomImageUrl}
-                alt="放大图片"
-                className="max-w-[75vw] max-h-[80vh] object-contain rounded-xl shadow-2xl"
-                onClick={(e) => e.stopPropagation()}
-              />
+              {publishSuccess ? (
+                <div className="flex flex-col items-center py-4">
+                  <div className="w-14 h-14 rounded-full bg-emerald-500/20 flex items-center justify-center mb-4">
+                    <Check size={28} className="text-emerald-400" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-white">发布成功！</h3>
+                  <p className="text-sm text-white/50 mt-1">角色已添加到公共角色库</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-3 mb-5">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center">
+                      <Share2 size={20} className="text-emerald-400" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold text-white">发布到公共库</h3>
+                      <p className="text-xs text-white/50">将角色「{publishingCharacter.name}」分享给其他项目使用</p>
+                    </div>
+                  </div>
+
+                  <div className="mb-5">
+                    <label className="block text-sm text-white/70 mb-2">标签（可选，逗号分隔）</label>
+                    <input
+                      type="text"
+                      value={publishTags}
+                      onChange={(e) => setPublishTags(e.target.value)}
+                      placeholder="如：男主,热血,玄幻"
+                      className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-emerald-500/50 transition-colors"
+                    />
+                  </div>
+
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => {
+                        setPublishingCharacter(null);
+                        setPublishTags('');
+                      }}
+                      disabled={isPublishing}
+                      className="flex-1 px-4 py-2.5 bg-white/5 hover:bg-white/10 text-white/70 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                    >
+                      取消
+                    </button>
+                    <button
+                      onClick={handlePublishCharacter}
+                      disabled={isPublishing}
+                      className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                      {isPublishing ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          发布中...
+                        </>
+                      ) : (
+                        '确认发布'
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
             </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
-    </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 图片放大弹窗 - 点击空白区域关闭 */}
+      {
+        typeof document !== 'undefined' && ReactDOM.createPortal(
+          <AnimatePresence>
+            {zoomImageUrl && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="fixed inset-0 z-[999999] flex items-center justify-center bg-black/90 cursor-pointer"
+                onClick={() => setZoomImageUrl(null)}
+              >
+                <motion.img
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.9, opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  src={zoomImageUrl}
+                  alt="放大图片"
+                  className="max-w-[75vw] max-h-[80vh] object-contain rounded-xl shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )
+      }
+    </div >
   );
 }
 
