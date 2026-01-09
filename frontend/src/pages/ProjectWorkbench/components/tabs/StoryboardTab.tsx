@@ -63,6 +63,9 @@ interface ModelInfo {
   // 分辨率参数
   supported_resolutions?: string[];
   default_resolution?: string;
+  // Sora2 专用参数
+  supported_orientations?: string[];
+  supported_qualities?: string[];
   // 比例参数
   supported_aspect_ratios?: string[];
   default_aspect_ratio?: string;
