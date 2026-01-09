@@ -29,7 +29,7 @@ MODEL_MAPPING = {
 }
 
 
-def get_api_model_id(orientation: str = "portrait", duration: str = "10", quality: str = "sd") -> str:
+def get_api_model_id(orientation: str = "landscape", duration: str = "10", quality: str = "sd") -> str:
     """根据参数组合获取实际的 API model_id
     
     Args:
@@ -38,10 +38,10 @@ def get_api_model_id(orientation: str = "portrait", duration: str = "10", qualit
         quality: sd / hd
         
     Returns:
-        API model_id，如果组合无效则返回默认值 sora2-portrait
+        API model_id，如果组合无效则返回默认值 sora2-landscape
     """
     key = (orientation, duration, quality)
-    return MODEL_MAPPING.get(key, "sora2-portrait")
+    return MODEL_MAPPING.get(key, "sora2-landscape")
 
 
 SORA2_CONFIG = {
@@ -61,12 +61,12 @@ SORA2_CONFIG = {
             "supported_modes": ["t2v", "i2v"],
             
             # 动态参数选项
-            "supported_orientations": ["portrait", "landscape"],
+            "supported_orientations": ["landscape", "portrait"],
             "supported_durations": ["10", "15", "25"],
             "supported_qualities": ["sd", "hd"],
             
             # 默认值
-            "default_orientation": "portrait",
+            "default_orientation": "landscape",
             "default_duration": "10",
             "default_quality": "sd",
             

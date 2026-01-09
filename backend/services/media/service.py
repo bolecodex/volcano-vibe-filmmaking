@@ -203,13 +203,34 @@ class MediaGenerationService:
                 "model": request.model,
             }
             
-            # 检测是否是 Sora2 模型（需要特殊参数）
+            # 检测模型类型
             is_sora2 = request.model.startswith("sora2")
+            is_veo = request.model.startswith("veo")
+            is_seedance = request.model.startswith("seedance")
+            is_video_model = is_sora2 or is_veo or is_seedance
             
-            if not is_sora2:
-                # 通用参数（非 Sora2）
+            # Veo 不需要的参数列表（duration 保留用于显示）
+            veo_skip_params = {"resolution", "generate_audio", "strength", "priority"}
+            
+            # 根据任务类型和模型类型决定添加哪些参数
+            if task_type == "image":
+                # 图片模型：添加 size 和 aspect_ratio
                 input_params["size"] = request.size
                 input_params["aspect_ratio"] = request.aspect_ratio
+            elif is_veo:
+                # Veo 需要具体的尺寸格式（1600x900），从 aspect_ratio 推导
+                # 默认使用 16:9 横屏
+                veo_size = "1600x900"  # 默认横屏
+                if request.aspect_ratio == "9:16":
+                    veo_size = "900x1600"  # 竖屏
+                input_params["size"] = veo_size
+                # Veo 需要 quality 参数
+                if request.extra_params and "quality" in request.extra_params:
+                    input_params["quality"] = request.extra_params["quality"]
+            elif is_seedance:
+                # Seedance 使用 aspect_ratio（不使用 size）
+                input_params["aspect_ratio"] = request.aspect_ratio
+            # Sora2 不需要 size 和 aspect_ratio，使用 orientation 参数
             
             if asset_id:
                 input_params["asset_id"] = asset_id
@@ -220,15 +241,24 @@ class MediaGenerationService:
             if request.input_images:
                 input_params["input_images"] = request.input_images
             
-            # 视频参数
+            # 视频参数（Veo 不需要 duration 和 resolution）
             if task_type == "video":
-                input_params["duration"] = request.duration
-                if not is_sora2:
-                    input_params["resolution"] = request.resolution
+                if is_veo:
+                    # Veo 模型使用固定的 duration（从配置获取，用于显示）
+                    veo_duration = model_config.get("duration", 8)
+                    input_params["duration"] = veo_duration
+                else:
+                    input_params["duration"] = request.duration
+                    # Seedance 和其他通用视频模型需要 resolution，Sora2 不需要
+                    if not is_sora2:
+                        input_params["resolution"] = request.resolution
             
             # 额外参数（包含 Sora2 的 orientation, quality 等）
             if request.extra_params:
                 for key, value in request.extra_params.items():
+                    # Veo 模型跳过不需要的参数
+                    if is_veo and key in veo_skip_params:
+                        continue
                     if key not in input_params:
                         input_params[key] = value
             

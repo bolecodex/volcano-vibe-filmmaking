@@ -222,12 +222,25 @@ class ImageTaskHandler(BaseTaskHandler):
                 logger.info(f"   📎 输入图片数: {len(image_urls)}")
         
         # 合并 extra_params
+        # 1. 先获取显式的 extra_params
         extra_params = input_params.get("extra_params", {})
         if isinstance(extra_params, str):
             try:
                 extra_params = json.loads(extra_params)
             except:
                 extra_params = {}
+        
+        # 2. 将 input_params 中未被明确使用的参数也放入 extra_params
+        # 这样像 orientation, quality 这种扁平化存储的参数也能传递下去
+        known_params = {
+            "prompt", "model", "input_image", "input_images", 
+            "aspect_ratio", "duration", "resolution", "generate_audio",
+            "asset_id", "extra_params", "task_subtype", "timeout", "poll_interval"
+        }
+        
+        for k, v in input_params.items():
+            if k not in known_params and k not in extra_params:
+                extra_params[k] = v
         
         # 添加额外参数
         extra_params["size"] = size
@@ -642,12 +655,25 @@ class VideoTaskHandler(BaseTaskHandler):
         mode = GenerationMode.TEXT_TO_VIDEO if task_subtype == "txt2vid" else GenerationMode.IMAGE_TO_VIDEO
         
         # 合并 extra_params
+        # 1. 先获取显式的 extra_params
         extra_params = input_params.get("extra_params", {})
         if isinstance(extra_params, str):
             try:
                 extra_params = json.loads(extra_params)
             except:
                 extra_params = {}
+        
+        # 2. 将 input_params 中未被明确使用的参数也放入 extra_params
+        # 这样像 orientation, quality 这种扁平化存储的参数也能传递下去
+        known_params = {
+            "prompt", "model", "input_image", "input_images", 
+            "aspect_ratio", "duration", "resolution", "generate_audio",
+            "asset_id", "extra_params", "task_subtype", "timeout", "poll_interval"
+        }
+        
+        for k, v in input_params.items():
+            if k not in known_params and k not in extra_params:
+                extra_params[k] = v
         
         request = MediaGenerationRequest(
             prompt=input_params.get("prompt", ""),

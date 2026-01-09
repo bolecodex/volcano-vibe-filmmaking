@@ -767,7 +767,7 @@ class ApiService {
         params: { analysis_id: analysisId }
       }
     );
-    
+
     // 处理同步模式返回
     if (request.sync !== false && data.urls?.length > 0) {
       return {
@@ -777,7 +777,7 @@ class ApiService {
         image_path: data.files?.[0],
       };
     }
-    
+
     // 异步模式返回 task_id
     return {
       success: data.success,
@@ -819,7 +819,7 @@ class ApiService {
         params: { analysis_id: analysisId }
       }
     );
-    
+
     // 处理同步模式返回
     if (request.sync !== false && data.urls?.length > 0) {
       return {
@@ -829,7 +829,7 @@ class ApiService {
         image_path: data.files?.[0],
       };
     }
-    
+
     // 异步模式返回 task_id
     return {
       success: data.success,
@@ -1073,7 +1073,7 @@ class ApiService {
         params: { analysis_id: analysisId }
       }
     );
-    
+
     // 处理同步模式返回
     if (request.sync !== false && data.urls?.length > 0) {
       return {
@@ -1084,7 +1084,7 @@ class ApiService {
         image_path: data.files?.[0],
       };
     }
-    
+
     // 异步模式返回 task_id
     return {
       success: data.success,
@@ -1201,7 +1201,7 @@ class ApiService {
         params: { analysis_id: analysisId }
       }
     );
-    
+
     // 兼容新返回格式
     return {
       success: data.success,
@@ -1334,7 +1334,7 @@ class ApiService {
         params: { analysis_id: analysisId }
       }
     );
-    
+
     // 兼容新返回格式
     return {
       success: data.success,
@@ -1464,7 +1464,7 @@ class ApiService {
         params: { analysis_id: analysisId }
       }
     );
-    
+
     // 兼容新返回格式
     return {
       success: data.success,
@@ -1594,7 +1594,7 @@ class ApiService {
         params: { analysis_id: analysisId }
       }
     );
-    
+
     // 处理同步模式返回
     if (request.sync !== false && data.urls?.length > 0) {
       return {
@@ -1604,7 +1604,7 @@ class ApiService {
         image_path: data.files?.[0],
       };
     }
-    
+
     // 异步模式返回 task_id
     return {
       success: data.success,
@@ -1643,7 +1643,7 @@ class ApiService {
         params: { analysis_id: analysisId }
       }
     );
-    
+
     // 兼容新返回格式
     return {
       success: data.success,
@@ -2487,26 +2487,46 @@ class ApiService {
     error_message?: string;
     message: string;
   }> {
-    const { data } = await this.client.post('/media/generate', {
+    const mode = request.mode || 't2i';
+    const isVideoMode = mode === 't2v' || mode === 'i2v';
+
+    // 构建请求参数，根据模式智能过滤
+    const requestBody: Record<string, any> = {
       prompt: request.prompt,
       model: request.model,
-      mode: request.mode || 't2i',
+      mode: mode,
       aspect_ratio: request.aspect_ratio || '1:1',
-      size: request.size || '2K',
-      duration: request.duration || '5',
-      resolution: request.resolution || '720p',
       input_image: request.input_image,
       input_images: request.input_images || [],
-      strength: request.strength || 0.6,
       project_id: request.project_id,
       entity_type: request.entity_type,
       entity_id: request.entity_id,
       asset_id: request.asset_id,
       sync: request.sync ?? false,  // 默认异步模式
       wait_for_result: request.wait_for_result ?? false,
-      priority: request.priority || 5,
       extra_params: request.extra_params || {},
-    }, {
+    };
+
+    // 图片模式专用参数
+    if (!isVideoMode) {
+      requestBody.size = request.size || '2K';
+      if (request.strength !== undefined) {
+        requestBody.strength = request.strength;
+      }
+    }
+
+    // 视频模式专用参数
+    if (isVideoMode) {
+      requestBody.duration = request.duration || '5';
+      requestBody.resolution = request.resolution || '720p';
+    }
+
+    // 可选参数：只在有值时传递
+    if (request.priority !== undefined) {
+      requestBody.priority = request.priority;
+    }
+
+    const { data } = await this.client.post('/media/generate', requestBody, {
       timeout: request.sync ? 180000 : 30000,  // 同步模式 3 分钟，异步模式 30 秒
     });
     return data;
@@ -2602,7 +2622,7 @@ class ApiService {
 
     eventSource.addEventListener('error', (e: any) => {
       if (isFinished) return;
-      
+
       if (e.data) {
         try {
           const data = JSON.parse(e.data);
