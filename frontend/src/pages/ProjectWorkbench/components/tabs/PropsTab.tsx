@@ -293,7 +293,7 @@ export default function PropsTab({
     // 注意：不在 finally 中清除状态，而是在 SSE 事件回调中处理
   }, [analysisId, generatingIds, props]);
 
-  // 批量生成道具图片
+  // 批量生成道具图片（使用统一媒体生成接口）
   const handleBatchGenerate = useCallback(async (regenerateAll: boolean) => {
     if (!analysisId || isBatchGenerating) return;
 
@@ -301,39 +301,79 @@ export default function PropsTab({
     setIsBatchGenerating(true);
 
     // 根据模式选择要生成的道具
-    let targetIds: number[];
+    let targetProps: typeof props;
     if (regenerateAll) {
       // 重新生成全部：所有道具
-      targetIds = props.map((p) => p.id);
+      targetProps = props;
     } else {
       // 仅生成待处理：没有图片的道具
-      targetIds = props
-        .filter((p) => !p.image_path && !p.image_url)
-        .map((p) => p.id);
+      targetProps = props.filter((p) => !p.image_path && !p.image_url);
+    }
+
+    const targetIds = targetProps.map((p) => p.id);
+
+    if (targetIds.length === 0) {
+      setIsBatchGenerating(false);
+      return;
     }
 
     // 设置所有目标道具为生成中状态
     setGeneratingIds(new Set(targetIds));
 
     try {
-      const response = await api.batchGeneratePropImages(analysisId, {
-        pending_only: !regenerateAll,
-        size: '2K',
-        aspect_ratio: '1:1',
-        concurrency: 3,
+      // 使用统一媒体生成接口，并发提交所有任务
+      const generatePromises = targetProps.map(async (prop) => {
+        const propPrompt = prop?.prompt || prop?.description || '';
+        
+        try {
+          const response = await api.generateMedia({
+            prompt: propPrompt || 'Prop item, high quality, detailed, clean background',
+            model: 'seedream-4.5',
+            mode: 't2i',
+            aspect_ratio: '1:1',
+            size: '2K',
+            project_id: analysisId,
+            entity_type: 'prop',
+            entity_id: prop.id,
+            sync: false,  // 异步模式
+            priority: 5,
+          });
+          
+          return { propId: prop.id, success: response.success, taskId: response.task_id };
+        } catch (err) {
+          console.error(`道具 ${prop.id} 生成任务提交失败:`, err);
+          return { propId: prop.id, success: false };
+        }
       });
 
-      if (response.success) {
-        // 直接刷新数据，不显示弹窗
+      // 等待所有任务提交完成
+      const results = await Promise.all(generatePromises);
+      const successCount = results.filter(r => r.success).length;
+      
+      if (successCount > 0) {
+        console.log(`📦 批量道具图片生成任务已提交: ${successCount}/${targetIds.length} 个成功`);
+        // 任务提交成功，通过 SSE 事件监听结果
+        // 刷新数据以获取最新状态
         setTimeout(() => {
           loadProps();
           onRefresh('props');
         }, 500);
-      } else {
-        setShowModal(true);
-        setModalStatus('error');
-        setModalMessage('提交失败，请重试');
-        setGeneratingIds(new Set());
+      }
+      
+      // 移除提交失败的道具的生成中状态
+      const failedIds = results.filter(r => !r.success).map(r => r.propId);
+      if (failedIds.length > 0) {
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          failedIds.forEach(id => next.delete(id));
+          return next;
+        });
+        
+        if (successCount === 0) {
+          setShowModal(true);
+          setModalStatus('error');
+          setModalMessage('提交失败，请重试');
+        }
       }
     } catch (err) {
       console.error('批量生成失败:', err);
