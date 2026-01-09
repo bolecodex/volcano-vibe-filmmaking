@@ -663,9 +663,11 @@ export interface VersionOperationResponse {
  * 批量生成分镜头图片请求
  */
 
+export type SceneBatchType = 'main_pending' | 'main_all' | 'angle_pending' | 'angle_all';
+
 export interface BatchSceneImageGenerateRequest {
   scene_ids?: number[];
-  pending_only?: boolean;
+  batch_type?: SceneBatchType;
   model?: string;
   size?: string;
   aspect_ratio?: string;

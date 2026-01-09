@@ -1453,7 +1453,7 @@ class ApiService {
       `/assets/images/scenes/batch`,
       {
         scene_ids: request.scene_ids || [],
-        pending_only: request.pending_only ?? true,
+        batch_type: request.batch_type || 'main_pending',
         model: request.model || 'seedream-4.5',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '16:9',

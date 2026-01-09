@@ -25,7 +25,6 @@ import {
   type SceneAngleFailedPayload,
 } from '@/constants/sseEvents';
 import type { SceneWithImages } from '@/types/novelAnalyzer';
-import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 import SceneAngleThumbnails, { type CameraAngleItem } from '@/components/SceneAngleThumbnails';
 import ImageLightbox from '@/components/ImageLightbox';
@@ -92,10 +91,6 @@ export default function ScenesTab({
   const [showBatchMenu, setShowBatchMenu] = useState(false);
   const batchMenuRef = useRef<HTMLDivElement>(null);
 
-  // 弹窗状态
-  const [showModal, setShowModal] = useState(false);
-  const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
-  const [modalMessage, setModalMessage] = useState('');
 
   // 图片放大弹窗状态
   const [showLightbox, setShowLightbox] = useState(false);
@@ -402,27 +397,37 @@ export default function ScenesTab({
     return name.toLowerCase().includes(searchQuery.toLowerCase());
   });
 
-  // 获取待生成图片数量（主图 + 角度图的总数）
-  const pendingCount = useMemo(() => {
-    let count = 0;
+  // 获取批量操作统计数据
+  const batchStats = useMemo(() => {
+    let pendingMainCount = 0;   // 没有主图的场景数
+    let pendingAngleCount = 0;  // 有主图但没有角度图的任务数
+    let totalAngleCount = 0;    // 有主图的场景的角度图总数
+    let scenesWithMainImage = 0; // 有主图的场景数
     
     scenes.forEach((s) => {
       const imagePath = (s as any).image_path;
       const imageUrl = (s as any).image_url;
       const currentImage = s.images?.find((img: any) => img.is_current);
       const hasMainImage = imagePath || imageUrl || currentImage?.path || currentImage?.url;
-      
-      // 没有主图 → 计入待处理
-      if (!hasMainImage) {
-        count++;
-      }
-      
-      // 统计未生成的角度图数量
       const cameraAngles = (s as any).camera_angles || [];
-      count += cameraAngles.filter((a: any) => !a.image_url).length;
+      
+      if (!hasMainImage) {
+        pendingMainCount++;
+      } else {
+        // 只统计有主图的场景的角度
+        scenesWithMainImage++;
+        totalAngleCount += cameraAngles.length;
+        pendingAngleCount += cameraAngles.filter((a: any) => !a.image_url).length;
+      }
     });
     
-    return count;
+    return {
+      pendingMainCount,
+      totalSceneCount: scenes.length,
+      pendingAngleCount,
+      totalAngleCount,
+      scenesWithMainImage,
+    };
   }, [scenes]);
 
   // 生成单个场景图片（异步模式，依赖 SSE 事件更新状态）
@@ -600,7 +605,9 @@ export default function ScenesTab({
   );
 
   // 批量生成
-  const handleBatchGenerate = useCallback(async (regenerateAll: boolean = false) => {
+  type SceneBatchType = 'main_pending' | 'main_all' | 'angle_pending' | 'angle_all';
+  
+  const handleBatchGenerate = useCallback(async (batchType: SceneBatchType) => {
     if (!analysisId || isBatchGenerating) return;
 
     // 关闭下拉菜单
@@ -609,7 +616,7 @@ export default function ScenesTab({
 
     try {
       const response = await api.batchGenerateSceneImages(analysisId, {
-        pending_only: !regenerateAll,
+        batch_type: batchType,
         size: '2K',
         aspect_ratio: '16:9',
       });
@@ -619,24 +626,14 @@ export default function ScenesTab({
 
       if (response.success) {
         console.log('📤 批量生成任务已提交:', response.message);
-        // 显示成功提示
-        setShowModal(true);
-        setModalStatus('success');
-        setModalMessage(response.message || '任务已提交到队列');
-        
         // 刷新场景数据以显示最新状态（SSE 也会推送更新）
         onRefresh('scenes');
       } else {
-        setShowModal(true);
-        setModalStatus('error');
-        setModalMessage(response.message || '提交失败，请重试');
+        console.error('批量生成失败:', response.message);
       }
     } catch (err) {
       console.error('批量生成失败:', err);
       setIsBatchGenerating(false);
-      setShowModal(true);
-      setModalStatus('error');
-      setModalMessage('提交失败，请重试');
     }
   }, [analysisId, isBatchGenerating, onRefresh]);
 
@@ -716,27 +713,51 @@ export default function ScenesTab({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.95 }}
                 transition={{ duration: 0.15 }}
-                className="absolute right-0 mt-2 w-48 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
+                className="absolute right-0 mt-2 w-52 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
               >
+                {/* 主图部分 */}
+                <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">主图</div>
                 <button
-                  onClick={() => handleBatchGenerate(false)}
-                  disabled={pendingCount === 0}
-                  className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                  onClick={() => handleBatchGenerate('main_pending')}
+                  disabled={batchStats.pendingMainCount === 0}
+                  className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
                 >
-                  <span>仅生成待处理</span>
-                  {pendingCount > 0 && (
-                    <span className="text-xs text-violet-400 bg-violet-500/20 px-2 py-0.5 rounded-full">
-                      {pendingCount}
-                    </span>
-                  )}
+                  <span>批量生成主图</span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingMainCount > 0 ? 'text-violet-400 bg-violet-500/20' : 'text-white/30 bg-white/5'}`}>
+                    {batchStats.pendingMainCount}
+                  </span>
                 </button>
                 <button
-                  onClick={() => handleBatchGenerate(true)}
-                  className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between border-t border-white/5"
+                  onClick={() => handleBatchGenerate('main_all')}
+                  className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between"
                 >
-                  <span>重新生成全部</span>
+                  <span>批量重绘主图</span>
                   <span className="text-xs text-fuchsia-400 bg-fuchsia-500/20 px-2 py-0.5 rounded-full">
-                    {scenes.length}
+                    {batchStats.totalSceneCount}
+                  </span>
+                </button>
+                
+                {/* 分隔线 + 角度图部分 */}
+                <div className="border-t border-white/10 my-1" />
+                <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">角度图</div>
+                <button
+                  onClick={() => handleBatchGenerate('angle_pending')}
+                  disabled={batchStats.pendingAngleCount === 0}
+                  className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                >
+                  <span>批量生成角度图</span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingAngleCount > 0 ? 'text-emerald-400 bg-emerald-500/20' : 'text-white/30 bg-white/5'}`}>
+                    {batchStats.pendingAngleCount}
+                  </span>
+                </button>
+                <button
+                  onClick={() => handleBatchGenerate('angle_all')}
+                  disabled={batchStats.totalAngleCount === 0}
+                  className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                >
+                  <span>批量重绘角度图</span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.totalAngleCount > 0 ? 'text-amber-400 bg-amber-500/20' : 'text-white/30 bg-white/5'}`}>
+                    {batchStats.totalAngleCount}
                   </span>
                 </button>
               </motion.div>
@@ -1018,15 +1039,6 @@ export default function ScenesTab({
           </motion.div>
         </motion.div>
       </div>
-
-      {/* 批量生成弹窗 */}
-      <BatchGenerateModal
-        isOpen={showModal}
-        status={modalStatus}
-        title={modalStatus === 'submitting' ? '提交任务' : modalStatus === 'success' ? '提交成功' : '提交失败'}
-        message={modalMessage}
-        onClose={() => setShowModal(false)}
-      />
 
       {/* 图片放大弹窗 */}
       {(() => {

@@ -120,6 +120,7 @@ class BatchCharacterRequest(BatchImageRequest):
 class BatchSceneRequest(BatchImageRequest):
     """批量场景生图请求"""
     scene_ids: List[int] = Field(default_factory=list, description="场景 ID 列表")
+    batch_type: str = Field("main_pending", description="批量类型: main_pending(生成缺失主图) | main_all(重绘所有主图) | angle_pending(生成缺失角度图) | angle_all(重绘所有角度图)")
 
 
 class BatchPropRequest(BatchImageRequest):
@@ -422,7 +423,7 @@ def _create_batch_via_media_service(
 
 def _create_scene_batch_with_angles(
     entity_ids: Optional[List[int]],
-    pending_only: bool,
+    batch_type: str,
     model: str,
     size: str,
     aspect_ratio: str,
@@ -430,12 +431,13 @@ def _create_scene_batch_with_angles(
     priority: int,
 ) -> Dict[str, Any]:
     """
-    批量生成场景图片（包含角度图处理）
+    批量生成场景图片
     
-    业务逻辑：
-    - 没有主图的场景：创建主图任务（view_type="wide"），主图完成后自动触发角度图生成
-    - 有主图但有未生成角度图的场景：直接创建角度图任务（使用现有主图作为参考）
-    - 重新生成全部时：所有场景都重新生成主图，主图完成后自动触发角度图生成
+    batch_type 参数说明:
+    - main_pending: 只生成没有主图的场景主图
+    - main_all: 重新生成所有场景主图
+    - angle_pending: 只生成有主图但缺失角度图的任务
+    - angle_all: 重新生成所有有主图场景的角度图
     """
     from backend.db_tools.base_tools import get_db_session, get_current_db_id, set_project_context as set_ctx
     from backend.db_tools.queue_tools import create_task
@@ -506,15 +508,14 @@ def _create_scene_batch_with_angles(
             # 检查未生成的角度
             pending_angles = [a for a in camera_angles if not a.image_url]
             
-            if pending_only:
-                # 仅生成待处理模式
+            # ========== main_pending: 只生成没有主图的场景 ==========
+            if batch_type == "main_pending":
                 if not has_main_image:
-                    # 没有主图：创建主图任务（完成后自动触发角度图生成）
                     prompt = scene.prompt or f"场景背景: {scene.name}"
                     extra_params = {
                         "priority": priority,
                         "batch_id": batch_id,
-                        "view_type": "wide",  # 关键：设置 view_type 以触发自动角度生成
+                        "view_type": "wide",
                     }
                     
                     request = MediaGenerationRequest(
@@ -534,92 +535,14 @@ def _create_scene_batch_with_angles(
                     if result.success and result.task_id:
                         task_ids.append(result.task_id)
                         main_image_count += 1
-                        
-                elif pending_angles:
-                    # 有主图但有未生成的角度图：直接创建角度图任务
-                    for angle in pending_angles:
-                        if not angle.prompt:
-                            continue
-                        
-                        # 创建 Asset 记录
-                        view_type = f"angle_{angle.angle_index}"
-                        asset_result_str = create_asset.invoke({
-                            "owner_type": "scene",
-                            "owner_id": scene.id,
-                            "asset_type": "image",
-                            "asset_category": "background",
-                            "view_type": view_type,
-                            "prompt_used": angle.prompt,
-                            "generation_mode": "img2img",
-                            "model_id": model,
-                        })
-                        
-                        # 检查返回值是否为有效 JSON
-                        if not asset_result_str or asset_result_str.startswith("❌"):
-                            logger.warning(f"创建角度图 Asset 失败: {asset_result_str}")
-                            continue
-                            
-                        try:
-                            asset_result = json.loads(asset_result_str)
-                        except json.JSONDecodeError:
-                            logger.warning(f"解析 Asset 结果失败: {asset_result_str}")
-                            continue
-                        
-                        if not asset_result.get("success"):
-                            continue
-                        
-                        asset_id = asset_result["asset_id"]
-                        
-                        # 创建 img2img 任务
-                        input_params = {
-                            "prompt": angle.prompt,
-                            "model": model,
-                            "size": size,
-                            "aspect_ratio": aspect_ratio,
-                            "view_type": view_type,
-                            "task_subtype": "img2img",
-                            "input_image": main_image_url,
-                            "strength": 0.5,
-                            "asset_id": asset_id,
-                            "camera_angle_id": angle.id,
-                        }
-                        
-                        task_result_str = create_task.invoke({
-                            "task_type": "image",
-                            "task_subtype": "img2img",
-                            "priority": priority + 1,  # 稍低优先级
-                            "project_id": project_id,
-                            "entity_type": "scene",
-                            "entity_id": scene.id,
-                            "batch_id": batch_id,
-                            "input_params": json.dumps(input_params, ensure_ascii=False),
-                        })
-                        
-                        # 检查返回值是否为有效 JSON
-                        if not task_result_str or task_result_str.startswith("❌"):
-                            logger.warning(f"创建角度图任务失败: {task_result_str}")
-                            continue
-                            
-                        try:
-                            task_result = json.loads(task_result_str)
-                        except json.JSONDecodeError:
-                            logger.warning(f"解析任务结果失败: {task_result_str}")
-                            continue
-                        
-                        if task_result.get("success"):
-                            task_ids.append(task_result["task_id"])
-                            angle_image_count += 1
-                            
-                            # 更新角度状态为 generating
-                            angle.status = 'generating'
-                            session.commit()
-            else:
-                # 重新生成全部模式：所有场景都重新生成主图
+            
+            # ========== main_all: 重新生成所有场景主图 ==========
+            elif batch_type == "main_all":
                 prompt = scene.prompt or f"场景背景: {scene.name}"
                 extra_params = {
                     "priority": priority,
                     "batch_id": batch_id,
-                    "view_type": "wide",  # 关键：设置 view_type 以触发自动角度生成
+                    "view_type": "wide",
                 }
                 
                 request = MediaGenerationRequest(
@@ -639,14 +562,52 @@ def _create_scene_batch_with_angles(
                 if result.success and result.task_id:
                     task_ids.append(result.task_id)
                     main_image_count += 1
+            
+            # ========== angle_pending: 只生成有主图但缺失角度图的任务 ==========
+            elif batch_type == "angle_pending":
+                if has_main_image and pending_angles:
+                    for angle in pending_angles:
+                        if not angle.prompt:
+                            continue
+                        
+                        count = _create_angle_task(
+                            session, create_asset, create_task,
+                            scene, angle, main_image_url, model, size, aspect_ratio,
+                            priority, project_id, batch_id
+                        )
+                        if count > 0:
+                            task_ids.append(f"angle_{angle.id}")
+                            angle_image_count += count
+            
+            # ========== angle_all: 重新生成所有有主图场景的角度图 ==========
+            elif batch_type == "angle_all":
+                if has_main_image and camera_angles:
+                    for angle in camera_angles:
+                        if not angle.prompt:
+                            continue
+                        
+                        count = _create_angle_task(
+                            session, create_asset, create_task,
+                            scene, angle, main_image_url, model, size, aspect_ratio,
+                            priority, project_id, batch_id
+                        )
+                        if count > 0:
+                            task_ids.append(f"angle_{angle.id}")
+                            angle_image_count += count
         
         if not task_ids:
+            type_names = {
+                "main_pending": "待生成主图",
+                "main_all": "主图",
+                "angle_pending": "待生成角度图",
+                "angle_all": "角度图",
+            }
             return {
                 "success": True,
                 "batch_id": "",
                 "total_count": 0,
                 "task_ids": [],
-                "message": "所有场景和角度图都已生成完成",
+                "message": f"没有需要生成的{type_names.get(batch_type, '图片')}",
             }
         
         # 构建消息
@@ -671,6 +632,101 @@ def _create_scene_batch_with_angles(
         return {"success": False, "error": str(e)}
     finally:
         session.close()
+
+
+def _create_angle_task(
+    session,
+    create_asset,
+    create_task,
+    scene,
+    angle,
+    main_image_url: str,
+    model: str,
+    size: str,
+    aspect_ratio: str,
+    priority: int,
+    project_id: str,
+    batch_id: str,
+) -> int:
+    """
+    创建单个角度图任务
+    
+    Returns:
+        成功创建的任务数量 (0 或 1)
+    """
+    import json
+    
+    view_type = f"angle_{angle.angle_index}"
+    asset_result_str = create_asset.invoke({
+        "owner_type": "scene",
+        "owner_id": scene.id,
+        "asset_type": "image",
+        "asset_category": "background",
+        "view_type": view_type,
+        "prompt_used": angle.prompt,
+        "generation_mode": "img2img",
+        "model_id": model,
+    })
+    
+    # 检查返回值是否为有效 JSON
+    if not asset_result_str or asset_result_str.startswith("❌"):
+        logger.warning(f"创建角度图 Asset 失败: {asset_result_str}")
+        return 0
+        
+    try:
+        asset_result = json.loads(asset_result_str)
+    except json.JSONDecodeError:
+        logger.warning(f"解析 Asset 结果失败: {asset_result_str}")
+        return 0
+    
+    if not asset_result.get("success"):
+        return 0
+    
+    asset_id = asset_result["asset_id"]
+    
+    # 创建 img2img 任务
+    input_params = {
+        "prompt": angle.prompt,
+        "model": model,
+        "size": size,
+        "aspect_ratio": aspect_ratio,
+        "view_type": view_type,
+        "task_subtype": "img2img",
+        "input_image": main_image_url,
+        "strength": 0.5,
+        "asset_id": asset_id,
+        "camera_angle_id": angle.id,
+    }
+    
+    task_result_str = create_task.invoke({
+        "task_type": "image",
+        "task_subtype": "img2img",
+        "priority": priority + 1,
+        "project_id": project_id,
+        "entity_type": "scene",
+        "entity_id": scene.id,
+        "batch_id": batch_id,
+        "input_params": json.dumps(input_params, ensure_ascii=False),
+    })
+    
+    # 检查返回值是否为有效 JSON
+    if not task_result_str or task_result_str.startswith("❌"):
+        logger.warning(f"创建角度图任务失败: {task_result_str}")
+        return 0
+        
+    try:
+        task_result = json.loads(task_result_str)
+    except json.JSONDecodeError:
+        logger.warning(f"解析任务结果失败: {task_result_str}")
+        return 0
+    
+    if task_result.get("success"):
+        # 更新角度状态为 generating
+        angle.status = 'generating'
+        session.commit()
+        return 1
+    
+    return 0
 
 
 # ============================================================================
@@ -1220,8 +1276,11 @@ async def batch_generate_scene_images(
     """
     批量生成场景图片
     
-    - pending_only=True 时，只处理没有 completed 状态素材的场景
-    - 主图生成完成后会自动触发多角度图片生成
+    batch_type 参数说明:
+    - main_pending: 只生成没有主图的场景主图
+    - main_all: 重新生成所有场景主图
+    - angle_pending: 只生成有主图但缺失角度图的任务
+    - angle_all: 重新生成所有有主图场景的角度图
     
     **重构说明:** 此接口已转发到统一媒体生成服务 (MediaService)
     """
@@ -1231,7 +1290,7 @@ async def batch_generate_scene_images(
     result = await asyncio.to_thread(
         _create_scene_batch_with_angles,
         entity_ids=request.scene_ids or None,
-        pending_only=request.pending_only,
+        batch_type=request.batch_type,
         model=request.model,
         size=request.size,
         aspect_ratio=request.aspect_ratio or "16:9",
