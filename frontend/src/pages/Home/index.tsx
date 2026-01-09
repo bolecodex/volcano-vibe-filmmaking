@@ -26,7 +26,8 @@ import {
   Wand2,
   BookOpen,
   Users,
-  LayoutGrid, // 新增
+  LayoutGrid,
+  Package,
 } from 'lucide-react';
 import TopBar from '@/components/TopBar';
 import StatusBar from '@/components/StatusBar';
@@ -55,6 +56,7 @@ const convertToStaticPath = (path: string | null | undefined): string | null => 
 const featureButtons = [
   { icon: Users, label: '角色库', color: 'from-indigo-500 to-purple-600', path: '/character-library' },
   { icon: LayoutGrid, label: '场景库', color: 'from-blue-500 to-cyan-600', path: '/scene-library' },
+  { icon: Package, label: '道具库', color: 'from-amber-500 to-orange-600', path: '/prop-library' },
   { icon: Droplet, label: '图片去水印', color: 'from-sky-500 to-blue-600' },
   { icon: Film, label: '视频去水印', color: 'from-violet-500 to-purple-600' },
   { icon: Download, label: '视频提取', color: 'from-orange-500 to-amber-600' },

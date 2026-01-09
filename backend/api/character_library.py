@@ -478,3 +478,32 @@ async def batch_import_characters(request: BatchImportRequest):
         )
     finally:
         session.close()
+
+
+@router.delete("/{character_id}", summary="删除角色")
+async def delete_character_from_library(character_id: int):
+    """
+    从角色库删除角色
+    
+    实际上是软删除，将 is_visible 设置为 False
+    """
+    session = get_db_session()
+    
+    try:
+        character = session.query(Character).filter(
+            Character.id == character_id
+        ).first()
+        
+        if not character:
+            return {"success": False, "message": "角色不存在"}
+        
+        # 软删除：将 is_visible 设置为 False
+        character.is_visible = False
+        session.commit()
+        
+        return {"success": True, "message": "删除成功"}
+    except Exception as e:
+        session.rollback()
+        return {"success": False, "message": f"删除失败: {str(e)}"}
+    finally:
+        session.close()

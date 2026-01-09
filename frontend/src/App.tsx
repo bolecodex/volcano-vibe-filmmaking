@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import HomePage from './pages/Home';
 import CharacterLibraryPage from './pages/CharacterLibrary';
 import SceneLibraryPage from './pages/SceneLibrary';
+import PropLibraryPage from './pages/PropLibrary';
 import ProjectWorkbenchPage from './pages/ProjectWorkbench';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { SSEMonitor } from './components/DevTools/SSEMonitor';
@@ -26,6 +27,8 @@ function App() {
           <Route path="/character-library" element={<CharacterLibraryPage />} />
           {/* 场景库 */}
           <Route path="/scene-library" element={<SceneLibraryPage />} />
+          {/* 道具库 */}
+          <Route path="/prop-library" element={<PropLibraryPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

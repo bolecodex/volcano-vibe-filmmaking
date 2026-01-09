@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Share2,
   Check,
+  Download,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -26,6 +27,7 @@ import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 import AddCharacterModal from '@/components/AddCharacterModal';
 import EditCharacterModal from '@/components/EditCharacterModal';
 import ConfirmModal from '@/components/ConfirmModal';
+import ImportPublicCharactersModal from '@/components/ImportPublicCharactersModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -97,6 +99,9 @@ export default function CharactersTab({
 
   // 添加角色弹窗状态
   const [showAddCharacter, setShowAddCharacter] = useState(false);
+
+  // 导入公共库弹窗状态
+  const [showImportPublic, setShowImportPublic] = useState(false);
 
   // 删除确认状态
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -757,6 +762,21 @@ export default function CharactersTab({
               添加角色
             </span>
           </motion.div>
+
+          {/* 从公共库导入卡片 */}
+          <motion.div
+            variants={cardVariants}
+            whileHover={{ scale: 1.02 }}
+            onClick={() => setShowImportPublic(true)}
+            className="aspect-[2/3] rounded-xl border-2 border-dashed border-white/[0.08] hover:border-emerald-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
+          >
+            <div className="w-14 h-14 rounded-xl bg-white/[0.03] group-hover:bg-emerald-500/10 flex items-center justify-center mb-3 transition-colors">
+              <Download size={28} className="text-white/20 group-hover:text-emerald-400 transition-colors" />
+            </div>
+            <span className="text-white/30 group-hover:text-emerald-300 text-sm transition-colors text-center px-2">
+              从公共库导入
+            </span>
+          </motion.div>
         </motion.div>
       </div>
 
@@ -797,6 +817,18 @@ export default function CharactersTab({
             hasStyleAnchor={hasStyleAnchor}
             projectStyleName={projectStyleName}
             onSuccess={handleAddCharacterSuccess}
+          />
+        )
+      }
+
+      {/* 导入公共角色弹窗 */}
+      {
+        analysisId && (
+          <ImportPublicCharactersModal
+            isOpen={showImportPublic}
+            onClose={() => setShowImportPublic(false)}
+            projectId={analysisId}
+            onSuccess={() => onRefresh('characters')}
           />
         )
       }
