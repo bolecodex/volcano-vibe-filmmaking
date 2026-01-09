@@ -309,7 +309,7 @@ export default function CharactersTab({
     [analysisId, generatingIds, characters]
   );
 
-  // 批量生成
+  // 批量生成（使用统一媒体生成接口）
   const handleBatchGenerate = useCallback(async (regenerateAll: boolean) => {
     if (!analysisId || isBatchGenerating) return;
 
@@ -317,41 +317,82 @@ export default function CharactersTab({
     setIsBatchGenerating(true);
 
     // 根据模式选择要生成的角色
-    let targetIds: number[];
+    let targetCharacters: typeof characters;
     if (regenerateAll) {
       // 重新生成全部：所有角色
-      targetIds = characters.map((c) => c.id);
+      targetCharacters = characters;
     } else {
       // 仅生成待处理：没有图片的角色
-      targetIds = characters
-        .filter((c) => {
-          const frontImagePath = (c as any).front_image_path;
-          const frontImageUrl = (c as any).front_image_url;
-          const currentImage = c.images?.find((img) => img.is_current);
-          const hasImage = frontImagePath || frontImageUrl || currentImage?.path || currentImage?.url;
-          return !hasImage;
-        })
-        .map((c) => c.id);
+      targetCharacters = characters.filter((c) => {
+        const frontImagePath = (c as any).front_image_path;
+        const frontImageUrl = (c as any).front_image_url;
+        const currentImage = c.images?.find((img) => img.is_current);
+        const hasImage = frontImagePath || frontImageUrl || currentImage?.path || currentImage?.url;
+        return !hasImage;
+      });
+    }
+
+    const targetIds = targetCharacters.map((c) => c.id);
+    
+    if (targetIds.length === 0) {
+      setIsBatchGenerating(false);
+      return;
     }
 
     // 设置所有目标角色为生成中状态
     setGeneratingIds(new Set(targetIds));
 
     try {
-      const response = await api.batchGenerateCharacterImages(analysisId, {
-        pending_only: !regenerateAll,
-        size: '2K',
-        concurrency: 3,
+      // 使用统一媒体生成接口，并发提交所有任务
+      const generatePromises = targetCharacters.map(async (character) => {
+        const characterPrompt = (character as any)?.prompt || character?.elementCtx?.prompt || '';
+        
+        try {
+          const response = await api.generateMedia({
+            prompt: characterPrompt || 'Character portrait, high quality, detailed, anime style',
+            model: 'seedream-4.5',
+            mode: 't2i',
+            aspect_ratio: '3:4',
+            size: '2K',
+            project_id: analysisId,
+            entity_type: 'character',
+            entity_id: character.id,
+            sync: false,  // 异步模式
+            priority: 5,
+          });
+          
+          return { characterId: character.id, success: response.success, taskId: response.task_id };
+        } catch (err) {
+          console.error(`角色 ${character.id} 生成任务提交失败:`, err);
+          return { characterId: character.id, success: false };
+        }
       });
 
-      if (response.success) {
-        // 直接刷新角色数据，不显示弹窗
+      // 等待所有任务提交完成
+      const results = await Promise.all(generatePromises);
+      const successCount = results.filter(r => r.success).length;
+      
+      if (successCount > 0) {
+        console.log(`📸 批量角色图片生成任务已提交: ${successCount}/${targetIds.length} 个成功`);
+        // 任务提交成功，通过 SSE 事件监听结果
+        // 刷新数据以获取最新状态
         setTimeout(() => onRefresh('characters'), 500);
-      } else {
-        setShowModal(true);
-        setModalStatus('error');
-        setModalMessage('提交失败，请重试');
-        setGeneratingIds(new Set());
+      }
+      
+      // 移除提交失败的角色的生成中状态
+      const failedIds = results.filter(r => !r.success).map(r => r.characterId);
+      if (failedIds.length > 0) {
+        setGeneratingIds((prev) => {
+          const next = new Set(prev);
+          failedIds.forEach(id => next.delete(id));
+          return next;
+        });
+        
+        if (successCount === 0) {
+          setShowModal(true);
+          setModalStatus('error');
+          setModalMessage('提交失败，请重试');
+        }
       }
     } catch (err) {
       console.error('批量生成失败:', err);

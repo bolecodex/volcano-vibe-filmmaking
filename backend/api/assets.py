@@ -1064,7 +1064,7 @@ async def set_current_image(
 #                              单实体图片生成（转发到统一 MediaService）
 # ============================================================================
 
-@router.post("/images/character", response_model=None, summary="单个角色生图")
+@router.post("/images/character", response_model=None, summary="单个角色生图", deprecated=True)
 async def generate_character_image(
     request: CharacterImageRequest,
     analysis_id: str = Query("", description="分析任务 ID（项目 ID）"),
@@ -1109,7 +1109,7 @@ async def generate_character_image(
     return _convert_media_result_to_response(result, request.sync)
 
 
-@router.post("/images/scene", response_model=None, summary="单个场景生图")
+@router.post("/images/scene", response_model=None, summary="单个场景生图", deprecated=True)
 async def generate_scene_image(
     request: SceneImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
@@ -1152,7 +1152,7 @@ async def generate_scene_image(
     return _convert_media_result_to_response(result, request.sync)
 
 
-@router.post("/images/prop", response_model=None, summary="单个道具生图")
+@router.post("/images/prop", response_model=None, summary="单个道具生图", deprecated=True)
 async def generate_prop_image(
     request: PropImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
@@ -1192,7 +1192,7 @@ async def generate_prop_image(
     return _convert_media_result_to_response(result, request.sync)
 
 
-@router.post("/images/shot", response_model=None, summary="单个分镜生图")
+@router.post("/images/shot", response_model=None, summary="单个分镜生图", deprecated=True)
 async def generate_shot_image(
     request: ShotImageRequest,
     analysis_id: str = Query("", description="分析任务 ID"),
@@ -1237,7 +1237,7 @@ async def generate_shot_image(
 #                              批量图片生成（转发到统一 MediaService）
 # ============================================================================
 
-@router.post("/images/characters/batch", response_model=BatchTaskResponse, summary="批量角色生图")
+@router.post("/images/characters/batch", response_model=BatchTaskResponse, summary="批量角色生图", deprecated=True)
 async def batch_generate_character_images(
     request: BatchCharacterRequest,
     analysis_id: str = Query(..., description="分析任务 ID（项目 ID）"),
@@ -1268,7 +1268,7 @@ async def batch_generate_character_images(
     return _handle_batch_generate_response(result)
 
 
-@router.post("/images/scenes/batch", response_model=BatchTaskResponse, summary="批量场景生图")
+@router.post("/images/scenes/batch", response_model=BatchTaskResponse, summary="批量场景生图", deprecated=True)
 async def batch_generate_scene_images(
     request: BatchSceneRequest,
     analysis_id: str = Query(..., description="分析任务 ID"),
@@ -1301,7 +1301,7 @@ async def batch_generate_scene_images(
     return _handle_batch_generate_response(result)
 
 
-@router.post("/images/props/batch", response_model=BatchTaskResponse, summary="批量道具生图")
+@router.post("/images/props/batch", response_model=BatchTaskResponse, summary="批量道具生图", deprecated=True)
 async def batch_generate_prop_images(
     request: BatchPropRequest,
     analysis_id: str = Query(..., description="分析任务 ID"),
@@ -1330,7 +1330,7 @@ async def batch_generate_prop_images(
     return _handle_batch_generate_response(result)
 
 
-@router.post("/images/shots/batch", response_model=BatchTaskResponse, summary="批量分镜生图")
+@router.post("/images/shots/batch", response_model=BatchTaskResponse, summary="批量分镜生图", deprecated=True)
 async def batch_generate_shot_images(
     request: BatchShotRequest,
     analysis_id: str = Query(..., description="分析任务 ID"),
