@@ -501,9 +501,9 @@ class ImageTaskHandler(BaseTaskHandler):
             create_download_task.invoke({
                 "url": url,
                 "media_type": "image",
-                "project_id": task.get("project_id", ""),
-                "entity_type": task.get("entity_type", ""),
-                "entity_id": task.get("entity_id", 0),
+                "project_id": task.get("project_id") or "",
+                "entity_type": task.get("entity_type") or "",
+                "entity_id": task.get("entity_id") or 0,
                 "asset_id": asset_id,
             })
             logger.info(f"🖼️ 已创建图片下载任务: {asset_id[:8]}")
@@ -856,9 +856,9 @@ class VideoTaskHandler(BaseTaskHandler):
             create_download_task.invoke({
                 "url": url,
                 "media_type": "video",
-                "project_id": task.get("project_id", ""),
-                "entity_type": task.get("entity_type", ""),
-                "entity_id": task.get("entity_id", 0),
+                "project_id": task.get("project_id") or "",
+                "entity_type": task.get("entity_type") or "",
+                "entity_id": task.get("entity_id") or 0,
                 "asset_id": asset_id,
             })
             logger.info(f"📥 已创建视频下载任务: {asset_id[:8]}")
