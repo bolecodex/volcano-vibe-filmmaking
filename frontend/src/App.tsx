@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import HomePage from './pages/Home';
 import CharacterLibraryPage from './pages/CharacterLibrary';
+import SceneLibraryPage from './pages/SceneLibrary';
 import ProjectWorkbenchPage from './pages/ProjectWorkbench';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { SSEMonitor } from './components/DevTools/SSEMonitor';
@@ -23,6 +24,8 @@ function App() {
           <Route path="/project/:projectId" element={<ProjectWorkbenchPage />} />
           {/* 角色库 */}
           <Route path="/character-library" element={<CharacterLibraryPage />} />
+          {/* 场景库 */}
+          <Route path="/scene-library" element={<SceneLibraryPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

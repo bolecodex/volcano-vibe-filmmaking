@@ -11,8 +11,8 @@ Veo 供应商配置
 # 模型 + 质量 -> API model_id 映射
 # (model_id, quality) -> api_model_id
 MODEL_QUALITY_MAPPING = {
-    ("veo3", "standard"): "veo3",
-    ("veo3", "pro"): "veo3-pro",
+    # ("veo3", "standard"): "veo3",          # 暂时禁用 veo3
+    # ("veo3", "pro"): "veo3-pro",           # 暂时禁用 veo3
     ("veo3.1", "standard"): "veo3.1",
     ("veo3.1", "pro"): "veo3.1-pro",
     ("veo3.1-components", "standard"): "veo3.1-components",
@@ -24,7 +24,7 @@ def get_api_model_id(model_id: str = "veo3.1", quality: str = "standard") -> str
     """根据模型和质量参数获取实际的 API model_id
     
     Args:
-        model_id: veo3 / veo3.1 / veo3.1-components
+        model_id: veo3.1 / veo3.1-components
         quality: standard / pro
         
     Returns:
@@ -43,31 +43,32 @@ VEO_CONFIG = {
     "media_type": "video",
     
     "models": [
-        {
-            "model_id": "veo3",
-            "model_name": "Veo3 首帧",
-            "is_default": False,
-            "api_type": "async",
-            "supported_modes": ["t2v", "i2v"],
-            
-            # 尺寸选项
-            "supported_sizes": ["1600x900", "900x1600"],
-            "default_size": "1600x900",
-            
-            # 分辨率选项（供前端使用）
-            "supported_resolutions": ["1600x900", "900x1600"],
-            "default_resolution": "1600x900",
-            
-            # 质量选项
-            "supported_qualities": ["standard", "pro"],
-            "default_quality": "standard",
-            
-            # 元信息
-            "quality_tier": "standard",
-            "quality_score": 8.0,
-            "avg_time": 90,
-            "cost_per_unit": 0.10,
-        },
+        # 暂时禁用 veo3
+        # {
+        #     "model_id": "veo3",
+        #     "model_name": "Veo3 首帧",
+        #     "is_default": False,
+        #     "api_type": "async",
+        #     "supported_modes": ["t2v", "i2v"],
+        #     
+        #     # 尺寸选项
+        #     "supported_sizes": ["1600x900", "900x1600"],
+        #     "default_size": "1600x900",
+        #     
+        #     # 分辨率选项（供前端使用）
+        #     "supported_resolutions": ["1600x900", "900x1600"],
+        #     "default_resolution": "1600x900",
+        #     
+        #     # 质量选项
+        #     "supported_qualities": ["standard", "pro"],
+        #     "default_quality": "standard",
+        #     
+        #     # 元信息
+        #     "quality_tier": "standard",
+        #     "quality_score": 8.0,
+        #     "avg_time": 90,
+        #     "cost_per_unit": 0.10,
+        # },
         {
             "model_id": "veo3.1",
             "model_name": "Veo3.1 首尾帧",
@@ -86,6 +87,9 @@ VEO_CONFIG = {
             # 质量选项
             "supported_qualities": ["standard", "pro"],
             "default_quality": "standard",
+            
+            # 时长（固定值，用于显示）
+            "duration": "8",
             
             # 元信息
             "quality_tier": "standard",

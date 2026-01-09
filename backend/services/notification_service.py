@@ -136,7 +136,8 @@ class NotificationService:
                 print(f"⚠️ 客户端 {client.client_id[:8]} 队列已满，消息被丢弃")
         
         client_count = len(clients_to_notify)
-        if client_count > 0:
+        # 高频事件不打印日志，避免刷屏
+        if client_count > 0 and event_type not in ("download_progress", "ping"):
             print(f"📢 广播 [{event_type}] -> {client_count} 个客户端")
     
     async def send_ping(self):

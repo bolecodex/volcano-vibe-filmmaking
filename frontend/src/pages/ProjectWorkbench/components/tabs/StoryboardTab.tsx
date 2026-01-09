@@ -1854,6 +1854,7 @@ export default function StoryboardTab({
                                         // 切换模型时重置参数为该模型默认值
                                         if (model.default_duration) setVideoDuration(model.default_duration);
                                         if (model.default_resolution) setVideoResolution(model.default_resolution);
+                                        if (model.default_quality) setVideoQuality(model.default_quality);
                                         if (model.supports_audio !== undefined) setGenerateAudio(model.default_generate_audio ?? false);
                                         setShowVideoModelDropdown(false);
                                       }}

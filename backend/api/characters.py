@@ -36,7 +36,10 @@ from backend.db_tools.character_tools import (
     count_characters as db_count_characters,
     add_character_alias as db_add_character_alias,
     set_character_voice as db_set_character_voice,
+    import_from_public_character as db_import_from_public_character,
+    publish_character_to_public as db_publish_character_to_public,
 )
+from backend.db_tools.base_tools import PublicCharacter
 
 router = APIRouter()
 
@@ -617,5 +620,162 @@ async def create_character_with_image(
             success=False,
             message=f"创建失败: {str(e)}",
         )
+    finally:
+        session.close()
+
+
+# ============ 公共资源库导入/发布 API ============
+
+class ImportFromPublicRequest(BaseModel):
+    """从公共库导入请求"""
+    public_id: int = Field(..., description="公共库资源 ID")
+
+
+class PublishToPublicRequest(BaseModel):
+    """发布到公共库请求"""
+    tags: str = Field("", description="标签（逗号分隔，如：男主,热血,玄幻）")
+
+
+class PublicLibraryOperationResponse(BaseModel):
+    """公共库操作响应"""
+    success: bool
+    message: str
+    new_id: Optional[int] = None  # 导入后的新ID或发布后的公共ID
+
+
+@router.post("/{project_id}/characters/import-from-public", response_model=PublicLibraryOperationResponse, summary="从公共库导入角色")
+async def import_character_from_public(
+    project_id: str = Path(..., description="项目 UUID"),
+    request: ImportFromPublicRequest = ...,
+):
+    """
+    从公共角色库导入角色到项目
+    
+    - **project_id**: 项目 UUID
+    - **public_id**: 公共库角色 ID
+    """
+    session = get_db_session()
+    
+    try:
+        # 验证项目
+        if not set_project_context(project_id):
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        db_id = get_current_db_id()
+        
+        # 获取公共角色信息
+        pub = session.query(PublicCharacter).filter(
+            PublicCharacter.id == request.public_id
+        ).first()
+        
+        if not pub:
+            raise HTTPException(status_code=404, detail=f"公共库中未找到ID为 {request.public_id} 的角色")
+        
+        now = now_datetime()
+        
+        # 导入到项目
+        character = Character(
+            project_id=db_id,
+            source_public_id=request.public_id,
+            name=pub.name,
+            gender=pub.gender,
+            age=pub.age,
+            personality=pub.personality,
+            appearance=pub.appearance,
+            background=pub.background,
+            abilities=pub.abilities,
+            prompt=pub.prompt,
+            voice_description=pub.voice_description,
+            is_visible=True,
+            created_at=now,
+            updated_at=now
+        )
+        session.add(character)
+        
+        # 更新使用次数
+        pub.usage_count = (pub.usage_count or 0) + 1
+        
+        session.commit()
+        
+        return PublicLibraryOperationResponse(
+            success=True,
+            message=f"已从公共库导入角色 '{pub.name}'",
+            new_id=character.id
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=f"导入失败: {str(e)}")
+    finally:
+        session.close()
+
+
+@router.post("/{project_id}/characters/{character_id}/publish", response_model=PublicLibraryOperationResponse, summary="发布角色到公共库")
+async def publish_character_to_public(
+    project_id: str = Path(..., description="项目 UUID"),
+    character_id: int = Path(..., description="角色 ID"),
+    request: PublishToPublicRequest = ...,
+):
+    """
+    将项目角色发布到公共库
+    
+    - **project_id**: 项目 UUID
+    - **character_id**: 角色 ID
+    - **tags**: 标签（逗号分隔）
+    """
+    session = get_db_session()
+    
+    try:
+        # 验证项目
+        if not set_project_context(project_id):
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        db_id = get_current_db_id()
+        
+        # 获取角色信息
+        character = session.query(Character).filter(
+            Character.id == character_id,
+            Character.project_id == db_id
+        ).first()
+        
+        if not character:
+            raise HTTPException(status_code=404, detail=f"未找到ID为 {character_id} 的角色")
+        
+        # 处理标签
+        tags_list = [t.strip() for t in request.tags.split(",") if t.strip()] if request.tags else []
+        
+        now = now_datetime()
+        
+        # 创建公共角色
+        pub_char = PublicCharacter(
+            name=character.name,
+            gender=character.gender,
+            age=character.age,
+            personality=character.personality,
+            appearance=character.appearance,
+            background=character.background,
+            abilities=character.abilities,
+            prompt=character.prompt,
+            voice_description=character.voice_description,
+            source_project_id=db_id,
+            source_character_id=character_id,
+            is_public=True,
+            created_at=now,
+            updated_at=now
+        )
+        pub_char.tags = tags_list
+        
+        session.add(pub_char)
+        session.commit()
+        
+        return PublicLibraryOperationResponse(
+            success=True,
+            message=f"角色 '{character.name}' 已发布到公共库",
+            new_id=pub_char.id
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
     finally:
         session.close()

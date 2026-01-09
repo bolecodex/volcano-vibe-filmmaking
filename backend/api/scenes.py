@@ -39,7 +39,11 @@ from backend.db_tools.scene_tools import (
     update_scene_camera_angle as db_update_camera_angle,
     delete_scene_camera_angle as db_delete_camera_angle,
     batch_create_scene_camera_angles as db_batch_create_camera_angles,
+    import_from_public_scene as db_import_from_public_scene,
+    publish_scene_to_public as db_publish_scene_to_public,
 )
+from backend.db_tools.base_tools import PublicScene
+from sqlalchemy import func
 
 router = APIRouter()
 
@@ -926,4 +930,178 @@ async def delete_camera_angle(
             success=False,
             message="解析响应失败",
         )
+
+
+# ============ 公共资源库导入/发布 API ============
+
+class ImportFromPublicRequest(BaseModel):
+    """从公共库导入请求"""
+    public_id: int = Field(..., description="公共库资源 ID")
+
+
+class PublishToPublicRequest(BaseModel):
+    """发布到公共库请求"""
+    tags: str = Field("", description="标签（逗号分隔，如：室内,现代,都市）")
+
+
+class PublicLibraryOperationResponse(BaseModel):
+    """公共库操作响应"""
+    success: bool
+    message: str
+    new_id: Optional[int] = None  # 导入后的新ID或发布后的公共ID
+
+
+@router.post("/{project_id}/scenes/import-from-public", response_model=PublicLibraryOperationResponse, summary="从公共库导入场景")
+async def import_scene_from_public(
+    project_id: str = Path(..., description="项目 UUID"),
+    request: ImportFromPublicRequest = ...,
+):
+    """
+    从公共场景库导入场景到项目
+    
+    - **project_id**: 项目 UUID
+    - **public_id**: 公共库场景 ID
+    """
+    session = get_db_session()
+    
+    try:
+        # 验证项目
+        if not set_project_context(project_id):
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        db_id = get_current_db_id()
+        
+        # 获取公共场景信息
+        pub = session.query(PublicScene).filter(
+            PublicScene.id == request.public_id
+        ).first()
+        
+        if not pub:
+            raise HTTPException(status_code=404, detail=f"公共库中未找到ID为 {request.public_id} 的场景")
+        
+        # 获取新的场景序号
+        max_num = session.query(func.max(Scene.scene_number)).filter(
+            Scene.project_id == db_id
+        ).scalar()
+        scene_number = (max_num or 0) + 1
+        
+        now = now_datetime()
+        
+        # 导入到项目
+        scene = Scene(
+            project_id=db_id,
+            source_public_id=request.public_id,
+            scene_number=scene_number,
+            name=pub.name,
+            location=pub.location,
+            time_of_day=pub.time_of_day,
+            weather=pub.weather,
+            atmosphere=pub.atmosphere,
+            description=pub.description,
+            prompt=pub.prompt,
+            is_visible=True,
+            created_at=now,
+            updated_at=now
+        )
+        session.add(scene)
+        
+        # 更新使用次数
+        pub.usage_count = (pub.usage_count or 0) + 1
+        
+        session.commit()
+        
+        return PublicLibraryOperationResponse(
+            success=True,
+            message=f"已从公共库导入场景 '{pub.name}' (序号: {scene_number})",
+            new_id=scene.id
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=f"导入失败: {str(e)}")
+    finally:
+        session.close()
+
+
+@router.post("/{project_id}/scenes/{scene_id}/publish", response_model=PublicLibraryOperationResponse, summary="发布场景到公共库")
+async def publish_scene_to_public(
+    project_id: str = Path(..., description="项目 UUID"),
+    scene_id: int = Path(..., description="场景 ID"),
+    request: PublishToPublicRequest = ...,
+):
+    """
+    将项目场景发布到公共库
+    
+    - **project_id**: 项目 UUID
+    - **scene_id**: 场景 ID
+    - **tags**: 标签（逗号分隔）
+    """
+    session = get_db_session()
+    
+    try:
+        # 验证项目
+        if not set_project_context(project_id):
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        db_id = get_current_db_id()
+        
+        # 获取场景信息
+        scene = session.query(Scene).filter(
+            Scene.id == scene_id,
+            Scene.project_id == db_id
+        ).first()
+        
+        if not scene:
+            raise HTTPException(status_code=404, detail=f"未找到ID为 {scene_id} 的场景")
+        
+        # 处理标签
+        tags_list = [t.strip() for t in request.tags.split(",") if t.strip()] if request.tags else []
+        
+        now = now_datetime()
+        
+        # 查询场景的当前图片
+        preview_image_path = None
+        asset = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'scene',
+            ProjectAsset.owner_id == scene_id,
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'wide',
+            ProjectAsset.status == 'completed'
+        ).order_by(ProjectAsset.updated_at.desc()).first()
+        
+        if asset and asset.file_path:
+            preview_image_path = asset.file_path
+        
+        # 创建公共场景
+        pub_scene = PublicScene(
+            name=scene.name,
+            location=scene.location,
+            time_of_day=scene.time_of_day,
+            weather=scene.weather,
+            atmosphere=scene.atmosphere,
+            description=scene.description,
+            prompt=scene.prompt,
+            preview_image_path=preview_image_path,  # 复制场景图片路径
+            source_project_id=db_id,
+            source_scene_id=scene_id,
+            is_public=True,
+            created_at=now,
+            updated_at=now
+        )
+        pub_scene.tags = tags_list
+        
+        session.add(pub_scene)
+        session.commit()
+        
+        return PublicLibraryOperationResponse(
+            success=True,
+            message=f"场景 '{scene.name}' 已发布到公共库",
+            new_id=pub_scene.id
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
+    finally:
+        session.close()
 
