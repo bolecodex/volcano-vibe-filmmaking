@@ -19,7 +19,7 @@ from ...models import (
     MediaGenerationRequest, MediaGenerationResult,
     GeneratedAsset, TaskStatus, ApiType, MediaType
 )
-from .config import SORA2_CONFIG
+from .config import SORA2_CONFIG, get_api_model_id
 
 
 class Sora2Provider(BaseProvider):
@@ -78,10 +78,18 @@ class Sora2Provider(BaseProvider):
         if not api_key:
             return self._error_result(f"未设置 {self.API_KEY_ENV} 环境变量")
         
+        # 从 extra_params 获取动态参数
+        orientation = request.extra_params.get("orientation", "portrait")
+        duration = request.extra_params.get("duration", request.duration or "10")
+        quality = request.extra_params.get("quality", "sd")
+        
+        # 根据参数组合获取实际的 API model_id
+        api_model_id = get_api_model_id(orientation, str(duration), quality)
+        
         # 构建 multipart/form-data 表单数据
         # 根据 OpenAPI 规范，只需要 model 和 prompt 字段
         form_data = {
-            "model": (None, request.model),
+            "model": (None, api_model_id),
             "prompt": (None, request.prompt),
         }
         
