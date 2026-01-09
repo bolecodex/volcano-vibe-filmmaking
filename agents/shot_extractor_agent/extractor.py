@@ -124,12 +124,21 @@ class ShotExtractor:
         """设置角色列表"""
         self.state.characters = characters
         
-        # 构建名字索引
+        # 构建名字索引（包含主名称和所有别名）
         self._name_to_id_map = {}
+        self._id_to_name_map = {}  # 用于将 ID 转换为主名称
         for char in characters:
+            # 存储 ID 到主名称的映射
+            self._id_to_name_map[char.id] = char.name
+            # 存储所有名字变体到 ID 的映射
             for name in char.get_all_names():
                 if name:
+                    # 存储原始名字
                     self._name_to_id_map[name] = char.id
+                    # 存储去空格版本
+                    self._name_to_id_map[name.strip()] = char.id
+                    # 存储小写版本（用于大小写不敏感匹配）
+                    self._name_to_id_map[name.lower()] = char.id
     
     def set_style(self, style_anchor: StyleAnchorInfo):
         """设置风格锚点"""
@@ -139,11 +148,19 @@ class ShotExtractor:
         """设置道具列表"""
         self.state.props = props
         
-        # 构建道具名索引
+        # 构建道具名索引（增强匹配能力）
         self._prop_name_to_id_map = {}
+        self._prop_id_to_name_map = {}  # 用于将 ID 转换为主名称
         for prop in props:
             if prop.name:
+                # 存储 ID 到主名称的映射
+                self._prop_id_to_name_map[prop.id] = prop.name
+                # 存储原始名字
                 self._prop_name_to_id_map[prop.name] = prop.id
+                # 存储去空格版本
+                self._prop_name_to_id_map[prop.name.strip()] = prop.id
+                # 存储小写版本
+                self._prop_name_to_id_map[prop.name.lower()] = prop.id
     
     def set_options(self, options: ShotExtractionOptions):
         """设置提取选项"""
@@ -275,16 +292,72 @@ class ShotExtractor:
             return response.content
     
     def _find_character_id(self, name: str) -> Optional[int]:
-        """根据名字查找角色 ID"""
+        """
+        根据名字查找角色 ID
+        
+        支持多种匹配方式：
+        1. 精确匹配
+        2. 去空格匹配
+        3. 大小写不敏感匹配
+        4. 部分匹配（如果名字包含已知角色名）
+        """
         if not name:
             return None
-        return self._name_to_id_map.get(name)
+        
+        name = name.strip()
+        
+        # 1. 精确匹配
+        if name in self._name_to_id_map:
+            return self._name_to_id_map[name]
+        
+        # 2. 大小写不敏感匹配
+        if name.lower() in self._name_to_id_map:
+            return self._name_to_id_map[name.lower()]
+        
+        # 3. 部分匹配：检查名字是否包含已知角色名
+        for known_name, char_id in self._name_to_id_map.items():
+            if known_name in name or name in known_name:
+                return char_id
+        
+        return None
     
     def _find_prop_id(self, name: str) -> Optional[int]:
-        """根据名字查找道具 ID"""
+        """
+        根据名字查找道具 ID
+        
+        支持多种匹配方式：
+        1. 精确匹配
+        2. 去空格匹配
+        3. 大小写不敏感匹配
+        4. 部分匹配
+        """
         if not name:
             return None
-        return self._prop_name_to_id_map.get(name)
+        
+        name = name.strip()
+        
+        # 1. 精确匹配
+        if name in self._prop_name_to_id_map:
+            return self._prop_name_to_id_map[name]
+        
+        # 2. 大小写不敏感匹配
+        if name.lower() in self._prop_name_to_id_map:
+            return self._prop_name_to_id_map[name.lower()]
+        
+        # 3. 部分匹配
+        for known_name, prop_id in self._prop_name_to_id_map.items():
+            if known_name in name or name in known_name:
+                return prop_id
+        
+        return None
+    
+    def _get_character_main_name(self, char_id: int) -> str:
+        """根据角色 ID 获取主名称"""
+        return self._id_to_name_map.get(char_id, "")
+    
+    def _get_prop_main_name(self, prop_id: int) -> str:
+        """根据道具 ID 获取主名称"""
+        return self._prop_id_to_name_map.get(prop_id, "")
     
     def _process_shot_data(self, shot_data: Dict[str, Any], scene_id: Optional[int] = None) -> ExtractedShot:
         """处理分镜数据，关联角色和道具，构建参考图映射"""
@@ -292,31 +365,43 @@ class ShotExtractor:
         
         # 处理角色关联 - 增强匹配逻辑
         appearing_characters = []
+        seen_char_ids = set()  # 防止重复添加同一角色
+        
         for char_data in shot_data.get("appearing_characters", []):
             char_id = char_data.get("character_id")
             char_name = char_data.get("character_name", "")
+            final_char_id = None
+            final_char_name = ""
             
-            # 先尝试使用 LLM 返回的 ID
-            if char_id:
-                # 验证 ID 是否存在于已知角色列表
-                valid_id = False
+            # 尝试多种方式匹配角色
+            if char_id is not None:
+                # 1. 先验证 LLM 返回的 ID 是否有效
                 for char in self.state.characters:
                     if char.id == char_id:
-                        valid_id = True
-                        if not char_name:
-                            char_name = char.name
+                        final_char_id = char_id
+                        final_char_name = char.name  # 始终使用主名称
                         break
-                if not valid_id:
-                    # ID 无效，尝试用名字匹配
-                    char_id = self._find_character_id(char_name)
-            elif char_name:
-                # 没有 ID，用名字匹配
-                char_id = self._find_character_id(char_name)
+                
+                # 如果 ID 无效，尝试用名字匹配
+                if final_char_id is None and char_name:
+                    matched_id = self._find_character_id(char_name)
+                    if matched_id is not None:
+                        final_char_id = matched_id
+                        final_char_name = self._get_character_main_name(matched_id)
             
-            if char_id:
+            elif char_name:
+                # 没有 ID，直接用名字匹配
+                matched_id = self._find_character_id(char_name)
+                if matched_id is not None:
+                    final_char_id = matched_id
+                    final_char_name = self._get_character_main_name(matched_id)
+            
+            # 只有成功匹配且未重复时才添加
+            if final_char_id is not None and final_char_id not in seen_char_ids:
+                seen_char_ids.add(final_char_id)
                 appearing_characters.append(ShotCharacterInfo(
-                    character_id=char_id,
-                    character_name=char_name,
+                    character_id=final_char_id,
+                    character_name=final_char_name,
                     position_hint=char_data.get("position_hint"),
                     action=char_data.get("action"),
                     expression=char_data.get("expression"),
@@ -325,29 +410,43 @@ class ShotExtractor:
         
         # 处理道具关联 - 增强匹配逻辑
         appearing_props = []
+        seen_prop_ids = set()  # 防止重复添加同一道具
+        
         for prop_data in shot_data.get("appearing_props", []):
             prop_id = prop_data.get("prop_id")
             prop_name = prop_data.get("prop_name", "")
+            final_prop_id = None
+            final_prop_name = ""
             
-            # 先尝试使用 LLM 返回的 ID
-            if prop_id:
-                # 验证 ID 是否存在于已知道具列表
-                valid_id = False
+            # 尝试多种方式匹配道具
+            if prop_id is not None:
+                # 1. 先验证 LLM 返回的 ID 是否有效
                 for prop in self.state.props:
                     if prop.id == prop_id:
-                        valid_id = True
-                        if not prop_name:
-                            prop_name = prop.name
+                        final_prop_id = prop_id
+                        final_prop_name = prop.name  # 始终使用主名称
                         break
-                if not valid_id:
-                    prop_id = self._find_prop_id(prop_name)
-            elif prop_name:
-                prop_id = self._find_prop_id(prop_name)
+                
+                # 如果 ID 无效，尝试用名字匹配
+                if final_prop_id is None and prop_name:
+                    matched_id = self._find_prop_id(prop_name)
+                    if matched_id is not None:
+                        final_prop_id = matched_id
+                        final_prop_name = self._get_prop_main_name(matched_id)
             
-            if prop_id:
+            elif prop_name:
+                # 没有 ID，直接用名字匹配
+                matched_id = self._find_prop_id(prop_name)
+                if matched_id is not None:
+                    final_prop_id = matched_id
+                    final_prop_name = self._get_prop_main_name(matched_id)
+            
+            # 只有成功匹配且未重复时才添加
+            if final_prop_id is not None and final_prop_id not in seen_prop_ids:
+                seen_prop_ids.add(final_prop_id)
                 appearing_props.append(ShotPropInfo(
-                    prop_id=prop_id,
-                    prop_name=prop_name,
+                    prop_id=final_prop_id,
+                    prop_name=final_prop_name,
                     position_hint=prop_data.get("position_hint"),
                     state=prop_data.get("state"),
                     is_main_focus=prop_data.get("is_main_focus", False),
