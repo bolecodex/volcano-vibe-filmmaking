@@ -8,6 +8,9 @@ Sora2 供应商配置
 - quality: sd(标清) / hd(高清)
 """
 
+# 导入统一 API 配置
+from core.config.api_config import get_videos_url, API_KEY_ENV_NAME
+
 # 参数组合 -> API model_id 映射
 # (orientation, duration, quality) -> model_id
 MODEL_MAPPING = {
@@ -44,8 +47,8 @@ def get_api_model_id(orientation: str = "portrait", duration: str = "10", qualit
 SORA2_CONFIG = {
     "provider_id": "sora2",
     "provider_name": "Sora2",
-    "api_url": "https://api.sora2.pub/v1/videos",
-    "api_key_env": "IMAGE_GEN_API_KEY",
+    "api_url": get_videos_url(),  # 使用统一配置
+    "api_key_env": API_KEY_ENV_NAME,  # 统一使用 SORA2_API_KEY
     "api_type": "async",
     "media_type": "video",
     

@@ -3,11 +3,14 @@
 Seedance 供应商配置
 """
 
+# 导入统一 API 配置
+from core.config.api_config import get_media_queue_url, API_KEY_ENV_NAME
+
 SEEDANCE_CONFIG = {
     "provider_id": "seedance",
     "provider_name": "Seedance",
-    "fal_queue_url": "https://api.sora2.pub/v1/va/queue/predictions",
-    "api_key_env": "FAL_API_KEY",
+    "fal_queue_url": get_media_queue_url(),  # 使用统一配置
+    "api_key_env": API_KEY_ENV_NAME,  # 统一使用 SORA2_API_KEY
     "api_type": "async",
     "media_type": "video",
     

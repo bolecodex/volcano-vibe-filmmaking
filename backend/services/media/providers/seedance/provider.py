@@ -23,6 +23,7 @@ from ...models import (
     GeneratedAsset, TaskStatus, ApiType, MediaType
 )
 from .config import SEEDANCE_CONFIG
+from core.config.api_config import get_api_key
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +176,7 @@ class SeedanceProvider(BaseProvider):
         return SEEDANCE_CONFIG["models"]
     
     def _get_headers(self) -> Dict[str, str]:
-        api_key = os.environ.get(self.API_KEY_ENV, "")
+        api_key = get_api_key()  # 使用统一 API Key
         return {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
@@ -188,9 +189,10 @@ class SeedanceProvider(BaseProvider):
         """异步提交视频生成任务"""
         task_id = str(uuid.uuid4())
         
-        api_key = os.environ.get(self.API_KEY_ENV, "")
+        # 获取 API Key (使用统一配置)
+        api_key = get_api_key()
         if not api_key:
-            return self._error_result(f"未设置 {self.API_KEY_ENV} 环境变量")
+            return self._error_result("未设置 SORA2_API_KEY 环境变量")
         
         # 确定端点和模式
         model_id = request.model

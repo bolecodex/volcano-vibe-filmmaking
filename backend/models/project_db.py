@@ -1503,6 +1503,110 @@ class TaskBatch(ProjectBase):
 
 
 # ============================================================================
+#                              系统配置层 (1张表)
+# ============================================================================
+
+class SystemSettings(ProjectBase):
+    """
+    系统配置表
+    
+    存储全局系统配置，如 API Key、默认模型、默认参数等。
+    使用 Key-Value 形式存储，支持分组管理。
+    
+    配置分组 (category):
+    - api: API 相关配置 (api_key, api_base_url)
+    - llm: LLM 模型配置 (current_model, temperature)
+    - image: 图片生成配置 (default_model, default_size)
+    - video: 视频生成配置 (default_model, default_duration)
+    - system: 系统配置 (language, theme)
+    """
+    __tablename__ = 'system_settings'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    key = Column(String(128), unique=True, nullable=False, comment='配置键名')
+    value = Column(Text, nullable=True, comment='配置值')
+    value_type = Column(String(32), default='string', comment='值类型: string/int/float/bool/json')
+    category = Column(String(64), default='system', comment='配置分组: api/llm/image/video/system')
+    label = Column(String(256), nullable=True, comment='显示标签（中文）')
+    description = Column(Text, nullable=True, comment='配置说明')
+    is_secret = Column(Boolean, default=False, comment='是否敏感信息（前端显示时隐藏）')
+    is_editable = Column(Boolean, default=True, comment='是否可编辑')
+    sort_order = Column(Integer, default=0, comment='排序顺序')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_system_settings_category', 'category'),
+        Index('idx_system_settings_key', 'key'),
+    )
+    
+    def get_typed_value(self) -> Any:
+        """获取类型转换后的值"""
+        if self.value is None:
+            return None
+        
+        try:
+            if self.value_type == 'int':
+                return int(self.value)
+            elif self.value_type == 'float':
+                return float(self.value)
+            elif self.value_type == 'bool':
+                return self.value.lower() in ('true', '1', 'yes')
+            elif self.value_type == 'json':
+                return json.loads(self.value)
+            else:
+                return self.value
+        except:
+            return self.value
+    
+    def set_typed_value(self, value: Any) -> None:
+        """设置值并自动转换类型"""
+        if value is None:
+            self.value = None
+        elif isinstance(value, bool):
+            self.value = 'true' if value else 'false'
+            self.value_type = 'bool'
+        elif isinstance(value, int):
+            self.value = str(value)
+            self.value_type = 'int'
+        elif isinstance(value, float):
+            self.value = str(value)
+            self.value_type = 'float'
+        elif isinstance(value, (dict, list)):
+            self.value = json.dumps(value, ensure_ascii=False)
+            self.value_type = 'json'
+        else:
+            self.value = str(value)
+            self.value_type = 'string'
+    
+    def to_dict(self, hide_secret: bool = True) -> Dict[str, Any]:
+        """转换为字典，可选隐藏敏感值"""
+        value = self.get_typed_value()
+        
+        # 如果是敏感信息且需要隐藏，只显示部分
+        if hide_secret and self.is_secret and value:
+            if isinstance(value, str) and len(value) > 8:
+                value = value[:4] + '****' + value[-4:]
+            else:
+                value = '****'
+        
+        return {
+            "id": self.id,
+            "key": self.key,
+            "value": value,
+            "value_type": self.value_type,
+            "category": self.category,
+            "label": self.label,
+            "description": self.description,
+            "is_secret": self.is_secret,
+            "is_editable": self.is_editable,
+            "sort_order": self.sort_order,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+# ============================================================================
 #                              数据库管理器
 # ============================================================================
 
@@ -1724,6 +1828,177 @@ class ProjectDatabase:
             raise e
         finally:
             session.close()
+    
+    # 内置系统配置数据
+    BUILTIN_SYSTEM_SETTINGS = [
+        # API 配置
+        {
+            'key': 'api_key',
+            'value': 'sk-mkeEEZUSawkxaEdq15miP6txwQoPTexBdPgsEOUanWw1QBi1',
+            'value_type': 'string',
+            'category': 'api',
+            'label': 'API Key',
+            'description': '统一 API 密钥，用于访问所有 AI 服务',
+            'is_secret': True,
+            'sort_order': 1,
+        },
+        {
+            'key': 'api_base_url',
+            'value': 'https://api.sora2.pub/v1',
+            'value_type': 'string',
+            'category': 'api',
+            'label': 'API 基础地址',
+            'description': 'API 服务的基础 URL',
+            'is_secret': False,
+            'sort_order': 2,
+        },
+        # LLM 配置
+        {
+            'key': 'llm_model',
+            'value': 'claude-sonnet-4-5-20250929',
+            'value_type': 'string',
+            'category': 'llm',
+            'label': '当前 LLM 模型',
+            'description': '默认使用的大语言模型',
+            'is_secret': False,
+            'sort_order': 1,
+        },
+        {
+            'key': 'llm_temperature',
+            'value': '0.7',
+            'value_type': 'float',
+            'category': 'llm',
+            'label': 'LLM 温度',
+            'description': '模型输出的随机性 (0-1)',
+            'is_secret': False,
+            'sort_order': 2,
+        },
+        {
+            'key': 'llm_max_tokens',
+            'value': '60000',
+            'value_type': 'int',
+            'category': 'llm',
+            'label': '最大 Token 数',
+            'description': '单次请求的最大 Token 数量',
+            'is_secret': False,
+            'sort_order': 3,
+        },
+        {
+            'key': 'llm_available_models',
+            'value': '["gpt-5-nano", "gpt-5-mini", "claude-sonnet-4-5-20250929", "doubao-seed-1-8-251215"]',
+            'value_type': 'json',
+            'category': 'llm',
+            'label': '可用模型列表',
+            'description': '可选择的 LLM 模型',
+            'is_secret': False,
+            'is_editable': False,
+            'sort_order': 4,
+        },
+        # 注意: 图片和视频模型配置不在这里，因为模型需要代码修改才能添加
+        # 这些配置保留在各自的 provider config.py 文件中
+        
+        # 文件路径配置
+        {
+            'key': 'output_base_dir',
+            'value': 'output',
+            'value_type': 'string',
+            'category': 'path',
+            'label': '主输出目录',
+            'description': '所有输出文件的根目录（相对于项目根目录）',
+            'is_secret': False,
+            'sort_order': 1,
+        },
+        {
+            'key': 'temp_download_dir',
+            'value': '/tmp/novel_split_downloads',
+            'value_type': 'string',
+            'category': 'path',
+            'label': '下载临时目录',
+            'description': '媒体下载时的临时存放目录',
+            'is_secret': False,
+            'sort_order': 2,
+        },
+        {
+            'key': 'processed_dir',
+            'value': 'output/processed',
+            'value_type': 'string',
+            'category': 'path',
+            'label': '处理后文件目录',
+            'description': '媒体处理完成后的输出目录',
+            'is_secret': False,
+            'sort_order': 3,
+        },
+        {
+            'key': 'temp_processing_dir',
+            'value': 'output/temp',
+            'value_type': 'string',
+            'category': 'path',
+            'label': '处理临时目录',
+            'description': '媒体处理时的临时文件目录',
+            'is_secret': False,
+            'sort_order': 4,
+        },
+        {
+            'key': 'data_dir',
+            'value': 'data',
+            'value_type': 'string',
+            'category': 'path',
+            'label': '数据目录',
+            'description': '数据库和配置文件存放目录',
+            'is_secret': False,
+            'sort_order': 5,
+        },
+    ]
+    
+    def init_default_system_settings(self):
+        """
+        初始化默认的系统配置
+        
+        检测机制：逐个检查配置是否存在，不存在则创建。
+        已存在的配置不会被覆盖，保留用户修改。
+        """
+        session = self.get_session()
+        created_count = 0
+        
+        try:
+            for setting_data in self.BUILTIN_SYSTEM_SETTINGS:
+                key = setting_data.get('key')
+                if not key:
+                    continue
+                
+                # 检查该配置是否已存在
+                existing = session.query(SystemSettings).filter(
+                    SystemSettings.key == key
+                ).first()
+                
+                if existing:
+                    # 配置已存在，跳过
+                    continue
+                
+                # 创建新的配置项
+                setting = SystemSettings(
+                    key=key,
+                    value=setting_data.get('value'),
+                    value_type=setting_data.get('value_type', 'string'),
+                    category=setting_data.get('category', 'system'),
+                    label=setting_data.get('label'),
+                    description=setting_data.get('description'),
+                    is_secret=setting_data.get('is_secret', False),
+                    is_editable=setting_data.get('is_editable', True),
+                    sort_order=setting_data.get('sort_order', 0),
+                )
+                session.add(setting)
+                created_count += 1
+            
+            if created_count > 0:
+                session.commit()
+                print(f"✅ 已初始化 {created_count} 个系统配置项")
+            
+        except Exception as e:
+            session.rollback()
+            raise e
+        finally:
+            session.close()
 
 
 # 全局数据库实例
@@ -1738,6 +2013,7 @@ def get_project_database() -> ProjectDatabase:
         # 初始化默认数据
         _project_db_instance.init_default_models()
         _project_db_instance.init_default_style_templates()
+        _project_db_instance.init_default_system_settings()
     return _project_db_instance
 
 
@@ -1791,6 +2067,9 @@ __all__ = [
     # 任务队列层
     'TaskQueue',
     'TaskBatch',
+    
+    # 系统配置层
+    'SystemSettings',
     
     # 数据库管理
     'ProjectDatabase',

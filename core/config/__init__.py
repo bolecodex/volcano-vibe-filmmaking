@@ -1,8 +1,18 @@
 """
 配置模块
 
-提供全局配置管理，包括 LLM 配置和流式输出支持。
+提供全局配置管理，包括 LLM 配置、API 配置和流式输出支持。
 """
+
+from .api_config import (
+    UNIFIED_API_BASE_URL,
+    API_KEY_ENV_NAME,
+    ApiEndpoints,
+    get_api_key,
+    get_api_base_url,
+    get_media_queue_url,
+    get_videos_url,
+)
 
 from .llm_config import (
     LLMConfig,
@@ -32,7 +42,15 @@ from .streaming import (
 )
 
 __all__ = [
-    # 配置常量
+    # 统一 API 配置
+    "UNIFIED_API_BASE_URL",
+    "API_KEY_ENV_NAME",
+    "ApiEndpoints",
+    "get_api_key",
+    "get_api_base_url",
+    "get_media_queue_url",
+    "get_videos_url",
+    # LLM 配置常量
     "UNIFIED_BASE_URL",
     "UNIFIED_API_KEY",
     "AVAILABLE_MODELS",

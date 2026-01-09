@@ -8,6 +8,7 @@ import json
 import os
 import uuid
 import httpx
+import asyncio
 from typing import Optional, List, Dict, Any
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File
@@ -1091,7 +1092,9 @@ async def generate_style_preview(request: GenerateStylePreviewRequest):
     try:
         # 使用模块级的同步生成函数（不走队列），比例固定为 1:1
         # 使用 1K 分辨率以加快加载速度（预览图不需要太高分辨率）
-        result = generate_image_sync(
+        # generate_image_sync 内部会进行同步网络请求与文件处理，必须放到线程池避免阻塞事件循环
+        result = await asyncio.to_thread(
+            generate_image_sync,
             prompt=full_prompt,
             model="seedream-4.5",
             size="1K",

@@ -20,6 +20,7 @@ from ...models import (
     GeneratedAsset, TaskStatus, ApiType, MediaType
 )
 from .config import SORA2_CONFIG, get_api_model_id
+from core.config.api_config import get_api_key
 
 
 class Sora2Provider(BaseProvider):
@@ -55,7 +56,7 @@ class Sora2Provider(BaseProvider):
         return SORA2_CONFIG["models"]
     
     def _get_headers(self, content_type: str = "application/json") -> Dict[str, str]:
-        api_key = os.environ.get(self.API_KEY_ENV, "")
+        api_key = get_api_key()  # 使用统一 API Key
         headers = {"Authorization": f"Bearer {api_key}"}
         if content_type:
             headers["Content-Type"] = content_type
@@ -64,7 +65,7 @@ class Sora2Provider(BaseProvider):
 
     def _get_headers_multipart(self) -> Dict[str, str]:
         """获取 multipart/form-data 请求头（不设置 Content-Type，由 requests 自动处理）"""
-        api_key = os.environ.get(self.API_KEY_ENV, "")
+        api_key = get_api_key()  # 使用统一 API Key
         return {"Authorization": f"Bearer {api_key}"}
     
     def _do_async_submit(
@@ -74,9 +75,10 @@ class Sora2Provider(BaseProvider):
         """异步提交视频生成任务 (multipart/form-data 格式)"""
         task_id = str(uuid.uuid4())
         
-        api_key = os.environ.get(self.API_KEY_ENV, "")
+        # 获取 API Key (使用统一配置)
+        api_key = get_api_key()
         if not api_key:
-            return self._error_result(f"未设置 {self.API_KEY_ENV} 环境变量")
+            return self._error_result("未设置 SORA2_API_KEY 环境变量")
         
         # 从 extra_params 获取动态参数
         orientation = request.extra_params.get("orientation", "portrait")

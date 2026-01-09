@@ -37,15 +37,23 @@ _CONFIG_FILE_PATH = Path(__file__).parent.parent.parent / "data" / "llm_config.j
 
 
 # ============================================================================
-# 统一 API 配置
+# 统一 API 配置 (从 api_config 导入)
 # ============================================================================
 
-# 统一的 API 地址和密钥
-UNIFIED_BASE_URL = "https://api.sora2.pub/v1"
-UNIFIED_API_KEY = "sk-mkeEEZUSawkxaEdq15miP6txwQoPTexBdPgsEOUanWw1QBi1"
+from .api_config import UNIFIED_API_BASE_URL, get_api_key, get_api_base_url
 
-# 可用模型列表
-AVAILABLE_MODELS: List[str] = [
+# 向后兼容的别名（静态值，用于模块级常量）
+UNIFIED_BASE_URL = UNIFIED_API_BASE_URL
+
+# 动态获取 API Key（每次调用时从数据库读取）
+def _get_unified_api_key() -> str:
+    return get_api_key()
+
+# 保留 UNIFIED_API_KEY 作为常量（向后兼容，但建议使用 get_api_key() 函数）
+UNIFIED_API_KEY = "sk-mkeEEZUSawkxaEdq15miP6txwQoPTexBdPgsEOUanWw1QBi1"  # 后备默认值
+
+# 默认可用模型列表
+_DEFAULT_AVAILABLE_MODELS: List[str] = [
     "gpt-5-nano",
     "gpt-5-mini", 
     "claude-sonnet-4-5-20250929",
@@ -53,7 +61,48 @@ AVAILABLE_MODELS: List[str] = [
 ]
 
 # 默认模型
-DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
+_DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
+
+
+def _get_llm_settings_from_db():
+    """从数据库获取 LLM 设置"""
+    try:
+        from backend.services.settings_service import (
+            get_llm_model,
+            get_llm_available_models,
+            get_llm_temperature,
+            get_llm_max_tokens,
+        )
+        return {
+            'model': get_llm_model(),
+            'available_models': get_llm_available_models(),
+            'temperature': get_llm_temperature(),
+            'max_tokens': get_llm_max_tokens(),
+        }
+    except Exception:
+        return None
+
+
+# 动态属性（从数据库读取）
+@property
+def AVAILABLE_MODELS() -> List[str]:
+    settings = _get_llm_settings_from_db()
+    if settings:
+        return settings.get('available_models', _DEFAULT_AVAILABLE_MODELS)
+    return _DEFAULT_AVAILABLE_MODELS
+
+
+@property  
+def DEFAULT_MODEL() -> str:
+    settings = _get_llm_settings_from_db()
+    if settings:
+        return settings.get('model', _DEFAULT_MODEL)
+    return _DEFAULT_MODEL
+
+
+# 保留模块级常量（用于直接导入）
+AVAILABLE_MODELS: List[str] = _DEFAULT_AVAILABLE_MODELS
+DEFAULT_MODEL = _DEFAULT_MODEL
 
 
 # ============================================================================
@@ -238,15 +287,52 @@ def _save_config_to_file(config: "LLMConfig", available_models: Optional[List[st
         return False
 
 
+def _load_config_from_db() -> Optional[Dict[str, Any]]:
+    """从数据库加载配置"""
+    try:
+        from backend.services.settings_service import (
+            get_api_key as db_get_api_key,
+            get_api_base_url as db_get_api_base_url,
+            get_llm_model,
+            get_llm_temperature,
+            get_llm_max_tokens,
+            get_llm_available_models,
+        )
+        return {
+            "base_url": db_get_api_base_url(),
+            "api_key": db_get_api_key(),
+            "current_model": get_llm_model(),
+            "temperature": get_llm_temperature(),
+            "max_tokens": get_llm_max_tokens(),
+            "available_models": get_llm_available_models(),
+        }
+    except Exception as e:
+        # 数据库未初始化时返回 None
+        return None
+
+
 def get_llm_config() -> LLMConfig:
     """
     获取全局 LLM 配置
     
-    优先从 JSON 配置文件加载，如果不存在则使用默认配置
+    优先从数据库加载，如果数据库不可用则从 JSON 文件加载，最后使用默认配置
     """
     global _default_config
     if _default_config is None:
-        # 尝试从文件加载
+        # 1. 尝试从数据库加载
+        db_config = _load_config_from_db()
+        if db_config:
+            _default_config = LLMConfig(
+                provider="custom",
+                model=db_config.get("current_model", _DEFAULT_MODEL),
+                base_url=db_config.get("base_url", UNIFIED_BASE_URL),
+                api_key=db_config.get("api_key", get_api_key()),
+                temperature=db_config.get("temperature", 0.7),
+                max_tokens=db_config.get("max_tokens", 60000),
+            )
+            return _default_config
+        
+        # 2. 尝试从文件加载（向后兼容）
         file_config = _load_config_from_file()
         if file_config:
             _default_config = LLMConfig(

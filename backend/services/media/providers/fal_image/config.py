@@ -149,15 +149,18 @@ I2I_MODEL_ENDPOINTS: Dict[str, str] = {
 #                              主配置
 # ==============================================================================
 
+# 导入统一 API 配置
+from core.config.api_config import get_media_queue_url, API_KEY_ENV_NAME
+
 FAL_IMAGE_CONFIG: Dict[str, Any] = {
     # 供应商信息
     "provider_id": "fal_image",
     "provider_name": "Fal 图片",
     "provider_name_en": "Fal Image",
     
-    # API 配置 (异步队列模式)
-    "fal_queue_url": "https://api.sora2.pub/v1/va/queue/predictions",
-    "api_key_env": "FAL_API_KEY",
+    # API 配置 (异步队列模式) - 使用统一配置
+    "fal_queue_url": get_media_queue_url(),
+    "api_key_env": API_KEY_ENV_NAME,  # 统一使用 SORA2_API_KEY
     "api_type": "async",
     "media_type": "image",
     

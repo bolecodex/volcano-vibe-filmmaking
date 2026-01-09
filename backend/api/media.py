@@ -536,7 +536,9 @@ async def get_task_status(
     service = get_media_service()
     
     try:
-        result = service.query_task(task_id=task_id, model=model)
+        # query_task 可能触发 provider 的同步 HTTP 轮询/查询（requests），必须放到线程池里
+        # 否则会阻塞事件循环，导致整个 FastAPI worker 的其他接口都进入等待
+        result = await asyncio.to_thread(service.query_task, task_id=task_id, model=model)
         return _convert_result_to_response(result)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"查询失败: {str(e)}")
@@ -595,7 +597,8 @@ async def stream_task_progress(
         
         for _ in range(max_polls):
             try:
-                result = service.query_task(task_id=task_id, model=model)
+                # query_task 可能触发同步网络请求（requests），放到线程池避免阻塞事件循环
+                result = await asyncio.to_thread(service.query_task, task_id=task_id, model=model)
                 response = _convert_result_to_response(result)
                 
                 # 发送进度事件

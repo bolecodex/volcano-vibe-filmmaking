@@ -13,10 +13,20 @@
 """
 
 import uuid
+import asyncio
+import queue
+from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+
+# 特殊标记：表示流结束
+_STREAM_END = object()
+
+# 专用线程池：运行 LLM/Agent 的同步逻辑，避免阻塞 FastAPI 事件循环
+# 同时限制并发，避免占满默认线程池影响其他接口
+_agent_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="novel_project_agent_")
 
 # ========== Pydantic 模型 ==========
 
@@ -115,7 +125,12 @@ async def create_session(request: CreateSessionRequest):
     - 返回会话 ID 用于后续对话
     """
     try:
-        session_id, agent, project_title = create_agent_session(request.analysis_id)
+        loop = asyncio.get_running_loop()
+        session_id, agent, project_title = await loop.run_in_executor(
+            _agent_executor,
+            create_agent_session,
+            request.analysis_id,
+        )
         
         return CreateSessionResponse(
             success=True,
@@ -143,7 +158,8 @@ async def chat(request: ChatRequest):
         raise HTTPException(status_code=404, detail="会话不存在或已过期")
     
     try:
-        response = agent.chat(request.message)
+        loop = asyncio.get_running_loop()
+        response = await loop.run_in_executor(_agent_executor, agent.chat, request.message)
         
         return ChatResponse(
             success=True,
@@ -171,24 +187,59 @@ async def chat_stream(request: ChatRequest):
         raise HTTPException(status_code=404, detail="会话不存在或已过期")
     
     async def generate():
+        # 用线程安全队列把同步 generator 的 chunk “搬运”到 async generator
+        event_queue: queue.Queue = queue.Queue()
+        loop = asyncio.get_running_loop()
+        
+        def _run_stream_in_thread():
+            try:
+                for chunk in agent.chat_stream(request.message):
+                    if chunk:
+                        event_queue.put({"type": "chunk", "data": chunk})
+            except Exception as e:
+                event_queue.put({"type": "error", "data": str(e)})
+            finally:
+                event_queue.put(_STREAM_END)
+        
+        stream_future = loop.run_in_executor(_agent_executor, _run_stream_in_thread)
+        
         try:
-            # 使用流式输出
-            for chunk in agent.chat_stream(request.message):
-                if chunk:
-                    # 处理多行内容：每行都加 data: 前缀
-                    lines = chunk.split('\n')
-                    for i, line in enumerate(lines):
-                        yield f"data: {line}\n"
-                        # 如果不是最后一行，添加换行来保持格式
-                        if i < len(lines) - 1:
-                            yield "data: \n"
-                    yield "\n"
+            yield ": stream-start\n\n"
+            
+            while True:
+                try:
+                    event = event_queue.get_nowait()
+                except queue.Empty:
+                    # 让出控制权，避免阻塞事件循环
+                    await asyncio.sleep(0.02)
+                    continue
+                
+                if event is _STREAM_END:
+                    break
+                
+                if event.get("type") == "error":
+                    yield f"data: [ERROR]{event.get('data', '')}\n\n"
+                    return
+                
+                chunk = event.get("data", "")
+                if not chunk:
+                    continue
+                
+                # 处理多行内容：每行都加 data: 前缀
+                lines = chunk.split("\n")
+                for i, line in enumerate(lines):
+                    yield f"data: {line}\n"
+                    if i < len(lines) - 1:
+                        yield "data: \n"
+                yield "\n"
             
             # 发送完成标记
             yield "data: [DONE]\n\n"
-        except Exception as e:
-            # 发送错误标记
-            yield f"data: [ERROR]{str(e)}\n\n"
+            
+        except asyncio.CancelledError:
+            # 客户端断开连接：尽量取消 future（线程内 LLM 调用未必可中断）
+            stream_future.cancel()
+            return
     
     return StreamingResponse(
         generate(),
