@@ -19,7 +19,7 @@ from backend.db_tools.base_tools import (
     Shot,
     now_datetime,
 )
-from backend.models.project_db import ProjectAsset
+from backend.models.project_db import ProjectAsset, TaskQueue
 from backend.db_tools.shot_tools import (
     create_shot as db_create_shot,
     get_shot as db_get_shot,
@@ -102,6 +102,47 @@ class MatchedSceneAngle(BaseModel):
     has_reference_image: bool = False
 
 
+class MediaHistoryItem(BaseModel):
+    """媒体素材历史记录项"""
+    asset_id: str = Field(..., description="素材 ID")
+    asset_type: str = Field(..., description="素材类型: image/video")
+    status: str = Field(..., description="状态: pending/generating/completed/failed")
+    is_current: bool = Field(False, description="是否为当前版本")
+    file_path: Optional[str] = Field(None, description="本地文件路径")
+    file_url: Optional[str] = Field(None, description="远程文件 URL")
+    prompt_used: Optional[str] = Field(None, description="使用的提示词")
+    model_id: Optional[str] = Field(None, description="使用的模型")
+    generation_mode: Optional[str] = Field(None, description="生成模式")
+    duration_seconds: Optional[float] = Field(None, description="视频时长（秒）")
+    created_at: Optional[str] = Field(None, description="创建时间")
+    updated_at: Optional[str] = Field(None, description="更新时间")
+
+
+class SceneBasicInfo(BaseModel):
+    """场景基础信息（用于分镜详情返回）"""
+    id: int
+    scene_number: int
+    name: str
+    location: Optional[str] = None
+    time_period: Optional[str] = None
+    time_of_day: Optional[str] = None
+    weather: Optional[str] = None
+    atmosphere: Optional[str] = None
+    description: Optional[str] = None
+    prompt: Optional[str] = None
+    image_url: Optional[str] = None
+
+
+class TaskStatusInfo(BaseModel):
+    """任务状态信息"""
+    task_id: Optional[str] = Field(None, description="任务 ID")
+    status: str = Field("none", description="状态: none/pending/queued/running/completed/failed/cancelled")
+    is_processing: bool = Field(False, description="是否正在处理中（pending/queued/running）")
+    created_at: Optional[str] = Field(None, description="任务创建时间")
+    started_at: Optional[str] = Field(None, description="开始执行时间")
+    error_message: Optional[str] = Field(None, description="错误信息（如果失败）")
+
+
 class ShotResponse(BaseModel):
     id: int
     scene_id: int
@@ -126,6 +167,8 @@ class ShotResponse(BaseModel):
     video_url: Optional[str] = None
     image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
     video_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
+    image_task: Optional[TaskStatusInfo] = None  # 图片任务状态
+    video_task: Optional[TaskStatusInfo] = None  # 视频任务状态
     sound_effects: Optional[str] = None
     bgm_hint: Optional[str] = None
     duration_seconds: float = 3.0
@@ -159,6 +202,9 @@ class ShotDetailResponse(BaseModel):
     success: bool
     message: str = ""
     shot: Optional[ShotResponse] = None
+    scene: Optional[SceneBasicInfo] = None  # 所属场景信息
+    image_history: List[MediaHistoryItem] = []  # 历史图片素材列表
+    video_history: List[MediaHistoryItem] = []  # 历史视频素材列表
 
 
 class OperationResponse(BaseModel):
@@ -256,6 +302,49 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
                     has_reference_image=bool(angle.image_url and angle.status == "completed"),
                 )
     
+    # 查询任务状态
+    image_task = None
+    video_task = None
+    
+    if session:
+        # 查询图片任务（最新的未完成或最近完成的任务）
+        image_task_record = session.query(TaskQueue).filter(
+            TaskQueue.entity_type == "shot",
+            TaskQueue.entity_id == shot.id,
+            TaskQueue.task_type == "image",
+        ).order_by(TaskQueue.created_at.desc()).first()
+        
+        if image_task_record:
+            task_status = image_task_record.status or "none"
+            is_processing = task_status in ("pending", "queued", "running")
+            image_task = TaskStatusInfo(
+                task_id=image_task_record.id,
+                status=task_status,
+                is_processing=is_processing,
+                created_at=image_task_record.created_at.isoformat() if image_task_record.created_at else None,
+                started_at=image_task_record.started_at.isoformat() if image_task_record.started_at else None,
+                error_message=image_task_record.error_message if task_status == "failed" else None,
+            )
+        
+        # 查询视频任务
+        video_task_record = session.query(TaskQueue).filter(
+            TaskQueue.entity_type == "shot",
+            TaskQueue.entity_id == shot.id,
+            TaskQueue.task_type == "video",
+        ).order_by(TaskQueue.created_at.desc()).first()
+        
+        if video_task_record:
+            task_status = video_task_record.status or "none"
+            is_processing = task_status in ("pending", "queued", "running")
+            video_task = TaskStatusInfo(
+                task_id=video_task_record.id,
+                status=task_status,
+                is_processing=is_processing,
+                created_at=video_task_record.created_at.isoformat() if video_task_record.created_at else None,
+                started_at=video_task_record.started_at.isoformat() if video_task_record.started_at else None,
+                error_message=video_task_record.error_message if task_status == "failed" else None,
+            )
+    
     return ShotResponse(
         id=shot.id,
         scene_id=shot.scene_id,
@@ -280,6 +369,8 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
         video_url=video_url,
         image_status=image_status,
         video_status=video_status,
+        image_task=image_task,
+        video_task=video_task,
         sound_effects=shot.sound_effects,
         bgm_hint=shot.bgm_hint,
         duration_seconds=shot.duration_seconds or 3.0,
@@ -547,8 +638,19 @@ async def insert_shot_after(
 @router.get("/shots/{shot_id}", response_model=ShotDetailResponse)
 async def get_shot_detail(
     shot_id: int = Path(..., description="分镜 ID"),
+    include_scene: bool = Query(True, description="是否包含所属场景信息"),
+    include_history: bool = Query(True, description="是否包含历史素材"),
+    history_limit: int = Query(20, ge=1, le=100, description="历史素材数量限制"),
 ):
-    """获取分镜详情"""
+    """
+    获取分镜详情
+    
+    返回分镜的完整信息，包括：
+    - 分镜基本信息（类型、角度、动作描述、对白等）
+    - 所属场景信息（可选）
+    - 历史图片素材列表（可选）
+    - 历史视频素材列表（可选）
+    """
     session = get_db_session()
     try:
         shot = session.query(Shot).filter(
@@ -561,10 +663,100 @@ async def get_shot_detail(
                 message=f"未找到 ID 为 {shot_id} 的分镜",
             )
         
+        # 获取所属场景信息
+        scene_info = None
+        if include_scene and shot.scene:
+            scene = shot.scene
+            # 获取场景图片
+            scene_image_url = None
+            scene_asset = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == "scene",
+                ProjectAsset.owner_id == scene.id,
+                ProjectAsset.asset_type == "image",
+                ProjectAsset.status == "completed",
+            ).order_by(ProjectAsset.updated_at.desc()).first()
+            if scene_asset:
+                scene_image_url = scene_asset.file_url
+            
+            scene_info = SceneBasicInfo(
+                id=scene.id,
+                scene_number=scene.scene_number or 0,
+                name=scene.name or f"场景 {scene.scene_number}",
+                location=scene.location,
+                time_period=scene.time_period,
+                time_of_day=scene.time_of_day,
+                weather=scene.weather,
+                atmosphere=scene.atmosphere,
+                description=scene.description,
+                prompt=scene.prompt,
+                image_url=scene_image_url,
+            )
+        
+        # 获取历史图片素材
+        image_history = []
+        video_history = []
+        if include_history:
+            # 查询图片历史
+            image_assets = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == "shot",
+                ProjectAsset.owner_id == shot_id,
+                ProjectAsset.asset_type == "image",
+            ).order_by(ProjectAsset.created_at.desc()).limit(history_limit).all()
+            
+            for asset in image_assets:
+                image_history.append(MediaHistoryItem(
+                    asset_id=asset.id,
+                    asset_type="image",
+                    status=asset.status or "pending",
+                    is_current=asset.is_current or False,
+                    file_path=asset.file_path,
+                    file_url=asset.file_url,
+                    prompt_used=asset.prompt_used,
+                    model_id=asset.model_id,
+                    generation_mode=asset.generation_mode,
+                    created_at=asset.created_at.isoformat() if asset.created_at else None,
+                    updated_at=asset.updated_at.isoformat() if asset.updated_at else None,
+                ))
+            
+            # 查询视频历史
+            video_assets = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == "shot",
+                ProjectAsset.owner_id == shot_id,
+                ProjectAsset.asset_type == "video",
+            ).order_by(ProjectAsset.created_at.desc()).limit(history_limit).all()
+            
+            for asset in video_assets:
+                # 尝试从 extra_data_json 获取视频时长
+                duration = None
+                if asset.extra_data_json:
+                    try:
+                        extra = json.loads(asset.extra_data_json)
+                        duration = extra.get("duration_seconds")
+                    except:
+                        pass
+                
+                video_history.append(MediaHistoryItem(
+                    asset_id=asset.id,
+                    asset_type="video",
+                    status=asset.status or "pending",
+                    is_current=asset.is_current or False,
+                    file_path=asset.file_path,
+                    file_url=asset.file_url,
+                    prompt_used=asset.prompt_used,
+                    model_id=asset.model_id,
+                    generation_mode=asset.generation_mode,
+                    duration_seconds=duration,
+                    created_at=asset.created_at.isoformat() if asset.created_at else None,
+                    updated_at=asset.updated_at.isoformat() if asset.updated_at else None,
+                ))
+        
         return ShotDetailResponse(
             success=True,
             message="查询成功",
             shot=shot_to_response(shot, session),
+            scene=scene_info,
+            image_history=image_history,
+            video_history=video_history,
         )
     finally:
         session.close()

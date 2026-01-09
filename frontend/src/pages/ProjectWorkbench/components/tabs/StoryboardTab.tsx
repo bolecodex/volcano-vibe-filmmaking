@@ -45,15 +45,38 @@ import type {
 } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 
-// 模型信息类型
+// 模型信息类型（扩展支持动态参数）
 interface ModelInfo {
   model_id: string;
   model_name: string;
   provider_id: string;
   provider_name: string;
-  media_type: string;
-  quality_tier: string;
-  supports_modes: string[];
+  media_type?: string;
+  quality_tier?: string;
+  is_default?: boolean;
+  // 模式支持
+  supported_modes?: string[];
+  supports_modes?: string[]; // 兼容旧字段
+  // 时长参数
+  supported_durations?: string[];
+  default_duration?: string;
+  // 分辨率参数
+  supported_resolutions?: string[];
+  default_resolution?: string;
+  // 比例参数
+  supported_aspect_ratios?: string[];
+  default_aspect_ratio?: string;
+  // 音频支持
+  supports_audio?: boolean;
+  default_generate_audio?: boolean;
+  // 其他参数
+  supports_end_frame?: boolean;
+  supports_camera_fixed?: boolean;
+  supports_seed?: boolean;
+  supports_safety_checker?: boolean;
+  // 参考图数量（R2V 模式）
+  min_reference_images?: number;
+  max_reference_images?: number;
 }
 
 // 视频素材类型
@@ -1074,9 +1097,587 @@ export default function StoryboardTab({
         </div>
       </div>
 
-      {/* 主内容区 - 两栏布局 */}
+      {/* 主内容区 - 新布局：左侧媒体面板 + 中间预览区 */}
       <div className="flex-1 flex overflow-hidden">
-        {/* 中间：图片预览区 - 现在占据更大空间 */}
+        {/* 左侧：媒体控制面板 */}
+        <div className="w-[340px] flex-shrink-0 border-r border-white/[0.06] bg-[#0c0c0e] flex flex-col">
+          {/* 顶部：Seko 标签 + 主 Tab 切换 */}
+          <div className="flex-shrink-0 border-b border-white/[0.06]">
+            <div className="px-4 py-2.5 flex items-center gap-2">
+              <div className="w-5 h-5 rounded bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center">
+                <Sparkles size={10} className="text-white" />
+              </div>
+              <span className="text-sm font-medium text-white/90">Seko</span>
+            </div>
+
+            {/* 主功能 Tab 切换 */}
+            <div className="flex border-t border-white/[0.04]">
+              <button
+                onClick={() => setMediaTypeTab('image')}
+                className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium transition-all cursor-pointer border-b-2 ${
+                  mediaTypeTab === 'image'
+                    ? 'text-violet-400 bg-violet-500/5 border-violet-500'
+                    : 'text-white/40 hover:text-white/60 border-transparent hover:bg-white/[0.02]'
+                }`}
+              >
+                <ImageIcon size={14} />
+                <span>图片生成</span>
+              </button>
+              <button
+                onClick={() => setMediaTypeTab('video')}
+                className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium transition-all cursor-pointer border-b-2 ${
+                  mediaTypeTab === 'video'
+                    ? 'text-fuchsia-400 bg-fuchsia-500/5 border-fuchsia-500'
+                    : 'text-white/40 hover:text-white/60 border-transparent hover:bg-white/[0.02]'
+                }`}
+              >
+                <Video size={14} />
+                <span>视频生成</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 滚动内容区 */}
+          <div className="flex-1 overflow-y-auto storyboard-scrollbar">
+            {selectedShot ? (
+              <div className="p-4 space-y-4">
+                {/* ========== 图片生成模式 ========== */}
+                {mediaTypeTab === 'image' && (
+              <>
+                    {/* 图片预览 */}
+                    <div className="relative">
+                  {getCurrentImage() ? (
+                    <motion.div
+                      key={getCurrentImage()}
+                          initial={{ opacity: 0, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                          className="relative group cursor-pointer"
+                          onClick={() => setZoomImageUrl(getCurrentImage())}
+                    >
+                      <img
+                        src={getCurrentImage()!}
+                        alt={`镜头 ${selectedShot.shot.shot_number}`}
+                            className="w-full rounded-xl shadow-lg shadow-black/30"
+                      />
+                      <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
+
+                          {/* 生成中覆盖层 */}
+                          {(isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id)) && (
+                        <motion.div
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          className="absolute inset-0 bg-black/60 backdrop-blur-sm rounded-xl flex flex-col items-center justify-center"
+                        >
+                              <Loader2 size={24} className="text-violet-400 animate-spin mb-2" />
+                              <span className="text-white/80 text-xs">正在生成...</span>
+                        </motion.div>
+                      )}
+                        </motion.div>
+                      ) : (
+                        <div className="aspect-[4/3] rounded-xl bg-white/[0.02] border border-white/[0.06] flex flex-col items-center justify-center">
+                          {(isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id)) ? (
+                            <>
+                              <Loader2 size={28} className="text-violet-400 animate-spin mb-2" />
+                              <span className="text-white/50 text-xs">正在生成图片...</span>
+                                </>
+                              ) : (
+                                <>
+                              <ImageIcon size={28} className="text-white/15 mb-2" />
+                              <span className="text-white/30 text-xs">暂无图片</span>
+                                </>
+                              )}
+                          </div>
+                      )}
+                        </div>
+
+                    {/* 图片提示词卡片 */}
+                    <div className="bg-white/[0.03] rounded-xl border border-white/[0.06] p-3 space-y-2">
+                      <div className="flex items-center gap-2 text-xs text-white/50">
+                        <ImageIcon size={12} className="text-violet-400" />
+                        <span>图片提示词</span>
+                      </div>
+                      <p className="text-[11px] text-white/70 leading-relaxed max-h-24 overflow-y-auto storyboard-scrollbar">
+                        {selectedShot.shot.image_prompt || '暂无提示词'}
+                      </p>
+                      </div>
+
+                    {/* 图片模型选择器 */}
+                    <div className="space-y-2">
+                      <div className="text-[10px] text-white/40 uppercase tracking-wider">图片模型</div>
+                      <div className="relative" ref={modelDropdownRef}>
+                      <motion.button
+                          whileHover={{ scale: 1.01 }}
+                          whileTap={{ scale: 0.99 }}
+                          onClick={() => setShowModelDropdown(!showModelDropdown)}
+                          className="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-white/[0.04] hover:bg-white/[0.06] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Settings size={12} className="text-violet-400" />
+                            <span className="truncate">
+                              {isLoadingModels ? '加载中...' : (
+                                models.find(m => m.model_id === selectedModel)?.model_name || selectedModel
+                              )}
+                            </span>
+                </div>
+                          <ChevronDown size={12} className={`transition-transform ${showModelDropdown ? 'rotate-180' : ''}`} />
+                        </motion.button>
+
+                        {/* 图片模型下拉菜单 */}
+                        <AnimatePresence>
+                          {showModelDropdown && (
+                            <motion.div
+                              initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                              transition={{ duration: 0.15 }}
+                              className="absolute left-0 right-0 top-full mt-1 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
+                            >
+                              <div className="p-2 border-b border-white/[0.06]">
+                                <p className="text-[10px] text-white/40 uppercase tracking-wider px-2">选择图片模型</p>
+                              </div>
+                              <div className="max-h-48 overflow-y-auto storyboard-scrollbar p-1">
+                                {models.map((model) => (
+                  <motion.button
+                                    key={model.model_id}
+                                    whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
+                                    onClick={() => {
+                                      setSelectedModel(model.model_id);
+                                      setShowModelDropdown(false);
+                                    }}
+                                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                                      selectedModel === model.model_id 
+                                        ? 'bg-violet-500/20 border border-violet-500/30' 
+                                        : 'hover:bg-white/[0.03]'
+                                    }`}
+                                  >
+                                    <div className="flex-1 text-left">
+                                      <div className="flex items-center gap-2">
+                                        <span className={`text-xs font-medium ${
+                                          selectedModel === model.model_id ? 'text-violet-300' : 'text-white/80'
+                                        }`}>
+                                          {model.model_name}
+                                        </span>
+                                        {model.quality_tier === 'premium' && (
+                                          <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[8px] rounded font-medium">
+                                            PRO
+                                          </span>
+                                        )}
+                </div>
+                                      <p className="text-[10px] text-white/40 mt-0.5">{model.provider_name}</p>
+              </div>
+                                    {selectedModel === model.model_id && (
+                                      <Check size={14} className="text-violet-400" />
+                                    )}
+                                  </motion.button>
+                                ))}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+          </div>
+        </div>
+
+                    {/* 图片参数设置 */}
+                    <div className="space-y-3">
+                      <div className="text-[10px] text-white/40 uppercase tracking-wider">生成参数</div>
+                      
+                      {/* 宽高比 */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-white/50">宽高比</span>
+                        <div className="flex gap-1">
+                          {aspectRatioOptions.map((option) => (
+            <button
+                              key={option.value}
+                              onClick={() => setSelectedAspectRatio(option.value)}
+                              className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                selectedAspectRatio === option.value
+                                  ? 'bg-violet-500/30 text-violet-300 border border-violet-500/40'
+                                  : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                              }`}
+                            >
+                              {option.label}
+            </button>
+                          ))}
+                        </div>
+          </div>
+
+                      {/* 分辨率 */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-white/50">分辨率</span>
+                        <div className="flex gap-1">
+                          {sizeOptions.map((option) => (
+              <button
+                              key={option.value}
+                              onClick={() => setSelectedSize(option.value)}
+                              className={`px-3 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                selectedSize === option.value
+                                  ? 'bg-violet-500/30 text-violet-300 border border-violet-500/40'
+                                  : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                              }`}
+                            >
+                              {option.label}
+              </button>
+                          ))}
+            </div>
+                  </div>
+                            </div>
+
+                    {/* 图片生成按钮 */}
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={handleGenerateSingle}
+                      disabled={isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id)}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
+                    >
+                      {isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id) ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          <span>生成中...</span>
+                        </>
+                      ) : getCurrentImage() ? (
+                        <>
+                          <RefreshCcw size={16} />
+                          <span>重新生成图片</span>
+                        </>
+                      ) : (
+                        <>
+                          <Wand2 size={16} />
+                          <span>生成图片</span>
+                        </>
+                      )}
+                    </motion.button>
+                  </>
+                )}
+
+                {/* ========== 视频生成模式 ========== */}
+                {mediaTypeTab === 'video' && (
+                  <>
+                    {/* 首帧/尾帧预览区域 */}
+                    <div className="flex gap-3">
+                      {/* 首帧 */}
+                      <div className="flex-1 space-y-1.5">
+                        <div className="text-[10px] text-white/40">首帧</div>
+                        <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
+                          {getCurrentImage() ? (
+                            <img
+                              src={getCurrentImage()!}
+                              alt="首帧"
+                                  className="w-full h-full object-cover"
+                              onClick={() => setZoomImageUrl(getCurrentImage())}
+                                />
+                              ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center">
+                              <ImageIcon size={16} className="text-white/20 mb-1" />
+                              <span className="text-[9px] text-white/30">无图片</span>
+                                </div>
+                              )}
+                              </div>
+                                </div>
+                      {/* 尾帧 */}
+                      <div className="flex-1 space-y-1.5">
+                        <div className="text-[10px] text-white/40">尾帧 (可选)</div>
+                        <div className="aspect-video rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all">
+                          <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
+                            <span className="text-white/40 text-sm">+</span>
+                              </div>
+                          <span className="text-[9px] text-white/30">添加尾帧</span>
+                        </div>
+                      </div>
+                      </div>
+                      
+                    {/* 视频预览（如果有） */}
+                    {getCurrentVideo() && (
+                      <div className="rounded-xl overflow-hidden bg-black border border-white/[0.06]">
+                          <video
+                            src={getCurrentVideo()!}
+                            controls
+                          className="w-full"
+                            poster={getCurrentImage() || undefined}
+                          />
+                            </div>
+                          )}
+
+                    {/* 生成中状态 */}
+                    {(generatingVideoShotIds.has(selectedShot.shot.id) || selectedShot.shot.video_status === 'generating' || selectedShot.shot.video_status === 'pending') && !getCurrentVideo() && (
+                      <div className="rounded-xl bg-gradient-to-br from-fuchsia-900/20 to-violet-900/20 border border-fuchsia-500/20 p-8 flex flex-col items-center justify-center">
+                          <motion.div
+                            animate={{ rotate: 360 }}
+                            transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+                          className="w-10 h-10 rounded-full border-2 border-fuchsia-500/30 border-t-fuchsia-400 mb-3"
+                          />
+                        <p className="text-fuchsia-300/80 text-sm">视频生成中...</p>
+                          <p className="text-white/30 text-[10px] mt-1">预计需要 1-2 分钟</p>
+                        </div>
+                    )}
+
+                    {/* 视频提示词卡片 */}
+                    <div className="bg-white/[0.03] rounded-xl border border-white/[0.06] p-3 space-y-2">
+                      <div className="flex items-center gap-2 text-xs text-white/50">
+                        <Video size={12} className="text-fuchsia-400" />
+                        <span>视频提示词</span>
+                      </div>
+                      <p className="text-[11px] text-white/70 leading-relaxed max-h-20 overflow-y-auto storyboard-scrollbar">
+                        {selectedShot.shot.video_prompt || selectedShot.shot.image_prompt || '暂无提示词'}
+                      </p>
+                    </div>
+
+                    {/* 视频模型选择器 */}
+                    <div className="space-y-2">
+                      <div className="text-[10px] text-white/40 uppercase tracking-wider">视频模型</div>
+                      <div className="relative" ref={videoModelDropdownRef}>
+                        <motion.button
+                          whileHover={{ scale: 1.01 }}
+                          whileTap={{ scale: 0.99 }}
+                          onClick={() => setShowVideoModelDropdown(!showVideoModelDropdown)}
+                          className="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-white/[0.04] hover:bg-white/[0.06] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Sparkles size={12} className="text-fuchsia-400" />
+                            <span className="truncate">
+                              {isLoadingVideoModels ? '加载中...' : (
+                                videoModels.find(m => m.model_id === selectedVideoModel)?.model_name || selectedVideoModel
+                              )}
+                            </span>
+                          </div>
+                          <ChevronDown size={12} className={`transition-transform ${showVideoModelDropdown ? 'rotate-180' : ''}`} />
+                        </motion.button>
+
+                        {/* 视频模型下拉菜单 */}
+                        <AnimatePresence>
+                          {showVideoModelDropdown && (
+                            <motion.div
+                              initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                              transition={{ duration: 0.15 }}
+                              className="absolute left-0 right-0 top-full mt-1 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
+                            >
+                              <div className="p-2 border-b border-white/[0.06]">
+                                <p className="text-[10px] text-white/40 uppercase tracking-wider px-2">选择视频模型</p>
+                              </div>
+                              <div className="max-h-56 overflow-y-auto storyboard-scrollbar p-1">
+                                {videoModels.map((model) => (
+                                  <motion.button
+                                    key={model.model_id}
+                                    whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
+                                    onClick={() => {
+                                      setSelectedVideoModel(model.model_id);
+                                      // 切换模型时重置参数为该模型默认值
+                                      if (model.default_duration) setVideoDuration(model.default_duration);
+                                      if (model.default_resolution) setVideoResolution(model.default_resolution);
+                                      if (model.supports_audio !== undefined) setGenerateAudio(model.default_generate_audio ?? false);
+                                      setShowVideoModelDropdown(false);
+                                    }}
+                                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
+                                      selectedVideoModel === model.model_id 
+                                        ? 'bg-fuchsia-500/20 border border-fuchsia-500/30' 
+                                        : 'hover:bg-white/[0.03]'
+                                    }`}
+                                  >
+                                    <div className="flex-1 text-left">
+                                      <div className="flex items-center gap-2">
+                                        <span className={`text-xs font-medium ${
+                                          selectedVideoModel === model.model_id ? 'text-fuchsia-300' : 'text-white/80'
+                                        }`}>
+                                          {model.model_name}
+                                        </span>
+                                        {model.quality_tier === 'high' && (
+                                          <span className="px-1.5 py-0.5 bg-fuchsia-500/20 text-fuchsia-300 text-[8px] rounded font-medium">
+                                            PRO
+                                          </span>
+                                        )}
+                                        {model.supports_audio && (
+                                          <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[8px] rounded font-medium">
+                                            音频
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-[10px] text-white/40 mt-0.5">{model.provider_name}</p>
+                                    </div>
+                                    {selectedVideoModel === model.model_id && (
+                                      <Check size={14} className="text-fuchsia-400" />
+                                    )}
+                                  </motion.button>
+                                ))}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+
+                    {/* 视频参数设置 - 根据选中模型动态显示 */}
+                    {(() => {
+                      const currentVideoModel = videoModels.find(m => m.model_id === selectedVideoModel);
+                      const durations = currentVideoModel?.supported_durations || ['5', '10'];
+                      const resolutions = currentVideoModel?.supported_resolutions || ['480p', '720p', '1080p'];
+                      const supportsAudio = currentVideoModel?.supports_audio ?? false;
+                      
+                      return (
+                    <div className="space-y-3">
+                          <div className="text-[10px] text-white/40 uppercase tracking-wider">生成参数</div>
+                      
+                      {/* 时长选择 */}
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-xs text-white/50">
+                          <Clock size={11} />
+                          <span>时长</span>
+                        </div>
+                            <div className="flex gap-1 flex-wrap justify-end">
+                              {durations.slice(0, 5).map((d) => (
+                            <button
+                              key={d}
+                              onClick={() => setVideoDuration(d)}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                videoDuration === d
+                                  ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                              }`}
+                            >
+                              {d}s
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* 分辨率选择 */}
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-xs text-white/50">
+                          <Film size={11} />
+                          <span>分辨率</span>
+                        </div>
+                        <div className="flex gap-1">
+                              {resolutions.map((r) => (
+                            <button
+                              key={r}
+                              onClick={() => setVideoResolution(r)}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                videoResolution === r
+                                  ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                              }`}
+                            >
+                              {r}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                          {/* 音频开关 - 仅支持音频的模型显示 */}
+                          {supportsAudio && (
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-xs text-white/50">
+                          {generateAudio ? <Volume2 size={11} /> : <VolumeX size={11} />}
+                          <span>生成音效</span>
+                        </div>
+                        <button
+                          onClick={() => setGenerateAudio(!generateAudio)}
+                          className={`relative w-10 h-5 rounded-full transition-all cursor-pointer ${
+                            generateAudio ? 'bg-fuchsia-500/50' : 'bg-white/10'
+                          }`}
+                        >
+                          <motion.div
+                            animate={{ x: generateAudio ? 20 : 2 }}
+                            className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm"
+                          />
+                        </button>
+                      </div>
+                          )}
+                    </div>
+                      );
+                    })()}
+
+                    {/* 视频生成按钮 */}
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={handleGenerateVideo}
+                      disabled={isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id)}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/20"
+                    >
+                      {isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id) ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          <span>生成中...</span>
+                        </>
+                      ) : getCurrentImage() ? (
+                        <>
+                          <Wand2 size={16} />
+                          <span>图生视频 (i2v)</span>
+                        </>
+                      ) : (
+                        <>
+                          <Wand2 size={16} />
+                          <span>文生视频 (t2v)</span>
+                        </>
+                      )}
+                    </motion.button>
+
+                    {/* 提示信息 */}
+                    {getCurrentImage() && (
+                      <p className="text-[10px] text-white/30 text-center">
+                        将使用当前图片作为首帧生成视频
+                      </p>
+                    )}
+                  </>
+                )}
+
+                {/* 角色、场景标签（两种模式通用） */}
+                <div className="pt-2 border-t border-white/[0.04]">
+                  <div className="text-[10px] text-white/40 uppercase tracking-wider mb-2">关联元素</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedShot.shot.characters?.map((charName, idx) => {
+                      const character = characters.find(c => c.elementCtx?.name === charName);
+                      const charImage = character?.images?.find(img => img.is_current);
+                      const imageUrl = charImage ? getDisplayImageUrl(charImage.path, charImage.url) : null;
+                      
+                      return (
+                        <div
+                          key={`char-${idx}`}
+                          onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
+                          className={`flex items-center gap-1 px-2 py-1 bg-violet-500/10 rounded-full border border-violet-500/20 ${imageUrl ? 'cursor-pointer hover:bg-violet-500/20' : ''}`}
+                        >
+                          {imageUrl ? (
+                            <img src={imageUrl} alt={charName} className="w-4 h-4 rounded-full object-cover" />
+                          ) : (
+                            <div className="w-4 h-4 rounded-full bg-violet-500/20 flex items-center justify-center">
+                              <span className="text-[7px] text-violet-300">{charName.charAt(0)}</span>
+                    </div>
+                          )}
+                          <span className="text-[10px] text-violet-300">{charName}</span>
+                        </div>
+                      );
+                    })}
+                    
+                    {selectedShot.scene && (
+                      <div className="flex items-center gap-1 px-2 py-1 bg-emerald-500/10 rounded-full border border-emerald-500/20">
+                        <div className="w-4 h-4 rounded bg-emerald-500/20 flex items-center justify-center">
+                          <span className="text-[7px] text-emerald-300">{selectedShot.scene.scene_name?.charAt(0) || 'S'}</span>
+                        </div>
+                        <span className="text-[10px] text-emerald-300">{selectedShot.scene.scene_name || `场景${selectedShot.scene.scene_id}`}</span>
+                  </div>
+                )}
+
+                    {(!selectedShot.shot.characters?.length && !selectedShot.scene) && (
+                      <span className="text-[10px] text-white/30">暂无关联元素</span>
+                    )}
+              </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-center p-4">
+                <div className="w-16 h-16 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center mb-4">
+                  <Film size={24} className="text-white/15" />
+                </div>
+                <p className="text-white/40 text-sm mb-1">请选择镜头</p>
+                <p className="text-white/25 text-xs">从底部列表选择一个镜头开始创作</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 中间：大图/视频预览区 */}
         <div className="flex-1 flex flex-col overflow-hidden bg-[#08080a]">
           <div className="flex-1 relative flex items-center justify-center p-6">
             {/* 背景装饰 */}
@@ -1089,7 +1690,23 @@ export default function StoryboardTab({
               <>
                 {/* 内容区域 */}
                 <div className="relative max-h-full flex flex-col items-center z-10">
-                  {getCurrentImage() ? (
+                  {/* 视频模式下显示视频，否则显示图片 */}
+                  {mediaTypeTab === 'video' && getCurrentVideo() ? (
+                    <motion.div
+                      key={getCurrentVideo()}
+                      initial={{ opacity: 0, scale: 0.95 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="relative group"
+                    >
+                      <video
+                        src={getCurrentVideo()!}
+                        controls
+                        className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40"
+                        poster={getCurrentImage() || undefined}
+                      />
+                      <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
+                    </motion.div>
+                  ) : getCurrentImage() ? (
                     <motion.div
                       key={getCurrentImage()}
                       initial={{ opacity: 0, scale: 0.95 }}
@@ -1099,7 +1716,8 @@ export default function StoryboardTab({
                       <img
                         src={getCurrentImage()!}
                         alt={`镜头 ${selectedShot.shot.shot_number}`}
-                        className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40"
+                        className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40 cursor-pointer"
+                        onClick={() => setZoomImageUrl(getCurrentImage())}
                       />
                       <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
 
@@ -1160,8 +1778,8 @@ export default function StoryboardTab({
                                 </>
                               )}
                             </motion.button>
-                          </div>
-                        </div>
+                    </div>
+                  </div>
                       </div>
                     </motion.div>
                   ) : (
@@ -1174,29 +1792,10 @@ export default function StoryboardTab({
                         <ImageIcon size={36} className="text-violet-400/30" />
                       </div>
                       <p className="text-white/50 text-sm mb-1">暂无图片</p>
-                      <p className="text-white/25 text-xs mb-5">点击下方按钮生成分镜图片</p>
-                      <motion.button
-                        whileHover={{ scale: 1.03, y: -2 }}
-                        whileTap={{ scale: 0.97 }}
-                        onClick={handleGenerateSingle}
-                        disabled={isGeneratingSingle}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-sm font-medium rounded-xl cursor-pointer disabled:opacity-50 transition-all shadow-lg shadow-violet-500/25"
-                      >
-                        {isGeneratingSingle ? (
-                          <>
-                            <Loader2 size={16} className="animate-spin" />
-                            <span>正在急速生成...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Wand2 size={16} />
-                            <span>生成图片</span>
-                          </>
-                        )}
-                      </motion.button>
+                      <p className="text-white/25 text-xs mb-5">点击左侧按钮生成分镜图片</p>
                     </motion.div>
-                  )}
-                </div>
+                )}
+              </div>
 
                 {/* 导航按钮 - 相对于整个预览区域定位 */}
                 <div className="absolute inset-y-0 left-6 right-6 flex items-center justify-between pointer-events-none z-20">
@@ -1218,630 +1817,13 @@ export default function StoryboardTab({
                   >
                     <ChevronRight size={18} />
                   </motion.button>
-                </div>
+          </div>
               </>
             ) : (
               <div className="text-center">
                 <p className="text-white/20 text-sm">请从下方选择一个镜头</p>
               </div>
             )}
-          </div>
-        </div>
-
-        {/* 右侧：详情/素材面板 - 扩大宽度 */}
-        <div className="w-[280px] flex-shrink-0 border-l border-white/[0.06] bg-[#0a0a0c] flex flex-col">
-          {/* 顶层媒体类型切换 - 图片/视频 */}
-          <div className="flex border-b border-white/[0.08]">
-            <button
-              onClick={() => setMediaTypeTab('image')}
-              className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium transition-all cursor-pointer ${
-                mediaTypeTab === 'image'
-                  ? 'text-violet-400 bg-violet-500/10 border-b-2 border-violet-400'
-                  : 'text-white/40 hover:text-white/60 hover:bg-white/[0.03]'
-              }`}
-            >
-              <ImageIcon size={12} />
-              <span>图片</span>
-            </button>
-            <button
-              onClick={() => setMediaTypeTab('video')}
-              className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium transition-all cursor-pointer ${
-                mediaTypeTab === 'video'
-                  ? 'text-fuchsia-400 bg-fuchsia-500/10 border-b-2 border-fuchsia-400'
-                  : 'text-white/40 hover:text-white/60 hover:bg-white/[0.03]'
-              }`}
-            >
-              <Video size={12} />
-              <span>视频</span>
-            </button>
-          </div>
-
-          {/* 子 Tab 切换（图片模式下） */}
-          {mediaTypeTab === 'image' && (
-            <div className="flex border-b border-white/[0.04]">
-              <button
-                onClick={() => setRightPanelTab('detail')}
-                className={`flex-1 px-3 py-2 text-[11px] font-medium transition-colors cursor-pointer ${
-                  rightPanelTab === 'detail'
-                    ? 'text-violet-300 border-b border-violet-400/50'
-                    : 'text-white/30 hover:text-white/50'
-                }`}
-              >
-                镜头详情
-              </button>
-              <button
-                onClick={() => setRightPanelTab('history')}
-                className={`flex-1 px-3 py-2 text-[11px] font-medium transition-colors cursor-pointer ${
-                  rightPanelTab === 'history'
-                    ? 'text-violet-300 border-b border-violet-400/50'
-                    : 'text-white/30 hover:text-white/50'
-                }`}
-              >
-                <span>素材库</span>
-                {imageHistory.length > 0 && (
-                  <span className="ml-1 px-1 py-0.5 bg-violet-500/20 text-violet-300 rounded text-[9px]">
-                    {imageHistory.length}
-                  </span>
-                )}
-              </button>
-            </div>
-          )}
-
-          {/* 详情内容 */}
-          <div className="flex-1 overflow-y-auto storyboard-scrollbar p-3">
-            {/* ===== 图片 Tab 内容 ===== */}
-            {mediaTypeTab === 'image' && rightPanelTab === 'detail' && selectedShot ? (
-              <div className="space-y-4">
-                {/* 角色、场景、道具 */}
-                <div className="space-y-2">
-                  <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                    角色、场景、道具
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {/* 角色列表 */}
-                    {selectedShot.shot.characters?.map((charName, idx) => {
-                      const character = characters.find(c => c.elementCtx?.name === charName);
-                      const charImage = character?.images?.find(img => img.is_current);
-                      const imageUrl = charImage ? getDisplayImageUrl(charImage.path, charImage.url) : null;
-                      
-                      return (
-                        <div
-                          key={`char-${idx}`}
-                          onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
-                          className={`flex items-center gap-1.5 px-2 py-1 bg-violet-500/10 rounded-lg border border-violet-500/20 ${imageUrl ? 'cursor-pointer hover:bg-violet-500/20 transition-colors' : ''}`}
-                        >
-                          {imageUrl ? (
-                            <img
-                              src={imageUrl}
-                              alt={charName}
-                              className="w-5 h-5 rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-5 h-5 rounded-full bg-violet-500/20 flex items-center justify-center">
-                              <span className="text-[8px] text-violet-300">{charName.charAt(0)}</span>
-                            </div>
-                          )}
-                          <span className="text-[10px] text-violet-300 font-medium">{charName}</span>
-                        </div>
-                      );
-                    })}
-                    
-                    {/* 场景（含角度信息） */}
-                    {selectedShot.scene && (() => {
-                      const matchedAngle = (selectedShot.shot as any).matched_scene_angle;
-                      // 优先使用匹配角度的图片，其次使用场景主图
-                      const angleImageUrl = matchedAngle?.image_url ? getDisplayImageUrl(null, matchedAngle.image_url) : null;
-                      const sceneData = projectScenes.find(s => s.elementCtx?.name === selectedShot.scene.scene_name);
-                      const sceneImage = sceneData?.images?.find(img => img.is_current);
-                      const sceneImageUrl = sceneImage ? getDisplayImageUrl(sceneImage.path, sceneImage.url) : null;
-                      const displayImageUrl = angleImageUrl || sceneImageUrl;
-                      const displayName = matchedAngle?.angle_name 
-                        ? `${selectedShot.scene.scene_name} · ${matchedAngle.angle_name}`
-                        : (selectedShot.scene.scene_name || `场景${selectedShot.scene.scene_id}`);
-                      
-                      return (
-                        <div 
-                          onClick={() => displayImageUrl && setZoomImageUrl(displayImageUrl)}
-                          className={`flex items-center gap-1.5 px-2 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/20 ${displayImageUrl ? 'cursor-pointer hover:bg-emerald-500/20 transition-colors' : ''}`}
-                        >
-                          {displayImageUrl ? (
-                            <img
-                              src={displayImageUrl}
-                              alt={displayName}
-                              className="w-5 h-5 rounded object-cover"
-                            />
-                          ) : (
-                            <div className="w-5 h-5 rounded bg-emerald-500/20 flex items-center justify-center">
-                              <span className="text-[8px] text-emerald-300">{selectedShot.scene.scene_name?.charAt(0) || 'S'}</span>
-                            </div>
-                          )}
-                          <span className="text-[10px] text-emerald-300 font-medium">{displayName}</span>
-                        </div>
-                      );
-                    })()}
-
-                    {/* 道具 */}
-                    {selectedShot.shot.props?.map((propName, idx) => (
-                      <div
-                        key={`prop-${idx}`}
-                        className="flex items-center gap-1.5 px-2 py-1 bg-amber-500/10 rounded-lg border border-amber-500/20"
-                      >
-                        <div className="w-5 h-5 rounded bg-amber-500/20 flex items-center justify-center">
-                          <span className="text-[8px] text-amber-300">{propName.charAt(0)}</span>
-                        </div>
-                        <span className="text-[10px] text-amber-300 font-medium">{propName}</span>
-                      </div>
-                    ))}
-
-                    {/* 无数据提示 */}
-                    {!selectedShot.shot.characters?.length && !selectedShot.scene && !selectedShot.shot.props?.length && (
-                      <span className="text-[10px] text-white/30">暂无关联数据</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 图像提示词 */}
-                <div className="space-y-2">
-                  <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                    图像提示词
-                  </div>
-                  <p className="text-[11px] text-white/50 leading-relaxed p-2.5 bg-white/[0.02] rounded-lg border border-white/[0.06]">
-                    {selectedShot.shot.image_prompt}
-                  </p>
-                </div>
-
-                {/* 视频提示词 */}
-                {selectedShot.shot.video_prompt && (
-                  <div className="space-y-2">
-                    <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                      视频提示词
-                    </div>
-                    <p className="text-[11px] text-white/50 leading-relaxed p-2.5 bg-white/[0.02] rounded-lg border border-white/[0.06]">
-                      {selectedShot.shot.video_prompt}
-                    </p>
-                  </div>
-                )}
-
-                {/* 对白 */}
-                {selectedShot.shot.dialogues && selectedShot.shot.dialogues.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="flex items-center text-[10px] text-white/40 uppercase tracking-wider">
-                      <span>对白</span>
-                      <span className="ml-auto px-1.5 py-0.5 bg-white/[0.06] text-white/50 rounded text-[9px]">
-                        {selectedShot.shot.dialogues.length}条
-                      </span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {selectedShot.shot.dialogues.map((dialogue, idx) => (
-                        <div
-                          key={idx}
-                          className={`p-2.5 rounded-lg text-[11px] ${
-                            dialogue.type === 'narration'
-                              ? 'bg-white/[0.03] border-l-2 border-gray-400/50'
-                              : dialogue.type === 'inner'
-                              ? 'bg-fuchsia-500/5 border-l-2 border-fuchsia-400/50'
-                              : dialogue.type === 'off_screen'
-                              ? 'bg-violet-500/5 border-l-2 border-violet-400/50'
-                              : 'bg-blue-500/5 border-l-2 border-blue-400/50'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 mb-1">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[9px] font-medium ${
-                                dialogue.type === 'narration'
-                                  ? 'bg-gray-500/20 text-gray-300/80'
-                                  : dialogue.type === 'inner'
-                                  ? 'bg-fuchsia-500/20 text-fuchsia-300/80'
-                                  : dialogue.type === 'off_screen'
-                                  ? 'bg-violet-500/20 text-violet-300/80'
-                                  : 'bg-blue-500/20 text-blue-300/80'
-                              }`}
-                            >
-                              {dialogue.type === 'narration'
-                                ? '旁白'
-                                : dialogue.type === 'inner'
-                                ? '内心'
-                                : dialogue.type === 'off_screen'
-                                ? '画外'
-                                : '对白'}
-                            </span>
-                            {dialogue.speaker && dialogue.type !== 'narration' && (
-                              <span className="text-white/70 font-medium">{dialogue.speaker}</span>
-                            )}
-                          </div>
-                          <p
-                            className={`text-white/80 leading-relaxed ${
-                              dialogue.type === 'inner' ? 'italic' : ''
-                            }`}
-                          >
-                            {dialogue.text}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : mediaTypeTab === 'image' && rightPanelTab === 'detail' ? (
-              <div className="flex flex-col items-center justify-center h-full text-center">
-                <div className="w-14 h-14 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center mb-3">
-                  <ImageIcon size={22} className="text-white/15" />
-                </div>
-                <p className="text-white/30 text-sm">选择镜头查看详情</p>
-              </div>
-            ) : mediaTypeTab === 'image' && rightPanelTab === 'history' ? (
-              /* 素材库 Tab - 显示图片素材 */
-              <div className="space-y-3">
-                {isLoadingHistory && (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 size={18} className="text-white/30 animate-spin" />
-                  </div>
-                )}
-                {!isLoadingHistory && imageHistory.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-40 text-center">
-                    <div className="w-12 h-12 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center mb-3">
-                      <ImageIcon size={18} className="text-white/15" />
-                    </div>
-                    <p className="text-white/30 text-sm">暂无素材</p>
-                    <p className="text-white/20 text-xs mt-1">生成的图片和视频将显示在这里</p>
-                  </div>
-                ) : (
-                  <>
-                    {/* 图片素材 */}
-                    {imageHistory.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                          图片素材
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {imageHistory.map((version) => (
-                            <motion.div
-                              key={version.version}
-                              whileHover={{ scale: 1.02 }}
-                              whileTap={{ scale: 0.98 }}
-                              onClick={() => setSelectedVersion(version.version)}
-                              className={`relative aspect-[4/3] rounded-lg overflow-hidden cursor-pointer group transition-all ${
-                                selectedVersion === version.version
-                                  ? 'ring-2 ring-violet-500 ring-offset-1 ring-offset-[#0a0a0c]'
-                                  : 'hover:ring-1 hover:ring-white/20'
-                              }`}
-                            >
-                              {getDisplayImageUrl(version.image_path, version.image_url) ? (
-                                <img
-                                  src={getDisplayImageUrl(version.image_path, version.image_url)!}
-                                  alt={`图片 ${version.version}`}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <div className="w-full h-full bg-white/[0.03] flex items-center justify-center">
-                                  <ImageIcon size={14} className="text-white/10" />
-                                </div>
-                              )}
-
-                              {/* 版本号标签 */}
-                              <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/70 backdrop-blur-sm rounded text-[8px] text-white/70 font-medium">
-                                v{version.version}
-                              </div>
-
-                              {/* 当前版本标记 */}
-                              {version.is_current && (
-                                <div className="absolute top-1 right-1 p-0.5 bg-violet-500 rounded">
-                                  <Star size={7} className="text-white" />
-                                </div>
-                              )}
-
-                              {/* 悬浮操作按钮 */}
-                              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
-                                {!version.is_current && (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleSetCurrentVersion(version.version);
-                                    }}
-                                    className="p-1 bg-violet-500/80 hover:bg-violet-500 rounded text-white cursor-pointer"
-                                    title="设为当前版本"
-                                  >
-                                    <Check size={9} />
-                                  </button>
-                                )}
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleDeleteVersion(version.version);
-                                  }}
-                                  className="p-1 bg-red-500/80 hover:bg-red-500 rounded text-white cursor-pointer"
-                                  title="删除素材"
-                                >
-                                  <Trash2 size={9} />
-                                </button>
-                              </div>
-                            </motion.div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 视频素材 - 如果有的话 */}
-                    {selectedShot?.shot.video_path && (
-                      <div className="space-y-2">
-                        <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                          视频素材
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <motion.div
-                            whileHover={{ scale: 1.02 }}
-                            className="relative aspect-[4/3] rounded-lg overflow-hidden cursor-pointer group bg-white/[0.02] border border-white/[0.06]"
-                          >
-                            <div className="w-full h-full flex items-center justify-center">
-                              <Play size={20} className="text-white/30" />
-                            </div>
-                            <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/70 backdrop-blur-sm rounded text-[8px] text-white/70 font-medium">
-                              视频
-                            </div>
-                          </motion.div>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            ) : mediaTypeTab === 'video' ? (
-              /* ===== 视频 Tab 内容 ===== */
-              <div className="space-y-4">
-                {selectedShot ? (
-                  <>
-                    {/* 视频预览区域 */}
-                    <div className="space-y-2">
-                      <div className="text-[10px] text-white/40 uppercase tracking-wider flex items-center gap-1.5">
-                        <Video size={10} />
-                        <span>视频预览</span>
-                      </div>
-                      
-                      {getCurrentVideo() ? (
-                        <div className="relative rounded-lg overflow-hidden bg-black aspect-video">
-                          <video
-                            src={getCurrentVideo()!}
-                            controls
-                            className="w-full h-full object-contain"
-                            poster={getCurrentImage() || undefined}
-                          />
-                          {/* 视频状态标签 */}
-                          {selectedShot.shot.video_status === 'completed' && (
-                            <div className="absolute top-2 right-2 px-1.5 py-0.5 bg-emerald-500/80 rounded text-[8px] text-white font-medium flex items-center gap-1">
-                              <Check size={8} />
-                              <span>已生成</span>
-                            </div>
-                          )}
-                        </div>
-                      ) : generatingVideoShotIds.has(selectedShot.shot.id) || selectedShot.shot.video_status === 'generating' || selectedShot.shot.video_status === 'pending' ? (
-                        <div className="relative rounded-lg overflow-hidden bg-gradient-to-br from-fuchsia-900/20 to-violet-900/20 aspect-video flex flex-col items-center justify-center border border-fuchsia-500/20">
-                          <motion.div
-                            animate={{ rotate: 360 }}
-                            transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
-                            className="w-10 h-10 rounded-full border-2 border-fuchsia-500/30 border-t-fuchsia-400 mb-2"
-                          />
-                          <p className="text-fuchsia-300/80 text-xs">视频生成中...</p>
-                          <p className="text-white/30 text-[10px] mt-1">预计需要 1-2 分钟</p>
-                        </div>
-                      ) : (
-                        <div className="relative rounded-lg overflow-hidden bg-white/[0.02] aspect-video flex flex-col items-center justify-center border border-white/[0.06]">
-                          <Film size={24} className="text-white/15 mb-2" />
-                          <p className="text-white/40 text-xs">暂无视频</p>
-                          <p className="text-white/25 text-[10px] mt-1">点击下方按钮生成</p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 视频提示词 */}
-                    <div className="space-y-2">
-                      <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                        视频提示词
-                      </div>
-                      <p className="text-[11px] text-white/50 leading-relaxed p-2.5 bg-white/[0.02] rounded-lg border border-white/[0.06]">
-                        {selectedShot.shot.video_prompt || selectedShot.shot.image_prompt || '暂无提示词'}
-                      </p>
-                    </div>
-
-                    {/* 视频模型选择器 */}
-                    <div className="space-y-2">
-                      <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                        视频模型
-                      </div>
-                      <div className="relative" ref={videoModelDropdownRef}>
-                        <motion.button
-                          whileHover={{ scale: 1.01 }}
-                          whileTap={{ scale: 0.99 }}
-                          onClick={() => setShowVideoModelDropdown(!showVideoModelDropdown)}
-                          className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-white/[0.04] hover:bg-white/[0.06] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
-                        >
-                          <div className="flex items-center gap-2">
-                            <Sparkles size={12} className="text-fuchsia-400" />
-                            <span className="truncate">
-                              {isLoadingVideoModels ? '加载中...' : (
-                                videoModels.find(m => m.model_id === selectedVideoModel)?.model_name || selectedVideoModel
-                              )}
-                            </span>
-                          </div>
-                          <ChevronDown size={12} className={`transition-transform ${showVideoModelDropdown ? 'rotate-180' : ''}`} />
-                        </motion.button>
-
-                        {/* 视频模型下拉菜单 */}
-                        <AnimatePresence>
-                          {showVideoModelDropdown && (
-                            <motion.div
-                              initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                              animate={{ opacity: 1, y: 0, scale: 1 }}
-                              exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                              transition={{ duration: 0.15 }}
-                              className="absolute left-0 right-0 top-full mt-1 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
-                            >
-                              <div className="p-2 border-b border-white/[0.06]">
-                                <p className="text-[10px] text-white/40 uppercase tracking-wider px-2">选择视频模型</p>
-                              </div>
-                              <div className="max-h-48 overflow-y-auto storyboard-scrollbar p-1">
-                                {videoModels.length === 0 && !isLoadingVideoModels && (
-                                  <div className="px-3 py-4 text-center text-white/30 text-xs">
-                                    暂无可用模型
-                                  </div>
-                                )}
-                                {videoModels.map((model) => (
-                                  <motion.button
-                                    key={model.model_id}
-                                    whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
-                                    onClick={() => {
-                                      setSelectedVideoModel(model.model_id);
-                                      setShowVideoModelDropdown(false);
-                                    }}
-                                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
-                                      selectedVideoModel === model.model_id 
-                                        ? 'bg-fuchsia-500/20 border border-fuchsia-500/30' 
-                                        : 'hover:bg-white/[0.03]'
-                                    }`}
-                                  >
-                                    <div className="flex-1 text-left">
-                                      <div className="flex items-center gap-2">
-                                        <span className={`text-xs font-medium ${
-                                          selectedVideoModel === model.model_id ? 'text-fuchsia-300' : 'text-white/80'
-                                        }`}>
-                                          {model.model_name}
-                                        </span>
-                                        {model.quality_tier === 'high' && (
-                                          <span className="px-1.5 py-0.5 bg-fuchsia-500/20 text-fuchsia-300 text-[8px] rounded font-medium">
-                                            PRO
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="text-[10px] text-white/40 mt-0.5">
-                                        {model.provider_name} · {model.supports_modes?.join(', ')}
-                                      </p>
-                                    </div>
-                                    {selectedVideoModel === model.model_id && (
-                                      <Check size={14} className="text-fuchsia-400" />
-                                    )}
-                                  </motion.button>
-                                ))}
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    </div>
-
-                    {/* 视频参数设置 */}
-                    <div className="space-y-3">
-                      <div className="text-[10px] text-white/40 uppercase tracking-wider">
-                        生成参数
-                      </div>
-                      
-                      {/* 时长选择 */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs text-white/50">
-                          <Clock size={11} />
-                          <span>时长</span>
-                        </div>
-                        <div className="flex gap-1">
-                          {['5', '10'].map((d) => (
-                            <button
-                              key={d}
-                              onClick={() => setVideoDuration(d)}
-                              className={`px-2.5 py-1 text-[10px] rounded-md transition-all cursor-pointer ${
-                                videoDuration === d
-                                  ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
-                                  : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.06]'
-                              }`}
-                            >
-                              {d}s
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* 分辨率选择 */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs text-white/50">
-                          <Film size={11} />
-                          <span>分辨率</span>
-                        </div>
-                        <div className="flex gap-1">
-                          {['480p', '720p', '1080p'].map((r) => (
-                            <button
-                              key={r}
-                              onClick={() => setVideoResolution(r)}
-                              className={`px-2.5 py-1 text-[10px] rounded-md transition-all cursor-pointer ${
-                                videoResolution === r
-                                  ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
-                                  : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.06]'
-                              }`}
-                            >
-                              {r}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* 音频开关 */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs text-white/50">
-                          {generateAudio ? <Volume2 size={11} /> : <VolumeX size={11} />}
-                          <span>生成音效</span>
-                        </div>
-                        <button
-                          onClick={() => setGenerateAudio(!generateAudio)}
-                          className={`relative w-10 h-5 rounded-full transition-all cursor-pointer ${
-                            generateAudio ? 'bg-fuchsia-500/50' : 'bg-white/10'
-                          }`}
-                        >
-                          <motion.div
-                            animate={{ x: generateAudio ? 20 : 2 }}
-                            className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm"
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* 生成按钮 */}
-                    <motion.button
-                      whileHover={{ scale: 1.02, y: -1 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={handleGenerateVideo}
-                      disabled={isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id)}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-xs font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/20"
-                    >
-                      {isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id) ? (
-                        <>
-                          <Loader2 size={14} className="animate-spin" />
-                          <span>生成中...</span>
-                        </>
-                      ) : getCurrentImage() ? (
-                        <>
-                          <Wand2 size={14} />
-                          <span>图生视频 (i2v)</span>
-                        </>
-                      ) : (
-                        <>
-                          <Wand2 size={14} />
-                          <span>文生视频 (t2v)</span>
-                        </>
-                      )}
-                    </motion.button>
-
-                    {/* 提示信息 */}
-                    {getCurrentImage() && (
-                      <p className="text-[10px] text-white/30 text-center">
-                        将使用当前图片作为首帧生成视频
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-center py-10">
-                    <div className="w-14 h-14 rounded-2xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center mb-3">
-                      <Video size={22} className="text-white/15" />
-                    </div>
-                    <p className="text-white/30 text-sm">选择镜头生成视频</p>
-                  </div>
-                )}
-              </div>
-            ) : null}
           </div>
         </div>
       </div>

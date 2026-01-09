@@ -77,9 +77,11 @@ app.whenReady().then(() => {
         'Content-Security-Policy': [
           "default-src 'self'; " +
           "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
-          "style-src 'self' 'unsafe-inline'; " +
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+          "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
           "img-src 'self' data: https: http://localhost:* http://127.0.0.1:*; " +
-          "font-src 'self' data:; " +
+          "media-src 'self' http://localhost:* http://127.0.0.1:* https:; " +
+          "font-src 'self' data: https://fonts.gstatic.com; " +
           "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:*;"
         ],
       },
