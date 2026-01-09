@@ -39,3 +39,8 @@ cryptography>=42.0.0
 
 # 音频解析
 mutagen>=1.47.0
+
+# 媒体处理 (图片/视频剪辑)
+Pillow>=10.0.0
+moviepy>=1.0.3
+ffmpeg-python>=0.2.0
