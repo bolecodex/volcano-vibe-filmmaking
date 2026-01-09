@@ -256,6 +256,7 @@ close_up(特写), extreme_close(极特写), insert(插入镜头), pov(主观镜�
 - `set_prop_owner`: 设置道具持有者（分配给角色）
 - `get_character_props`: 获取角色拥有的道具
 - `import_from_public_prop`: 从公共库导入
+- `publish_prop_to_public`: 发布道具到公共库
 
 ### 创建道具示例:
 ```

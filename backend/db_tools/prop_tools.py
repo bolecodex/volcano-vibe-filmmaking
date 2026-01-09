@@ -587,6 +587,60 @@ def import_from_public_prop(public_prop_id: int) -> str:
         session.close()
 
 
+@tool
+def publish_prop_to_public(prop_id: int, tags: str = "") -> str:
+    """
+    将项目道具发布到公共库
+    
+    Args:
+        prop_id: 道具ID
+        tags: 标签（逗号分隔，如：武器,神器,玄幻）
+        
+    Returns:
+        发布结果
+    """
+    db_id = get_current_db_id()
+    if not db_id:
+        return "❌ 未设置项目上下文"
+    
+    session = get_db_session()
+    
+    try:
+        prop = session.query(Prop).filter(Prop.id == prop_id).first()
+        
+        if not prop:
+            return f"❌ 未找到ID为 {prop_id} 的道具"
+        
+        # 处理标签
+        tags_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
+        
+        now = now_datetime()
+        
+        pub_prop = PublicProp(
+            name=prop.name,
+            category=prop.category,
+            description=prop.description,
+            significance=prop.significance,
+            prompt=prop.prompt,
+            source_project_id=db_id,
+            source_prop_id=prop_id,
+            is_public=True,
+            created_at=now,
+            updated_at=now
+        )
+        pub_prop.tags = tags_list
+        
+        session.add(pub_prop)
+        session.commit()
+        
+        return f"✅ 道具 '{prop.name}' 已发布到公共库 (公共ID: {pub_prop.id})"
+    except Exception as e:
+        session.rollback()
+        return f"❌ 发布失败: {str(e)}"
+    finally:
+        session.close()
+
+
 # 工具列表导出
 PROP_TOOLS = [
     create_prop,
@@ -598,4 +652,5 @@ PROP_TOOLS = [
     set_prop_owner,
     get_character_props,
     import_from_public_prop,
+    publish_prop_to_public,
 ]

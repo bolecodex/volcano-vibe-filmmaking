@@ -36,6 +36,7 @@ from backend.db_tools.base_tools import (
     Shot,
     ProjectAsset,
     SceneCameraAngle,
+    PublicProp,
     now_datetime,
     generate_uuid,
 )
@@ -2210,5 +2211,158 @@ async def create_prop_with_image(
             success=False,
             message=f"创建失败: {str(e)}",
         )
+    finally:
+        session.close()
+
+
+# ============ 道具公共资源库导入/发布 API ============
+
+class ImportPropFromPublicRequest(BaseModel):
+    """从公共库导入道具请求"""
+    public_id: int = Field(..., description="公共库道具 ID")
+
+
+class PublishPropToPublicRequest(BaseModel):
+    """发布道具到公共库请求"""
+    tags: str = Field("", description="标签（逗号分隔，如：武器,神器,玄幻）")
+
+
+class PropPublicLibraryOperationResponse(BaseModel):
+    """道具公共库操作响应"""
+    success: bool
+    message: str
+    new_id: Optional[int] = None  # 导入后的新ID或发布后的公共ID
+
+
+@router.post("/{project_id}/props/import-from-public", response_model=PropPublicLibraryOperationResponse, summary="从公共库导入道具")
+async def import_prop_from_public(
+    project_id: str = Path(..., description="项目 UUID"),
+    request: ImportPropFromPublicRequest = ...,
+):
+    """
+    从公共道具库导入道具到项目
+    
+    - **project_id**: 项目 UUID
+    - **public_id**: 公共库道具 ID
+    """
+    session = get_db_session()
+    
+    try:
+        # 验证项目
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 获取公共道具信息
+        pub = session.query(PublicProp).filter(
+            PublicProp.id == request.public_id
+        ).first()
+        
+        if not pub:
+            raise HTTPException(status_code=404, detail=f"公共库中未找到ID为 {request.public_id} 的道具")
+        
+        now = now_datetime()
+        
+        # 导入到项目
+        prop = Prop(
+            project_id=db_id,
+            source_public_id=request.public_id,
+            name=pub.name,
+            category=pub.category,
+            description=pub.description,
+            significance=pub.significance,
+            prompt=pub.prompt,
+            is_visible=True,
+            created_at=now,
+            updated_at=now
+        )
+        session.add(prop)
+        
+        # 更新使用次数
+        pub.usage_count = (pub.usage_count or 0) + 1
+        
+        session.commit()
+        
+        return PropPublicLibraryOperationResponse(
+            success=True,
+            message=f"已从公共库导入道具 '{pub.name}'",
+            new_id=prop.id
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=f"导入失败: {str(e)}")
+    finally:
+        session.close()
+
+
+@router.post("/{project_id}/props/{prop_id}/publish", response_model=PropPublicLibraryOperationResponse, summary="发布道具到公共库")
+async def publish_prop_to_public(
+    project_id: str = Path(..., description="项目 UUID"),
+    prop_id: int = Path(..., description="道具 ID"),
+    request: PublishPropToPublicRequest = ...,
+):
+    """
+    将项目道具发布到公共库
+    
+    - **project_id**: 项目 UUID
+    - **prop_id**: 道具 ID
+    - **tags**: 标签（逗号分隔）
+    """
+    session = get_db_session()
+    
+    try:
+        # 验证项目
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 获取道具信息
+        prop = session.query(Prop).filter(
+            Prop.id == prop_id,
+            Prop.project_id == db_id
+        ).first()
+        
+        if not prop:
+            raise HTTPException(status_code=404, detail=f"未找到ID为 {prop_id} 的道具")
+        
+        # 处理标签
+        tags_list = [t.strip() for t in request.tags.split(",") if t.strip()] if request.tags else []
+        
+        now = now_datetime()
+        
+        # 创建公共道具
+        pub_prop = PublicProp(
+            name=prop.name,
+            category=prop.category,
+            description=prop.description,
+            significance=prop.significance,
+            prompt=prop.prompt,
+            source_project_id=db_id,
+            source_prop_id=prop_id,
+            is_public=True,
+            created_at=now,
+            updated_at=now
+        )
+        pub_prop.tags = tags_list
+        
+        session.add(pub_prop)
+        session.commit()
+        
+        return PropPublicLibraryOperationResponse(
+            success=True,
+            message=f"道具 '{prop.name}' 已发布到公共库",
+            new_id=pub_prop.id
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
     finally:
         session.close()
