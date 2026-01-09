@@ -47,6 +47,8 @@ import type {
   BatchImportCharactersRequest,
   BatchImportCharactersResponse,
   PublicSceneListResponse,
+  PublicCharacterListResponse,
+  PublicPropListResponse,
   PublicLibraryStatsResponse,
   PublicResourceDetailResponse as ResourceDetailResponse,
   ShotUpdateRequest,
@@ -1974,6 +1976,14 @@ class ApiService {
   }
 
   /**
+   * 发布道具到公共库
+   */
+  async publishPropToPublic(projectId: string, propId: number, tags: string): Promise<{ success: boolean; message: string; new_id?: number }> {
+    const { data } = await this.client.post(`/projects/${projectId}/props/${propId}/publish`, { tags });
+    return data;
+  }
+
+  /**
    * 获取角色库统计信息
    */
   async getCharacterLibraryStats(): Promise<CharacterLibraryStatsResponse> {
@@ -2008,6 +2018,73 @@ class ApiService {
       '/character-library/batch-import',
       request
     );
+    return data;
+  }
+
+  /**
+   * 从角色库删除角色
+   * 
+   * @param characterId 角色ID
+   * @returns 删除结果
+   */
+  async deleteCharacterFromLibrary(characterId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/character-library/${characterId}`);
+    return data;
+  }
+
+  // ========== 公共资源库（角色） ==========
+
+  /**
+   * 获取公共角色库列表
+   */
+  async getPublicCharacterLibrary(params: {
+    page?: number;
+    page_size?: number;
+    search?: string;
+    category?: string;
+    gender?: string;
+    tags?: string;
+    builtin_only?: boolean;
+  } = {}): Promise<PublicCharacterListResponse> {
+    const { data } = await this.client.get<PublicCharacterListResponse>('/public-library/characters', {
+      params,
+    });
+    return data;
+  }
+
+  /**
+   * 获取公共角色详情
+   */
+  async getPublicCharacterDetail(characterId: number): Promise<ResourceDetailResponse> {
+    const { data } = await this.client.get<ResourceDetailResponse>(`/public-library/characters/${characterId}`);
+    return data;
+  }
+
+  /**
+   * 从公共库导入角色到项目
+   * 
+   * @param projectId 目标项目的UUID
+   * @param publicCharacterId 公共库角色ID
+   * @returns 导入结果
+   */
+  async importCharacterFromPublic(
+    projectId: string,
+    publicCharacterId: number
+  ): Promise<{ success: boolean; message: string; new_id?: number }> {
+    const { data } = await this.client.post(`/projects/${projectId}/characters/import-from-public`, {
+      public_id: publicCharacterId
+    });
+    return data;
+  }
+
+  /**
+   * 删除公共角色
+   * 
+   * @param characterId 公共角色ID
+   * @returns 删除结果
+   */
+  async deletePublicCharacter(characterId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/public-library/characters/${characterId}`);
     return data;
   }
 
@@ -2057,6 +2134,55 @@ class ApiService {
     const { data } = await this.client.post(`/projects/${projectId}/scenes/import-from-public`, {
       public_scene_id: sceneId
     });
+    return data;
+  }
+
+  /**
+   * 删除公共场景
+   * 
+   * @param sceneId 公共场景ID
+   * @returns 删除结果
+   */
+  async deletePublicScene(sceneId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/public-library/scenes/${sceneId}`);
+    return data;
+  }
+
+  // ========== 公共资源库（道具） ==========
+
+  /**
+   * 获取公共道具库列表
+   */
+  async getPublicPropLibrary(params: {
+    page?: number;
+    page_size?: number;
+    search?: string;
+    category?: string;
+    tags?: string;
+    builtin_only?: boolean;
+  } = {}): Promise<PublicPropListResponse> {
+    const { data } = await this.client.get<PublicPropListResponse>('/public-library/props', {
+      params,
+    });
+    return data;
+  }
+
+  /**
+   * 获取公共道具详情
+   */
+  async getPublicPropDetail(propId: number): Promise<ResourceDetailResponse> {
+    const { data } = await this.client.get<ResourceDetailResponse>(`/public-library/props/${propId}`);
+    return data;
+  }
+
+  /**
+   * 删除公共道具
+   * 
+   * @param propId 公共道具ID
+   * @returns 删除结果
+   */
+  async deletePublicProp(propId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/public-library/props/${propId}`);
     return data;
   }
 

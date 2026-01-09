@@ -18,7 +18,8 @@ import {
     Cloud,
     CloudRain,
     Wind,
-    Check
+    Check,
+    Trash2
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -152,6 +153,13 @@ export default function SceneLibraryPage() {
         setSelectedTime(null);
         setSelectedWeather(null);
         setPage(1);
+    };
+
+    // 处理删除场景
+    const handleDeleteScene = (sceneId: number) => {
+        // 从列表中移除已删除的场景
+        setScenes(prev => prev.filter(s => s.id !== sceneId));
+        setTotal(prev => prev - 1);
     };
 
     // 是否有筛选条件
@@ -301,6 +309,7 @@ export default function SceneLibraryPage() {
                                         // TODO: 打开详情弹窗
                                         console.log('Click scene:', scene.id);
                                     }}
+                                    onDelete={handleDeleteScene}
                                 />
                             ))}
                         </motion.div>
@@ -336,8 +345,32 @@ export default function SceneLibraryPage() {
     );
 }
 
-function SceneCard({ scene, onClick }: { scene: PublicSceneItem; onClick: () => void }) {
+function SceneCard({ scene, onClick, onDelete }: { scene: PublicSceneItem; onClick: () => void; onDelete: (sceneId: number) => void }) {
     const imageUrl = getImageUrl(scene.preview_image_path);
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    const handleDelete = async (e: React.MouseEvent) => {
+        e.stopPropagation();
+
+        if (!confirm('确定要删除这个场景吗？\n\n注意：此操作只会删除公共库中的场景，不会影响已导入到项目中的场景。')) {
+            return;
+        }
+
+        setIsDeleting(true);
+        try {
+            const result = await api.deletePublicScene(scene.id);
+            if (result.success) {
+                onDelete(scene.id);
+            } else {
+                alert(result.message || '删除失败');
+            }
+        } catch (error) {
+            console.error('删除场景失败:', error);
+            alert('删除失败，请稍后重试');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
     return (
         <motion.div
@@ -367,6 +400,28 @@ function SceneCard({ scene, onClick }: { scene: PublicSceneItem; onClick: () => 
                     <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-blue-500/80 text-[10px] text-white font-medium backdrop-blur-sm">
                         内置
                     </div>
+                )}
+
+                {/* 删除按钮 - 只对非内置场景显示 */}
+                {!scene.is_builtin && (
+                    <motion.button
+                        initial={{ opacity: 0 }}
+                        whileHover={{ scale: 1.1 }}
+                        whileTap={{ scale: 0.9 }}
+                        onClick={handleDelete}
+                        disabled={isDeleting}
+                        className="absolute top-2 right-2 p-1.5 rounded-lg bg-red-500/80 hover:bg-red-500 
+                                 text-white backdrop-blur-sm opacity-0 group-hover:opacity-100 
+                                 transition-opacity duration-200 cursor-pointer
+                                 disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="删除场景"
+                    >
+                        {isDeleting ? (
+                            <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                            <Trash2 size={14} />
+                        )}
+                    </motion.button>
                 )}
 
                 {/* 悬浮遮罩 */}

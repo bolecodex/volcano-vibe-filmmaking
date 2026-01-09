@@ -13,6 +13,8 @@ import {
   Trash2,
   XCircle,
   ChevronDown,
+  Share2,
+  Check,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -85,14 +87,14 @@ export default function PropsTab({
   const [showModal, setShowModal] = useState(false);
   const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
   const [modalMessage, setModalMessage] = useState('');
-  
+
   // 历史弹窗状态
   const [showHistory, setShowHistory] = useState(false);
   const [selectedProp, setSelectedProp] = useState<{ id: number; name: string } | null>(null);
-  
+
   // 添加道具弹窗状态
   const [showAddProp, setShowAddProp] = useState(false);
-  
+
   // 编辑道具弹窗状态
   const [showEditProp, setShowEditProp] = useState(false);
   const [editingProp, setEditingProp] = useState<{
@@ -105,26 +107,32 @@ export default function PropsTab({
   // 删除确认状态
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  
+
   // 正在重绘中的道具 ID 集合
   const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
-  
+
   // 图片放大弹窗状态
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
-  
+
+  // 发布到公共库状态
+  const [publishingProp, setPublishingProp] = useState<{ id: number; name: string } | null>(null);
+  const [publishTags, setPublishTags] = useState('');
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishSuccess, setPublishSuccess] = useState(false);
+
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
 
   // 加载道具数据（需要在其他 callback 前定义）
   const loadProps = useCallback(async () => {
     if (!analysisId) return;
-    
+
     setIsLoading(true);
     try {
       const response = await api.getProjectProps(analysisId, {
         limit: 100,
       });
-      
+
       if (response.success) {
         setProps(response.data || []);
       }
@@ -149,10 +157,10 @@ export default function PropsTab({
   // 确认删除道具
   const confirmDeleteProp = useCallback(async () => {
     if (!confirmDeleteId || !analysisId || deletingId) return;
-    
+
     setDeletingId(confirmDeleteId);
     setConfirmDeleteId(null);
-    
+
     try {
       const response = await api.deleteProjectProp(analysisId, confirmDeleteId);
       if (response.success) {
@@ -166,53 +174,77 @@ export default function PropsTab({
     }
   }, [confirmDeleteId, analysisId, deletingId, loadProps, onRefresh]);
 
+  // 发布道具到公共库
+  const handlePublishProp = useCallback(async () => {
+    if (!publishingProp || !analysisId || isPublishing) return;
+
+    setIsPublishing(true);
+    try {
+      const response = await api.publishPropToPublic(analysisId, publishingProp.id, publishTags);
+      if (response.success) {
+        setPublishSuccess(true);
+        setTimeout(() => {
+          setPublishingProp(null);
+          setPublishTags('');
+          setPublishSuccess(false);
+        }, 1500);
+      } else {
+        console.error('发布失败:', response.message);
+      }
+    } catch (err) {
+      console.error('发布失败:', err);
+    } finally {
+      setIsPublishing(false);
+    }
+  }, [publishingProp, analysisId, isPublishing, publishTags]);
+
   // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
     // 订阅素材生成完成事件
     const unsubGenerated = subscribe(SSE_EVENTS.ASSET.GENERATED, (payload) => {
       const { entity_type, entity_id, image_url, image_path } = payload as AssetGeneratedPayload;
-      
+
       // 只处理道具类型的事件
       if (entity_type === 'prop') {
         console.log('📸 PropsTab: 收到道具图片生成完成', entity_id);
-        
+
         // 从重绘中集合移除
         setRedrawingIds((prev) => {
           const next = new Set(prev);
           next.delete(entity_id);
           return next;
         });
-        
+
         // 从生成中集合移除
         setGeneratingIds((prev) => {
           const next = new Set(prev);
           next.delete(entity_id);
           return next;
         });
-        
+
         // 更新道具图片和状态
         setProps((prev) =>
           prev.map((p) =>
             p.id === entity_id
               ? {
-                  ...p,
-                  image_path: image_path || p.image_path,
-                  image_url: image_url || p.image_url,
-                  image_status: 'completed' as const,
-                }
+                ...p,
+                image_path: image_path || p.image_path,
+                image_url: image_url || p.image_url,
+                image_status: 'completed' as const,
+              }
               : p
           )
         );
       }
     });
-    
+
     // 订阅素材生成失败事件
     const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
       const { entity_type, entity_id, error } = payload as AssetFailedPayload;
-      
+
       if (entity_type === 'prop') {
         console.warn('❌ PropsTab: 道具图片生成失败', entity_id, error);
-        
+
         // 从状态集合中移除
         setRedrawingIds((prev) => {
           const next = new Set(prev);
@@ -224,7 +256,7 @@ export default function PropsTab({
           next.delete(entity_id);
           return next;
         });
-        
+
         // 更新道具状态为失败
         setProps((prev) =>
           prev.map((p) =>
@@ -235,7 +267,7 @@ export default function PropsTab({
         );
       }
     });
-    
+
     return () => {
       unsubGenerated();
       unsubFailed();
@@ -245,14 +277,14 @@ export default function PropsTab({
   // 处理生成单个道具图片（异步模式，依赖 SSE 事件更新状态）
   const handleGenerateImage = useCallback(async (propId: number) => {
     if (!analysisId || generatingIds.has(propId)) return;
-    
+
     // 获取道具的 prompt
     const prop = props.find((p) => p.id === propId);
     const propPrompt = prop?.prompt || prop?.description || '';
-    
+
     // 添加到生成中集合
     setGeneratingIds((prev) => new Set(prev).add(propId));
-    
+
     try {
       // 使用统一媒体生成接口（异步模式）
       const response = await api.generateMedia({
@@ -324,7 +356,7 @@ export default function PropsTab({
       // 使用统一媒体生成接口，并发提交所有任务
       const generatePromises = targetProps.map(async (prop) => {
         const propPrompt = prop?.prompt || prop?.description || '';
-        
+
         try {
           const response = await api.generateMedia({
             prompt: propPrompt || 'Prop item, high quality, detailed, clean background',
@@ -338,7 +370,7 @@ export default function PropsTab({
             sync: false,  // 异步模式
             priority: 5,
           });
-          
+
           return { propId: prop.id, success: response.success, taskId: response.task_id };
         } catch (err) {
           console.error(`道具 ${prop.id} 生成任务提交失败:`, err);
@@ -349,7 +381,7 @@ export default function PropsTab({
       // 等待所有任务提交完成
       const results = await Promise.all(generatePromises);
       const successCount = results.filter(r => r.success).length;
-      
+
       if (successCount > 0) {
         console.log(`📦 批量道具图片生成任务已提交: ${successCount}/${targetIds.length} 个成功`);
         // 任务提交成功，通过 SSE 事件监听结果
@@ -359,7 +391,7 @@ export default function PropsTab({
           onRefresh('props');
         }, 500);
       }
-      
+
       // 移除提交失败的道具的生成中状态
       const failedIds = results.filter(r => !r.success).map(r => r.propId);
       if (failedIds.length > 0) {
@@ -368,7 +400,7 @@ export default function PropsTab({
           failedIds.forEach(id => next.delete(id));
           return next;
         });
-        
+
         if (successCount === 0) {
           setShowModal(true);
           setModalStatus('error');
@@ -413,7 +445,7 @@ export default function PropsTab({
         generatingPropIds.push(prop.id);
       }
     });
-    
+
     if (generatingPropIds.length > 0) {
       setGeneratingIds((prev) => {
         const next = new Set(prev);
@@ -546,7 +578,7 @@ export default function PropsTab({
             const isGenerating = generatingIds.has(prop.id) || imageStatus === 'generating' || imageStatus === 'pending';
             const isRedrawing = redrawingIds.has(prop.id);
             const isFailed = imageStatus === 'failed';
-            
+
             // 名称显示限制
             const displayedName = prop.name.length > 8 ? `${prop.name.substring(0, 8)}...` : prop.name;
 
@@ -557,10 +589,22 @@ export default function PropsTab({
                 whileHover={{ y: -4 }}
                 className="group cursor-pointer"
               >
-                <div 
+                <div
                   className="group/image relative aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] group-hover:border-violet-500/30 transition-all cursor-pointer"
                   onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
                 >
+                  {/* 左上角发布按钮 - 悬浮显示 */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPublishingProp({ id: prop.id, name: prop.name });
+                    }}
+                    className="absolute top-2 left-2 p-1.5 rounded-lg bg-black/60 hover:bg-emerald-600/90 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-all z-10 duration-200 transform hover:scale-105"
+                    title="发布到公共库"
+                  >
+                    <Share2 size={14} className="text-white/90" />
+                  </button>
+
                   {/* 右上角删除按钮 - 常显 */}
                   {deletingId !== prop.id && (
                     <button
@@ -779,6 +823,92 @@ export default function PropsTab({
         onConfirm={confirmDeleteProp}
         onCancel={() => setConfirmDeleteId(null)}
       />
+
+      {/* 发布到公共库弹窗 */}
+      <AnimatePresence>
+        {publishingProp && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+            onClick={() => {
+              if (!isPublishing) {
+                setPublishingProp(null);
+                setPublishTags('');
+              }
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-gray-800 border border-white/10 rounded-2xl p-6 w-96 shadow-2xl"
+            >
+              {publishSuccess ? (
+                <div className="flex flex-col items-center py-4">
+                  <div className="w-14 h-14 rounded-full bg-emerald-500/20 flex items-center justify-center mb-4">
+                    <Check size={28} className="text-emerald-400" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-white">发布成功！</h3>
+                  <p className="text-sm text-white/50 mt-1">道具已添加到公共道具库</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-3 mb-5">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center">
+                      <Share2 size={20} className="text-emerald-400" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold text-white">发布到公共库</h3>
+                      <p className="text-xs text-white/50">将道具「{publishingProp.name}」分享给其他项目使用</p>
+                    </div>
+                  </div>
+
+                  <div className="mb-5">
+                    <label className="block text-sm text-white/70 mb-2">标签（可选，逗号分隔）</label>
+                    <input
+                      type="text"
+                      value={publishTags}
+                      onChange={(e) => setPublishTags(e.target.value)}
+                      placeholder="如：武器,神器,玄幻"
+                      className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-emerald-500/50 transition-colors"
+                    />
+                  </div>
+
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => {
+                        setPublishingProp(null);
+                        setPublishTags('');
+                      }}
+                      disabled={isPublishing}
+                      className="flex-1 px-4 py-2.5 bg-white/5 hover:bg-white/10 text-white/70 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                    >
+                      取消
+                    </button>
+                    <button
+                      onClick={handlePublishProp}
+                      disabled={isPublishing}
+                      className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                      {isPublishing ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          发布中...
+                        </>
+                      ) : (
+                        '确认发布'
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 图片放大弹窗 - 点击空白区域关闭 */}
       {typeof document !== 'undefined' && ReactDOM.createPortal(

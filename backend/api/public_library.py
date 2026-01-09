@@ -357,6 +357,56 @@ async def get_public_character(character_id: int):
         session.close()
 
 
+@router.delete("/characters/{character_id}", summary="删除公共角色")
+async def delete_public_character(character_id: int):
+    """
+    删除公共角色
+    
+    只能删除用户创建的角色（is_builtin=False）
+    """
+    from backend.db_tools.base_tools import Character
+    
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            raise HTTPException(status_code=404, detail="角色不存在")
+        
+        # 检查是否为内置角色
+        if character.is_builtin:
+            raise HTTPException(status_code=403, detail="内置角色不可删除")
+        
+        # 【重要】在删除公共角色之前，先将所有引用该公共角色的项目角色的 source_public_id 设置为 NULL
+        # 这样可以避免因外键约束问题导致项目角色被误删
+        session.query(Character).filter(
+            Character.source_public_id == character_id
+        ).update({"source_public_id": None}, synchronize_session=False)
+        
+        # 删除预览图文件（如果是本地路径）
+        if character.preview_image_path and not character.preview_image_path.startswith("http"):
+            local_path = character.preview_image_path.lstrip("/")
+            if os.path.exists(local_path):
+                try:
+                    os.remove(local_path)
+                except Exception:
+                    pass
+        
+        session.delete(character)
+        session.commit()
+        
+        return {"success": True, "message": "删除成功"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
 # ============ 道具库 API ============
 
 @router.get("/props", response_model=PropListResponse, summary="获取公共道具列表")
@@ -478,6 +528,57 @@ async def get_public_prop(prop_id: int):
     except HTTPException:
         raise
     except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.delete("/props/{prop_id}", summary="删除公共道具")
+async def delete_public_prop(prop_id: int):
+    """
+    删除公共道具
+    
+    只能删除用户创建的道具（is_builtin=False）
+    删除公共道具不会影响已导入到项目中的道具
+    """
+    from backend.db_tools.base_tools import Prop
+    
+    session = get_db_session()
+    try:
+        prop = session.query(PublicProp).filter(
+            PublicProp.id == prop_id
+        ).first()
+        
+        if not prop:
+            raise HTTPException(status_code=404, detail="道具不存在")
+        
+        # 检查是否为内置道具
+        if prop.is_builtin:
+            raise HTTPException(status_code=403, detail="内置道具不可删除")
+        
+        # 【重要】在删除公共道具之前，先将所有引用该公共道具的项目道具的 source_public_id 设置为 NULL
+        # 这样可以避免因外键约束问题导致项目道具被误删
+        session.query(Prop).filter(
+            Prop.source_public_id == prop_id
+        ).update({"source_public_id": None}, synchronize_session=False)
+        
+        # 删除预览图文件（如果是本地路径）
+        if prop.preview_image_path and not prop.preview_image_path.startswith("http"):
+            local_path = prop.preview_image_path.lstrip("/")
+            if os.path.exists(local_path):
+                try:
+                    os.remove(local_path)
+                except Exception:
+                    pass
+        
+        session.delete(prop)
+        session.commit()
+        
+        return {"success": True, "message": "删除成功"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         session.close()
@@ -616,6 +717,57 @@ async def get_public_scene(scene_id: int):
     except HTTPException:
         raise
     except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.delete("/scenes/{scene_id}", summary="删除公共场景")
+async def delete_public_scene(scene_id: int):
+    """
+    删除公共场景
+    
+    只能删除用户创建的场景（is_builtin=False）
+    删除公共场景不会影响已导入到项目中的场景
+    """
+    from backend.db_tools.base_tools import Scene
+    
+    session = get_db_session()
+    try:
+        scene = session.query(PublicScene).filter(
+            PublicScene.id == scene_id
+        ).first()
+        
+        if not scene:
+            raise HTTPException(status_code=404, detail="场景不存在")
+        
+        # 检查是否为内置场景
+        if scene.is_builtin:
+            raise HTTPException(status_code=403, detail="内置场景不可删除")
+        
+        # 【重要】在删除公共场景之前，先将所有引用该公共场景的项目场景的 source_public_id 设置为 NULL
+        # 这样可以避免因外键约束问题导致项目场景被误删
+        session.query(Scene).filter(
+            Scene.source_public_id == scene_id
+        ).update({"source_public_id": None}, synchronize_session=False)
+        
+        # 删除预览图文件（如果是本地路径）
+        if scene.preview_image_path and not scene.preview_image_path.startswith("http"):
+            local_path = scene.preview_image_path.lstrip("/")
+            if os.path.exists(local_path):
+                try:
+                    os.remove(local_path)
+                except Exception:
+                    pass
+        
+        session.delete(scene)
+        session.commit()
+        
+        return {"success": True, "message": "删除成功"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         session.close()

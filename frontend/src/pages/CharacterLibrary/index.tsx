@@ -23,6 +23,8 @@ import {
   Bot,
   Minimize2,
   Maximize2,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -116,6 +118,11 @@ export default function CharacterLibraryPage() {
   // 角色创建助手状态
   const [showChatPanel, setShowChatPanel] = useState(false);
   const [isChatMaximized, setIsChatMaximized] = useState(false);
+
+  // 删除状态
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteResult, setDeleteResult] = useState<{ success: boolean; message: string } | null>(null);
 
   // 加载数据
   const loadData = useCallback(async () => {
@@ -522,6 +529,7 @@ export default function CharacterLibraryPage() {
                   key={char.id}
                   character={char}
                   onClick={() => setSelectedCharacter(char)}
+                  onDelete={() => setDeleteConfirm({ id: char.id, name: char.name })}
                 />
               ))}
             </motion.div>
@@ -605,6 +613,99 @@ export default function CharacterLibraryPage() {
           />
         )}
       </AnimatePresence>
+
+      {/* 删除确认对话框 */}
+      <AnimatePresence>
+        {deleteConfirm && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            onClick={() => setDeleteConfirm(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-[#1a1a20] rounded-2xl p-6 w-80 border border-white/10 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center">
+                  <AlertTriangle size={20} className="text-red-400" />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-white">确认删除</h3>
+                  <p className="text-xs text-gray-400">此操作不可撤销</p>
+                </div>
+              </div>
+              <p className="text-sm text-gray-300 mb-6">
+                确定要删除角色 <span className="text-white font-medium">"{deleteConfirm.name}"</span> 吗？
+              </p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setDeleteConfirm(null)}
+                  className="flex-1 py-2 bg-white/5 hover:bg-white/10 text-gray-300 text-sm font-medium rounded-lg transition-colors cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={async () => {
+                    if (!deleteConfirm || isDeleting) return;
+                    setIsDeleting(true);
+                    try {
+                      const result = await api.deleteCharacterFromLibrary(deleteConfirm.id);
+                      if (result.success) {
+                        setDeleteResult({ success: true, message: '角色删除成功' });
+                        loadData();
+                      } else {
+                        setDeleteResult({ success: false, message: result.message || '删除失败' });
+                      }
+                    } catch (error) {
+                      console.error('删除失败:', error);
+                      setDeleteResult({ success: false, message: '删除失败' });
+                    } finally {
+                      setIsDeleting(false);
+                      setDeleteConfirm(null);
+                      setTimeout(() => setDeleteResult(null), 2000);
+                    }
+                  }}
+                  disabled={isDeleting}
+                  className="flex-1 py-2 bg-red-600 hover:bg-red-500 text-white text-sm font-medium rounded-lg transition-colors 
+                           disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {isDeleting ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      删除中...
+                    </>
+                  ) : (
+                    '确认删除'
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 删除结果提示 */}
+      <AnimatePresence>
+        {deleteResult && (
+          <motion.div
+            initial={{ opacity: 0, y: 50, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 50, scale: 0.9 }}
+            className={`fixed bottom-8 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2 backdrop-blur-md border z-[100] ${deleteResult.success
+                ? 'bg-emerald-600/90 border-emerald-500/50 text-white'
+                : 'bg-red-600/90 border-red-500/50 text-white'
+              }`}
+          >
+            <span className="text-sm font-semibold">{deleteResult.message}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -612,10 +713,12 @@ export default function CharacterLibraryPage() {
 // 角色卡片组件
 function CharacterCard({
   character,
-  onClick
+  onClick,
+  onDelete,
 }: {
   character: CharacterLibraryItem;
   onClick: () => void;
+  onDelete: () => void;
 }) {
   const imageUrl = getImageUrl(character.image_url);
   const typeInfo = typeConfig[character.character_type || ''] || typeConfig.minor;
@@ -654,9 +757,23 @@ function CharacterCard({
           {typeInfo.label}
         </div>
 
-        {/* 悬浮时显示项目名 */}
+        {/* 悬浮时显示项目名和删除按钮 */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent 
                        opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+
+        {/* 删除按钮 */}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          className="absolute top-2 right-2 p-1.5 bg-red-500/80 hover:bg-red-500 text-white rounded-lg
+                   opacity-0 group-hover:opacity-100 transition-all duration-300 cursor-pointer
+                   shadow-lg hover:scale-110"
+          title="删除角色"
+        >
+          <Trash2 size={14} />
+        </button>
       </div>
 
       {/* 信息区域 */}
