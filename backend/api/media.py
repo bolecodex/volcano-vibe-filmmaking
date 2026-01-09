@@ -74,6 +74,7 @@ class UnifiedGenerateRequest(BaseModel):
     # === 视频特定参数 ===
     duration: str = Field(default="5", description="视频时长(秒)")
     resolution: str = Field(default="720p", description="视频分辨率 (720p, 1080p)")
+    camera_fixed: Optional[bool] = Field(default=None, description="是否固定摄像机位置 (Seedance 模型专用)")
     
     # === img2img / img2video 参数 ===
     input_image: Optional[str] = Field(None, description="输入图片 URL (i2i/i2v 模式)")
@@ -272,6 +273,10 @@ async def unified_generate(request: UnifiedGenerateRequest):
     
     # priority 用于队列调度
     extra_params["priority"] = request.priority
+    
+    # camera_fixed 参数 (Seedance 模型专用)
+    if request.camera_fixed is not None:
+        extra_params["camera_fixed"] = request.camera_fixed
     
     media_request = MediaGenerationRequest(
         prompt=request.prompt,

@@ -8,6 +8,7 @@
 - FalImageProvider (fal_image): Fal.ai 图片生成 (支持 Seedream, Nano Banana 等模型)
 - SeedanceProvider (seedance): Seedance 视频生成
 - Sora2Provider (sora2): Sora2 视频生成
+- VeoProvider (veo): Veo 视频生成 (veo3, veo3.1 等模型)
 
 向后兼容:
 - SeedreamProvider: FalImageProvider 的别名
@@ -16,12 +17,14 @@
 from .fal_image import FalImageProvider, SeedreamProvider
 from .seedance import SeedanceProvider
 from .sora2 import Sora2Provider
+from .veo import VeoProvider
 
 # 所有可用供应商类
 ALL_PROVIDERS = [
     FalImageProvider,
     SeedanceProvider,
     Sora2Provider,
+    VeoProvider,
 ]
 
 __all__ = [
@@ -29,6 +32,7 @@ __all__ = [
     "FalImageProvider",
     "SeedanceProvider",
     "Sora2Provider",
+    "VeoProvider",
     "ALL_PROVIDERS",
     # 向后兼容
     "SeedreamProvider",
