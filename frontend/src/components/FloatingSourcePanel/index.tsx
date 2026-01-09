@@ -299,7 +299,11 @@ export default function FloatingSourcePanel({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
               onClick={() => setIsMinimized(false)}
-              style={{ top: position.y }}
+              style={{ 
+                top: position.y,
+                // @ts-ignore - Electron specific CSS property
+                WebkitAppRegion: 'no-drag',
+              }}
               className="fixed right-0 z-[100] flex items-center gap-2 px-3 py-2 
                        bg-[#1a1a1f]/95 backdrop-blur-xl border border-white/10 
                        rounded-l-lg shadow-xl cursor-pointer
@@ -331,6 +335,8 @@ export default function FloatingSourcePanel({
                 top: position.y,
                 width: size.width,
                 height: size.height,
+                // @ts-ignore - Electron specific CSS property
+                WebkitAppRegion: 'no-drag',
               }}
               className="fixed z-[100] flex flex-col rounded-xl overflow-hidden
                        bg-gradient-to-b from-[#18181c] to-[#111114] 
