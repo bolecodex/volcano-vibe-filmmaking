@@ -26,6 +26,7 @@ import {
   Wand2,
   BookOpen,
   Users,
+  LayoutGrid, // 新增
 } from 'lucide-react';
 import TopBar from '@/components/TopBar';
 import StatusBar from '@/components/StatusBar';
@@ -53,6 +54,7 @@ const convertToStaticPath = (path: string | null | undefined): string | null => 
 // 功能按钮配置
 const featureButtons = [
   { icon: Users, label: '角色库', color: 'from-indigo-500 to-purple-600', path: '/character-library' },
+  { icon: LayoutGrid, label: '场景库', color: 'from-blue-500 to-cyan-600', path: '/scene-library' },
   { icon: Droplet, label: '图片去水印', color: 'from-sky-500 to-blue-600' },
   { icon: Film, label: '视频去水印', color: 'from-violet-500 to-purple-600' },
   { icon: Download, label: '视频提取', color: 'from-orange-500 to-amber-600' },
@@ -77,8 +79,8 @@ const containerVariants = {
 
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
-  visible: { 
-    opacity: 1, 
+  visible: {
+    opacity: 1,
     y: 0,
     transition: { duration: 0.4, ease: [0.4, 0, 0.2, 1] }
   }
@@ -239,7 +241,7 @@ export default function HomePage() {
       <TopBar onSettingsClick={() => setShowSettingsModal(true)} />
 
       {/* 主内容区 */}
-      <motion.div 
+      <motion.div
         className="flex-1 flex flex-col overflow-hidden relative z-10"
         variants={containerVariants}
         initial="hidden"
@@ -255,21 +257,21 @@ export default function HomePage() {
           >
             {/* 渐变背景 */}
             <div className="absolute inset-0 bg-gradient-to-r from-purple-600 via-pink-500 to-rose-400" />
-            
+
             {/* 动态光效 */}
             <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700">
               <div className="absolute inset-0 bg-gradient-to-r from-purple-400/30 via-transparent to-pink-400/30 
                             animate-shimmer" style={{ backgroundSize: '200% 100%' }} />
             </div>
-            
+
             {/* 网格纹理 */}
             <div className="absolute inset-0 bg-grid opacity-10" />
-            
+
             {/* 边缘光晕 */}
             <div className="absolute inset-0 rounded-2xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]" />
-            
+
             <div className="relative flex items-center justify-center gap-4">
-              <motion.div 
+              <motion.div
                 className="w-14 h-14 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center
                           border border-white/20 shadow-lg"
                 whileHover={{ rotate: 5, scale: 1.05 }}
@@ -511,7 +513,7 @@ export default function HomePage() {
                   <span className="text-sm text-gray-500">加载中...</span>
                 </div>
               ) : filteredProjects.length === 0 ? (
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="flex flex-col items-center justify-center py-24"
@@ -540,7 +542,7 @@ export default function HomePage() {
                   )}
                 </motion.div>
               ) : viewMode === 'grid' ? (
-                <motion.div 
+                <motion.div
                   className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
                   variants={containerVariants}
                   initial="hidden"
@@ -557,7 +559,7 @@ export default function HomePage() {
                   ))}
                 </motion.div>
               ) : (
-                <motion.div 
+                <motion.div
                   className="space-y-2"
                   variants={containerVariants}
                   initial="hidden"
@@ -769,8 +771,8 @@ function ProjectGridItem({ project, onClick, onResume, onDelete }: ProjectItemPr
                     shadow-lg group-hover:shadow-purple-500/10">
         {/* 封面图片 */}
         {coverImageUrl ? (
-          <img 
-            src={coverImageUrl} 
+          <img
+            src={coverImageUrl}
             alt={project.name}
             className="absolute inset-0 w-full h-full object-cover"
             onError={(e) => {
@@ -857,8 +859,8 @@ function ProjectListItem({ project, onClick, onResume, onDelete }: ProjectItemPr
       {/* 封面缩略图 / 状态图标 */}
       {coverImageUrl ? (
         <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 relative border border-white/10">
-          <img 
-            src={coverImageUrl} 
+          <img
+            src={coverImageUrl}
             alt={project.name}
             className="w-full h-full object-cover"
             onError={(e) => {
@@ -870,11 +872,10 @@ function ProjectListItem({ project, onClick, onResume, onDelete }: ProjectItemPr
             }}
           />
           {/* 状态指示点 */}
-          <div className={`absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full border border-[#0a0a0c] ${
-            project.status === 'completed' ? 'bg-emerald-400' : 
-            project.status === 'archived' ? 'bg-gray-400' : 
-            project.status === 'active' ? 'bg-amber-400' : 'bg-purple-400'
-          }`} />
+          <div className={`absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full border border-[#0a0a0c] ${project.status === 'completed' ? 'bg-emerald-400' :
+            project.status === 'archived' ? 'bg-gray-400' :
+              project.status === 'active' ? 'bg-amber-400' : 'bg-purple-400'
+            }`} />
         </div>
       ) : (
         <div className={`w-11 h-11 rounded-xl ${status.bgColor} flex items-center justify-center ${status.color} flex-shrink-0`}>

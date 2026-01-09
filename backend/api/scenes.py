@@ -1058,6 +1058,19 @@ async def publish_scene_to_public(
         
         now = now_datetime()
         
+        # 查询场景的当前图片
+        preview_image_path = None
+        asset = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'scene',
+            ProjectAsset.owner_id == scene_id,
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'wide',
+            ProjectAsset.status == 'completed'
+        ).order_by(ProjectAsset.updated_at.desc()).first()
+        
+        if asset and asset.file_path:
+            preview_image_path = asset.file_path
+        
         # 创建公共场景
         pub_scene = PublicScene(
             name=scene.name,
@@ -1067,6 +1080,7 @@ async def publish_scene_to_public(
             atmosphere=scene.atmosphere,
             description=scene.description,
             prompt=scene.prompt,
+            preview_image_path=preview_image_path,  # 复制场景图片路径
             source_project_id=db_id,
             source_scene_id=scene_id,
             is_public=True,

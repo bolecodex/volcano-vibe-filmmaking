@@ -46,6 +46,9 @@ import type {
   CharacterLibraryProjectsResponse,
   BatchImportCharactersRequest,
   BatchImportCharactersResponse,
+  PublicSceneListResponse,
+  PublicLibraryStatsResponse,
+  PublicResourceDetailResponse as ResourceDetailResponse,
   ShotUpdateRequest,
   ShotUpdateResponse,
   ShotCreateRequest,
@@ -327,6 +330,17 @@ class ApiService {
    */
   async deleteProjectScene(projectId: string, sceneId: number): Promise<{ success: boolean; message: string }> {
     const { data } = await this.client.delete(`/projects/${projectId}/scenes/${sceneId}`);
+    return data;
+  }
+
+  /**
+   * 发布场景到公共库
+   * @param projectId 项目 UUID
+   * @param sceneId 场景 ID
+   * @param tags 标签（逗号分隔）
+   */
+  async publishSceneToPublic(projectId: string, sceneId: number, tags: string): Promise<{ success: boolean; message: string; new_id?: number }> {
+    const { data } = await this.client.post(`/projects/${projectId}/scenes/${sceneId}/publish`, { tags });
     return data;
   }
 
@@ -1994,6 +2008,55 @@ class ApiService {
       '/character-library/batch-import',
       request
     );
+    return data;
+  }
+
+  // ========== 公共资源库（场景） ==========
+
+  /**
+   * 获取公共场景库列表
+   */
+  async getPublicSceneLibrary(params: {
+    page?: number;
+    page_size?: number;
+    search?: string;
+    category?: string;
+    location?: string;
+    time_of_day?: string;
+    weather?: string;
+    is_builtin?: boolean;
+    sort_by?: string;
+    sort_order?: string;
+  } = {}): Promise<PublicSceneListResponse> {
+    const { data } = await this.client.get<PublicSceneListResponse>('/public-library/scenes', {
+      params,
+    });
+    return data;
+  }
+
+  /**
+   * 获取公共场景详情
+   */
+  async getPublicSceneDetail(sceneId: number): Promise<ResourceDetailResponse> {
+    const { data } = await this.client.get<ResourceDetailResponse>(`/public-library/scenes/${sceneId}`);
+    return data;
+  }
+
+  /**
+   * 获取公共资源库统计信息
+   */
+  async getPublicLibraryStats(): Promise<PublicLibraryStatsResponse> {
+    const { data } = await this.client.get<PublicLibraryStatsResponse>('/public-library/stats');
+    return data;
+  }
+
+  /**
+   * 导入公共场景到项目
+   */
+  async importSceneFromPublic(projectId: string, sceneId: number): Promise<{ success: boolean; message: string; new_id?: number }> {
+    const { data } = await this.client.post(`/projects/${projectId}/scenes/import-from-public`, {
+      public_scene_id: sceneId
+    });
     return data;
   }
 

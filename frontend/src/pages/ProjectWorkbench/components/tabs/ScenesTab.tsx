@@ -13,12 +13,14 @@ import {
   Sparkles,
   ChevronDown,
   Trash2,
+  Share2,
+  Check,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
-import { 
-  SSE_EVENTS, 
-  type AssetGeneratedPayload, 
+import {
+  SSE_EVENTS,
+  type AssetGeneratedPayload,
   type AssetFailedPayload,
   type SceneAngleGeneratingPayload,
   type SceneAngleCompletedPayload,
@@ -96,12 +98,12 @@ export default function ScenesTab({
   const [showLightbox, setShowLightbox] = useState(false);
   const [lightboxSceneId, setLightboxSceneId] = useState<number | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState(0);
-  
+
   // 历史弹窗状态
   const [showHistory, setShowHistory] = useState(false);
-  const [selectedScene, setSelectedScene] = useState<{ 
-    id: number; 
-    name: string; 
+  const [selectedScene, setSelectedScene] = useState<{
+    id: number;
+    name: string;
     angleIndex: number;  // -1 表示主图，>=0 表示角度图
     angleName: string;   // 角度名称
   } | null>(null);
@@ -127,12 +129,18 @@ export default function ScenesTab({
   // 正在重绘中的场景 ID 集合
   const [redrawingIds, setRedrawingIds] = useState<Set<number>>(new Set());
 
+  // 发布到公共库相关状态
+  const [publishingScene, setPublishingScene] = useState<{ id: number; name: string } | null>(null);
+  const [publishTags, setPublishTags] = useState('');
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishSuccess, setPublishSuccess] = useState(false);
+
   // 多角度视图状态
   // 记录每个场景当前选中的角度索引（-1 表示主图）
   const [selectedAngleByScene, setSelectedAngleByScene] = useState<Record<number, number>>({});
   // 正在生成角度图片的 ID 集合
   const [generatingAngleIds, setGeneratingAngleIds] = useState<Set<number>>(new Set());
-  
+
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
 
@@ -149,10 +157,10 @@ export default function ScenesTab({
   // 确认删除场景
   const confirmDeleteScene = useCallback(async () => {
     if (!confirmDeleteId || !analysisId || deletingId) return;
-    
+
     setDeletingId(confirmDeleteId);
     setConfirmDeleteId(null);
-    
+
     try {
       const response = await api.deleteProjectScene(analysisId, confirmDeleteId);
       if (response.success) {
@@ -165,55 +173,79 @@ export default function ScenesTab({
     }
   }, [confirmDeleteId, analysisId, deletingId, onRefresh]);
 
+  // 发布场景到公共库
+  const handlePublishScene = useCallback(async () => {
+    if (!publishingScene || !analysisId || isPublishing) return;
+
+    setIsPublishing(true);
+    try {
+      const response = await api.publishSceneToPublic(analysisId, publishingScene.id, publishTags);
+      if (response.success) {
+        setPublishSuccess(true);
+        setTimeout(() => {
+          setPublishingScene(null);
+          setPublishTags('');
+          setPublishSuccess(false);
+        }, 1500);
+      } else {
+        console.error('发布失败:', response.message);
+      }
+    } catch (err) {
+      console.error('发布失败:', err);
+    } finally {
+      setIsPublishing(false);
+    }
+  }, [publishingScene, analysisId, isPublishing, publishTags]);
+
   // ========== SSE 订阅：监听素材生成完成事件 ==========
   useEffect(() => {
     // 订阅素材生成完成事件
     const unsubGenerated = subscribe(SSE_EVENTS.ASSET.GENERATED, (payload) => {
       const { entity_type, entity_id, image_url, image_path, view_type } = payload as AssetGeneratedPayload & { view_type?: string };
-      
+
       // 只处理场景类型的事件
       if (entity_type === 'scene') {
         console.log('📸 ScenesTab: 收到场景图片生成完成', entity_id, view_type);
-        
+
         // 从重绘中集合移除
         setRedrawingIds((prev) => {
           const next = new Set(prev);
           next.delete(entity_id);
           return next;
         });
-        
+
         // 从生成中集合移除
         setGeneratingIds((prev) => {
           const next = new Set(prev);
           next.delete(entity_id);
           return next;
         });
-        
+
         // 更新场景图片和状态
         setScenes((prev) =>
           prev.map((s) =>
             s.id === entity_id
               ? {
-                  ...s,
-                  image_path: image_path || (s as any).image_path,
-                  image_url: image_url || (s as any).image_url,
-                  image_status: 'completed' as const,
-                  images: image_path || image_url
-                    ? [
-                        {
-                          id: Date.now(),
-                          path: image_path || '',
-                          url: image_url || '',
-                          is_current: true,
-                          created_at: new Date().toISOString(),
-                        },
-                      ]
-                    : s.images,
-                }
+                ...s,
+                image_path: image_path || (s as any).image_path,
+                image_url: image_url || (s as any).image_url,
+                image_status: 'completed' as const,
+                images: image_path || image_url
+                  ? [
+                    {
+                      id: Date.now(),
+                      path: image_path || '',
+                      url: image_url || '',
+                      is_current: true,
+                      created_at: new Date().toISOString(),
+                    },
+                  ]
+                  : s.images,
+              }
               : s
           )
         );
-        
+
         // 如果是角度图，也可能需要更新角度状态
         if (view_type && view_type.startsWith('angle_')) {
           // 角度图生成完成，从 generatingAngleIds 中移除对应的角度 ID
@@ -222,14 +254,14 @@ export default function ScenesTab({
         }
       }
     });
-    
+
     // 订阅素材生成失败事件
     const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
       const { entity_type, entity_id, error } = payload as AssetFailedPayload;
-      
+
       if (entity_type === 'scene') {
         console.warn('❌ ScenesTab: 场景图片生成失败', entity_id, error);
-        
+
         // 从状态集合中移除
         setRedrawingIds((prev) => {
           const next = new Set(prev);
@@ -241,7 +273,7 @@ export default function ScenesTab({
           next.delete(entity_id);
           return next;
         });
-        
+
         // 更新场景状态为失败
         setScenes((prev) =>
           prev.map((s) =>
@@ -252,84 +284,84 @@ export default function ScenesTab({
         );
       }
     });
-    
+
     // ⭐ 订阅场景角度图开始生成事件
     const unsubAngleGenerating = subscribe(SSE_EVENTS.SCENE.ANGLE_GENERATING, (payload) => {
       const { scene_id, angle_id, angle_index, angle_name } = payload as SceneAngleGeneratingPayload;
       console.log('🔄 ScenesTab: 角度图开始生成', scene_id, angle_name);
-      
+
       // 添加到生成中集合
       setGeneratingAngleIds((prev) => new Set(prev).add(angle_id));
-      
+
       // 更新场景中角度的 status
       setScenes((prev) =>
         prev.map((s) =>
           s.id === scene_id
             ? {
-                ...s,
-                camera_angles: ((s as any).camera_angles || []).map((a: any) =>
-                  a.id === angle_id ? { ...a, status: 'generating' } : a
-                ),
-              }
+              ...s,
+              camera_angles: ((s as any).camera_angles || []).map((a: any) =>
+                a.id === angle_id ? { ...a, status: 'generating' } : a
+              ),
+            }
             : s
         )
       );
     });
-    
+
     // ⭐ 订阅场景角度图生成完成事件
     const unsubAngleCompleted = subscribe(SSE_EVENTS.SCENE.ANGLE_COMPLETED, (payload) => {
       const { scene_id, angle_id, angle_index, angle_name, image_url } = payload as SceneAngleCompletedPayload;
       console.log('✅ ScenesTab: 角度图生成完成', scene_id, angle_name, image_url);
-      
+
       // 从生成中集合移除
       setGeneratingAngleIds((prev) => {
         const next = new Set(prev);
         next.delete(angle_id);
         return next;
       });
-      
+
       // 更新场景中角度的 status 和 image_url
       setScenes((prev) =>
         prev.map((s) =>
           s.id === scene_id
             ? {
-                ...s,
-                camera_angles: ((s as any).camera_angles || []).map((a: any) =>
-                  a.id === angle_id ? { ...a, status: 'completed', image_url } : a
-                ),
-              }
+              ...s,
+              camera_angles: ((s as any).camera_angles || []).map((a: any) =>
+                a.id === angle_id ? { ...a, status: 'completed', image_url } : a
+              ),
+            }
             : s
         )
       );
     });
-    
+
     // ⭐ 订阅场景角度图生成失败事件
     const unsubAngleFailed = subscribe(SSE_EVENTS.SCENE.ANGLE_FAILED, (payload) => {
       const { scene_id, angle_id, angle_name, error } = payload as SceneAngleFailedPayload;
       console.warn('❌ ScenesTab: 角度图生成失败', scene_id, angle_name, error);
-      
+
       // 从生成中集合移除
       setGeneratingAngleIds((prev) => {
         const next = new Set(prev);
         next.delete(angle_id);
         return next;
       });
-      
+
       // 更新场景中角度的 status
       setScenes((prev) =>
         prev.map((s) =>
           s.id === scene_id
             ? {
-                ...s,
-                camera_angles: ((s as any).camera_angles || []).map((a: any) =>
-                  a.id === angle_id ? { ...a, status: 'failed' } : a
-                ),
-              }
+              ...s,
+              camera_angles: ((s as any).camera_angles || []).map((a: any) =>
+                a.id === angle_id ? { ...a, status: 'failed' } : a
+              ),
+            }
             : s
         )
       );
     });
-    
+
     return () => {
       unsubGenerated();
       unsubFailed();
@@ -357,13 +389,13 @@ export default function ScenesTab({
     // 只有 'generating' 才表示正在生成中
     const generatingSceneIds: number[] = [];
     const generatingAngleIdsList: number[] = [];
-    
+
     scenes.forEach((scene) => {
       const imageStatus = (scene as any).image_status;
       if (imageStatus === 'generating') {
         generatingSceneIds.push(scene.id);
       }
-      
+
       // 遍历角度图，检查是否有正在生成中的角度
       // 注意：'pending' 或 'none' 表示"从未生成过"，不是正在生成
       const cameraAngles = (scene as any).camera_angles || [];
@@ -373,7 +405,7 @@ export default function ScenesTab({
         }
       });
     });
-    
+
     if (generatingSceneIds.length > 0) {
       setGeneratingIds((prev) => {
         const next = new Set(prev);
@@ -381,7 +413,7 @@ export default function ScenesTab({
         return next;
       });
     }
-    
+
     if (generatingAngleIdsList.length > 0) {
       setGeneratingAngleIds((prev) => {
         const next = new Set(prev);
@@ -403,14 +435,14 @@ export default function ScenesTab({
     let pendingAngleCount = 0;  // 有主图但没有角度图的任务数
     let totalAngleCount = 0;    // 有主图的场景的角度图总数
     let scenesWithMainImage = 0; // 有主图的场景数
-    
+
     scenes.forEach((s) => {
       const imagePath = (s as any).image_path;
       const imageUrl = (s as any).image_url;
       const currentImage = s.images?.find((img: any) => img.is_current);
       const hasMainImage = imagePath || imageUrl || currentImage?.path || currentImage?.url;
       const cameraAngles = (s as any).camera_angles || [];
-      
+
       if (!hasMainImage) {
         pendingMainCount++;
       } else {
@@ -420,7 +452,7 @@ export default function ScenesTab({
         pendingAngleCount += cameraAngles.filter((a: any) => !a.image_url).length;
       }
     });
-    
+
     return {
       pendingMainCount,
       totalSceneCount: scenes.length,
@@ -565,7 +597,7 @@ export default function ScenesTab({
       if (!mainImageUrl) {
         console.log('📷 没有主图，先生成主图...');
         setGeneratingIds((prev) => new Set(prev).add(sceneId));
-        
+
         try {
           // 获取场景的 prompt
           const scene = scenes.find((s) => s.id === sceneId);
@@ -606,7 +638,7 @@ export default function ScenesTab({
 
   // 批量生成
   type SceneBatchType = 'main_pending' | 'main_all' | 'angle_pending' | 'angle_all';
-  
+
   const handleBatchGenerate = useCallback(async (batchType: SceneBatchType) => {
     if (!analysisId || isBatchGenerating) return;
 
@@ -736,7 +768,7 @@ export default function ScenesTab({
                     {batchStats.totalSceneCount}
                   </span>
                 </button>
-                
+
                 {/* 分隔线 + 角度图部分 */}
                 <div className="border-t border-white/10 my-1" />
                 <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">角度图</div>
@@ -793,7 +825,7 @@ export default function ScenesTab({
             const imageStatus = (scene as any).image_status || 'none';
             // 只有 'generating' 才表示正在生成中，'pending' 和 'none' 表示从未生成过
             const isGenerating = generatingIds.has(scene.id) || imageStatus === 'generating';
-            
+
             // 获取多角度镜头数据（包含 status 字段）
             const cameraAngles: CameraAngleItem[] = ((scene as any).camera_angles || []).map((a: any) => ({
               id: a.id,
@@ -804,10 +836,10 @@ export default function ScenesTab({
               image_url: a.image_url,
               status: a.status || 'none',  // 默认为 'none'（从未生成过）
             }));
-            
+
             // 当前选中的角度索引（-1 表示主图）
             const selectedAngle = selectedAngleByScene[scene.id] ?? -1;
-            
+
             // 根据选中的角度确定显示的图片
             // 如果选中了角度但角度没有图片，显示"待生成"而不是主图
             let displayImageUrl: string | null = null;
@@ -822,14 +854,14 @@ export default function ScenesTab({
               }
               // 如果角度没有图片，displayImageUrl 保持 null，显示待生成
             }
-            
+
             const imageUrl = displayImageUrl;
 
             // 判断当前选中的是主图还是角度图，是否有图片
             const isAngleSelected = selectedAngle >= 0;
             const hasCurrentImage = !!imageUrl;
-            const selectedAngleData = isAngleSelected 
-              ? cameraAngles.find(a => a.angle_index === selectedAngle) 
+            const selectedAngleData = isAngleSelected
+              ? cameraAngles.find(a => a.angle_index === selectedAngle)
               : null;
             // 优先使用后端的 status 字段，兼容前端本地的 generatingAngleIds
             // 只有 'generating' 才表示正在生成中，'pending' 和 'none' 表示从未生成过
@@ -847,10 +879,22 @@ export default function ScenesTab({
                 whileHover={{ y: -4 }}
               >
                 {/* 大图区域 - 独立的 group 控制悬浮操作按钮显示 */}
-                <div 
+                <div
                   className="group/image relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] hover:border-purple-500/30 transition-all cursor-pointer"
                   onClick={() => handleImageClick(scene.id, selectedAngle)}
                 >
+                  {/* 左上角发布按钮 - 悬浮显示 */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPublishingScene({ id: scene.id, name });
+                    }}
+                    className="absolute top-2 left-2 p-1.5 rounded-lg bg-black/60 hover:bg-emerald-600/90 backdrop-blur-sm opacity-0 group-hover/image:opacity-100 transition-all z-10 duration-200 transform hover:scale-105"
+                    title="发布到公共库"
+                  >
+                    <Share2 size={14} className="text-white/90" />
+                  </button>
+
                   {/* 右上角删除按钮 - 常显 */}
                   {deletingId !== scene.id && (
                     <button
@@ -940,7 +984,7 @@ export default function ScenesTab({
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          const currentAngleName = isAngleSelected 
+                          const currentAngleName = isAngleSelected
                             ? cameraAngles.find(a => a.angle_index === selectedAngle)?.angle_name || '角度'
                             : '主图';
                           const currentAnglePrompt = isAngleSelected
@@ -979,11 +1023,11 @@ export default function ScenesTab({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              const angleName = isAngleSelected 
+                              const angleName = isAngleSelected
                                 ? cameraAngles.find(a => a.angle_index === selectedAngle)?.angle_name || '角度'
                                 : '主图';
-                              setSelectedScene({ 
-                                id: scene.id, 
+                              setSelectedScene({
+                                id: scene.id,
                                 name,
                                 angleIndex: selectedAngle,
                                 angleName,
@@ -1043,20 +1087,20 @@ export default function ScenesTab({
       {/* 图片放大弹窗 */}
       {(() => {
         // 构建当前场景的图片列表
-        const currentScene = lightboxSceneId !== null 
+        const currentScene = lightboxSceneId !== null
           ? scenes.find(s => s.id === lightboxSceneId)
           : null;
-        
+
         if (!currentScene) return null;
-        
+
         const mainImageUrl = currentScene.image_url || currentScene.image_path;
         const mainImageStatus = (currentScene as any).image_status || 'none';
         const cameraAngles = currentScene.camera_angles || [];
-        
+
         // 确定主图状态：如果有 generating 状态的资源，显示 generating
         const isMainGenerating = generatingIds.has(currentScene.id) || redrawingIds.has(currentScene.id);
         const mainStatus = isMainGenerating ? 'generating' : mainImageStatus;
-        
+
         const lightboxImages = [
           // 主图
           { url: mainImageUrl, label: '主图', isMain: true, status: mainStatus as any },
@@ -1073,7 +1117,7 @@ export default function ScenesTab({
             };
           })
         ];
-        
+
         return (
           <ImageLightbox
             isOpen={showLightbox}
@@ -1155,6 +1199,92 @@ export default function ScenesTab({
           onSuccess={() => onRefresh('scenes')}
         />
       )}
+
+      {/* 发布到公共库弹窗 */}
+      <AnimatePresence>
+        {publishingScene && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+            onClick={() => {
+              if (!isPublishing) {
+                setPublishingScene(null);
+                setPublishTags('');
+              }
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-gray-800 border border-white/10 rounded-2xl p-6 w-96 shadow-2xl"
+            >
+              {publishSuccess ? (
+                <div className="flex flex-col items-center py-4">
+                  <div className="w-14 h-14 rounded-full bg-emerald-500/20 flex items-center justify-center mb-4">
+                    <Check size={28} className="text-emerald-400" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-white">发布成功！</h3>
+                  <p className="text-sm text-white/50 mt-1">场景已添加到公共场景库</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-3 mb-5">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center">
+                      <Share2 size={20} className="text-emerald-400" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold text-white">发布到公共库</h3>
+                      <p className="text-xs text-white/50">将场景「{publishingScene.name}」分享给其他项目使用</p>
+                    </div>
+                  </div>
+
+                  <div className="mb-5">
+                    <label className="block text-sm text-white/70 mb-2">标签（可选，逗号分隔）</label>
+                    <input
+                      type="text"
+                      value={publishTags}
+                      onChange={(e) => setPublishTags(e.target.value)}
+                      placeholder="如：室内,现代,都市"
+                      className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-emerald-500/50 transition-colors"
+                    />
+                  </div>
+
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => {
+                        setPublishingScene(null);
+                        setPublishTags('');
+                      }}
+                      disabled={isPublishing}
+                      className="flex-1 px-4 py-2.5 bg-white/5 hover:bg-white/10 text-white/70 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                    >
+                      取消
+                    </button>
+                    <button
+                      onClick={handlePublishScene}
+                      disabled={isPublishing}
+                      className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                      {isPublishing ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          发布中...
+                        </>
+                      ) : (
+                        '确认发布'
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
