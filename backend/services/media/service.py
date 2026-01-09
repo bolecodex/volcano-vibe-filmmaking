@@ -123,8 +123,16 @@ class MediaGenerationService:
             }
             asset_category = category_map.get(request.entity_type, "general")
             
-            # 确定 view_type（从 extra_params 获取或使用默认值）
-            view_type = request.extra_params.get("view_type", "default")
+            # 确定 view_type（从 extra_params 获取或根据实体类型使用默认值）
+            # 注意：character 列表 API 查询的是 view_type='front'，所以角色默认需要用 'front'
+            default_view_type_map = {
+                "character": "front",
+                "scene": "main",
+                "shot": "main",
+                "prop": "front",
+            }
+            default_view_type = default_view_type_map.get(request.entity_type, "default")
+            view_type = request.extra_params.get("view_type", default_view_type)
             
             # 确定生成模式
             mode_str = request.mode if isinstance(request.mode, str) else request.mode.value
