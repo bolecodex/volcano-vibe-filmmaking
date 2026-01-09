@@ -1976,6 +1976,14 @@ class ApiService {
   }
 
   /**
+   * 发布道具到公共库
+   */
+  async publishPropToPublic(projectId: string, propId: number, tags: string): Promise<{ success: boolean; message: string; new_id?: number }> {
+    const { data } = await this.client.post(`/projects/${projectId}/props/${propId}/publish`, { tags });
+    return data;
+  }
+
+  /**
    * 获取角色库统计信息
    */
   async getCharacterLibraryStats(): Promise<CharacterLibraryStatsResponse> {
