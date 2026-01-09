@@ -2245,6 +2245,9 @@ async def import_prop_from_public(
     - **project_id**: 项目 UUID
     - **public_id**: 公共库道具 ID
     """
+    import shutil
+    from pathlib import Path as FilePath
+    
     session = get_db_session()
     
     try:
@@ -2279,6 +2282,53 @@ async def import_prop_from_public(
             updated_at=now
         )
         session.add(prop)
+        session.flush()  # 获取新道具ID
+        
+        # 如果公共道具有预览图，复制到项目并创建素材记录
+        if pub.preview_image_path:
+            preview_path = pub.preview_image_path
+            file_path = None
+            file_url = None
+            
+            # 判断是远程 URL 还是本地路径
+            if preview_path.startswith("http://") or preview_path.startswith("https://"):
+                # 远程 URL，直接保存为 file_url
+                file_url = preview_path
+            else:
+                # 本地路径，复制文件
+                source_path = FilePath(preview_path)
+                if source_path.exists():
+                    # 创建目标目录
+                    target_dir = PROJECT_ROOT / "output" / project_id / "assets" / "prop" / str(prop.id)
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                    
+                    # 生成新文件名
+                    new_filename = f"{generate_uuid()}_{source_path.name}"
+                    target_path = target_dir / new_filename
+                    
+                    # 复制文件
+                    shutil.copy2(source_path, target_path)
+                    file_path = str(target_path)
+            
+            # 只要有 file_path 或 file_url，就创建素材记录
+            if file_path or file_url:
+                asset = ProjectAsset(
+                    project_id=db_id,
+                    owner_type="prop",
+                    owner_id=prop.id,
+                    asset_type="image",
+                    view_type="front",
+                    asset_category="preview",
+                    file_path=file_path,
+                    file_url=file_url,
+                    prompt_used=pub.prompt,
+                    status="completed",
+                    is_current=True,
+                    version=1,
+                    created_at=now,
+                    updated_at=now
+                )
+                session.add(asset)
         
         # 更新使用次数
         pub.usage_count = (pub.usage_count or 0) + 1
@@ -2331,6 +2381,19 @@ async def publish_prop_to_public(
         if not prop:
             raise HTTPException(status_code=404, detail=f"未找到ID为 {prop_id} 的道具")
         
+        # 获取道具的图片资产
+        preview_image_path = None
+        asset = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == "prop",
+            ProjectAsset.owner_id == prop_id,
+            ProjectAsset.asset_type == "image",
+            ProjectAsset.status == "completed",
+        ).order_by(ProjectAsset.updated_at.desc()).first()
+        
+        if asset:
+            # 优先使用远程 URL，否则使用本地路径
+            preview_image_path = asset.file_url or asset.file_path
+        
         # 处理标签
         tags_list = [t.strip() for t in request.tags.split(",") if t.strip()] if request.tags else []
         
@@ -2343,6 +2406,7 @@ async def publish_prop_to_public(
             description=prop.description,
             significance=prop.significance,
             prompt=prop.prompt,
+            preview_image_path=preview_image_path,
             source_project_id=db_id,
             source_prop_id=prop_id,
             is_public=True,

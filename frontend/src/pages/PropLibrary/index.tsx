@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
     Search,
     ChevronLeft,
@@ -9,7 +9,8 @@ import {
     ChevronRight,
     X,
     Trash2,
-    Package
+    Package,
+    AlertTriangle
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -91,6 +92,11 @@ export default function PropLibraryPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
+    // 删除确认状态
+    const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string; isBuiltin: boolean } | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteResult, setDeleteResult] = useState<{ success: boolean; message: string } | null>(null);
+
     // 加载数据
     const loadData = useCallback(async () => {
         setIsLoading(true);
@@ -138,11 +144,33 @@ export default function PropLibraryPage() {
         setPage(1);
     };
 
-    // 处理删除道具
-    const handleDeleteProp = (propId: number) => {
-        // 从列表中移除已删除的道具
-        setProps(prev => prev.filter(p => p.id !== propId));
-        setTotal(prev => prev - 1);
+    // 处理删除道具 - 打开确认弹窗
+    const handleDeleteProp = (prop: PublicPropItem) => {
+        setDeleteConfirm({ id: prop.id, name: prop.name, isBuiltin: prop.is_builtin });
+    };
+
+    // 执行删除操作
+    const confirmDelete = async () => {
+        if (!deleteConfirm || isDeleting) return;
+        setIsDeleting(true);
+        try {
+            const result = await api.deletePublicProp(deleteConfirm.id);
+            if (result.success) {
+                setDeleteResult({ success: true, message: '道具已从公共库删除' });
+                // 从列表中移除
+                setProps(prev => prev.filter(p => p.id !== deleteConfirm.id));
+                setTotal(prev => prev - 1);
+            } else {
+                setDeleteResult({ success: false, message: result.message || '删除失败' });
+            }
+        } catch (error) {
+            console.error('删除失败:', error);
+            setDeleteResult({ success: false, message: '删除失败' });
+        } finally {
+            setIsDeleting(false);
+            setDeleteConfirm(null);
+            setTimeout(() => setDeleteResult(null), 2000);
+        }
     };
 
     // 是否有筛选条件
@@ -304,7 +332,7 @@ export default function PropLibraryPage() {
                                         // TODO: 打开详情弹窗
                                         console.log('Click prop:', prop.id);
                                     }}
-                                    onDelete={handleDeleteProp}
+                                    onDelete={() => handleDeleteProp(prop)}
                                 />
                             ))}
                         </motion.div>
@@ -336,35 +364,100 @@ export default function PropLibraryPage() {
                     </>
                 )}
             </div>
+
+            {/* 删除确认对话框 */}
+            <AnimatePresence>
+                {deleteConfirm && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm"
+                        onClick={() => setDeleteConfirm(null)}
+                    >
+                        <motion.div
+                            initial={{ scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.9, opacity: 0 }}
+                            className="bg-[#1a1a20] rounded-2xl p-6 w-80 border border-white/10 shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="flex items-center gap-3 mb-4">
+                                <div className="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center">
+                                    <AlertTriangle size={20} className="text-red-400" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-semibold text-white">确认删除</h3>
+                                    <p className="text-xs text-gray-400">此操作不可撤销</p>
+                                </div>
+                            </div>
+                            {deleteConfirm.isBuiltin ? (
+                                <p className="text-sm text-amber-400 mb-6">
+                                    内置道具 <span className="text-white font-medium">"{deleteConfirm.name}"</span> 不可删除
+                                </p>
+                            ) : (
+                                <p className="text-sm text-gray-300 mb-6">
+                                    确定要从公共道具库删除 <span className="text-white font-medium">"{deleteConfirm.name}"</span> 吗？
+                                    <br />
+                                    <span className="text-xs text-gray-500 mt-1 block">注意：已导入到项目中的道具不会受影响</span>
+                                </p>
+                            )}
+                            <div className="flex gap-3">
+                                <button
+                                    onClick={() => setDeleteConfirm(null)}
+                                    className="flex-1 py-2 bg-white/5 hover:bg-white/10 text-gray-300 text-sm font-medium rounded-lg transition-colors cursor-pointer"
+                                >
+                                    {deleteConfirm.isBuiltin ? '知道了' : '取消'}
+                                </button>
+                                {!deleteConfirm.isBuiltin && (
+                                    <button
+                                        onClick={confirmDelete}
+                                        disabled={isDeleting}
+                                        className="flex-1 py-2 bg-red-600 hover:bg-red-500 text-white text-sm font-medium rounded-lg transition-colors 
+                                                 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                                    >
+                                        {isDeleting ? (
+                                            <>
+                                                <Loader2 size={14} className="animate-spin" />
+                                                删除中...
+                                            </>
+                                        ) : (
+                                            '确认删除'
+                                        )}
+                                    </button>
+                                )}
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* 删除结果提示 */}
+            <AnimatePresence>
+                {deleteResult && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 50, scale: 0.9 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 50, scale: 0.9 }}
+                        className={`fixed bottom-8 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2 backdrop-blur-md border z-[100] ${deleteResult.success
+                            ? 'bg-emerald-600/90 border-emerald-500/50 text-white'
+                            : 'bg-red-600/90 border-red-500/50 text-white'
+                            }`}
+                    >
+                        <span className="text-sm font-semibold">{deleteResult.message}</span>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }
 
-function PropCard({ prop, onClick, onDelete }: { prop: PublicPropItem; onClick: () => void; onDelete: (propId: number) => void }) {
+function PropCard({ prop, onClick, onDelete }: { prop: PublicPropItem; onClick: () => void; onDelete: () => void }) {
     const imageUrl = getImageUrl(prop.preview_image_path);
-    const [isDeleting, setIsDeleting] = useState(false);
 
-    const handleDelete = async (e: React.MouseEvent) => {
+    const handleDelete = (e: React.MouseEvent) => {
         e.stopPropagation();
-
-        if (!confirm('确定要删除这个道具吗？\n\n注意：此操作只会删除公共库中的道具，不会影响已导入到项目中的道具。')) {
-            return;
-        }
-
-        setIsDeleting(true);
-        try {
-            const result = await api.deletePublicProp(prop.id);
-            if (result.success) {
-                onDelete(prop.id);
-            } else {
-                alert(result.message || '删除失败');
-            }
-        } catch (error) {
-            console.error('删除道具失败:', error);
-            alert('删除失败，请稍后重试');
-        } finally {
-            setIsDeleting(false);
-        }
+        onDelete();
     };
 
     // 获取分类标签
@@ -403,31 +496,22 @@ function PropCard({ prop, onClick, onDelete }: { prop: PublicPropItem; onClick: 
                     </div>
                 )}
 
-                {/* 删除按钮 - 只对非内置道具显示 */}
-                {!prop.is_builtin && (
-                    <motion.button
-                        initial={{ opacity: 0 }}
-                        whileHover={{ scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
-                        onClick={handleDelete}
-                        disabled={isDeleting}
-                        className="absolute top-2 right-2 p-1.5 rounded-lg bg-red-500/80 hover:bg-red-500 
-                                 text-white backdrop-blur-sm opacity-0 group-hover:opacity-100 
-                                 transition-opacity duration-200 cursor-pointer
-                                 disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="删除道具"
-                    >
-                        {isDeleting ? (
-                            <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                            <Trash2 size={14} />
-                        )}
-                    </motion.button>
-                )}
-
                 {/* 悬浮遮罩 */}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent 
-                       opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                       opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+
+                {/* 删除按钮 - 只对非内置道具显示 */}
+                {!prop.is_builtin && (
+                    <button
+                        onClick={handleDelete}
+                        className="absolute top-2 right-2 p-1.5 bg-red-500/80 hover:bg-red-500 text-white rounded-lg
+                                 opacity-0 group-hover:opacity-100 transition-all duration-300 cursor-pointer
+                                 shadow-lg hover:scale-110 z-10"
+                        title="从公共库删除"
+                    >
+                        <Trash2 size={14} />
+                    </button>
+                )}
             </div>
 
             <div className="mt-2.5 px-0.5">

@@ -2132,7 +2132,7 @@ class ApiService {
    */
   async importSceneFromPublic(projectId: string, sceneId: number): Promise<{ success: boolean; message: string; new_id?: number }> {
     const { data } = await this.client.post(`/projects/${projectId}/scenes/import-from-public`, {
-      public_scene_id: sceneId
+      public_id: sceneId
     });
     return data;
   }
@@ -2183,6 +2183,23 @@ class ApiService {
    */
   async deletePublicProp(propId: number): Promise<{ success: boolean; message: string }> {
     const { data } = await this.client.delete(`/public-library/props/${propId}`);
+    return data;
+  }
+
+  /**
+   * 从公共库导入道具到项目
+   * 
+   * @param projectId 目标项目的UUID
+   * @param publicPropId 公共库道具ID
+   * @returns 导入结果
+   */
+  async importPropFromPublic(
+    projectId: string,
+    publicPropId: number
+  ): Promise<{ success: boolean; message: string; new_id?: number }> {
+    const { data } = await this.client.post(`/projects/${projectId}/props/import-from-public`, {
+      public_id: publicPropId
+    });
     return data;
   }
 

@@ -11,12 +11,8 @@ import {
   X,
   ChevronDown,
   Loader2,
-  BookOpen,
   RefreshCw,
   ChevronRight,
-  Layers,
-  Camera,
-  Film,
   MessageCircle,
   Send,
   Sparkles,
@@ -28,11 +24,8 @@ import {
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
-  CharacterLibraryItem,
-  CharacterLibraryProjectInfo,
-  CharacterLibraryStatsResponse,
-  CharacterAssetView,
-  AssetInfo,
+  PublicCharacterItem,
+  PublicLibraryStatsResponse,
 } from '@/types/novelAnalyzer';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -46,16 +39,26 @@ const getImageUrl = (path: string | null | undefined): string | null => {
   if (path.startsWith('/static/')) {
     return `${API_BASE}${path}`;
   }
-  return null;
+  // 处理绝对路径（如 D:\...\output\xxx）
+  // 提取 output 后面的相对路径
+  const outputMatch = path.match(/output[/\\](.+)$/);
+  if (outputMatch) {
+    const relativePath = outputMatch[1].replace(/\\/g, '/');
+    return `${API_BASE}/static/output/${relativePath}`;
+  }
+  // 处理相对路径
+  if (!path.startsWith('/')) {
+    return `${API_BASE}/static/${path}`;
+  }
+  return `${API_BASE}${path}`;
 };
 
-// 角色类型标签配置
-const typeConfig: Record<string, { label: string; color: string; bgColor: string }> = {
-  main: { label: '主角', color: 'text-purple-300', bgColor: 'bg-purple-500/20 border-purple-500/30' },
+// 角色分类标签配置
+const categoryConfig: Record<string, { label: string; color: string; bgColor: string }> = {
+  protagonist: { label: '主角', color: 'text-purple-300', bgColor: 'bg-purple-500/20 border-purple-500/30' },
   supporting: { label: '配角', color: 'text-blue-300', bgColor: 'bg-blue-500/20 border-blue-500/30' },
+  villain: { label: '反派', color: 'text-red-300', bgColor: 'bg-red-500/20 border-red-500/30' },
   minor: { label: '路人', color: 'text-gray-400', bgColor: 'bg-gray-500/20 border-gray-500/30' },
-  human: { label: '人类', color: 'text-cyan-300', bgColor: 'bg-cyan-500/20 border-cyan-500/30' },
-  'non-human': { label: '非人类', color: 'text-orange-300', bgColor: 'bg-orange-500/20 border-orange-500/30' },
 };
 
 // 性别配置
@@ -90,10 +93,9 @@ const itemVariants = {
 export default function CharacterLibraryPage() {
   const navigate = useNavigate();
 
-  // 状态
-  const [characters, setCharacters] = useState<CharacterLibraryItem[]>([]);
-  const [projects, setProjects] = useState<CharacterLibraryProjectInfo[]>([]);
-  const [stats, setStats] = useState<CharacterLibraryStatsResponse | null>(null);
+  // 状态 - 使用公共角色库数据
+  const [characters, setCharacters] = useState<PublicCharacterItem[]>([]);
+  const [stats, setStats] = useState<PublicLibraryStatsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -101,63 +103,53 @@ export default function CharacterLibraryPage() {
 
   // 筛选状态
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedProject, setSelectedProject] = useState<number | null>(null);
   const [selectedGender, setSelectedGender] = useState<string | null>(null);
-  const [selectedType, setSelectedType] = useState<string | null>(null);
-  const [hasImage, setHasImage] = useState<boolean | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   // 下拉菜单状态
-  const [showProjectFilter, setShowProjectFilter] = useState(false);
   const [showGenderFilter, setShowGenderFilter] = useState(false);
-  const [showTypeFilter, setShowTypeFilter] = useState(false);
-  const [showImageFilter, setShowImageFilter] = useState(false);
+  const [showCategoryFilter, setShowCategoryFilter] = useState(false);
 
   // 角色详情弹窗
-  const [selectedCharacter, setSelectedCharacter] = useState<CharacterLibraryItem | null>(null);
+  const [selectedCharacter, setSelectedCharacter] = useState<PublicCharacterItem | null>(null);
 
   // 角色创建助手状态
   const [showChatPanel, setShowChatPanel] = useState(false);
   const [isChatMaximized, setIsChatMaximized] = useState(false);
 
   // 删除状态
-  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string; isBuiltin: boolean } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteResult, setDeleteResult] = useState<{ success: boolean; message: string } | null>(null);
 
-  // 加载数据
+  // 加载数据 - 从公共角色库获取
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [charResult, projectsResult, statsResult] = await Promise.all([
-        api.getCharacterLibrary({
+      const [charResult, statsResult] = await Promise.all([
+        api.getPublicCharacterLibrary({
           page,
           page_size: pageSize,
           search: searchQuery || undefined,
-          project_id: selectedProject ?? undefined,
           gender: selectedGender ?? undefined,
-          character_type: selectedType ?? undefined,
-          has_image: hasImage ?? undefined,
+          category: selectedCategory ?? undefined,
         }),
-        api.getCharacterLibraryProjects(),
-        api.getCharacterLibraryStats(),
+        api.getPublicLibraryStats(),
       ]);
 
       if (charResult.success) {
         setCharacters(charResult.characters);
         setTotal(charResult.total);
       }
-      if (projectsResult.success) {
-        setProjects(projectsResult.projects);
-      }
       if (statsResult.success) {
         setStats(statsResult);
       }
     } catch (error) {
-      console.error('加载角色库失败:', error);
+      console.error('加载公共角色库失败:', error);
     } finally {
       setIsLoading(false);
     }
-  }, [page, searchQuery, selectedProject, selectedGender, selectedType, hasImage]);
+  }, [page, searchQuery, selectedGender, selectedCategory]);
 
   useEffect(() => {
     loadData();
@@ -166,7 +158,7 @@ export default function CharacterLibraryPage() {
   // 重置筛选时回到第一页
   useEffect(() => {
     setPage(1);
-  }, [searchQuery, selectedProject, selectedGender, selectedType, hasImage]);
+  }, [searchQuery, selectedGender, selectedCategory]);
 
   // 总页数
   const totalPages = Math.ceil(total / pageSize);
@@ -174,16 +166,13 @@ export default function CharacterLibraryPage() {
   // 清除所有筛选
   const clearFilters = () => {
     setSearchQuery('');
-    setSelectedProject(null);
     setSelectedGender(null);
-    setSelectedType(null);
-    setHasImage(null);
+    setSelectedCategory(null);
     setPage(1);
   };
 
   // 是否有筛选条件
-  const hasFilters = searchQuery || selectedProject !== null || selectedGender !== null ||
-    selectedType !== null || hasImage !== null;
+  const hasFilters = searchQuery || selectedGender !== null || selectedCategory !== null;
 
   return (
     <div className="h-full flex flex-col bg-[#0a0a0c] overflow-hidden relative">
@@ -215,8 +204,8 @@ export default function CharacterLibraryPage() {
               <Users size={18} className="text-white" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold text-white">角色库</h1>
-              <p className="text-xs text-gray-500">所有项目的角色合集</p>
+              <h1 className="text-lg font-semibold text-white">公共角色库</h1>
+              <p className="text-xs text-gray-500">分享发布的角色合集</p>
             </div>
           </div>
         </div>
@@ -255,16 +244,14 @@ export default function CharacterLibraryPage() {
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-xl border border-white/5">
               <Users size={16} className="text-indigo-400" />
-              <span className="text-sm text-gray-300">{stats.total_characters} 个角色</span>
+              <span className="text-sm text-gray-300">{stats.characters} 个角色</span>
             </div>
-            <div className="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-xl border border-white/5">
-              <BookOpen size={16} className="text-purple-400" />
-              <span className="text-sm text-gray-300">{stats.total_projects} 个项目</span>
-            </div>
-            <div className="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-xl border border-white/5">
-              <ImageIcon size={16} className="text-emerald-400" />
-              <span className="text-sm text-gray-300">{stats.with_image_count} 张图片</span>
-            </div>
+            {stats.builtin_characters > 0 && (
+              <div className="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-xl border border-white/5">
+                <Sparkles size={16} className="text-amber-400" />
+                <span className="text-sm text-gray-300">{stats.builtin_characters} 个内置</span>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -289,63 +276,16 @@ export default function CharacterLibraryPage() {
             />
           </div>
 
-          {/* 项目筛选 */}
-          <div className="relative">
-            <button
-              onClick={() => { setShowProjectFilter(!showProjectFilter); setShowGenderFilter(false); setShowTypeFilter(false); setShowImageFilter(false); }}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors cursor-pointer
-                ${selectedProject !== null
-                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
-                  : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`}
-            >
-              <Filter size={14} />
-              <span className="text-sm">
-                {selectedProject !== null
-                  ? projects.find(p => p.id === selectedProject)?.name || '项目'
-                  : '项目'}
-              </span>
-              <ChevronDown size={14} />
-            </button>
-            <AnimatePresence>
-              {showProjectFilter && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.95 }}
-                  className="absolute top-full left-0 mt-2 w-64 max-h-72 overflow-y-auto 
-                            bg-[#1a1a20] border border-white/10 rounded-xl shadow-xl z-50"
-                >
-                  <button
-                    onClick={() => { setSelectedProject(null); setShowProjectFilter(false); }}
-                    className="w-full px-4 py-2.5 text-left text-sm text-gray-300 hover:bg-white/5 cursor-pointer"
-                  >
-                    全部项目
-                  </button>
-                  {projects.map(project => (
-                    <button
-                      key={project.id}
-                      onClick={() => { setSelectedProject(project.id); setShowProjectFilter(false); }}
-                      className={`w-full px-4 py-2.5 text-left text-sm hover:bg-white/5 cursor-pointer flex items-center justify-between
-                        ${selectedProject === project.id ? 'text-indigo-400' : 'text-gray-300'}`}
-                    >
-                      <span className="truncate">{project.name}</span>
-                      <span className="text-xs text-gray-500 ml-2">{project.character_count}</span>
-                    </button>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
           {/* 性别筛选 */}
           <div className="relative">
             <button
-              onClick={() => { setShowGenderFilter(!showGenderFilter); setShowProjectFilter(false); setShowTypeFilter(false); setShowImageFilter(false); }}
+              onClick={() => { setShowGenderFilter(!showGenderFilter); setShowCategoryFilter(false); }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors cursor-pointer
                 ${selectedGender !== null
                   ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
                   : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`}
             >
+              <Filter size={14} />
               <span className="text-sm">{selectedGender || '性别'}</span>
               <ChevronDown size={14} />
             </button>
@@ -378,20 +318,20 @@ export default function CharacterLibraryPage() {
             </AnimatePresence>
           </div>
 
-          {/* 类型筛选 */}
+          {/* 分类筛选 */}
           <div className="relative">
             <button
-              onClick={() => { setShowTypeFilter(!showTypeFilter); setShowProjectFilter(false); setShowGenderFilter(false); setShowImageFilter(false); }}
+              onClick={() => { setShowCategoryFilter(!showCategoryFilter); setShowGenderFilter(false); }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors cursor-pointer
-                ${selectedType !== null
+                ${selectedCategory !== null
                   ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
                   : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`}
             >
-              <span className="text-sm">{selectedType ? (typeConfig[selectedType]?.label || selectedType) : '类型'}</span>
+              <span className="text-sm">{selectedCategory ? (categoryConfig[selectedCategory]?.label || selectedCategory) : '分类'}</span>
               <ChevronDown size={14} />
             </button>
             <AnimatePresence>
-              {showTypeFilter && (
+              {showCategoryFilter && (
                 <motion.div
                   initial={{ opacity: 0, y: -8, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -399,67 +339,21 @@ export default function CharacterLibraryPage() {
                   className="absolute top-full left-0 mt-2 w-32 bg-[#1a1a20] border border-white/10 rounded-xl shadow-xl z-50"
                 >
                   <button
-                    onClick={() => { setSelectedType(null); setShowTypeFilter(false); }}
+                    onClick={() => { setSelectedCategory(null); setShowCategoryFilter(false); }}
                     className="w-full px-4 py-2.5 text-left text-sm text-gray-300 hover:bg-white/5 cursor-pointer"
                   >
                     全部
                   </button>
-                  {['main', 'supporting', 'minor'].map(t => (
+                  {['protagonist', 'supporting', 'villain', 'minor'].map(c => (
                     <button
-                      key={t}
-                      onClick={() => { setSelectedType(t); setShowTypeFilter(false); }}
+                      key={c}
+                      onClick={() => { setSelectedCategory(c); setShowCategoryFilter(false); }}
                       className={`w-full px-4 py-2.5 text-left text-sm hover:bg-white/5 cursor-pointer
-                        ${selectedType === t ? 'text-indigo-400' : 'text-gray-300'}`}
+                        ${selectedCategory === c ? 'text-indigo-400' : 'text-gray-300'}`}
                     >
-                      {typeConfig[t]?.label || t}
+                      {categoryConfig[c]?.label || c}
                     </button>
                   ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* 图片状态筛选 */}
-          <div className="relative">
-            <button
-              onClick={() => { setShowImageFilter(!showImageFilter); setShowProjectFilter(false); setShowGenderFilter(false); setShowTypeFilter(false); }}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors cursor-pointer
-                ${hasImage !== null
-                  ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
-                  : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/20'}`}
-            >
-              <ImageIcon size={14} />
-              <span className="text-sm">{hasImage === true ? '有图片' : hasImage === false ? '无图片' : '图片'}</span>
-              <ChevronDown size={14} />
-            </button>
-            <AnimatePresence>
-              {showImageFilter && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.95 }}
-                  className="absolute top-full left-0 mt-2 w-32 bg-[#1a1a20] border border-white/10 rounded-xl shadow-xl z-50"
-                >
-                  <button
-                    onClick={() => { setHasImage(null); setShowImageFilter(false); }}
-                    className="w-full px-4 py-2.5 text-left text-sm text-gray-300 hover:bg-white/5 cursor-pointer"
-                  >
-                    全部
-                  </button>
-                  <button
-                    onClick={() => { setHasImage(true); setShowImageFilter(false); }}
-                    className={`w-full px-4 py-2.5 text-left text-sm hover:bg-white/5 cursor-pointer
-                      ${hasImage === true ? 'text-indigo-400' : 'text-gray-300'}`}
-                  >
-                    有图片
-                  </button>
-                  <button
-                    onClick={() => { setHasImage(false); setShowImageFilter(false); }}
-                    className={`w-full px-4 py-2.5 text-left text-sm hover:bg-white/5 cursor-pointer
-                      ${hasImage === false ? 'text-indigo-400' : 'text-gray-300'}`}
-                  >
-                    无图片
-                  </button>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -525,11 +419,11 @@ export default function CharacterLibraryPage() {
               animate="visible"
             >
               {characters.map((char) => (
-                <CharacterCard
+                <PublicCharacterCard
                   key={char.id}
                   character={char}
                   onClick={() => setSelectedCharacter(char)}
-                  onDelete={() => setDeleteConfirm({ id: char.id, name: char.name })}
+                  onDelete={() => setDeleteConfirm({ id: char.id, name: char.name, isBuiltin: char.is_builtin })}
                 />
               ))}
             </motion.div>
@@ -591,13 +485,9 @@ export default function CharacterLibraryPage() {
       {/* 角色详情弹窗 */}
       <AnimatePresence>
         {selectedCharacter && (
-          <CharacterDetailModal
+          <PublicCharacterDetailModal
             character={selectedCharacter}
             onClose={() => setSelectedCharacter(null)}
-            onNavigateToProject={(projectId) => {
-              // TODO: 跳转到项目详情
-              console.log('Navigate to project:', projectId);
-            }}
           />
         )}
       </AnimatePresence>
@@ -640,50 +530,60 @@ export default function CharacterLibraryPage() {
                   <p className="text-xs text-gray-400">此操作不可撤销</p>
                 </div>
               </div>
-              <p className="text-sm text-gray-300 mb-6">
-                确定要删除角色 <span className="text-white font-medium">"{deleteConfirm.name}"</span> 吗？
-              </p>
+              {deleteConfirm.isBuiltin ? (
+                <p className="text-sm text-amber-400 mb-6">
+                  内置角色 <span className="text-white font-medium">"{deleteConfirm.name}"</span> 不可删除
+                </p>
+              ) : (
+                <p className="text-sm text-gray-300 mb-6">
+                  确定要从公共角色库删除 <span className="text-white font-medium">"{deleteConfirm.name}"</span> 吗？
+                  <br />
+                  <span className="text-xs text-gray-500 mt-1 block">注意：已导入到项目中的角色不会受影响</span>
+                </p>
+              )}
               <div className="flex gap-3">
                 <button
                   onClick={() => setDeleteConfirm(null)}
                   className="flex-1 py-2 bg-white/5 hover:bg-white/10 text-gray-300 text-sm font-medium rounded-lg transition-colors cursor-pointer"
                 >
-                  取消
+                  {deleteConfirm.isBuiltin ? '知道了' : '取消'}
                 </button>
-                <button
-                  onClick={async () => {
-                    if (!deleteConfirm || isDeleting) return;
-                    setIsDeleting(true);
-                    try {
-                      const result = await api.deleteCharacterFromLibrary(deleteConfirm.id);
-                      if (result.success) {
-                        setDeleteResult({ success: true, message: '角色删除成功' });
-                        loadData();
-                      } else {
-                        setDeleteResult({ success: false, message: result.message || '删除失败' });
+                {!deleteConfirm.isBuiltin && (
+                  <button
+                    onClick={async () => {
+                      if (!deleteConfirm || isDeleting) return;
+                      setIsDeleting(true);
+                      try {
+                        const result = await api.deletePublicCharacter(deleteConfirm.id);
+                        if (result.success) {
+                          setDeleteResult({ success: true, message: '角色已从公共库删除' });
+                          loadData();
+                        } else {
+                          setDeleteResult({ success: false, message: result.message || '删除失败' });
+                        }
+                      } catch (error) {
+                        console.error('删除失败:', error);
+                        setDeleteResult({ success: false, message: '删除失败' });
+                      } finally {
+                        setIsDeleting(false);
+                        setDeleteConfirm(null);
+                        setTimeout(() => setDeleteResult(null), 2000);
                       }
-                    } catch (error) {
-                      console.error('删除失败:', error);
-                      setDeleteResult({ success: false, message: '删除失败' });
-                    } finally {
-                      setIsDeleting(false);
-                      setDeleteConfirm(null);
-                      setTimeout(() => setDeleteResult(null), 2000);
-                    }
-                  }}
-                  disabled={isDeleting}
-                  className="flex-1 py-2 bg-red-600 hover:bg-red-500 text-white text-sm font-medium rounded-lg transition-colors 
-                           disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {isDeleting ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" />
-                      删除中...
-                    </>
-                  ) : (
-                    '确认删除'
-                  )}
-                </button>
+                    }}
+                    disabled={isDeleting}
+                    className="flex-1 py-2 bg-red-600 hover:bg-red-500 text-white text-sm font-medium rounded-lg transition-colors 
+                             disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {isDeleting ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" />
+                        删除中...
+                      </>
+                    ) : (
+                      '确认删除'
+                    )}
+                  </button>
+                )}
               </div>
             </motion.div>
           </motion.div>
@@ -710,18 +610,18 @@ export default function CharacterLibraryPage() {
   );
 }
 
-// 角色卡片组件
-function CharacterCard({
+// 公共角色卡片组件
+function PublicCharacterCard({
   character,
   onClick,
   onDelete,
 }: {
-  character: CharacterLibraryItem;
+  character: PublicCharacterItem;
   onClick: () => void;
   onDelete: () => void;
 }) {
-  const imageUrl = getImageUrl(character.image_url);
-  const typeInfo = typeConfig[character.character_type || ''] || typeConfig.minor;
+  const imageUrl = getImageUrl(character.preview_image_path);
+  const catInfo = categoryConfig[character.category || ''] || categoryConfig.minor;
   const genderInfo = genderConfig[character.gender || ''];
 
   return (
@@ -751,29 +651,41 @@ function CharacterCard({
           </div>
         )}
 
-        {/* 类型标签 */}
-        <div className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-medium border
-                        ${typeInfo.bgColor} ${typeInfo.color}`}>
-          {typeInfo.label}
-        </div>
+        {/* 分类标签 */}
+        {character.category && (
+          <div className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-medium border
+                          ${catInfo.bgColor} ${catInfo.color}`}>
+            {catInfo.label}
+          </div>
+        )}
 
-        {/* 悬浮时显示项目名和删除按钮 */}
+        {/* 内置标签 */}
+        {character.is_builtin && (
+          <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-medium 
+                         bg-amber-500/20 border-amber-500/30 text-amber-300 border">
+            内置
+          </div>
+        )}
+
+        {/* 悬浮时显示删除按钮 */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent 
                        opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
-        {/* 删除按钮 */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          className="absolute top-2 right-2 p-1.5 bg-red-500/80 hover:bg-red-500 text-white rounded-lg
-                   opacity-0 group-hover:opacity-100 transition-all duration-300 cursor-pointer
-                   shadow-lg hover:scale-110"
-          title="删除角色"
-        >
-          <Trash2 size={14} />
-        </button>
+        {/* 删除按钮 - 内置角色不显示删除按钮 */}
+        {!character.is_builtin && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            className="absolute top-2 right-2 p-1.5 bg-red-500/80 hover:bg-red-500 text-white rounded-lg
+                     opacity-0 group-hover:opacity-100 transition-all duration-300 cursor-pointer
+                     shadow-lg hover:scale-110"
+            title="从公共库删除"
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
       </div>
 
       {/* 信息区域 */}
@@ -785,84 +697,26 @@ function CharacterCard({
           {genderInfo && (
             <span className={`text-xs ${genderInfo.color}`}>{character.gender}</span>
           )}
-          <span className="text-xs text-gray-600 truncate">{character.project.name}</span>
+          {character.usage_count > 0 && (
+            <span className="text-xs text-gray-600">已使用 {character.usage_count} 次</span>
+          )}
         </div>
       </div>
     </motion.div>
   );
 }
 
-// 素材类别标签配置
-const categoryLabels: Record<string, string> = {
-  portrait: '头像',
-  full_body: '全身',
-  half_body: '半身',
-  expression: '表情',
-  pose: '姿态',
-  costume: '服装',
-  accessory: '配饰',
-  keyframe: '关键帧',
-};
-
-// 角色详情弹窗
-function CharacterDetailModal({
+// 公共角色详情弹窗
+function PublicCharacterDetailModal({
   character,
   onClose,
-  onNavigateToProject,
 }: {
-  character: CharacterLibraryItem;
+  character: PublicCharacterItem;
   onClose: () => void;
-  onNavigateToProject: (projectId: number) => void;
 }) {
-  const imageUrl = getImageUrl(character.image_url);
-  const typeInfo = typeConfig[character.character_type || ''] || typeConfig.minor;
-
-  // 素材相关状态
-  const [activeTab, setActiveTab] = useState<'info' | 'assets'>('info');
-  const [assetsData, setAssetsData] = useState<CharacterAssetView | null>(null);
-  const [isLoadingAssets, setIsLoadingAssets] = useState(false);
-  const [assetsError, setAssetsError] = useState<string>('');
-
-  // 加载素材数据
-  const loadAssets = useCallback(async () => {
-    if (!character.id) return;
-
-    setIsLoadingAssets(true);
-    setAssetsError('');
-
-    try {
-      const response = await api.getCharacterAllAssets(character.id);
-      if (response.success && response.data) {
-        setAssetsData(response.data);
-      } else {
-        setAssetsError(response.message || '加载素材失败');
-      }
-    } catch (err) {
-      console.error('Failed to load character assets:', err);
-      setAssetsError('加载素材失败');
-    } finally {
-      setIsLoadingAssets(false);
-    }
-  }, [character.id]);
-
-  // 切换到素材标签时加载
-  useEffect(() => {
-    if (activeTab === 'assets' && !assetsData && !isLoadingAssets) {
-      loadAssets();
-    }
-  }, [activeTab, assetsData, isLoadingAssets, loadAssets]);
-
-  // 获取素材的图片 URL
-  const getAssetImageUrl = (asset: AssetInfo): string | null => {
-    if (asset.file_url) return asset.file_url;
-    if (asset.file_path) {
-      const outputMatch = asset.file_path.match(/output[/\\](.+)$/);
-      if (outputMatch) {
-        return `${API_BASE}/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-      }
-    }
-    return null;
-  };
+  const imageUrl = getImageUrl(character.preview_image_path);
+  const catInfo = categoryConfig[character.category || ''] || categoryConfig.minor;
+  const genderInfo = genderConfig[character.gender || ''];
 
   return (
     <motion.div
@@ -877,7 +731,7 @@ function CharacterDetailModal({
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.9, opacity: 0, y: 20 }}
         transition={{ type: "spring", duration: 0.3 }}
-        className="bg-[#1a1a20] rounded-2xl max-w-4xl w-full max-h-[85vh] overflow-hidden 
+        className="bg-[#1a1a20] rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-hidden 
                   border border-white/10 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -909,223 +763,75 @@ function CharacterDetailModal({
           {/* 信息区域 */}
           <div className="w-full md:w-3/5 flex flex-col overflow-hidden">
             {/* 标题区 */}
-            <div className="p-6 pb-0">
+            <div className="p-6 pb-4">
               <div className="flex items-center gap-2 mb-2">
                 <h2 className="text-2xl font-bold text-white">{character.name}</h2>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${typeInfo.bgColor} ${typeInfo.color}`}>
-                  {typeInfo.label}
-                </span>
-              </div>
-              <p className="text-sm text-gray-400">
-                {character.gender && `${character.gender}`}
-                {character.age_group && ` · ${character.age_group}`}
-              </p>
-            </div>
-
-            {/* Tab 切换 */}
-            <div className="flex items-center gap-1 px-6 pt-4 border-b border-white/5">
-              <button
-                onClick={() => setActiveTab('info')}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors cursor-pointer
-                  ${activeTab === 'info'
-                    ? 'text-indigo-400 bg-indigo-500/10 border-b-2 border-indigo-500'
-                    : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
-              >
-                <User size={16} />
-                基本信息
-              </button>
-              <button
-                onClick={() => setActiveTab('assets')}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors cursor-pointer
-                  ${activeTab === 'assets'
-                    ? 'text-indigo-400 bg-indigo-500/10 border-b-2 border-indigo-500'
-                    : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
-              >
-                <Layers size={16} />
-                所有素材
-                {assetsData && (
-                  <span className="ml-1 px-1.5 py-0.5 text-xs bg-indigo-500/20 rounded-full">
-                    {assetsData.statistics.total_own || 0}
+                {character.category && (
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${catInfo.bgColor} ${catInfo.color}`}>
+                    {catInfo.label}
                   </span>
                 )}
-              </button>
+                {character.is_builtin && (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/20 border-amber-500/30 text-amber-300 border">
+                    内置
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-3 text-sm text-gray-400">
+                {genderInfo && <span className={genderInfo.color}>{character.gender}</span>}
+                {character.age && <span>· {character.age}</span>}
+                {character.usage_count > 0 && (
+                  <span className="text-gray-500">· 已使用 {character.usage_count} 次</span>
+                )}
+              </div>
             </div>
 
             {/* 内容区 */}
-            <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
-              {activeTab === 'info' ? (
-                <>
-                  {/* 项目信息 */}
-                  <div className="mb-6 p-4 bg-white/5 rounded-xl border border-white/5">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-gray-500 mb-1">所属项目</p>
-                        <p className="text-sm text-gray-200">{character.project.name}</p>
-                      </div>
-                      <button
-                        onClick={() => onNavigateToProject(character.project.id)}
-                        className="flex items-center gap-1 px-3 py-1.5 text-xs text-indigo-400 
-                                  hover:bg-indigo-500/10 rounded-lg transition-colors cursor-pointer"
+            <div className="flex-1 overflow-y-auto px-6 pb-6 custom-scrollbar space-y-4">
+              {/* 性格特点 */}
+              {character.personality && (
+                <div>
+                  <p className="text-xs text-gray-500 mb-2">性格特点</p>
+                  <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">
+                    {character.personality}
+                  </p>
+                </div>
+              )}
+
+              {/* 外貌描述 */}
+              {character.appearance && (
+                <div>
+                  <p className="text-xs text-gray-500 mb-2">外貌描述</p>
+                  <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">
+                    {character.appearance}
+                  </p>
+                </div>
+              )}
+
+              {/* 绘画提示词 */}
+              {character.prompt && (
+                <div>
+                  <p className="text-xs text-gray-500 mb-2">绘画提示词</p>
+                  <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap bg-white/5 p-3 rounded-lg border border-white/5">
+                    {character.prompt}
+                  </p>
+                </div>
+              )}
+
+              {/* 标签 */}
+              {character.tags && character.tags.length > 0 && (
+                <div>
+                  <p className="text-xs text-gray-500 mb-2">标签</p>
+                  <div className="flex flex-wrap gap-2">
+                    {character.tags.map((tag, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-1 text-xs bg-indigo-500/10 text-indigo-300 rounded-lg border border-indigo-500/20"
                       >
-                        查看项目
-                        <ChevronRight size={14} />
-                      </button>
-                    </div>
+                        {tag}
+                      </span>
+                    ))}
                   </div>
-
-                  {/* 提示词 */}
-                  {character.prompt && (
-                    <div className="mb-4">
-                      <p className="text-xs text-gray-500 mb-2">角色描述</p>
-                      <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">
-                        {character.prompt}
-                      </p>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="space-y-6">
-                  {isLoadingAssets ? (
-                    <div className="flex flex-col items-center justify-center py-12">
-                      <Loader2 className="w-8 h-8 text-indigo-400 animate-spin mb-3" />
-                      <span className="text-sm text-gray-400">加载素材中...</span>
-                    </div>
-                  ) : assetsError ? (
-                    <div className="flex flex-col items-center justify-center py-12">
-                      <p className="text-sm text-red-400 mb-3">{assetsError}</p>
-                      <button
-                        onClick={loadAssets}
-                        className="flex items-center gap-2 px-4 py-2 text-sm text-indigo-400 
-                                  hover:bg-indigo-500/10 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <RefreshCw size={14} />
-                        重试
-                      </button>
-                    </div>
-                  ) : assetsData ? (
-                    <>
-                      {/* 统计信息 */}
-                      <div className="flex items-center gap-4 flex-wrap">
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-lg border border-white/5">
-                          <Camera size={14} className="text-indigo-400" />
-                          <span className="text-xs text-gray-300">
-                            {assetsData.statistics.total_own || 0} 张直属素材
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-lg border border-white/5">
-                          <Film size={14} className="text-purple-400" />
-                          <span className="text-xs text-gray-300">
-                            {assetsData.appearances.length} 张出镜素材
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* 直属素材 - 按类别分组 */}
-                      {Object.keys(assetsData.own_assets).length > 0 && (
-                        <div>
-                          <h4 className="text-sm font-medium text-gray-200 mb-3 flex items-center gap-2">
-                            <Camera size={14} className="text-indigo-400" />
-                            直属素材
-                          </h4>
-                          <div className="space-y-4">
-                            {Object.entries(assetsData.own_assets).map(([category, assets]) => (
-                              <div key={category}>
-                                <p className="text-xs text-gray-500 mb-2">
-                                  {categoryLabels[category] || category} ({assets.length})
-                                </p>
-                                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                                  {assets.map((asset) => {
-                                    const assetUrl = getAssetImageUrl(asset);
-                                    return (
-                                      <motion.div
-                                        key={asset.id}
-                                        className={`aspect-square rounded-lg overflow-hidden border-2 transition-all
-                                          ${asset.is_current
-                                            ? 'border-indigo-500/60 ring-2 ring-indigo-500/20'
-                                            : 'border-white/10 hover:border-white/20'}`}
-                                        whileHover={{ scale: 1.03 }}
-                                      >
-                                        {assetUrl ? (
-                                          <img
-                                            src={assetUrl}
-                                            alt={`${category} v${asset.version}`}
-                                            className="w-full h-full object-cover"
-                                            onError={(e) => {
-                                              (e.target as HTMLImageElement).style.display = 'none';
-                                            }}
-                                          />
-                                        ) : (
-                                          <div className="w-full h-full flex items-center justify-center bg-white/5">
-                                            <ImageIcon size={20} className="text-gray-600" />
-                                          </div>
-                                        )}
-                                        {asset.is_current && (
-                                          <div className="absolute top-1 left-1 px-1.5 py-0.5 bg-indigo-500 
-                                                        rounded text-[10px] text-white font-medium">
-                                            当前
-                                          </div>
-                                        )}
-                                      </motion.div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* 出镜素材 */}
-                      {assetsData.appearances.length > 0 && (
-                        <div>
-                          <h4 className="text-sm font-medium text-gray-200 mb-3 flex items-center gap-2">
-                            <Film size={14} className="text-purple-400" />
-                            出镜素材
-                            <span className="text-xs text-gray-500">（该角色出现的镜头）</span>
-                          </h4>
-                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                            {assetsData.appearances.map((asset) => {
-                              const assetUrl = getAssetImageUrl(asset);
-                              return (
-                                <motion.div
-                                  key={asset.id}
-                                  className="aspect-video rounded-lg overflow-hidden border border-white/10 
-                                            hover:border-purple-500/30 transition-all"
-                                  whileHover={{ scale: 1.03 }}
-                                >
-                                  {assetUrl ? (
-                                    <img
-                                      src={assetUrl}
-                                      alt={`出镜 ${asset.id}`}
-                                      className="w-full h-full object-cover"
-                                      onError={(e) => {
-                                        (e.target as HTMLImageElement).style.display = 'none';
-                                      }}
-                                    />
-                                  ) : (
-                                    <div className="w-full h-full flex items-center justify-center bg-white/5">
-                                      <ImageIcon size={20} className="text-gray-600" />
-                                    </div>
-                                  )}
-                                </motion.div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* 无素材提示 */}
-                      {Object.keys(assetsData.own_assets).length === 0 && assetsData.appearances.length === 0 && (
-                        <div className="flex flex-col items-center justify-center py-12">
-                          <div className="w-16 h-16 rounded-2xl bg-white/5 flex items-center justify-center mb-4">
-                            <Layers size={28} className="text-gray-600" />
-                          </div>
-                          <p className="text-sm text-gray-400">暂无素材</p>
-                          <p className="text-xs text-gray-600 mt-1">生成图片后将显示在这里</p>
-                        </div>
-                      )}
-                    </>
-                  ) : null}
                 </div>
               )}
             </div>

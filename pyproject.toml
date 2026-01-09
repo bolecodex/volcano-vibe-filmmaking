@@ -4,6 +4,7 @@
 # See https://www.python.org/dev/peps/pep-0621/
 dependencies = [
     "langchain>=1.2.0",
+    "langchain-openai>=0.3.0",
     "langgraph>=1.0.5",
     "deepagents>=0.3.1",
     "python-dotenv>=1.2.1",
@@ -22,5 +23,12 @@ dependencies = [
     "cryptography>=42.0.0",
     "mutagen>=1.47.0",
     "aiohttp>=3.13.3",
+    "Pillow>=10.0.0",
+    "moviepy>=1.0.3",
+    "ffmpeg-python>=0.2.0",
 ]
-requires-python = ">=3.14"
+requires-python = ">=3.11"
+
+[build-system]
+requires = ["pdm-backend"]
+build-backend = "pdm.backend"

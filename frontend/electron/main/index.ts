@@ -33,6 +33,23 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show();
+    // 开发模式下自动打开 DevTools
+    if (is.dev) {
+      mainWindow.webContents.openDevTools();
+    }
+  });
+
+  // 注册 F12 快捷键打开/关闭 DevTools
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.key === 'F12') {
+      mainWindow.webContents.toggleDevTools();
+      event.preventDefault();
+    }
+    // Ctrl+Shift+I 也可以打开 DevTools
+    if (input.control && input.shift && input.key === 'I') {
+      mainWindow.webContents.toggleDevTools();
+      event.preventDefault();
+    }
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
