@@ -216,6 +216,12 @@ export default function StoryboardTab({
   const [showSizeDropdown, setShowSizeDropdown] = useState(false);
   const sizeDropdownRef = useRef<HTMLDivElement>(null);
 
+  // 上方工具栏专用设置下拉状态
+  const [showTopImageSettings, setShowTopImageSettings] = useState(false);
+  const [showTopVideoSettings, setShowTopVideoSettings] = useState(false);
+  const topImageSettingsRef = useRef<HTMLDivElement>(null);
+  const topVideoSettingsRef = useRef<HTMLDivElement>(null);
+
   // 尺寸选项配置
   const sizeOptions: Array<{ value: '2K' | '4K'; label: string; description: string }> = [
     { value: '2K', label: '2K', description: '标准画质 (推荐)' },
@@ -294,6 +300,13 @@ export default function StoryboardTab({
       }
       if (batchMenuRef.current && !batchMenuRef.current.contains(event.target as Node)) {
         setShowBatchMenu(false);
+      }
+      // 上方工具栏设置下拉
+      if (topImageSettingsRef.current && !topImageSettingsRef.current.contains(event.target as Node)) {
+        setShowTopImageSettings(false);
+      }
+      if (topVideoSettingsRef.current && !topVideoSettingsRef.current.contains(event.target as Node)) {
+        setShowTopVideoSettings(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -1022,161 +1035,345 @@ export default function StoryboardTab({
         )}
 
         <div className="flex items-center gap-3">
-          {/* 模型选择器 */}
-          <div className="relative" ref={modelDropdownRef}>
+          {/* 图片设置下拉按钮 */}
+          <div className="relative" ref={topImageSettingsRef}>
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => setShowModelDropdown(!showModelDropdown)}
-              className="flex items-center gap-2 px-3 py-1.5 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
+              onClick={() => {
+                setShowTopImageSettings(!showTopImageSettings);
+                setShowTopVideoSettings(false);
+              }}
+              className={`flex items-center gap-2 px-3 py-1.5 border rounded-lg text-xs cursor-pointer transition-all ${
+                showTopImageSettings
+                  ? 'bg-violet-500/10 border-violet-500/30 text-violet-300'
+                  : 'bg-white/[0.05] hover:bg-white/[0.08] border-white/[0.08] text-white/70'
+              }`}
             >
-              <Settings size={12} className="text-violet-400" />
-              <span className="max-w-[120px] truncate">
-                {isLoadingModels ? '加载中...' : (
-                  models.find(m => m.model_id === selectedModel)?.model_name || selectedModel
+              <ImageIcon size={12} className="text-violet-400" />
+              <span className="text-white/40">|</span>
+              <span className="max-w-[80px] truncate">
+                {isLoadingModels ? '...' : (
+                  models.find(m => m.model_id === selectedModel)?.model_name || '即梦 4.5'
                 )}
               </span>
-              <ChevronDown size={12} className={`transition-transform ${showModelDropdown ? 'rotate-180' : ''}`} />
+              <span className="text-white/20">|</span>
+              <span className="text-violet-400/80 font-mono text-[10px]">{selectedAspectRatio}</span>
+              <span className="text-white/20">|</span>
+              <span className="text-emerald-400/80 font-mono text-[10px]">{selectedSize}</span>
+              <ChevronDown size={12} className={`ml-1 transition-transform ${showTopImageSettings ? 'rotate-180' : ''}`} />
             </motion.button>
 
-            {/* 模型下拉菜单 */}
+            {/* 图片设置悬浮窗 */}
             <AnimatePresence>
-              {showModelDropdown && (
+              {showTopImageSettings && (
                 <motion.div
                   initial={{ opacity: 0, y: -10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.95 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute right-0 top-full mt-1 w-56 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
+                  className="absolute right-0 top-full mt-2 w-72 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
                 >
-                  <div className="p-2 border-b border-white/[0.06]">
-                    <p className="text-[10px] text-white/40 uppercase tracking-wider px-2">选择生成模型</p>
+                  {/* 标题 */}
+                  <div className="px-4 py-2.5 border-b border-white/[0.06] bg-gradient-to-r from-violet-500/10 to-transparent">
+                    <div className="flex items-center gap-2">
+                      <ImageIcon size={14} className="text-violet-400" />
+                      <span className="text-xs font-medium text-white/80">图片生成设置</span>
+                    </div>
                   </div>
-                  <div className="max-h-64 overflow-y-auto storyboard-scrollbar p-1">
-                    {models.length === 0 && !isLoadingModels && (
-                      <div className="px-3 py-4 text-center text-white/30 text-xs">
-                        暂无可用模型
-                      </div>
-                    )}
-                    {models.map((model) => (
-                      <motion.button
-                        key={model.model_id}
-                        whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
-                        onClick={() => {
-                          setSelectedModel(model.model_id);
-                          setShowModelDropdown(false);
-                        }}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${selectedModel === model.model_id
-                          ? 'bg-violet-500/20 border border-violet-500/30'
-                          : 'hover:bg-white/[0.03]'
+
+                  {/* 模型选择 */}
+                  <div className="p-3 border-b border-white/[0.06]">
+                    <p className="text-[10px] text-white/40 uppercase tracking-wider mb-2 px-1">选择模型</p>
+                    <div className="max-h-36 overflow-y-auto storyboard-scrollbar">
+                      {models.map((model) => (
+                        <motion.button
+                          key={model.model_id}
+                          whileHover={{ backgroundColor: 'rgba(255,255,255,0.03)' }}
+                          onClick={() => setSelectedModel(model.model_id)}
+                          className={`w-full flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors border-b ${
+                            selectedModel === model.model_id
+                              ? 'border-b-violet-400'
+                              : 'border-b-transparent hover:border-b-white/10'
                           }`}
-                      >
-                        <div className="flex-1 text-left">
-                          <div className="flex items-center gap-2">
-                            <span className={`text-xs font-medium ${selectedModel === model.model_id ? 'text-violet-300' : 'text-white/80'
+                        >
+                          <div className="flex-1 text-left">
+                            <div className="flex items-center gap-2">
+                              <span className={`text-xs font-medium ${
+                                selectedModel === model.model_id ? 'text-violet-300' : 'text-white/70'
                               }`}>
-                              {model.model_name}
-                            </span>
-                            {model.quality_tier === 'premium' && (
-                              <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[8px] rounded font-medium">
-                                PRO
+                                {model.model_name}
                               </span>
-                            )}
+                              {model.quality_tier === 'premium' && (
+                                <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[8px] rounded font-medium">
+                                  PRO
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-white/30">{model.provider_name}</p>
                           </div>
-                          <p className="text-[10px] text-white/40 mt-0.5">
-                            {model.provider_name}
-                          </p>
-                        </div>
-                        {selectedModel === model.model_id && (
-                          <Check size={14} className="text-violet-400" />
-                        )}
-                      </motion.button>
-                    ))}
+                          {selectedModel === model.model_id && (
+                            <Check size={14} className="text-violet-400" />
+                          )}
+                        </motion.button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 宽高比 */}
+                  <div className="px-3 py-2.5 border-b border-white/[0.06] flex items-center justify-between">
+                    <span className="text-[10px] text-white/40">宽高比</span>
+                    <div className="flex gap-1">
+                      {aspectRatioOptions.map((option) => (
+                        <button
+                          key={option.value}
+                          onClick={() => setSelectedAspectRatio(option.value)}
+                          className={`px-2 py-1 text-[10px] font-mono rounded cursor-pointer transition-all ${
+                            selectedAspectRatio === option.value
+                              ? 'text-violet-300 bg-violet-500/15'
+                              : 'text-white/50 hover:text-white/70'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 分辨率 */}
+                  <div className="px-3 py-2.5 flex items-center justify-between">
+                    <span className="text-[10px] text-white/40">分辨率</span>
+                    <div className="flex gap-1">
+                      {sizeOptions.map((option) => (
+                        <button
+                          key={option.value}
+                          onClick={() => setSelectedSize(option.value)}
+                          className={`px-3 py-1 text-xs font-mono rounded cursor-pointer transition-all ${
+                            selectedSize === option.value
+                              ? 'text-emerald-300 bg-emerald-500/15'
+                              : 'text-white/50 hover:text-white/70'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          {/* 尺寸选择器 */}
-          <div className="relative" ref={sizeDropdownRef}>
+          {/* 视频设置下拉按钮 */}
+          <div className="relative" ref={topVideoSettingsRef}>
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => setShowSizeDropdown(!showSizeDropdown)}
-              className="flex items-center gap-2 px-3 py-1.5 bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
+              onClick={() => {
+                setShowTopVideoSettings(!showTopVideoSettings);
+                setShowTopImageSettings(false);
+              }}
+              className={`flex items-center gap-2 px-3 py-1.5 border rounded-lg text-xs cursor-pointer transition-all ${
+                showTopVideoSettings
+                  ? 'bg-fuchsia-500/10 border-fuchsia-500/30 text-fuchsia-300'
+                  : 'bg-white/[0.05] hover:bg-white/[0.08] border-white/[0.08] text-white/70'
+              }`}
             >
-              <span className="text-fuchsia-400 font-mono">{selectedAspectRatio}</span>
+              <Video size={12} className="text-fuchsia-400" />
               <span className="text-white/40">|</span>
-              <span className="text-emerald-400 font-mono">{selectedSize}</span>
-              <ChevronDown size={12} className={`transition-transform ${showSizeDropdown ? 'rotate-180' : ''}`} />
+              <span className="max-w-[80px] truncate">
+                {isLoadingVideoModels ? '...' : (
+                  videoModels.find(m => m.model_id === selectedVideoModel)?.model_name || 'Seedance'
+                )}
+              </span>
+              <span className="text-white/20">|</span>
+              <span className="text-fuchsia-400/80 font-mono text-[10px]">{videoDuration}s</span>
+              <span className="text-white/20">|</span>
+              <span className="text-emerald-400/80 font-mono text-[10px]">{videoResolution}</span>
+              <ChevronDown size={12} className={`ml-1 transition-transform ${showTopVideoSettings ? 'rotate-180' : ''}`} />
             </motion.button>
 
-            {/* 尺寸下拉菜单 */}
+            {/* 视频设置悬浮窗 */}
             <AnimatePresence>
-              {showSizeDropdown && (
+              {showTopVideoSettings && (
                 <motion.div
                   initial={{ opacity: 0, y: -10, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.95 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute right-0 top-full mt-1 w-64 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
+                  className="absolute right-0 top-full mt-2 w-72 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
                 >
-                  {/* 宽高比选择 */}
+                  {/* 标题 */}
+                  <div className="px-4 py-2.5 border-b border-white/[0.06] bg-gradient-to-r from-fuchsia-500/10 to-transparent">
+                    <div className="flex items-center gap-2">
+                      <Video size={14} className="text-fuchsia-400" />
+                      <span className="text-xs font-medium text-white/80">视频生成设置</span>
+                    </div>
+                  </div>
+
+                  {/* 模型选择 */}
                   <div className="p-3 border-b border-white/[0.06]">
-                    <p className="text-[10px] text-white/40 uppercase tracking-wider mb-2">宽高比</p>
-                    <div className="flex gap-1.5">
-                      {aspectRatioOptions.map((option) => (
+                    <p className="text-[10px] text-white/40 uppercase tracking-wider mb-2 px-1">选择模型</p>
+                    <div className="max-h-36 overflow-y-auto storyboard-scrollbar">
+                      {videoModels.map((model) => (
                         <motion.button
-                          key={option.value}
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                          onClick={() => setSelectedAspectRatio(option.value)}
-                          className={`flex-1 flex flex-col items-center gap-1 px-2 py-2 rounded-lg cursor-pointer transition-colors ${selectedAspectRatio === option.value
-                            ? 'bg-fuchsia-500/20 border border-fuchsia-500/30'
-                            : 'bg-white/[0.03] border border-transparent hover:bg-white/[0.06]'
-                            }`}
+                          key={model.model_id}
+                          whileHover={{ backgroundColor: 'rgba(255,255,255,0.03)' }}
+                          onClick={() => {
+                            setSelectedVideoModel(model.model_id);
+                            if (model.default_duration) setVideoDuration(model.default_duration);
+                            if (model.default_resolution) setVideoResolution(model.default_resolution);
+                            if (model.supports_audio !== undefined) setGenerateAudio(model.default_generate_audio ?? false);
+                          }}
+                          className={`w-full flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors border-b ${
+                            selectedVideoModel === model.model_id
+                              ? 'border-b-fuchsia-400'
+                              : 'border-b-transparent hover:border-b-white/10'
+                          }`}
                         >
-                          <span className={`text-sm ${selectedAspectRatio === option.value ? 'text-fuchsia-300' : 'text-white/40'
-                            }`}>
-                            {option.icon}
-                          </span>
-                          <span className={`text-[10px] font-mono ${selectedAspectRatio === option.value ? 'text-fuchsia-300' : 'text-white/60'
-                            }`}>
-                            {option.label}
-                          </span>
+                          <div className="flex-1 text-left">
+                            <div className="flex items-center gap-2">
+                              <span className={`text-xs font-medium ${
+                                selectedVideoModel === model.model_id ? 'text-fuchsia-300' : 'text-white/70'
+                              }`}>
+                                {model.model_name}
+                              </span>
+                              {model.quality_tier === 'high' && (
+                                <span className="px-1.5 py-0.5 bg-fuchsia-500/20 text-fuchsia-300 text-[8px] rounded font-medium">
+                                  PRO
+                                </span>
+                              )}
+                              {model.supports_audio && (
+                                <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[8px] rounded font-medium">
+                                  音频
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-white/30">{model.provider_name}</p>
+                          </div>
+                          {selectedVideoModel === model.model_id && (
+                            <Check size={14} className="text-fuchsia-400" />
+                          )}
                         </motion.button>
                       ))}
                     </div>
                   </div>
 
-                  {/* 分辨率选择 */}
-                  <div className="p-3">
-                    <p className="text-[10px] text-white/40 uppercase tracking-wider mb-2">分辨率</p>
-                    <div className="flex gap-2">
-                      {sizeOptions.map((option) => (
-                        <motion.button
-                          key={option.value}
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.98 }}
-                          onClick={() => setSelectedSize(option.value)}
-                          className={`flex-1 flex flex-col items-center gap-1 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${selectedSize === option.value
-                            ? 'bg-emerald-500/20 border border-emerald-500/30'
-                            : 'bg-white/[0.03] border border-transparent hover:bg-white/[0.06]'
-                            }`}
-                        >
-                          <span className={`text-sm font-bold font-mono ${selectedSize === option.value ? 'text-emerald-300' : 'text-white/70'
-                            }`}>
-                            {option.label}
-                          </span>
-                          <span className={`text-[9px] ${selectedSize === option.value ? 'text-emerald-400/60' : 'text-white/30'
-                            }`}>
-                            {option.description}
-                          </span>
-                        </motion.button>
-                      ))}
-                    </div>
-                  </div>
+                  {/* 视频参数 - 根据模型动态显示 */}
+                  {(() => {
+                    const currentVideoModel = videoModels.find(m => m.model_id === selectedVideoModel);
+                    const isSora2 = selectedVideoModel.startsWith('sora2');
+                    const durations = currentVideoModel?.supported_durations || ['5', '10'];
+                    const resolutions = currentVideoModel?.supported_resolutions || ['480p', '720p', '1080p'];
+                    const supportsAudio = currentVideoModel?.supports_audio ?? false;
+
+                    if (isSora2) {
+                      const orientations = currentVideoModel?.supported_orientations || ['portrait', 'landscape'];
+                      const qualities = currentVideoModel?.supported_qualities || ['sd', 'hd'];
+                      return (
+                        <div className="p-3 space-y-3">
+                          {/* 方向 */}
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-white/40">方向</span>
+                            <div className="flex gap-1">
+                              {orientations.map((o: string) => (
+                                <button
+                                  key={o}
+                                  onClick={() => setVideoOrientation(o as 'portrait' | 'landscape')}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                    videoOrientation === o
+                                      ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                  }`}
+                                >
+                                  {o === 'portrait' ? '竖屏' : '横屏'}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          {/* 清晰度 */}
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-white/40">清晰度</span>
+                            <div className="flex gap-1">
+                              {qualities.map((q: string) => (
+                                <button
+                                  key={q}
+                                  onClick={() => setVideoQuality(q as 'sd' | 'hd')}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                    videoQuality === q
+                                      ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                  }`}
+                                >
+                                  {q === 'sd' ? '标清' : '高清'}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="p-3 space-y-3">
+                        {/* 时长 */}
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-white/40">时长</span>
+                          <div className="flex gap-1 flex-wrap justify-end">
+                            {durations.slice(0, 4).map((d) => (
+                              <button
+                                key={d}
+                                onClick={() => setVideoDuration(d)}
+                                className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                  videoDuration === d
+                                    ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                    : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                }`}
+                              >
+                                {d}s
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        {/* 分辨率 */}
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-white/40">分辨率</span>
+                          <div className="flex gap-1">
+                            {resolutions.map((r) => (
+                              <button
+                                key={r}
+                                onClick={() => setVideoResolution(r)}
+                                className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                  videoResolution === r
+                                    ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                    : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                }`}
+                              >
+                                {r}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        {/* 音频开关 */}
+                        {supportsAudio && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-white/40">生成音效</span>
+                            <button
+                              onClick={() => setGenerateAudio(!generateAudio)}
+                              className={`relative w-9 h-5 rounded-full transition-all cursor-pointer ${
+                                generateAudio ? 'bg-fuchsia-500/50' : 'bg-white/10'
+                              }`}
+                            >
+                              <motion.div
+                                animate={{ x: generateAudio ? 18 : 2 }}
+                                className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm"
+                              />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1212,7 +1409,7 @@ export default function StoryboardTab({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.95 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute right-0 mt-2 w-52 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
+                  className="absolute right-0 mt-2 w-52 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 overflow-hidden z-50"
                 >
                   {/* 图片部分 */}
                   <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">图片</div>
