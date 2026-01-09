@@ -265,7 +265,12 @@ async def unified_generate(request: UnifiedGenerateRequest):
     
     # 构建内部请求
     extra_params = request.extra_params.copy()
-    extra_params["strength"] = request.strength
+    
+    # strength 参数只对支持 img2img 的模型有效，Sora2 不使用
+    if not request.model.startswith("sora2"):
+        extra_params["strength"] = request.strength
+    
+    # priority 用于队列调度
     extra_params["priority"] = request.priority
     
     media_request = MediaGenerationRequest(

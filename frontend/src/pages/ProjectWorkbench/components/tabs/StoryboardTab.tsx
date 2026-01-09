@@ -1550,18 +1550,31 @@ export default function StoryboardTab({
                                 <span>时长</span>
                               </div>
                               <div className="flex gap-1 flex-wrap justify-end">
-                                {durations.map((d: string) => (
-                                  <button
-                                    key={d}
-                                    onClick={() => setVideoDuration(d)}
-                                    className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoDuration === d
-                                      ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
-                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                      }`}
-                                  >
-                                    {d}s
-                                  </button>
-                                ))}
+                                {durations.map((d: string) => {
+                                  // 根据当前清晰度判断时长是否可用
+                                  // 10s 只支持 sd，25s 只支持 hd
+                                  const isDisabled = (d === '25' && videoQuality === 'sd') || (d === '10' && videoQuality === 'hd');
+                                  return (
+                                    <button
+                                      key={d}
+                                      onClick={() => {
+                                        setVideoDuration(d);
+                                        // 自动调整清晰度
+                                        if (d === '10') setVideoQuality('sd');
+                                        if (d === '25') setVideoQuality('hd');
+                                      }}
+                                      disabled={isDisabled}
+                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoDuration === d
+                                        ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                        : isDisabled
+                                          ? 'bg-white/[0.02] text-white/20 border border-transparent cursor-not-allowed'
+                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                        }`}
+                                    >
+                                      {d}s
+                                    </button>
+                                  );
+                                })}
                               </div>
                             </div>
 
@@ -1572,18 +1585,31 @@ export default function StoryboardTab({
                                 <span>清晰度</span>
                               </div>
                               <div className="flex gap-1">
-                                {qualities.map((q: string) => (
-                                  <button
-                                    key={q}
-                                    onClick={() => setVideoQuality(q as 'sd' | 'hd')}
-                                    className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoQuality === q
-                                      ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
-                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                      }`}
-                                  >
-                                    {q === 'sd' ? '标清' : '高清'}
-                                  </button>
-                                ))}
+                                {qualities.map((q: string) => {
+                                  // 根据当前时长判断清晰度是否可用
+                                  // 10s 只支持 sd，25s 只支持 hd
+                                  const isDisabled = (q === 'hd' && videoDuration === '10') || (q === 'sd' && videoDuration === '25');
+                                  return (
+                                    <button
+                                      key={q}
+                                      onClick={() => {
+                                        setVideoQuality(q as 'sd' | 'hd');
+                                        // 自动调整时长
+                                        if (q === 'hd' && videoDuration === '10') setVideoDuration('15');
+                                        if (q === 'sd' && videoDuration === '25') setVideoDuration('15');
+                                      }}
+                                      disabled={isDisabled}
+                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoQuality === q
+                                        ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                        : isDisabled
+                                          ? 'bg-white/[0.02] text-white/20 border border-transparent cursor-not-allowed'
+                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                        }`}
+                                    >
+                                      {q === 'sd' ? '标清' : '高清'}
+                                    </button>
+                                  );
+                                })}
                               </div>
                             </div>
                           </div>

@@ -193,9 +193,15 @@ class MediaGenerationService:
             input_params = {
                 "prompt": request.prompt,
                 "model": request.model,
-                "size": request.size,
-                "aspect_ratio": request.aspect_ratio,
             }
+            
+            # 检测是否是 Sora2 模型（需要特殊参数）
+            is_sora2 = request.model.startswith("sora2")
+            
+            if not is_sora2:
+                # 通用参数（非 Sora2）
+                input_params["size"] = request.size
+                input_params["aspect_ratio"] = request.aspect_ratio
             
             if asset_id:
                 input_params["asset_id"] = asset_id
@@ -209,9 +215,10 @@ class MediaGenerationService:
             # 视频参数
             if task_type == "video":
                 input_params["duration"] = request.duration
-                input_params["resolution"] = request.resolution
+                if not is_sora2:
+                    input_params["resolution"] = request.resolution
             
-            # 额外参数
+            # 额外参数（包含 Sora2 的 orientation, quality 等）
             if request.extra_params:
                 for key, value in request.extra_params.items():
                     if key not in input_params:
