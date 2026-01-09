@@ -484,8 +484,71 @@ class ImageTaskHandler(BaseTaskHandler):
             # 创建下载任务
             if urls:
                 self._create_download_task(task, input_params, urls[0], asset_id)
+            
+            # ⭐ 如果是场景角度图，同步更新 scene_camera_angles 表
+            camera_angle_id = input_params.get("camera_angle_id")
+            entity_type = task.get("entity_type")
+            if camera_angle_id and entity_type == "scene" and urls:
+                self._update_camera_angle_status(
+                    camera_angle_id=camera_angle_id,
+                    image_url=urls[0],
+                    project_id=task.get("project_id", ""),
+                    task_id_short=task_id_short,
+                )
         except Exception as e:
             logger.error(f"🖼️ [{task_id_short}] 更新图片素材状态失败: {e}")
+    
+    def _update_camera_angle_status(
+        self,
+        camera_angle_id: int,
+        image_url: str,
+        project_id: str,
+        task_id_short: str,
+    ):
+        """
+        更新场景角度图的状态
+        
+        Args:
+            camera_angle_id: 角度 ID
+            image_url: 生成的图片 URL
+            project_id: 项目 ID（用于 SSE 广播）
+            task_id_short: 任务 ID 短码（用于日志）
+        """
+        try:
+            from backend.db_tools.base_tools import get_db_session
+            from backend.models.project_db import SceneCameraAngle
+            from backend.services.notification_service import broadcast_sync
+            
+            session = get_db_session()
+            try:
+                angle = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.id == camera_angle_id
+                ).first()
+                
+                if angle:
+                    angle.image_url = image_url
+                    angle.status = 'completed'
+                    session.commit()
+                    logger.info(f"📸 [{task_id_short}] 更新角度图状态: {angle.angle_name} -> completed")
+                    
+                    # 发送 SSE 通知前端
+                    broadcast_sync(
+                        "scene:angle_completed",
+                        {
+                            "scene_id": angle.scene_id,
+                            "angle_id": angle.id,
+                            "angle_index": angle.angle_index,
+                            "angle_name": angle.angle_name,
+                            "image_url": image_url,
+                        },
+                        project_id=project_id
+                    )
+                else:
+                    logger.warning(f"📸 [{task_id_short}] 未找到角度 ID: {camera_angle_id}")
+            finally:
+                session.close()
+        except Exception as e:
+            logger.error(f"📸 [{task_id_short}] 更新角度图状态失败: {e}")
     
     def _create_download_task(
         self,
