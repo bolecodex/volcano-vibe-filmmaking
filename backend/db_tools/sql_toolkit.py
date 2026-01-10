@@ -6,13 +6,35 @@
 """
 
 import os
+import sys
 from typing import List, Optional
 from pathlib import Path
 
 from langchain_core.tools import BaseTool
 
-# 数据库路径
-DB_PATH = Path(__file__).parent.parent.parent / "data" / "project.db"
+
+def _get_db_path() -> Path:
+    """
+    获取数据库路径（支持打包环境）
+    
+    支持以下优先级:
+    1. 环境变量 DATA_DIR
+    2. 打包环境: 当前工作目录下的 data
+    3. 开发环境: 项目根目录下的 data
+    """
+    data_dir = os.environ.get('DATA_DIR')
+    if data_dir:
+        return Path(data_dir) / "project.db"
+    
+    is_frozen = getattr(sys, 'frozen', False)
+    if is_frozen:
+        return Path.cwd() / "data" / "project.db"
+    else:
+        return Path(__file__).parent.parent.parent / "data" / "project.db"
+
+
+# 数据库路径（动态获取）
+DB_PATH = _get_db_path()
 
 # 敏感表列表（不允许直接 SQL 操作）
 PROTECTED_TABLES = [

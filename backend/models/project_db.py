@@ -1627,6 +1627,34 @@ class SystemSettings(ProjectBase):
 #                              数据库管理器
 # ============================================================================
 
+def _get_data_dir() -> Path:
+    """
+    获取数据目录路径
+    
+    支持以下优先级:
+    1. 环境变量 DATA_DIR
+    2. 打包环境: 当前工作目录下的 data
+    3. 开发环境: 项目根目录下的 data
+    """
+    import sys
+    import os
+    
+    # 优先使用环境变量
+    data_dir = os.environ.get('DATA_DIR')
+    if data_dir:
+        return Path(data_dir)
+    
+    # 检查是否是打包环境
+    is_frozen = getattr(sys, 'frozen', False)
+    
+    if is_frozen:
+        # 打包环境：使用当前工作目录
+        return Path.cwd() / "data"
+    else:
+        # 开发环境：使用项目根目录
+        return Path(__file__).parent.parent.parent / "data"
+
+
 class ProjectDatabase:
     """
     项目数据库管理器
@@ -1634,7 +1662,10 @@ class ProjectDatabase:
     用于管理 SQLite 数据库连接和操作
     """
     
-    DEFAULT_DB_PATH = Path(__file__).parent.parent.parent / "data" / "project.db"
+    @staticmethod
+    def get_default_db_path() -> Path:
+        """获取默认数据库路径（支持打包环境）"""
+        return _get_data_dir() / "project.db"
     
     def __init__(self, db_path: Optional[str] = None):
         """
@@ -1643,7 +1674,7 @@ class ProjectDatabase:
         Args:
             db_path: 数据库文件路径，默认为 data/project.db
         """
-        self.db_path = Path(db_path) if db_path else self.DEFAULT_DB_PATH
+        self.db_path = Path(db_path) if db_path else self.get_default_db_path()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         
         # 创建数据库引擎

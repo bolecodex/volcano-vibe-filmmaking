@@ -164,17 +164,79 @@ async def log_requests(request: Request, call_next):
 
 # ============ 路由注册 ============
 
-# 静态文件服务 - 挂载 output 目录用于提供本地图片
-output_path = Path(__file__).parent.parent / "output"
-if output_path.exists():
-    app.mount("/static/output", StaticFiles(directory=str(output_path)), name="output_files")
-    print(f"   静态文件目录: {output_path}")
+def mount_static_files(app: FastAPI):
+    """
+    挂载静态文件服务
+    
+    支持以下优先级:
+    1. 环境变量 OUTPUT_DIR / DATA_DIR
+    2. 开发环境: 项目根目录下的 output / data
+    3. 打包环境: 当前工作目录下的 output / data
+    """
+    # 检查是否是打包环境
+    is_frozen = getattr(sys, 'frozen', False)
+    
+    print(f"   打包环境: {is_frozen}")
+    if is_frozen and hasattr(sys, '_MEIPASS'):
+        print(f"   PyInstaller 临时目录: {sys._MEIPASS}")
+    
+    # 获取 output 目录路径
+    output_dir = os.environ.get('OUTPUT_DIR')
+    if output_dir:
+        output_path = Path(output_dir)
+        print(f"   OUTPUT_DIR 环境变量: {output_dir}")
+    elif is_frozen:
+        # 打包环境：使用当前工作目录
+        output_path = Path.cwd() / "output"
+    else:
+        # 开发环境：使用项目根目录
+        output_path = Path(__file__).parent.parent / "output"
+    
+    # 获取 data 目录路径
+    data_dir = os.environ.get('DATA_DIR')
+    if data_dir:
+        data_path = Path(data_dir)
+        print(f"   DATA_DIR 环境变量: {data_dir}")
+    elif is_frozen:
+        # 打包环境：优先使用打包内的 data
+        frozen_data = Path(sys._MEIPASS) / "data" if hasattr(sys, '_MEIPASS') else None
+        if frozen_data and frozen_data.exists():
+            data_path = frozen_data
+        else:
+            data_path = Path.cwd() / "data"
+    else:
+        # 开发环境
+        data_path = Path(__file__).parent.parent / "data"
+    
+    # 挂载 output 目录
+    print(f"   检查 output 目录: {output_path} (存在: {output_path.exists()})")
+    if output_path.exists():
+        try:
+            app.mount("/static/output", StaticFiles(directory=str(output_path)), name="output_files")
+            print(f"   ✅ 静态文件目录: {output_path}")
+        except Exception as e:
+            print(f"   ❌ 挂载 output 失败: {e}")
+    else:
+        # 尝试创建 output 目录
+        try:
+            output_path.mkdir(parents=True, exist_ok=True)
+            app.mount("/static/output", StaticFiles(directory=str(output_path)), name="output_files")
+            print(f"   ✅ 静态文件目录(已创建): {output_path}")
+        except Exception as e:
+            print(f"   ⚠️ 无法创建静态文件目录: {output_path} ({e})")
+    
+    # 挂载 data 目录
+    print(f"   检查 data 目录: {data_path} (存在: {data_path.exists()})")
+    if data_path.exists():
+        try:
+            app.mount("/static/data", StaticFiles(directory=str(data_path)), name="data_files")
+            print(f"   ✅ 数据文件目录: {data_path}")
+        except Exception as e:
+            print(f"   ❌ 挂载 data 失败: {e}")
 
-# 静态文件服务 - 挂载 data 目录用于提供风格预览图等
-data_path = Path(__file__).parent.parent / "data"
-if data_path.exists():
-    app.mount("/static/data", StaticFiles(directory=str(data_path)), name="data_files")
-    print(f"   数据文件目录: {data_path}")
+# 挂载静态文件服务（模块加载时执行）
+print("📁 初始化静态文件服务...")
+mount_static_files(app)
 
 # 健康检查
 @app.get("/api/health", response_model=HealthResponse, tags=["系统"])
@@ -190,6 +252,43 @@ async def health_check():
         version="1.0.0",
         python_backend=True
     )
+
+
+@app.get("/api/debug/paths", tags=["系统"])
+async def debug_paths():
+    """调试端点：查看路径信息"""
+    is_frozen = getattr(sys, 'frozen', False)
+    meipass = getattr(sys, '_MEIPASS', None)
+    
+    # 计算路径
+    cwd = Path.cwd()
+    output_cwd = cwd / "output"
+    data_cwd = cwd / "data"
+    
+    output_file = Path(__file__).parent.parent / "output"
+    data_file = Path(__file__).parent.parent / "data"
+    
+    return {
+        "is_frozen": is_frozen,
+        "_MEIPASS": str(meipass) if meipass else None,
+        "cwd": str(cwd),
+        "__file__": str(Path(__file__)),
+        "paths": {
+            "output_from_cwd": str(output_cwd),
+            "output_from_cwd_exists": output_cwd.exists(),
+            "output_from_file": str(output_file),
+            "output_from_file_exists": output_file.exists(),
+            "data_from_cwd": str(data_cwd),
+            "data_from_cwd_exists": data_cwd.exists(),
+            "data_from_file": str(data_file),
+            "data_from_file_exists": data_file.exists(),
+        },
+        "env": {
+            "OUTPUT_DIR": os.environ.get("OUTPUT_DIR"),
+            "DATA_DIR": os.environ.get("DATA_DIR"),
+        },
+        "mounted_routes": [r.path for r in app.routes if hasattr(r, 'path')]
+    }
 
 
 # Worker 状态查询
