@@ -9,17 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, History, Check, Loader2, Star } from 'lucide-react';
 import { api } from '@/services/api';
 import type { EntityImageHistoryItem } from '@/types/novelAnalyzer';
-
-// 将本地路径转换为静态服务路径
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
 interface EntityImageHistoryModalProps {
   isOpen: boolean;
@@ -172,7 +162,7 @@ export default function EntityImageHistoryModal({
                       <div className={`${aspectRatio} bg-slate-800`}>
                         {(item.file_path || item.file_url) && (
                           <img
-                            src={convertToStaticPath(item.file_path) || item.file_url || ''}
+                            src={getImageUrl(item.file_url, item.file_path) || ''}
                             alt="版本"
                             className="w-full h-full object-cover"
                           />

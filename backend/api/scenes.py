@@ -182,17 +182,14 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                 image_url = asset.file_url
                 image_status = "completed"
                 
+                # 如果没有远程 URL 但有本地路径，生成静态文件 URL
+                if not image_url and image_path:
+                    image_url = path_service.path_to_static_url(image_path)
+                
                 # 处理缩略图 URL
                 if asset.thumbnail_path:
                     # 将本地路径转换为静态资源 URL
-                    # 假设 file_path 也是类似的结构，转换逻辑由前端或本函数处理
-                    # 这里的转换逻辑需要与 image_url 保持一致
-                    # 简单的做法是：如果有 image_url，通常缩略图在同一目录下
-                    if image_url:
-                        import os
-                        base_url = os.path.dirname(image_url)
-                        thumb_filename = os.path.basename(asset.thumbnail_path)
-                        thumbnail_url = f"{base_url}/{thumb_filename}"
+                    thumbnail_url = path_service.path_to_static_url(asset.thumbnail_path)
             
             # 查询多角度镜头数据
             angles = session.query(SceneCameraAngle).filter(

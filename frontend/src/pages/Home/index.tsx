@@ -33,21 +33,7 @@ import SettingsModal from '@/components/SettingsModal';
 import ConfirmModal from '@/components/ConfirmModal';
 import { api } from '@/services/api';
 import type { ProjectItem } from '@/types/novelAnalyzer';
-
-// 将本地绝对路径转换为后端静态文件服务路径
-// 例如: /Users/.../output/character_images/2/xxx.png -> http://127.0.0.1:8765/static/output/character_images/2/xxx.png
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  // 如果已经是 HTTP URL，直接返回
-  if (path.startsWith('http://') || path.startsWith('https://')) {
-    return path;
-  }
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
 // 功能按钮配置
 const featureButtons = [
@@ -584,8 +570,6 @@ export default function HomePage() {
         {showSettingsModal && (
           <SettingsModal
             onClose={() => setShowSettingsModal(false)}
-            onSave={() => setShowSettingsModal(false)}
-            currentPath=""
           />
         )}
       </AnimatePresence>
@@ -751,7 +735,7 @@ interface ProjectItemProps {
 }
 
 function ProjectGridItem({ project, onClick, onResume, onDelete }: ProjectItemProps) {
-  const coverImageUrl = convertToStaticPath(project.cover_image_path) || project.cover_image_url;
+  const coverImageUrl = getImageUrl(project.cover_image_url, project.cover_image_path);
 
   return (
     <motion.div
@@ -840,7 +824,7 @@ function ProjectGridItem({ project, onClick, onResume, onDelete }: ProjectItemPr
 // 项目列表项
 function ProjectListItem({ project, onClick, onResume, onDelete }: ProjectItemProps) {
   const status = getStatusInfo(project);
-  const coverImageUrl = convertToStaticPath(project.cover_image_path) || project.cover_image_url;
+  const coverImageUrl = getImageUrl(project.cover_image_url, project.cover_image_path);
 
   return (
     <motion.div

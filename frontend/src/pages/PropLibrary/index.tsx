@@ -17,36 +17,11 @@ import type {
     PublicPropItem,
     PublicLibraryStatsResponse,
 } from '@/types/novelAnalyzer';
+import { getImageUrl as getImageUrlUtil } from '@/utils/imageUrl';
 
-const API_BASE = 'http://127.0.0.1:8765';
-
-// 将路径转换为完整 URL
+// 将路径转换为完整 URL（使用统一的工具函数）
 const getImageUrl = (path: string | null | undefined): string | null => {
-    if (!path) return null;
-    if (path.startsWith('http://') || path.startsWith('https://')) {
-        return path;
-    }
-
-    // 处理包含 output 的绝对路径或相对路径
-    const outputMatch = path.match(/output[/\\](.+)$/);
-    if (outputMatch) {
-        return `${API_BASE}/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-    }
-
-    // 处理 data 目录
-    const dataMatch = path.match(/data[/\\](.+)$/);
-    if (dataMatch) {
-        return `${API_BASE}/static/data/${dataMatch[1].replace(/\\/g, '/')}`;
-    }
-
-    // 处理已经是 /static/ 开头的
-    if (path.startsWith('/static/')) {
-        return `${API_BASE}${path}`;
-    }
-
-    // 默认情况，假设是相对路径，拼接到 /static/ 下
-    const cleanPath = path.replace(/^(\/static\/|\/)/, '');
-    return `${API_BASE}/static/${cleanPath}`;
+    return getImageUrlUtil(path, path);
 };
 
 // 动画变体

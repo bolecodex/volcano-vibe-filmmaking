@@ -35,17 +35,7 @@ import ConfirmModal from '@/components/ConfirmModal';
 import AddSceneModal from '@/components/AddSceneModal';
 import EditSceneModal from '@/components/EditSceneModal';
 import ImportPublicScenesModal from '@/components/ImportPublicScenesModal';
-
-// 将本地路径转换为静态路径
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
 // 容器动画变体
 const containerVariants = {
@@ -817,14 +807,14 @@ export default function ScenesTab({
             const style = (scene as any).style || scene.elementCtx?.style || '';
             const prompt = (scene as any).prompt || scene.elementCtx?.prompt || '';
             const currentImage = scene.images?.find((img) => img.is_current);
-            // 尝试多种图片路径
+            // 尝试多种图片路径（使用 getImageUrl 统一处理远程URL和本地路径）
             const imagePath = (scene as any).image_path;
             const imageUrlDirect = (scene as any).image_url;
             const thumbUrlDirect = (scene as any).thumbnail_url;
 
-            // 兜底逻辑：如果接口直接返回了缩略图，优先使用；否则看看 images 数组里有没有
-            const finalThumbUrl = thumbUrlDirect || (currentImage as any)?.thumbnail_url || convertToStaticPath(imagePath) || imageUrlDirect;
-            const finalFullUrl = imageUrlDirect || convertToStaticPath(imagePath) || currentImage?.url || convertToStaticPath(currentImage?.path);
+            // 兜底逻辑：优先使用远程URL，否则通过文件服务API访问本地路径
+            const finalThumbUrl = thumbUrlDirect || (currentImage as any)?.thumbnail_url || getImageUrl(imageUrlDirect, imagePath);
+            const finalFullUrl = getImageUrl(imageUrlDirect, imagePath) || getImageUrl(currentImage?.url, currentImage?.path);
 
             const mainImageUrl = finalThumbUrl || finalFullUrl;
             const imageStatus = (scene as any).image_status || 'none';
@@ -855,7 +845,7 @@ export default function ScenesTab({
               // 选中角度图
               const selectedAngleData = cameraAngles.find(a => a.angle_index === selectedAngle);
               if (selectedAngleData?.image_url) {
-                displayImageUrl = convertToStaticPath(selectedAngleData.image_url);
+                displayImageUrl = getImageUrl(selectedAngleData.image_url, null);
               }
               // 如果角度没有图片，displayImageUrl 保持 null，显示待生成
             }

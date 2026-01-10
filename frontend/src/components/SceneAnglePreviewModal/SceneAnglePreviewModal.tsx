@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
 import './SceneAnglePreviewModal.css';
 import type { SceneAngleImage, SceneCameraAngle } from '@/types/novelAnalyzer';
+import { getImageUrl } from '@/utils/imageUrl';
 
 interface SceneAnglePreviewModalProps {
     isOpen: boolean;
@@ -128,40 +129,14 @@ export default function SceneAnglePreviewModal({
         }
     };
 
-    // 获取显示用的 URL
+    // 获取显示用的 URL（使用统一的工具函数）
     const getDisplayUrl = (image: SceneAngleImage) => {
-        if (image.path) {
-            // 处理本地路径，转换为静态资源URL
-            const path = image.path;
-            console.log('🖼️ 原始路径:', path);
-
-            // 如果路径已经是完整URL，直接返回
-            if (path.startsWith('http://') || path.startsWith('https://')) {
-                return path;
-            }
-
-            // 提取 output 之后的路径
-            const outputMatch = path.match(/output[/\\](.+)$/);
-            if (outputMatch) {
-                const url = `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-                console.log('🖼️ 转换后URL:', url);
-                return url;
-            }
-
-            // 如果没有 output 前缀，尝试直接拼接
-            const url = `http://127.0.0.1:8765/static/${path.replace(/\\/g, '/')}`;
-            console.log('🖼️ 备用URL:', url);
-            return url;
+        const url = getImageUrl(image.url, image.path);
+        if (!url) {
+            console.warn('⚠️ 图片没有有效的 path 或 url');
+            return '';
         }
-
-        // 使用 URL 字段
-        if (image.url) {
-            console.log('🖼️ 使用URL字段:', image.url);
-            return image.url;
-        }
-
-        console.warn('⚠️ 图片没有有效的 path 或 url');
-        return '';
+        return url;
     };
 
     // 处理背景点击关闭

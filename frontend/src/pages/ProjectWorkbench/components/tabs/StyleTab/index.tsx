@@ -10,6 +10,7 @@ import { api } from '@/services/api';
 import type { StyleTemplateItem } from '@/types/novelAnalyzer';
 import AddStyleModal from '@/components/AddStyleModal';
 import ConfirmModal from '@/components/ConfirmModal';
+import { getImageUrl } from '@/utils/imageUrl';
 
 // 样式数据类型
 interface StyleData {
@@ -108,23 +109,9 @@ export default function StyleTab({ styleData, isLoading, projectId }: StyleTabPr
     }
   };
 
-  // 转换本地路径为可访问的 URL
+  // 转换本地路径为可访问的 URL（使用统一的工具函数）
   const toAccessibleUrl = (path: string | undefined | null): string | null => {
-    if (!path) return null;
-    // 如果已经是完整 URL，直接返回
-    if (path.startsWith('http://') || path.startsWith('https://')) {
-      return path;
-    }
-    // 如果是 /data/ 开头的本地路径，转换为静态文件 URL
-    if (path.startsWith('/data/')) {
-      return `/static${path}`;
-    }
-    // 如果是 /output/ 开头的本地路径，转换为静态文件 URL
-    if (path.startsWith('/output/')) {
-      return `/static${path}`;
-    }
-    // 其他情况返回原路径
-    return path;
+    return getImageUrl(path, path);
   };
 
   // 获取模板预览图

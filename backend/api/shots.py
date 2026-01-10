@@ -33,6 +33,9 @@ from backend.db_tools.shot_tools import (
     set_shot_audio_hints as db_set_shot_audio_hints,
 )
 
+# 导入统一路径服务
+from backend.services.path_service import path_service
+
 router = APIRouter()
 
 
@@ -264,6 +267,10 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
             image_path = image_asset.file_path
             image_url = image_asset.file_url
             image_status = image_asset.status or "none"  # 如果 status 为空，默认为 none
+            
+            # 如果没有远程 URL 但有本地路径，生成静态文件 URL
+            if not image_url and image_path:
+                image_url = path_service.path_to_static_url(image_path)
         
         # 查询视频资产
         video_asset = session.query(ProjectAsset).filter(
@@ -277,6 +284,10 @@ def shot_to_response(shot: Shot, session=None) -> ShotResponse:
             video_path = video_asset.file_path
             video_url = video_asset.file_url
             video_status = video_asset.status or "none"  # 如果 status 为空，默认为 none
+            
+            # 如果没有远程 URL 但有本地路径，生成静态文件 URL
+            if not video_url and video_path:
+                video_url = path_service.path_to_static_url(video_path)
         
         # 获取匹配的场景角度
         extra_data = {}

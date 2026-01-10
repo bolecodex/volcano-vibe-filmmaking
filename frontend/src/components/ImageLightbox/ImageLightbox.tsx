@@ -28,16 +28,7 @@ interface ImageLightboxProps {
   onClose: () => void;
 }
 
-// 将本地路径转换为静态路径
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
 export default function ImageLightbox({
   isOpen,
@@ -50,7 +41,7 @@ export default function ImageLightbox({
   const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const currentImage = images[currentIndex];
-  const currentUrl = convertToStaticPath(currentImage?.url);
+  const currentUrl = getImageUrl(currentImage?.url, null);
 
   // 键盘导航
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
@@ -228,7 +219,7 @@ export default function ImageLightbox({
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >
               {images.map((img, index) => {
-                const imgUrl = convertToStaticPath(img.url);
+                const imgUrl = getImageUrl(img.url, null);
                 const isSelected = index === currentIndex;
                 
                 return (

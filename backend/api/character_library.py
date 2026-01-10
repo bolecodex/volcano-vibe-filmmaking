@@ -124,10 +124,8 @@ def _get_character_image_info(session, character_id: int) -> tuple:
         
         # 如果没有 URL 但有本地路径，生成静态文件 URL
         if not image_url and image_path:
-            import re
-            match = re.match(r'.*output[/\\](.+)$', image_path)
-            if match:
-                image_url = f"/static/output/{match.group(1).replace(chr(92), '/')}"
+            from backend.services.path_service import path_service
+            image_url = path_service.path_to_static_url(image_path)
     
     # 检查是否有正在生成的图片
     pending = session.query(ProjectAsset).filter(

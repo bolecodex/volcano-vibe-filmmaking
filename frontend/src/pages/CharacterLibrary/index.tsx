@@ -27,30 +27,11 @@ import type {
   PublicCharacterItem,
   PublicLibraryStatsResponse,
 } from '@/types/novelAnalyzer';
+import { getImageUrl as getImageUrlUtil } from '@/utils/imageUrl';
 
-const API_BASE = 'http://127.0.0.1:8765';
-
-// 将路径转换为完整 URL
+// 将路径转换为完整 URL（使用统一的工具函数）
 const getImageUrl = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) {
-    return path;
-  }
-  if (path.startsWith('/static/')) {
-    return `${API_BASE}${path}`;
-  }
-  // 处理绝对路径（如 D:\...\output\xxx）
-  // 提取 output 后面的相对路径
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    const relativePath = outputMatch[1].replace(/\\/g, '/');
-    return `${API_BASE}/static/output/${relativePath}`;
-  }
-  // 处理相对路径
-  if (!path.startsWith('/')) {
-    return `${API_BASE}/static/${path}`;
-  }
-  return `${API_BASE}${path}`;
+  return getImageUrlUtil(path, path);
 };
 
 // 角色分类标签配置

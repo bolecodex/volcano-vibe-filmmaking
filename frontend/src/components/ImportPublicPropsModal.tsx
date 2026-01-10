@@ -36,25 +36,11 @@ interface PublicPropItem {
     created_at: string | null;
 }
 
-// 将路径转换为完整 URL
+import { getImageUrl as getImageUrlUtil } from '@/utils/imageUrl';
+
+// 将路径转换为完整 URL（使用统一的工具函数）
 const getImageUrl = (path: string | null | undefined): string | null => {
-    if (!path) return null;
-    if (path.startsWith('http://') || path.startsWith('https://')) {
-        return path;
-    }
-    if (path.startsWith('/static/')) {
-        return `${API_BASE}${path}`;
-    }
-    // 处理绝对路径（如 D:\...\output\xxx）
-    const outputMatch = path.match(/output[/\\](.+)$/);
-    if (outputMatch) {
-        const relativePath = outputMatch[1].replace(/\\/g, '/');
-        return `${API_BASE}/static/output/${relativePath}`;
-    }
-    if (!path.startsWith('/')) {
-        return `${API_BASE}/static/${path}`;
-    }
-    return `${API_BASE}${path}`;
+    return getImageUrlUtil(path, path);
 };
 
 // 分类配置

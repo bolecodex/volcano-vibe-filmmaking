@@ -94,24 +94,11 @@ interface VideoAsset {
   model_id?: string;
 }
 
-// 将本地路径转换为静态路径
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
-// 获取可显示的图片 URL
+// 获取可显示的图片 URL（使用统一的 getImageUrl 工具函数）
 const getDisplayImageUrl = (imagePath?: string | null, imageUrl?: string | null): string | null => {
-  if (imagePath) {
-    const staticPath = convertToStaticPath(imagePath);
-    if (staticPath) return staticPath;
-  }
-  return imageUrl || null;
+  return getImageUrl(imageUrl, imagePath);
 };
 
 // 刷新范围类型

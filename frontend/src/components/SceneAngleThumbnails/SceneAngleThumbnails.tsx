@@ -33,16 +33,7 @@ interface SceneAngleThumbnailsProps {
   disabled?: boolean;
 }
 
-// 将本地路径转换为静态路径
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
 export default function SceneAngleThumbnails({
   mainImageUrl,
@@ -62,7 +53,7 @@ export default function SceneAngleThumbnails({
   };
 
   // 主图 URL 处理
-  const processedMainUrl = convertToStaticPath(mainImageUrl);
+  const processedMainUrl = getImageUrl(mainImageUrl, null);
   const hasMainImage = !!processedMainUrl;
 
   // 选中项居中滚动
@@ -154,7 +145,7 @@ export default function SceneAngleThumbnails({
 
       {/* 角度缩略图 */}
       {cameraAngles.map((angle) => {
-        const angleUrl = convertToStaticPath(angle.image_url);
+        const angleUrl = getImageUrl(angle.image_url, null);
         const hasImage = !!angleUrl && !imageErrors.has(angle.id);
         // 优先使用后端返回的 status 字段，兼容前端本地的 generatingAngleIds
         const isGenerating = angle.status === 'generating' || generatingAngleIds.has(angle.id);

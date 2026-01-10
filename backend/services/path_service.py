@@ -380,8 +380,13 @@ class PathService:
         """
         将本地路径转换为静态文件 URL
         
+        支持以下情况：
+        1. 当前 output_root 下的文件：直接计算相对路径
+        2. 历史路径（output 目录已变化）：从路径中提取 output 后的相对部分
+        3. 相对路径：直接作为静态 URL 使用
+        
         Args:
-            local_path: 本地文件路径
+            local_path: 本地文件路径（绝对路径或相对路径）
             
         Returns:
             静态文件 URL 或 None
@@ -393,20 +398,42 @@ class PathService:
         if local_path.startswith('http://') or local_path.startswith('https://'):
             return local_path
         
+        # 如果已经是静态 URL 格式，直接返回
+        if local_path.startswith('/static/'):
+            return local_path
+        
         path = Path(local_path)
         output_root = self.get_output_root()
         
+        # 方法1：尝试计算相对于当前 output_root 的路径
         try:
             relative = path.relative_to(output_root)
             return f"/static/output/{relative.as_posix()}"
         except ValueError:
-            # 尝试从路径中提取 output 后的部分
-            path_str = str(path)
-            if 'output' in path_str:
-                parts = path_str.split('output')
-                if len(parts) > 1:
-                    return f"/static/output{parts[-1].replace(os.sep, '/')}"
-            return None
+            pass
+        
+        # 方法2：从路径中提取 output 后的部分（兼容目录变化）
+        # 支持格式：/any/path/output/project_id/assets/... 或 /any/path/output/project_id/...
+        path_str = str(path).replace('\\', '/')
+        
+        # 尝试匹配 output 目录后的路径
+        import re
+        # 匹配 output/ 后面的内容（项目短ID/assets/...）
+        match = re.search(r'/output/([a-f0-9-]{8}(?:-[a-f0-9-]+)?/.+)$', path_str, re.IGNORECASE)
+        if match:
+            return f"/static/output/{match.group(1)}"
+        
+        # 备用：简单分割 output
+        if '/output/' in path_str:
+            parts = path_str.split('/output/')
+            if len(parts) > 1 and parts[-1]:
+                return f"/static/output/{parts[-1]}"
+        
+        # 方法3：如果是相对路径格式（不以 / 开头），假设是相对于 output 的路径
+        if not path.is_absolute():
+            return f"/static/output/{path.as_posix()}"
+        
+        return None
     
     def static_url_to_path(self, static_url: str) -> Optional[Path]:
         """

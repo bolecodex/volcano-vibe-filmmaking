@@ -5,11 +5,9 @@ import { api } from '@/services/api';
 
 interface SettingsModalProps {
   onClose: () => void;
-  onSave: (path: string) => void;
-  currentPath: string;
 }
 
-type TabType = 'general' | 'llm' | 'storage';
+type TabType = 'llm' | 'storage';
 
 interface PathInfo {
   path: string;
@@ -25,13 +23,9 @@ interface PathInfo {
   };
 }
 
-export default function SettingsModal({ onClose, onSave, currentPath }: SettingsModalProps) {
-  // 通用设置
-  const [draftsPath, setDraftsPath] = useState(currentPath);
-  const [defaultPath, setDefaultPath] = useState('');
-  
+export default function SettingsModal({ onClose }: SettingsModalProps) {
   // 当前选中的标签
-  const [activeTab, setActiveTab] = useState<TabType>('general');
+  const [activeTab, setActiveTab] = useState<TabType>('llm');
   
   // LLM 设置
   const [llmLoading, setLlmLoading] = useState(false);
@@ -62,32 +56,6 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
   } | null>(null);
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<{ valid: boolean; message: string } | null>(null);
-
-  // 获取默认路径
-  useEffect(() => {
-    const getDefaultPath = async () => {
-      try {
-        const path = await window.electron.app.getDefaultDraftsPath();
-        setDefaultPath(path);
-        if (!currentPath) {
-          setDraftsPath(path);
-        }
-      } catch (err) {
-        console.error('获取默认路径失败:', err);
-        try {
-          const userDataPath = await window.electron.app.getPath('userData');
-          const fallbackPath = `${userDataPath}/Drafts`;
-          setDefaultPath(fallbackPath);
-          if (!currentPath) {
-            setDraftsPath(fallbackPath);
-          }
-        } catch (e) {
-          console.error('降级获取路径也失败:', e);
-        }
-      }
-    };
-    getDefaultPath();
-  }, [currentPath]);
 
   // 加载 LLM 设置
   useEffect(() => {
@@ -203,18 +171,6 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
     }
   };
 
-  // 选择文件夹
-  const handleSelectFolder = async () => {
-    try {
-      const folderPath = await window.electron.file.openFolder();
-      if (folderPath) {
-        setDraftsPath(folderPath);
-      }
-    } catch (err) {
-      console.error('选择文件夹失败:', err);
-    }
-  };
-
   // 选择输出文件夹
   const handleSelectOutputFolder = async () => {
     try {
@@ -238,11 +194,6 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
     } catch (err) {
       console.error('选择文件夹失败:', err);
     }
-  };
-
-  // 保存通用设置
-  const handleSaveGeneral = () => {
-    onSave(draftsPath);
   };
 
   // 保存 LLM 设置
@@ -320,15 +271,6 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
     }
   };
 
-  // 截断路径显示
-  const truncatePath = (path: string) => {
-    if (!path) return '';
-    if (path.length <= 35) return path;
-    const parts = path.split('/');
-    if (parts.length <= 2) return path;
-    return `${parts[0]}/${parts[1]}/...${parts[parts.length - 1]}`;
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -359,17 +301,6 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
         {/* 标签栏 */}
         <div className="flex border-b border-white/[0.06]">
           <button
-            onClick={() => setActiveTab('general')}
-            className={`flex-1 py-3 text-sm font-medium transition-all ${
-              activeTab === 'general'
-                ? 'text-[#2dd4bf] border-b-2 border-[#2dd4bf]'
-                : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            <FolderOpen size={16} className="inline-block mr-2" />
-            通用
-          </button>
-          <button
             onClick={() => setActiveTab('llm')}
             className={`flex-1 py-3 text-sm font-medium transition-all ${
               activeTab === 'llm'
@@ -396,34 +327,6 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
         {/* 内容区 */}
         <div className="p-5 min-h-[320px]">
           <AnimatePresence mode="wait">
-            {activeTab === 'general' && (
-              <motion.div
-                key="general"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-              >
-                {/* 草稿位置 */}
-                <div className="flex items-center gap-3">
-                  <label className="text-sm text-gray-400 whitespace-nowrap">草稿位置</label>
-                  <div className="flex-1 flex items-center gap-2">
-                    <div className="flex-1 px-3 py-2 bg-[#2a2a2e] rounded-md">
-                      <p className="text-sm text-gray-300 truncate" title={draftsPath || defaultPath}>
-                        {truncatePath(draftsPath || defaultPath || '加载中...')}
-                      </p>
-                    </div>
-                    <button
-                      onClick={handleSelectFolder}
-                      className="p-2 text-gray-400 hover:text-white hover:bg-white/[0.06] rounded-md transition-all"
-                      title="选择文件夹"
-                    >
-                      <FolderOpen size={18} />
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-
             {activeTab === 'llm' && (
               <motion.div
                 key="llm"
@@ -765,13 +668,7 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
             取消
           </button>
           <button
-            onClick={
-              activeTab === 'general' 
-                ? handleSaveGeneral 
-                : activeTab === 'llm' 
-                  ? handleSaveLLM 
-                  : handleSaveStorage
-            }
+            onClick={activeTab === 'llm' ? handleSaveLLM : handleSaveStorage}
             disabled={
               (activeTab === 'llm' && (llmLoading || llmSaving)) ||
               (activeTab === 'storage' && (storageLoading || storageSaving))

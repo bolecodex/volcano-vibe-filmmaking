@@ -28,17 +28,7 @@ import AddCharacterModal from '@/components/AddCharacterModal';
 import EditCharacterModal from '@/components/EditCharacterModal';
 import ConfirmModal from '@/components/ConfirmModal';
 import ImportPublicCharactersModal from '@/components/ImportPublicCharactersModal';
-
-// 将本地路径转换为静态路径
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
 // 容器动画变体
 const containerVariants = {
@@ -583,7 +573,7 @@ export default function CharactersTab({
             // 尝试多种图片路径
             const frontImagePath = (character as any).front_image_path;
             const frontImageUrl = (character as any).front_image_url;
-            const imageUrl = convertToStaticPath(frontImagePath) || frontImageUrl || convertToStaticPath(currentImage?.path) || currentImage?.url;
+            const imageUrl = getImageUrl(frontImageUrl, frontImagePath) || getImageUrl(currentImage?.url, currentImage?.path);
             const imageStatus = (character as any).image_status || 'none';
             // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
             const isGenerating = generatingIds.has(character.id) || imageStatus === 'generating' || imageStatus === 'pending';

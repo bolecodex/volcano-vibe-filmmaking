@@ -27,17 +27,7 @@ import AddPropModal from '@/components/AddPropModal';
 import EditPropModal from '@/components/EditPropModal';
 import ConfirmModal from '@/components/ConfirmModal';
 import ImportPublicPropsModal from '@/components/ImportPublicPropsModal';
-
-// 将本地路径转换为静态路径
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
 // 容器动画变体
 const containerVariants = {
@@ -577,7 +567,7 @@ export default function PropsTab({
           className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 p-6"
         >
           {props.map((prop) => {
-            const imageUrl = convertToStaticPath(prop.image_path) || prop.image_url;
+            const imageUrl = getImageUrl(prop.image_url, prop.image_path);
             const imageStatus = (prop as any).image_status || 'none';
             // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
             const isGenerating = generatingIds.has(prop.id) || imageStatus === 'generating' || imageStatus === 'pending';

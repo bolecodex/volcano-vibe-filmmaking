@@ -1020,6 +1020,12 @@ async def get_project_characters(
             else:
                 image_status = 'none'  # 从未生成过
             
+            # 处理图片 URL：优先远程 URL，否则转换本地路径为静态 URL
+            char_image_path = asset.file_path if asset else None
+            char_image_url = asset.file_url if asset else None
+            if not char_image_url and char_image_path:
+                char_image_url = path_service.path_to_static_url(char_image_path)
+            
             items.append(CharacterItem(
                 id=char.id,
                 name=char.name,
@@ -1034,8 +1040,8 @@ async def get_project_characters(
                 name_aliases=char.name_aliases,
                 voice_id=char.voice_id,
                 voice_description=char.voice_description,
-                front_image_path=asset.file_path if asset else None,
-                front_image_url=asset.file_url if asset else None,
+                front_image_path=char_image_path,
+                front_image_url=char_image_url,
                 image_status=image_status,
                 sort_order=char.sort_order or 0,
                 is_visible=char.is_visible if char.is_visible is not None else True,
@@ -1155,6 +1161,12 @@ async def get_project_props(
             else:
                 image_status = 'none'  # 从未生成过
             
+            # 处理图片 URL：优先远程 URL，否则转换本地路径为静态 URL
+            prop_image_path = asset.file_path if asset else None
+            prop_image_url = asset.file_url if asset else None
+            if not prop_image_url and prop_image_path:
+                prop_image_url = path_service.path_to_static_url(prop_image_path)
+            
             items.append(PropItem(
                 id=prop.id,
                 name=prop.name,
@@ -1164,8 +1176,8 @@ async def get_project_props(
                 prompt=prop.prompt,
                 owner_character_id=prop.owner_character_id,
                 owner_character_name=owner_names.get(prop.owner_character_id) if prop.owner_character_id else None,
-                image_path=asset.file_path if asset else None,
-                image_url=asset.file_url if asset else None,
+                image_path=prop_image_path,
+                image_url=prop_image_url,
                 image_status=image_status,
                 sort_order=prop.sort_order or 0,
                 is_visible=prop.is_visible if prop.is_visible is not None else True,
@@ -1341,6 +1353,9 @@ async def get_project_scenes(
                 image_path = asset.file_path
                 image_url = asset.file_url
                 image_status = 'completed'
+                # 如果没有远程 URL 但有本地路径，生成静态文件 URL
+                if not image_url and image_path:
+                    image_url = path_service.path_to_static_url(image_path)
             elif main_angle:
                 # 没有 ProjectAsset 主图，但有已完成的主视角角度图
                 image_path = None
@@ -1497,6 +1512,13 @@ async def get_scene_shots(
         items = []
         for shot in shots:
             asset = asset_map.get(shot.id)
+            
+            # 处理图片 URL：优先远程 URL，否则转换本地路径为静态 URL
+            shot_image_path = asset.file_path if asset else None
+            shot_image_url = asset.file_url if asset else None
+            if not shot_image_url and shot_image_path:
+                shot_image_url = path_service.path_to_static_url(shot_image_path)
+            
             items.append(ShotItem(
                 id=shot.id,
                 scene_id=shot.scene_id,
@@ -1514,8 +1536,8 @@ async def get_scene_shots(
                 duration_seconds=shot.duration_seconds or 3.0,
                 sound_effects=shot.sound_effects,
                 bgm_hint=shot.bgm_hint,
-                image_path=asset.file_path if asset else None,
-                image_url=asset.file_url if asset else None,
+                image_path=shot_image_path,
+                image_url=shot_image_url,
                 is_visible=shot.is_visible if shot.is_visible is not None else True,
                 created_at=shot.created_at.isoformat() if shot.created_at else None,
                 updated_at=shot.updated_at.isoformat() if shot.updated_at else None,
@@ -1599,6 +1621,13 @@ async def get_project_all_shots(
         items = []
         for shot in shots:
             asset = asset_map.get(shot.id)
+            
+            # 处理图片 URL：优先远程 URL，否则转换本地路径为静态 URL
+            shot_image_path = asset.file_path if asset else None
+            shot_image_url = asset.file_url if asset else None
+            if not shot_image_url and shot_image_path:
+                shot_image_url = path_service.path_to_static_url(shot_image_path)
+            
             items.append(ShotItem(
                 id=shot.id,
                 scene_id=shot.scene_id,
@@ -1616,8 +1645,8 @@ async def get_project_all_shots(
                 duration_seconds=shot.duration_seconds or 3.0,
                 sound_effects=shot.sound_effects,
                 bgm_hint=shot.bgm_hint,
-                image_path=asset.file_path if asset else None,
-                image_url=asset.file_url if asset else None,
+                image_path=shot_image_path,
+                image_url=shot_image_url,
                 is_visible=shot.is_visible if shot.is_visible is not None else True,
                 created_at=shot.created_at.isoformat() if shot.created_at else None,
                 updated_at=shot.updated_at.isoformat() if shot.updated_at else None,

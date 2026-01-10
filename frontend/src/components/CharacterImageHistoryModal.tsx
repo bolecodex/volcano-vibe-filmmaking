@@ -21,16 +21,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type { CharacterImageVersion, CharacterImageHistoryResponse } from '@/types/novelAnalyzer';
-
-// 将本地路径转换为静态服务路径
-const convertToStaticPath = (path: string | null | undefined): string | null => {
-  if (!path) return null;
-  const outputMatch = path.match(/output[/\\](.+)$/);
-  if (outputMatch) {
-    return `http://127.0.0.1:8765/static/output/${outputMatch[1].replace(/\\/g, '/')}`;
-  }
-  return null;
-};
+import { getImageUrl } from '@/utils/imageUrl';
 
 // 格式化日期
 const formatDate = (dateStr: string | null): string => {
@@ -241,7 +232,7 @@ export default function CharacterImageHistoryModal({
                       <div className="aspect-[3/4] bg-slate-800">
                         {version.file_path || version.file_url ? (
                           <img
-                            src={convertToStaticPath(version.file_path) || version.file_url || ''}
+                            src={getImageUrl(version.file_url, version.file_path) || ''}
                             alt={`版本 ${version.version}`}
                             className="w-full h-full object-cover"
                             onError={(e) => {

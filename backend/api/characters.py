@@ -137,6 +137,10 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
             front_image_path = asset.file_path
             front_image_url = asset.file_url
             image_status = "completed"
+            
+            # 如果没有远程 URL 但有本地路径，生成静态文件 URL
+            if not front_image_url and front_image_path:
+                front_image_url = path_service.path_to_static_url(front_image_path)
         
         # 检查是否有正在生成或等待中的图片（优先显示生成状态）
         pending_or_generating = session.query(ProjectAsset).filter(
