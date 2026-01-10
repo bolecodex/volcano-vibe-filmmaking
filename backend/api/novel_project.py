@@ -15,6 +15,7 @@
 """
 
 import uuid
+import json
 import asyncio
 import queue
 from concurrent.futures import ThreadPoolExecutor
@@ -344,6 +345,11 @@ async def chat_stream(request: ChatRequest):
                 for chunk in agent.chat_stream(request.message):
                     if chunk:
                         event_queue.put({"type": "chunk", "data": chunk})
+                
+                # 流结束后获取 token 使用信息
+                usage_info = agent.get_usage_info()
+                if usage_info:
+                    event_queue.put({"type": "usage", "data": usage_info})
             except Exception as e:
                 event_queue.put({"type": "error", "data": str(e)})
             finally:
@@ -353,6 +359,8 @@ async def chat_stream(request: ChatRequest):
         
         try:
             yield ": stream-start\n\n"
+            
+            usage_info = None  # 保存 usage 信息
             
             while True:
                 try:
@@ -368,6 +376,11 @@ async def chat_stream(request: ChatRequest):
                 if event.get("type") == "error":
                     yield f"data: [ERROR]{event.get('data', '')}\n\n"
                     return
+                
+                if event.get("type") == "usage":
+                    # 保存 usage 信息，稍后发送
+                    usage_info = event.get("data")
+                    continue
                 
                 chunk = event.get("data", "")
                 if not chunk:
@@ -391,6 +404,11 @@ async def chat_stream(request: ChatRequest):
                     role="assistant",
                     content="".join(full_response),
                 )
+            
+            # 发送 token 使用信息（在 [DONE] 之前）
+            if usage_info:
+                usage_json = json.dumps(usage_info, ensure_ascii=False)
+                yield f"event: usage\ndata: {usage_json}\n\n"
             
             # 发送完成标记
             yield "data: [DONE]\n\n"

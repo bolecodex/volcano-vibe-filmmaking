@@ -373,6 +373,77 @@ class NovelProjectAgent:
         except Exception:
             pass
         return None
+    
+    def get_usage_info(self) -> Optional[Dict[str, Any]]:
+        """
+        获取最后一次对话的 token 使用信息
+        
+        从最后一条 AI 消息的 usage_metadata 获取精确的 token 消耗。
+        
+        Returns:
+            包含 token 使用信息的字典:
+            {
+                "input_tokens": int,      # 输入 token 数
+                "output_tokens": int,     # 输出 token 数  
+                "total_tokens": int,      # 总 token 数
+                "message_count": int,     # 消息数量
+            }
+            如果无法获取则返回 None
+        """
+        if self._agent is None:
+            return None
+        
+        config = {"configurable": {"thread_id": self._thread_id}}
+        
+        try:
+            state_snapshot = self._agent.get_state(config)
+            
+            if state_snapshot is None or state_snapshot.values is None:
+                return None
+            
+            messages = state_snapshot.values.get("messages", [])
+            
+            if not messages:
+                return {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "total_tokens": 0,
+                    "message_count": 0,
+                }
+            
+            # 从后往前找最后一条有 usage_metadata 的消息
+            input_tokens = 0
+            output_tokens = 0
+            total_tokens = 0
+            
+            for msg in reversed(messages):
+                if hasattr(msg, 'usage_metadata') and msg.usage_metadata:
+                    usage_meta = msg.usage_metadata
+                    # usage_metadata 可能是 dict 或对象
+                    if isinstance(usage_meta, dict):
+                        input_tokens = usage_meta.get('input_tokens', 0)
+                        output_tokens = usage_meta.get('output_tokens', 0)
+                        total_tokens = usage_meta.get('total_tokens', 0)
+                    else:
+                        input_tokens = getattr(usage_meta, 'input_tokens', 0)
+                        output_tokens = getattr(usage_meta, 'output_tokens', 0)
+                        total_tokens = getattr(usage_meta, 'total_tokens', 0)
+                    
+                    # 如果没有 total_tokens，自己计算
+                    if not total_tokens and (input_tokens or output_tokens):
+                        total_tokens = input_tokens + output_tokens
+                    
+                    break
+            
+            return {
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "total_tokens": total_tokens,
+                "message_count": len(messages),
+            }
+            
+        except Exception:
+            return None
 
 
 # ============================================================================
