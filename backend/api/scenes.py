@@ -973,6 +973,9 @@ async def import_scene_from_public(
     - **project_id**: 项目 UUID
     - **public_id**: 公共库场景 ID
     """
+    import shutil
+    from pathlib import Path as FilePath
+    
     session = get_db_session()
     
     try:
@@ -1014,6 +1017,53 @@ async def import_scene_from_public(
             updated_at=now
         )
         session.add(scene)
+        session.flush()  # 获取新场景ID
+        
+        # 如果公共场景有预览图，复制到项目并创建素材记录
+        if pub.preview_image_path:
+            preview_path = pub.preview_image_path
+            file_path = None
+            file_url = None
+            
+            # 判断是远程 URL 还是本地路径
+            if preview_path.startswith("http://") or preview_path.startswith("https://"):
+                # 远程 URL，直接保存为 file_url
+                file_url = preview_path
+            else:
+                # 本地路径，复制文件
+                source_path = FilePath(preview_path)
+                if source_path.exists():
+                    # 创建目标目录
+                    target_dir = PROJECT_ROOT / "output" / project_id / "assets" / "scene" / str(scene.id)
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                    
+                    # 生成新文件名
+                    new_filename = f"{generate_uuid()}_{source_path.name}"
+                    target_path = target_dir / new_filename
+                    
+                    # 复制文件
+                    shutil.copy2(source_path, target_path)
+                    file_path = str(target_path)
+            
+            # 只要有 file_path 或 file_url，就创建素材记录
+            if file_path or file_url:
+                asset = ProjectAsset(
+                    project_id=db_id,
+                    owner_type="scene",
+                    owner_id=scene.id,
+                    asset_type="image",
+                    view_type="wide",
+                    asset_category="preview",
+                    file_path=file_path,
+                    file_url=file_url,
+                    prompt_used=pub.prompt,
+                    status="completed",
+                    is_current=True,
+                    version=1,
+                    created_at=now,
+                    updated_at=now
+                )
+                session.add(asset)
         
         # 更新使用次数
         pub.usage_count = (pub.usage_count or 0) + 1
@@ -1079,8 +1129,9 @@ async def publish_scene_to_public(
             ProjectAsset.status == 'completed'
         ).order_by(ProjectAsset.updated_at.desc()).first()
         
-        if asset and asset.file_path:
-            preview_image_path = asset.file_path
+        if asset:
+            # 优先使用远程 URL，否则使用本地路径
+            preview_image_path = asset.file_url or asset.file_path
         
         # 创建公共场景
         pub_scene = PublicScene(

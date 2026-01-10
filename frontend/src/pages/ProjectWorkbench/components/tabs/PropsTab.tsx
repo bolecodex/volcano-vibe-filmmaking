@@ -15,6 +15,7 @@ import {
   ChevronDown,
   Share2,
   Check,
+  Download,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -25,6 +26,7 @@ import EntityImageHistoryModal from '@/components/EntityImageHistoryModal';
 import AddPropModal from '@/components/AddPropModal';
 import EditPropModal from '@/components/EditPropModal';
 import ConfirmModal from '@/components/ConfirmModal';
+import ImportPublicPropsModal from '@/components/ImportPublicPropsModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -94,6 +96,9 @@ export default function PropsTab({
 
   // 添加道具弹窗状态
   const [showAddProp, setShowAddProp] = useState(false);
+
+  // 从公共库导入弹窗状态
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // 编辑道具弹窗状态
   const [showEditProp, setShowEditProp] = useState(false);
@@ -757,6 +762,21 @@ export default function PropsTab({
               添加道具
             </span>
           </motion.div>
+
+          {/* 从公共库导入卡片 */}
+          <motion.div
+            variants={cardVariants}
+            whileHover={{ scale: 1.02 }}
+            onClick={() => setShowImportModal(true)}
+            className="aspect-square rounded-xl border-2 border-dashed border-white/[0.08] hover:border-amber-500/30 flex flex-col items-center justify-center cursor-pointer transition-all group"
+          >
+            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover:bg-amber-500/10 flex items-center justify-center mb-3 transition-colors">
+              <Download size={24} className="text-white/20 group-hover:text-amber-400 transition-colors" />
+            </div>
+            <span className="text-white/30 group-hover:text-amber-300 text-sm transition-colors">
+              从公共库导入
+            </span>
+          </motion.div>
         </motion.div>
       </div>
 
@@ -794,6 +814,19 @@ export default function PropsTab({
           hasStyleAnchor={hasStyleAnchor}
           projectStyleName={projectStyleName}
           onSuccess={handleAddPropSuccess}
+        />
+      )}
+
+      {/* 从公共库导入道具弹窗 */}
+      {analysisId && (
+        <ImportPublicPropsModal
+          isOpen={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          projectId={analysisId}
+          onSuccess={() => {
+            loadProps();
+            onRefresh('props');
+          }}
         />
       )}
 

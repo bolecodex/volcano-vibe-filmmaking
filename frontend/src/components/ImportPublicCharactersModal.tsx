@@ -33,6 +33,13 @@ const getImageUrl = (path: string | null | undefined): string | null => {
     if (path.startsWith('/static/')) {
         return `${API_BASE}${path}`;
     }
+    // 处理绝对路径（如 D:\...\output\xxx）
+    // 提取 output 后面的相对路径
+    const outputMatch = path.match(/output[/\\](.+)$/);
+    if (outputMatch) {
+        const relativePath = outputMatch[1].replace(/\\/g, '/');
+        return `${API_BASE}/static/output/${relativePath}`;
+    }
     if (!path.startsWith('/')) {
         return `${API_BASE}/static/${path}`;
     }

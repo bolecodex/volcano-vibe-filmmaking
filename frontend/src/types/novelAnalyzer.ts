@@ -1612,6 +1612,81 @@ export interface CharacterCreatorSessionsListResponse {
 // ========== 小说项目助手 ==========
 
 /**
+ * Token 使用信息
+ */
+export interface TokenUsageInfo {
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  message_count: number;
+}
+
+// ========== 结构化流式事件 ==========
+
+/**
+ * 结构化流式事件 - 文本内容
+ */
+export interface StreamEventText {
+  type: 'text';
+  content: string;
+}
+
+/**
+ * 结构化流式事件 - 工具调用
+ */
+export interface StreamEventToolCall {
+  type: 'tool_call';
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+
+/**
+ * 结构化流式事件 - 工具结果
+ */
+export interface StreamEventToolResult {
+  type: 'tool_result';
+  id: string;
+  name: string;
+  success: boolean;
+  result: string;
+}
+
+/**
+ * 结构化流式事件 - 错误
+ */
+export interface StreamEventError {
+  type: 'error';
+  message: string;
+}
+
+/**
+ * 结构化流式事件 - Token 使用信息
+ */
+export interface StreamEventUsage {
+  type: 'usage';
+  data: TokenUsageInfo;
+}
+
+/**
+ * 结构化流式事件 - 完成
+ */
+export interface StreamEventDone {
+  type: 'done';
+}
+
+/**
+ * 结构化流式事件联合类型
+ */
+export type StructuredStreamEvent =
+  | StreamEventText
+  | StreamEventToolCall
+  | StreamEventToolResult
+  | StreamEventError
+  | StreamEventUsage
+  | StreamEventDone;
+
+/**
  * 创建小说项目会话请求
  */
 export interface NovelProjectSessionRequest {
@@ -1655,6 +1730,10 @@ export interface NovelProjectSessionInfo {
   analysis_id: string;
   project_title?: string;
   created_at: string;
+  updated_at: string;
+  message_count: number;
+  last_message?: string;
+  is_active: boolean;
 }
 
 /**
@@ -1664,6 +1743,29 @@ export interface NovelProjectSessionsListResponse {
   success: boolean;
   total: number;
   sessions: NovelProjectSessionInfo[];
+}
+
+/**
+ * 聊天消息
+ */
+export interface NovelProjectChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+}
+
+/**
+ * 小说项目会话历史响应
+ */
+export interface NovelProjectSessionHistoryResponse {
+  success: boolean;
+  session_id: string;
+  analysis_id: string;
+  project_title?: string;
+  created_at: string;
+  updated_at: string;
+  messages: NovelProjectChatMessage[];
 }
 
 /**

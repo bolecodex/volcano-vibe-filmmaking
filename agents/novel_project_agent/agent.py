@@ -56,6 +56,7 @@ class NovelProjectAgent:
         project_id: str,
         model: Optional[str] = None,
         checkpointer=None,
+        thread_id: Optional[str] = None,
         verbose: bool = True,
     ):
         """
@@ -64,7 +65,8 @@ class NovelProjectAgent:
         Args:
             project_id: 项目 UUID（必须，如 "da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9"）
             model: 模型名称（可选）
-            checkpointer: LangGraph checkpointer 用于持久化对话状态（可选）
+            checkpointer: LangGraph checkpointer 用于持久化对话状态（可选，默认使用全局 SQLite）
+            thread_id: 对话线程 ID（可选，用于恢复历史对话）
             verbose: 是否输出详细日志
         """
         self.verbose = verbose
@@ -95,8 +97,13 @@ class NovelProjectAgent:
         self.llm = streaming_config.create_llm()
         
         # Checkpointer（用于对话记忆）
+        # 默认使用全局 SQLite checkpointer 实现持久化
         if checkpointer is None:
-            checkpointer = InMemorySaver()
+            try:
+                from backend.services.checkpointer_service import get_checkpointer
+                checkpointer = get_checkpointer()
+            except ImportError:
+                checkpointer = InMemorySaver()
         self.checkpointer = checkpointer
         
         # 创建 Agent
@@ -104,8 +111,12 @@ class NovelProjectAgent:
         self._tools = None
         self._create_agent()
         
-        # 当前线程 ID
-        self._thread_id = f"project_{self._project_id[:8]}_session_{uuid.uuid4().hex[:8]}"
+        # 当前线程 ID（如果传入则使用传入的，否则生成新的）
+        # 使用传入的 thread_id 可以恢复历史对话上下文
+        if thread_id:
+            self._thread_id = thread_id
+        else:
+            self._thread_id = f"project_{self._project_id[:8]}_session_{uuid.uuid4().hex[:8]}"
     
     def _log(self, message: str):
         """输出日志"""
@@ -317,7 +328,7 @@ class NovelProjectAgent:
     
     def chat_stream(self, message: str, thread_id: Optional[str] = None) -> Generator[str, None, None]:
         """
-        与 Agent 流式对话
+        与 Agent 流式对话（纯文本模式，向后兼容）
         
         Args:
             message: 用户消息
@@ -344,6 +355,133 @@ class NovelProjectAgent:
                 if metadata.get("langgraph_node") in ["agent", "model"]:
                     yield chunk.content
     
+    def chat_stream_structured(self, message: str, thread_id: Optional[str] = None) -> Generator[Dict[str, Any], None, None]:
+        """
+        与 Agent 流式对话（结构化事件模式）
+        
+        输出结构化的事件流，包含思考过程、工具调用、执行结果等信息。
+        
+        Args:
+            message: 用户消息
+            thread_id: 对话线程 ID（可选）
+            
+        Yields:
+            结构化事件字典，格式如下:
+            
+            # 文本内容
+            {"type": "text", "content": "..."}
+            
+            # 工具调用开始
+            {"type": "tool_call", "id": "xxx", "name": "create_character", "args": {...}}
+            
+            # 工具调用结果
+            {"type": "tool_result", "id": "xxx", "name": "create_character", "success": True, "result": "..."}
+            
+            # 错误
+            {"type": "error", "message": "..."}
+            
+            # 完成
+            {"type": "done"}
+        """
+        if self._agent is None:
+            yield {"type": "error", "message": "Agent 未初始化"}
+            yield {"type": "done"}
+            return
+        
+        if thread_id:
+            self._thread_id = thread_id
+        
+        config = {"configurable": {"thread_id": self._thread_id}}
+        
+        # 用于跟踪工具调用
+        pending_tool_calls: Dict[str, Dict[str, Any]] = {}
+        
+        try:
+            # 使用多模式流式输出，同时获取 messages 和 updates
+            for mode, chunk in self._agent.stream(
+                {"messages": [{"role": "user", "content": message}]},
+                config=config,
+                stream_mode=["messages", "updates"],
+            ):
+                if mode == "messages":
+                    # 处理消息流
+                    message_chunk, metadata = chunk
+                    node_name = metadata.get("langgraph_node", "")
+                    
+                    # AI 文本内容
+                    if hasattr(message_chunk, 'content') and message_chunk.content:
+                        if node_name in ["agent", "model"]:
+                            yield {"type": "text", "content": message_chunk.content}
+                    
+                    # AI 工具调用请求
+                    if hasattr(message_chunk, 'tool_call_chunks') and message_chunk.tool_call_chunks:
+                        for tool_call_chunk in message_chunk.tool_call_chunks:
+                            call_id = tool_call_chunk.get("id") or tool_call_chunk.get("index", "")
+                            
+                            if call_id and call_id not in pending_tool_calls:
+                                # 新的工具调用
+                                tool_name = tool_call_chunk.get("name", "")
+                                tool_args = tool_call_chunk.get("args", {})
+                                
+                                if tool_name:
+                                    pending_tool_calls[call_id] = {
+                                        "name": tool_name,
+                                        "args": tool_args if isinstance(tool_args, dict) else {}
+                                    }
+                                    yield {
+                                        "type": "tool_call",
+                                        "id": str(call_id),
+                                        "name": tool_name,
+                                        "args": tool_args if isinstance(tool_args, dict) else {}
+                                    }
+                    
+                    # 工具执行结果消息
+                    if hasattr(message_chunk, 'type') and message_chunk.type == "tool":
+                        tool_call_id = getattr(message_chunk, 'tool_call_id', None)
+                        tool_name = getattr(message_chunk, 'name', '')
+                        tool_content = getattr(message_chunk, 'content', '')
+                        
+                        # 判断是否成功（简单判断：不包含错误关键词）
+                        is_success = not any(err in str(tool_content).lower() for err in ['error', 'failed', '失败', '错误'])
+                        
+                        yield {
+                            "type": "tool_result",
+                            "id": str(tool_call_id) if tool_call_id else "",
+                            "name": tool_name,
+                            "success": is_success,
+                            "result": tool_content
+                        }
+                
+                elif mode == "updates":
+                    # 处理状态更新（可用于获取更详细的执行信息）
+                    # updates 是一个字典，key 是节点名，value 是该节点的输出
+                    if isinstance(chunk, dict):
+                        for node_name, node_output in chunk.items():
+                            # 工具节点的输出
+                            if node_name == "tools" and isinstance(node_output, dict):
+                                messages = node_output.get("messages", [])
+                                for msg in messages:
+                                    if hasattr(msg, 'type') and msg.type == "tool":
+                                        tool_call_id = getattr(msg, 'tool_call_id', None)
+                                        tool_name = getattr(msg, 'name', '')
+                                        tool_content = getattr(msg, 'content', '')
+                                        
+                                        is_success = not any(err in str(tool_content).lower() for err in ['error', 'failed', '失败', '错误'])
+                                        
+                                        yield {
+                                            "type": "tool_result",
+                                            "id": str(tool_call_id) if tool_call_id else "",
+                                            "name": tool_name,
+                                            "success": is_success,
+                                            "result": tool_content
+                                        }
+            
+            yield {"type": "done"}
+            
+        except Exception as e:
+            yield {"type": "error", "message": str(e)}
+            yield {"type": "done"}
+    
     def get_state(self) -> Optional[Dict[str, Any]]:
         """
         获取当前对话状态
@@ -362,6 +500,77 @@ class NovelProjectAgent:
         except Exception:
             pass
         return None
+    
+    def get_usage_info(self) -> Optional[Dict[str, Any]]:
+        """
+        获取最后一次对话的 token 使用信息
+        
+        从最后一条 AI 消息的 usage_metadata 获取精确的 token 消耗。
+        
+        Returns:
+            包含 token 使用信息的字典:
+            {
+                "input_tokens": int,      # 输入 token 数
+                "output_tokens": int,     # 输出 token 数  
+                "total_tokens": int,      # 总 token 数
+                "message_count": int,     # 消息数量
+            }
+            如果无法获取则返回 None
+        """
+        if self._agent is None:
+            return None
+        
+        config = {"configurable": {"thread_id": self._thread_id}}
+        
+        try:
+            state_snapshot = self._agent.get_state(config)
+            
+            if state_snapshot is None or state_snapshot.values is None:
+                return None
+            
+            messages = state_snapshot.values.get("messages", [])
+            
+            if not messages:
+                return {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "total_tokens": 0,
+                    "message_count": 0,
+                }
+            
+            # 从后往前找最后一条有 usage_metadata 的消息
+            input_tokens = 0
+            output_tokens = 0
+            total_tokens = 0
+            
+            for msg in reversed(messages):
+                if hasattr(msg, 'usage_metadata') and msg.usage_metadata:
+                    usage_meta = msg.usage_metadata
+                    # usage_metadata 可能是 dict 或对象
+                    if isinstance(usage_meta, dict):
+                        input_tokens = usage_meta.get('input_tokens', 0)
+                        output_tokens = usage_meta.get('output_tokens', 0)
+                        total_tokens = usage_meta.get('total_tokens', 0)
+                    else:
+                        input_tokens = getattr(usage_meta, 'input_tokens', 0)
+                        output_tokens = getattr(usage_meta, 'output_tokens', 0)
+                        total_tokens = getattr(usage_meta, 'total_tokens', 0)
+                    
+                    # 如果没有 total_tokens，自己计算
+                    if not total_tokens and (input_tokens or output_tokens):
+                        total_tokens = input_tokens + output_tokens
+                    
+                    break
+            
+            return {
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "total_tokens": total_tokens,
+                "message_count": len(messages),
+            }
+            
+        except Exception:
+            return None
 
 
 # ============================================================================

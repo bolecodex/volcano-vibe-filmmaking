@@ -15,6 +15,7 @@ import {
   Trash2,
   Share2,
   Check,
+  Download,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -33,6 +34,7 @@ import ImageLightbox from '@/components/ImageLightbox';
 import ConfirmModal from '@/components/ConfirmModal';
 import AddSceneModal from '@/components/AddSceneModal';
 import EditSceneModal from '@/components/EditSceneModal';
+import ImportPublicScenesModal from '@/components/ImportPublicScenesModal';
 
 // 将本地路径转换为静态路径
 const convertToStaticPath = (path: string | null | undefined): string | null => {
@@ -114,6 +116,9 @@ export default function ScenesTab({
 
   // 添加场景弹窗状态
   const [showAddScene, setShowAddScene] = useState(false);
+
+  // 从公共库导入弹窗状态
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // 编辑场景弹窗状态
   const [showEditScene, setShowEditScene] = useState(false);
@@ -1081,6 +1086,21 @@ export default function ScenesTab({
               添加场景
             </span>
           </motion.div>
+
+          {/* 从公共库导入卡片 */}
+          <motion.div
+            variants={cardVariants}
+            whileHover={{ scale: 1.02 }}
+            onClick={() => setShowImportModal(true)}
+            className="group/import aspect-video rounded-xl border-2 border-dashed border-white/[0.08] hover:border-teal-500/30 flex flex-col items-center justify-center cursor-pointer transition-all"
+          >
+            <div className="w-12 h-12 rounded-xl bg-white/[0.03] group-hover/import:bg-teal-500/10 flex items-center justify-center mb-3 transition-colors">
+              <Download size={24} className="text-white/20 group-hover/import:text-teal-400 transition-colors" />
+            </div>
+            <span className="text-white/30 group-hover/import:text-teal-300 text-sm transition-colors">
+              从公共库导入
+            </span>
+          </motion.div>
         </motion.div>
       </div>
 
@@ -1179,6 +1199,16 @@ export default function ScenesTab({
           hasStyleAnchor={hasStyleAnchor}
           projectStyleName={projectStyleName}
           onSuccess={handleAddSceneSuccess}
+        />
+      )}
+
+      {/* 从公共库导入场景弹窗 */}
+      {analysisId && (
+        <ImportPublicScenesModal
+          isOpen={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          projectId={analysisId}
+          onSuccess={() => onRefresh('scenes')}
         />
       )}
 

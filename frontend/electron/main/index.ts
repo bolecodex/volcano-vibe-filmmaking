@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, dialog, ipcMain, session, nativeImage } from 'electron';
+import { app, shell, BrowserWindow, dialog, ipcMain, session, nativeImage, Menu } from 'electron';
 import { join } from 'path';
 import { electronApp, is } from '@electron-toolkit/utils';
 
@@ -33,6 +33,32 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show();
+    // 开发模式下自动打开 DevTools（已禁用）
+    // if (is.dev) {
+    //   mainWindow.webContents.openDevTools();
+    // }
+  });
+
+  // 注册快捷键打开/关闭 DevTools
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    // Ctrl+Alt+I 打开 DevTools
+    if (input.control && input.alt && input.key.toLowerCase() === 'i') {
+      mainWindow.webContents.toggleDevTools();
+      event.preventDefault();
+    }
+    // 拦截 Ctrl+R，只刷新页面，不打开 DevTools
+    if (input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'r') {
+      mainWindow.webContents.reload();
+      event.preventDefault();
+    }
+    // 禁用 Ctrl+Shift+I 打开 DevTools 的默认快捷键
+    if (input.control && input.shift && input.key.toLowerCase() === 'i') {
+      event.preventDefault();
+    }
+    // 禁用 F12 打开 DevTools
+    if (input.key === 'F12') {
+      event.preventDefault();
+    }
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -52,7 +78,7 @@ function createWindow(): void {
     console.log('Loading file:', filePath);
     mainWindow.loadFile(filePath);
   }
-  
+
   // 监听页面加载事件
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
     console.error('Page failed to load:', {
@@ -61,7 +87,7 @@ function createWindow(): void {
       validatedURL,
     });
   });
-  
+
   mainWindow.webContents.on('did-finish-load', () => {
     console.log('Page finished loading');
   });
@@ -90,7 +116,52 @@ app.whenReady().then(() => {
 
   // 设置应用名称
   app.setName('AI影视');
-  
+
+  // 设置自定义菜单，移除默认的 DevTools 快捷键
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: '文件',
+      submenu: [
+        { role: 'quit', label: '退出' }
+      ]
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '复制' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' }
+      ]
+    },
+    {
+      label: '视图',
+      submenu: [
+        { role: 'reload', label: '刷新' },
+        { role: 'forceReload', label: '强制刷新' },
+        { type: 'separator' },
+        { role: 'resetZoom', label: '重置缩放' },
+        { role: 'zoomIn', label: '放大' },
+        { role: 'zoomOut', label: '缩小' },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: '全屏' }
+      ]
+    },
+    {
+      label: '窗口',
+      submenu: [
+        { role: 'minimize', label: '最小化' },
+        { role: 'close', label: '关闭' }
+      ]
+    }
+  ];
+
+  const menu = Menu.buildFromTemplate(template);
+  Menu.setApplicationMenu(menu);
+
   // 设置应用用户模型 ID (Windows)
   electronApp.setAppUserModelId('com.sutui.aimovie');
 

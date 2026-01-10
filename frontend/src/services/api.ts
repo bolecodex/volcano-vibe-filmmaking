@@ -78,6 +78,9 @@ import type {
   NovelProjectSessionResponse,
   NovelProjectChatRequest,
   NovelProjectChatResponse,
+  NovelProjectSessionsListResponse,
+  NovelProjectSessionHistoryResponse,
+  TokenUsageInfo,
   SceneAngleImagesResponse,
   ProjectListResponse,
   CreateProjectRequest,
@@ -2132,7 +2135,7 @@ class ApiService {
    */
   async importSceneFromPublic(projectId: string, sceneId: number): Promise<{ success: boolean; message: string; new_id?: number }> {
     const { data } = await this.client.post(`/projects/${projectId}/scenes/import-from-public`, {
-      public_scene_id: sceneId
+      public_id: sceneId
     });
     return data;
   }
@@ -2183,6 +2186,23 @@ class ApiService {
    */
   async deletePublicProp(propId: number): Promise<{ success: boolean; message: string }> {
     const { data } = await this.client.delete(`/public-library/props/${propId}`);
+    return data;
+  }
+
+  /**
+   * 从公共库导入道具到项目
+   * 
+   * @param projectId 目标项目的UUID
+   * @param publicPropId 公共库道具ID
+   * @returns 导入结果
+   */
+  async importPropFromPublic(
+    projectId: string,
+    publicPropId: number
+  ): Promise<{ success: boolean; message: string; new_id?: number }> {
+    const { data } = await this.client.post(`/projects/${projectId}/props/import-from-public`, {
+      public_id: publicPropId
+    });
     return data;
   }
 
@@ -2486,6 +2506,7 @@ class ApiService {
       onChunk: (content: string) => void;
       onDone: () => void;
       onError: (error: string) => void;
+      onUsage?: (usage: TokenUsageInfo) => void;
     }
   ): AbortController {
     const abortController = new AbortController();
@@ -2517,13 +2538,17 @@ class ApiService {
 
         // 解析单个 SSE 事件
         const parseEvent = (eventText: string): void => {
-          // SSE 事件格式: data: 内容\n\n
-          // 内容可能包含多行，每行都以 data: 开头
+          // SSE 事件格式: 
+          // 普通消息: data: 内容\n\n
+          // 带事件类型: event: usage\ndata: {...}\n\n
           const lines = eventText.split('\n');
+          let eventType: string | null = null;
           const contentLines: string[] = [];
 
           for (const line of lines) {
-            if (line.startsWith('data: ')) {
+            if (line.startsWith('event: ')) {
+              eventType = line.slice(7).trim();
+            } else if (line.startsWith('data: ')) {
               contentLines.push(line.slice(6));
             } else if (line.startsWith('data:')) {
               contentLines.push(line.slice(5));
@@ -2534,6 +2559,17 @@ class ApiService {
           const content = contentLines.join('\n');
 
           if (!content) return;
+
+          // 处理 usage 事件
+          if (eventType === 'usage' && callbacks.onUsage) {
+            try {
+              const usage = JSON.parse(content) as TokenUsageInfo;
+              callbacks.onUsage(usage);
+            } catch (e) {
+              console.warn('解析 usage 信息失败:', content);
+            }
+            return;
+          }
 
           if (content === '[DONE]') {
             receivedDone = true;
@@ -2588,6 +2624,154 @@ class ApiService {
   }
 
   /**
+   * 与小说项目助手流式对话（结构化事件 SSE）
+   * 
+   * 返回结构化的事件流，包含思考过程、工具调用、执行结果等信息。
+   * 
+   * @param sessionId 会话 ID
+   * @param message 用户消息
+   * @param callbacks 回调函数
+   * @returns 用于取消请求的 AbortController
+   */
+  streamChatWithNovelProjectStructured(
+    sessionId: string,
+    message: string,
+    callbacks: {
+      onText: (content: string) => void;
+      onToolCall: (event: { id: string; name: string; args: Record<string, unknown> }) => void;
+      onToolResult: (event: { id: string; name: string; success: boolean; result: string }) => void;
+      onDone: () => void;
+      onError: (error: string) => void;
+      onUsage?: (usage: TokenUsageInfo) => void;
+    }
+  ): AbortController {
+    const abortController = new AbortController();
+
+    fetch(`${API_BASE}/api/novel-project/chat/stream/structured`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        session_id: sessionId,
+        message,
+      }),
+      signal: abortController.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const reader = response.body?.getReader();
+        if (!reader) {
+          throw new Error('No response body');
+        }
+
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let receivedDone = false;
+
+        // 解析单个 SSE 事件
+        const parseEvent = (eventText: string): void => {
+          const lines = eventText.split('\n');
+          let eventType: string | null = null;
+          let dataContent = '';
+
+          for (const line of lines) {
+            if (line.startsWith('event: ')) {
+              eventType = line.slice(7).trim();
+            } else if (line.startsWith('data: ')) {
+              dataContent = line.slice(6);
+            } else if (line.startsWith('data:')) {
+              dataContent = line.slice(5);
+            }
+          }
+
+          if (!dataContent) return;
+
+          try {
+            const event = JSON.parse(dataContent);
+            const type = event.type || eventType;
+
+            switch (type) {
+              case 'text':
+                callbacks.onText(event.content || '');
+                break;
+              case 'tool_call':
+                callbacks.onToolCall({
+                  id: event.id || '',
+                  name: event.name || '',
+                  args: event.args || {},
+                });
+                break;
+              case 'tool_result':
+                callbacks.onToolResult({
+                  id: event.id || '',
+                  name: event.name || '',
+                  success: event.success ?? true,
+                  result: event.result || '',
+                });
+                break;
+              case 'usage':
+                if (callbacks.onUsage) {
+                  callbacks.onUsage(event.data as TokenUsageInfo);
+                }
+                break;
+              case 'error':
+                callbacks.onError(event.message || '未知错误');
+                break;
+              case 'done':
+                receivedDone = true;
+                callbacks.onDone();
+                break;
+            }
+          } catch {
+            // 解析失败，忽略
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+
+          if (value) {
+            buffer += decoder.decode(value, { stream: true });
+          }
+
+          // SSE 事件以 \n\n 分隔
+          let eventEnd = buffer.indexOf('\n\n');
+          while (eventEnd !== -1) {
+            const eventText = buffer.slice(0, eventEnd);
+            buffer = buffer.slice(eventEnd + 2);
+
+            if (eventText.trim()) {
+              parseEvent(eventText);
+            }
+
+            eventEnd = buffer.indexOf('\n\n');
+          }
+
+          if (done) {
+            if (buffer.trim()) {
+              parseEvent(buffer);
+            }
+            if (!receivedDone) {
+              callbacks.onDone();
+            }
+            break;
+          }
+        }
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          callbacks.onError(error.message || '请求失败');
+        }
+      });
+
+    return abortController;
+  }
+
+  /**
    * 结束小说项目助手会话
    * 
    * @param sessionId 会话 ID
@@ -2602,8 +2786,45 @@ class ApiService {
    * 
    * @param sessionId 会话 ID
    */
-  async newNovelProjectConversation(sessionId: string): Promise<{ success: boolean; message: string; thread_id: string }> {
+  async newNovelProjectConversation(sessionId: string): Promise<{ success: boolean; message: string; session_id: string; project_title?: string }> {
     const { data } = await this.client.post(`/novel-project/sessions/${sessionId}/new`);
+    return data;
+  }
+
+  /**
+   * 获取项目助手会话列表
+   * 
+   * @param analysisId 可选，按项目 UUID 过滤
+   * @param limit 返回数量限制
+   * @param offset 偏移量
+   * @returns 会话列表
+   */
+  async getNovelProjectSessions(
+    analysisId?: string,
+    limit: number = 50,
+    offset: number = 0
+  ): Promise<NovelProjectSessionsListResponse> {
+    const params = new URLSearchParams();
+    if (analysisId) params.append('analysis_id', analysisId);
+    params.append('limit', limit.toString());
+    params.append('offset', offset.toString());
+    
+    const { data } = await this.client.get<NovelProjectSessionsListResponse>(
+      `/novel-project/sessions?${params.toString()}`
+    );
+    return data;
+  }
+
+  /**
+   * 获取项目助手会话历史
+   * 
+   * @param sessionId 会话 ID
+   * @returns 会话历史（包含所有消息）
+   */
+  async getNovelProjectSessionHistory(sessionId: string): Promise<NovelProjectSessionHistoryResponse> {
+    const { data } = await this.client.get<NovelProjectSessionHistoryResponse>(
+      `/novel-project/sessions/${sessionId}/history`
+    );
     return data;
   }
 
