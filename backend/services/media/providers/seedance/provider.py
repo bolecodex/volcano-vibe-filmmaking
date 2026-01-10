@@ -24,6 +24,7 @@ from ...models import (
 )
 from .config import SEEDANCE_CONFIG
 from core.config.api_config import get_api_key
+from backend.services.path_service import path_service
 
 logger = logging.getLogger(__name__)
 
@@ -41,9 +42,6 @@ class SeedanceProvider(BaseProvider):
     FAL_QUEUE_URL = SEEDANCE_CONFIG["fal_queue_url"]
     API_KEY_ENV = SEEDANCE_CONFIG["api_key_env"]
     BYTEDANCE_REQUESTS_BASE = SEEDANCE_CONFIG["bytedance_requests_base"]
-    
-    # 项目根目录（用于解析本地静态文件路径）
-    PROJECT_ROOT = Path(__file__).parent.parent.parent.parent.parent
     
     def _is_absolute_path(self, path: str) -> bool:
         """
@@ -71,21 +69,21 @@ class SeedanceProvider(BaseProvider):
     
     def _local_url_to_file_path(self, url: str) -> Optional[Path]:
         """
-        将本地 URL 转换为文件系统路径
+        将本地 URL 转换为文件系统路径（使用统一路径服务）
         
         映射规则：
-        - /static/output/... -> {PROJECT_ROOT}/output/...
-        - /static/data/... -> {PROJECT_ROOT}/data/...
+        - /static/output/... -> {output_root}/...
+        - /static/data/... -> {data_dir}/...
         """
         parsed = urlparse(url)
         path = parsed.path
         
         if path.startswith("/static/output/"):
             relative = path[len("/static/output/"):]
-            return self.PROJECT_ROOT / "output" / relative
+            return path_service.get_output_root() / relative
         elif path.startswith("/static/data/"):
             relative = path[len("/static/data/"):]
-            return self.PROJECT_ROOT / "data" / relative
+            return path_service.get_data_dir() / relative
         
         return None
     

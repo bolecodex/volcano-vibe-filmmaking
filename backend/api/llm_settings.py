@@ -87,6 +87,23 @@ _custom_models: List[str] = []
 _initialized: bool = False
 
 
+def _get_llm_config_path():
+    """获取 LLM 配置文件路径（支持打包环境）"""
+    import sys
+    import os
+    from pathlib import Path
+    
+    data_dir = os.environ.get('DATA_DIR')
+    if data_dir:
+        return Path(data_dir) / "llm_config.json"
+    
+    is_frozen = getattr(sys, 'frozen', False)
+    if is_frozen:
+        return Path.cwd() / "data" / "llm_config.json"
+    else:
+        return Path(__file__).parent.parent.parent / "data" / "llm_config.json"
+
+
 def _init_custom_models_from_config():
     """从配置文件初始化自定义模型列表"""
     global _custom_models, _initialized
@@ -94,8 +111,7 @@ def _init_custom_models_from_config():
         return
     
     try:
-        from pathlib import Path
-        config_path = Path(__file__).parent.parent.parent / "data" / "llm_config.json"
+        config_path = _get_llm_config_path()
         if config_path.exists():
             with open(config_path, 'r', encoding='utf-8') as f:
                 config_data = json.load(f)

@@ -14,6 +14,9 @@ venv/
 ENV/
 .venv
 .history
+*.egg-info/
+*.egg
+pip-log.txt
 
 # Environment variables
 .env
@@ -25,15 +28,13 @@ ENV/
 *.swp
 *.swo
 *~
+.cursor/
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Data files (if too large)
-# Uncomment if needed
-# data/traces/
-# *.json
+# Data files
 data/
 
 # Novel project output
@@ -48,6 +49,37 @@ tests/reports/
 
 # Drafts storage (development)
 drafts/
-output/
 
+# Build directories
+build/
+dist/
+*.spec
 
+# Sessions (runtime generated)
+sessions/
+
+# Frontend
+frontend/node_modules/
+frontend/out/
+frontend/dist/
+frontend/.turbo/
+
+# Test media files
+test_videos/
+test-img/
+test-xiaoshuo/
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# Testing
+.hypothesis/
+
+# Shared scripts (development)
+.shared/

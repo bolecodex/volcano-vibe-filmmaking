@@ -44,8 +44,32 @@ from enum import Enum
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# 项目根目录
-PROJECT_ROOT = Path(__file__).parent.parent.parent
+
+def _get_project_root() -> Path:
+    """
+    获取项目根目录（用于存储素材）
+    
+    支持以下优先级:
+    1. 环境变量 OUTPUT_DIR 的父目录
+    2. 打包环境: 当前工作目录
+    3. 开发环境: 项目根目录
+    """
+    import sys
+    import os
+    
+    output_dir = os.environ.get('OUTPUT_DIR')
+    if output_dir:
+        return Path(output_dir).parent
+    
+    is_frozen = getattr(sys, 'frozen', False)
+    if is_frozen:
+        return Path.cwd()
+    else:
+        return Path(__file__).parent.parent.parent
+
+
+# 项目根目录（动态获取，支持打包环境）
+PROJECT_ROOT = _get_project_root()
 
 # 导入数据库工具
 from backend.db_tools.queue_tools import (

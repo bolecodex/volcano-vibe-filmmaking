@@ -33,6 +33,7 @@ from enum import Enum
 from concurrent.futures import ThreadPoolExecutor
 
 from backend.services.notification_service import broadcast_sync
+from backend.services.path_service import path_service
 
 # 数据库工具（延迟导入，避免循环依赖）
 def _get_db_tools():
@@ -52,9 +53,6 @@ def _get_db_tools():
 # 配置日志
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-# 项目根目录
-PROJECT_ROOT = Path(__file__).parent.parent.parent
 
 
 class DownloadStatus(str, Enum):
@@ -586,22 +584,21 @@ class DownloadWorker:
             return None
     
     def _build_target_dir(self, task: DownloadTask) -> Path:
-        """构建目标目录"""
-        base = PROJECT_ROOT / self.config.output_base
-        
+        """构建目标目录（使用统一路径服务）"""
         if task.project_id:
-            # 使用项目 ID 前 8 位
-            project_short = task.project_id[:8]
-            base = base / project_short
-            
             if task.entity_type and task.entity_id:
-                base = base / "assets" / task.entity_type / str(task.entity_id)
+                # 使用素材存储路径
+                return path_service.get_asset_storage_path(
+                    project_id=task.project_id,
+                    owner_type=task.entity_type,
+                    owner_id=task.entity_id
+                )
             else:
-                base = base / "downloads"
+                # 使用项目下载目录
+                return path_service.get_downloads_dir(task.project_id)
         else:
-            base = base / "downloads"
-        
-        return base
+            # 使用全局下载目录
+            return path_service.get_downloads_dir()
     
     def _extract_filename(self, url: str, media_type: MediaDownloadType) -> str:
         """从 URL 提取文件名"""

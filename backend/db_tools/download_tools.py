@@ -18,6 +18,7 @@
 
 import json
 import uuid
+import threading
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 
@@ -28,6 +29,10 @@ from backend.models.project_db import (
     get_project_database,
     TaskQueue,
 )
+
+# 模块级别锁，用于 SQLite 环境下的任务获取互斥
+# SQLite 不支持 FOR UPDATE SKIP LOCKED，需要应用层锁
+_fetch_lock = threading.Lock()
 
 
 def _get_session():
@@ -462,6 +467,8 @@ def update_download_result(
 def fetch_next_download(media_type: str = "") -> Optional[Dict[str, Any]]:
     """
     获取下一个待执行的下载任务（非 @tool 装饰器，Worker 内部使用）
+    
+    使用应用层锁确保 SQLite 环境下的互斥访问，防止多个 worker 同时获取同一任务。
 
     Args:
         media_type: 可选，按媒体类型筛选
@@ -469,40 +476,43 @@ def fetch_next_download(media_type: str = "") -> Optional[Dict[str, Any]]:
     Returns:
         任务字典，或 None
     """
-    session = _get_session()
-    try:
-        query = session.query(TaskQueue).filter(
-            TaskQueue.task_type == "download",
-            TaskQueue.status.in_(["pending", "queued"])
-        )
+    # 使用锁确保只有一个线程能获取任务
+    # SQLite 不支持 FOR UPDATE SKIP LOCKED，必须用应用层锁
+    with _fetch_lock:
+        session = _get_session()
+        try:
+            query = session.query(TaskQueue).filter(
+                TaskQueue.task_type == "download",
+                TaskQueue.status.in_(["pending", "queued"])
+            )
 
-        if media_type:
-            query = query.filter(TaskQueue.task_subtype == media_type)
+            if media_type:
+                query = query.filter(TaskQueue.task_subtype == media_type)
 
-        task = query.order_by(
-            TaskQueue.priority.asc(),
-            TaskQueue.created_at.asc()
-        ).with_for_update(skip_locked=True).first()
+            task = query.order_by(
+                TaskQueue.priority.asc(),
+                TaskQueue.created_at.asc()
+            ).first()
 
-        if not task:
+            if not task:
+                return None
+
+            # 更新状态为 running
+            task.status = "running"
+            task.started_at = datetime.utcnow()
+            session.commit()
+
+            result = task.to_dict()
+            if task.input_params:
+                result["input_params"] = json.loads(task.input_params)
+
+            return result
+
+        except Exception as e:
+            session.rollback()
             return None
-
-        # 更新状态为 running
-        task.status = "running"
-        task.started_at = datetime.utcnow()
-        session.commit()
-
-        result = task.to_dict()
-        if task.input_params:
-            result["input_params"] = json.loads(task.input_params)
-
-        return result
-
-    except Exception as e:
-        session.rollback()
-        return None
-    finally:
-        session.close()
+        finally:
+            session.close()
 
 
 def update_download_progress_internal(

@@ -25,8 +25,9 @@ from backend.db_tools.base_tools import (
     generate_uuid,
 )
 
-# 项目根目录
-PROJECT_ROOT = FilePath(__file__).parent.parent.parent
+# 导入统一路径服务
+from backend.services.path_service import path_service
+
 from backend.db_tools.character_tools import (
     create_character as db_create_character,
     get_character as db_get_character,
@@ -418,11 +419,12 @@ class CreateCharacterWithImageResponse(BaseModel):
 
 
 def _get_asset_storage_path(project_id: str, character_id: int) -> FilePath:
-    """获取素材存储路径"""
-    project_short_id = project_id[:8] if project_id else "unknown"
-    storage_dir = PROJECT_ROOT / "output" / project_short_id / "assets" / "character" / str(character_id)
-    storage_dir.mkdir(parents=True, exist_ok=True)
-    return storage_dir
+    """获取素材存储路径（使用统一路径服务）"""
+    return path_service.get_asset_storage_path(
+        project_id=project_id,
+        owner_type="character",
+        owner_id=character_id
+    )
 
 
 @router.post("/{project_id}/characters/with-image", response_model=CreateCharacterWithImageResponse)
@@ -706,9 +708,12 @@ async def import_character_from_public(
                 # 本地路径，复制文件
                 source_path = FilePath(preview_path)
                 if source_path.exists():
-                    # 创建目标目录
-                    target_dir = PROJECT_ROOT / "output" / project_id / "assets" / "character" / str(character.id)
-                    target_dir.mkdir(parents=True, exist_ok=True)
+                    # 创建目标目录（使用统一路径服务）
+                    target_dir = path_service.get_asset_storage_path(
+                        project_id=project_id,
+                        owner_type="character",
+                        owner_id=character.id
+                    )
                     
                     # 生成新文件名
                     new_filename = f"{generate_uuid()}_{source_path.name}"

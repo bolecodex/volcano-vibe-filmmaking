@@ -44,8 +44,8 @@ from backend.db_tools.prop_tools import (
     update_prop as db_update_prop,
 )
 
-# 项目根目录
-PROJECT_ROOT = FilePath(__file__).parent.parent.parent
+# 导入统一路径服务
+from backend.services.path_service import path_service
 
 router = APIRouter()
 
@@ -2002,11 +2002,12 @@ class CreatePropWithImageResponse(BaseModel):
 
 
 def _get_prop_asset_storage_path(project_id: str, prop_id: int) -> FilePath:
-    """获取道具素材存储路径"""
-    project_short_id = project_id[:8] if project_id else "unknown"
-    storage_dir = PROJECT_ROOT / "output" / project_short_id / "assets" / "prop" / str(prop_id)
-    storage_dir.mkdir(parents=True, exist_ok=True)
-    return storage_dir
+    """获取道具素材存储路径（使用统一路径服务）"""
+    return path_service.get_asset_storage_path(
+        project_id=project_id,
+        owner_type="prop",
+        owner_id=prop_id
+    )
 
 
 @router.put("/props/{prop_id}", response_model=PropOperationResponse, summary="更新道具信息")
@@ -2322,9 +2323,12 @@ async def import_prop_from_public(
                 # 本地路径，复制文件
                 source_path = FilePath(preview_path)
                 if source_path.exists():
-                    # 创建目标目录
-                    target_dir = PROJECT_ROOT / "output" / project_id / "assets" / "prop" / str(prop.id)
-                    target_dir.mkdir(parents=True, exist_ok=True)
+                    # 创建目标目录（使用统一路径服务）
+                    target_dir = path_service.get_asset_storage_path(
+                        project_id=project_id,
+                        owner_type="prop",
+                        owner_id=prop.id
+                    )
                     
                     # 生成新文件名
                     new_filename = f"{generate_uuid()}_{source_path.name}"

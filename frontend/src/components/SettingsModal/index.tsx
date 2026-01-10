@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, FolderOpen, Cpu, Check, AlertCircle, Loader2, Plus, Trash2, TestTube } from 'lucide-react';
+import { X, FolderOpen, Cpu, Check, AlertCircle, Loader2, Plus, Trash2, TestTube, HardDrive, RefreshCw } from 'lucide-react';
 import { api } from '@/services/api';
 
 interface SettingsModalProps {
@@ -9,7 +9,21 @@ interface SettingsModalProps {
   currentPath: string;
 }
 
-type TabType = 'general' | 'llm';
+type TabType = 'general' | 'llm' | 'storage';
+
+interface PathInfo {
+  path: string;
+  exists: boolean;
+  disk_info: {
+    total: number;
+    used: number;
+    free: number;
+    percent_used: number;
+    total_gb: number;
+    used_gb: number;
+    free_gb: number;
+  };
+}
 
 export default function SettingsModal({ onClose, onSave, currentPath }: SettingsModalProps) {
   // 通用设置
@@ -33,6 +47,21 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [newModelName, setNewModelName] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
+
+  // 存储设置
+  const [storageLoading, setStorageLoading] = useState(false);
+  const [storageSaving, setStorageSaving] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [storageSuccess, setStorageSuccess] = useState<string | null>(null);
+  const [outputPath, setOutputPath] = useState('');
+  const [tempDownloadPath, setTempDownloadPath] = useState('');
+  const [pathsInfo, setPathsInfo] = useState<{
+    output_root?: PathInfo;
+    temp_download?: PathInfo;
+    project_root?: string;
+  } | null>(null);
+  const [validating, setValidating] = useState(false);
+  const [validationResult, setValidationResult] = useState<{ valid: boolean; message: string } | null>(null);
 
   // 获取默认路径
   useEffect(() => {
@@ -65,6 +94,9 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
     if (activeTab === 'llm') {
       loadLLMSettings();
     }
+    if (activeTab === 'storage') {
+      loadStorageSettings();
+    }
   }, [activeTab]);
 
   const loadLLMSettings = async () => {
@@ -84,12 +116,124 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
     }
   };
 
+  // 加载存储设置
+  const loadStorageSettings = async () => {
+    setStorageLoading(true);
+    setStorageError(null);
+    try {
+      const response = await fetch('http://127.0.0.1:8765/api/settings/path/info');
+      const data = await response.json();
+      if (data.success) {
+        setPathsInfo(data.data);
+        // 获取当前配置值
+        const outputSetting = await fetch('http://127.0.0.1:8765/api/settings/output_base_dir');
+        const outputData = await outputSetting.json();
+        if (outputData.success) {
+          setOutputPath(outputData.value || '');
+        }
+        const tempSetting = await fetch('http://127.0.0.1:8765/api/settings/temp_download_dir');
+        const tempData = await tempSetting.json();
+        if (tempData.success) {
+          setTempDownloadPath(tempData.value || '');
+        }
+      }
+    } catch (err) {
+      console.error('加载存储设置失败:', err);
+      setStorageError('加载设置失败，请检查后端服务');
+    } finally {
+      setStorageLoading(false);
+    }
+  };
+
+  // 验证路径
+  const validatePath = async (path: string) => {
+    if (!path.trim()) {
+      setValidationResult(null);
+      return;
+    }
+    setValidating(true);
+    setValidationResult(null);
+    try {
+      const response = await fetch('http://127.0.0.1:8765/api/settings/path/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+      const data = await response.json();
+      setValidationResult({ valid: data.valid, message: data.message });
+    } catch (err) {
+      setValidationResult({ valid: false, message: '验证失败' });
+    } finally {
+      setValidating(false);
+    }
+  };
+
+  // 保存存储设置
+  const handleSaveStorage = async () => {
+    setStorageSaving(true);
+    setStorageError(null);
+    setStorageSuccess(null);
+    try {
+      const settings: Record<string, string> = {};
+      if (outputPath) {
+        settings['output_base_dir'] = outputPath;
+      }
+      if (tempDownloadPath) {
+        settings['temp_download_dir'] = tempDownloadPath;
+      }
+      
+      const response = await fetch('http://127.0.0.1:8765/api/settings/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        setStorageSuccess('存储设置已保存（重启后端服务生效）');
+        setTimeout(() => setStorageSuccess(null), 5000);
+        loadStorageSettings(); // 刷新显示
+      } else {
+        setStorageError(data.message || '保存失败');
+      }
+    } catch (err) {
+      console.error('保存存储设置失败:', err);
+      setStorageError('保存失败，请检查后端服务');
+    } finally {
+      setStorageSaving(false);
+    }
+  };
+
   // 选择文件夹
   const handleSelectFolder = async () => {
     try {
       const folderPath = await window.electron.file.openFolder();
       if (folderPath) {
         setDraftsPath(folderPath);
+      }
+    } catch (err) {
+      console.error('选择文件夹失败:', err);
+    }
+  };
+
+  // 选择输出文件夹
+  const handleSelectOutputFolder = async () => {
+    try {
+      const folderPath = await window.electron.file.openFolder();
+      if (folderPath) {
+        setOutputPath(folderPath);
+        validatePath(folderPath);
+      }
+    } catch (err) {
+      console.error('选择文件夹失败:', err);
+    }
+  };
+
+  // 选择临时文件夹
+  const handleSelectTempFolder = async () => {
+    try {
+      const folderPath = await window.electron.file.openFolder();
+      if (folderPath) {
+        setTempDownloadPath(folderPath);
       }
     } catch (err) {
       console.error('选择文件夹失败:', err);
@@ -235,6 +379,17 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
           >
             <Cpu size={16} className="inline-block mr-2" />
             AI 模型
+          </button>
+          <button
+            onClick={() => setActiveTab('storage')}
+            className={`flex-1 py-3 text-sm font-medium transition-all ${
+              activeTab === 'storage'
+                ? 'text-[#2dd4bf] border-b-2 border-[#2dd4bf]'
+                : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            <HardDrive size={16} className="inline-block mr-2" />
+            存储
           </button>
         </div>
 
@@ -447,6 +602,155 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
                 )}
               </motion.div>
             )}
+
+            {activeTab === 'storage' && (
+              <motion.div
+                key="storage"
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                className="space-y-4"
+              >
+                {storageLoading ? (
+                  <div className="flex items-center justify-center py-8">
+                    <Loader2 size={24} className="animate-spin text-[#2dd4bf]" />
+                    <span className="ml-2 text-gray-400">加载中...</span>
+                  </div>
+                ) : (
+                  <>
+                    {/* 错误/成功提示 */}
+                    {storageError && (
+                      <div className="flex items-center gap-2 px-3 py-2 bg-red-500/10 border border-red-500/20 rounded-md">
+                        <AlertCircle size={16} className="text-red-400" />
+                        <span className="text-sm text-red-400">{storageError}</span>
+                      </div>
+                    )}
+                    {storageSuccess && (
+                      <div className="flex items-center gap-2 px-3 py-2 bg-green-500/10 border border-green-500/20 rounded-md">
+                        <Check size={16} className="text-green-400" />
+                        <span className="text-sm text-green-400">{storageSuccess}</span>
+                      </div>
+                    )}
+
+                    {/* 当前磁盘信息 */}
+                    {pathsInfo?.output_root && (
+                      <div className="p-3 bg-[#2a2a2e] rounded-lg space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-gray-400">当前输出目录</span>
+                          <button
+                            onClick={loadStorageSettings}
+                            className="p-1 text-gray-500 hover:text-white transition-all"
+                            title="刷新"
+                          >
+                            <RefreshCw size={14} />
+                          </button>
+                        </div>
+                        <p className="text-xs text-gray-500 truncate" title={pathsInfo.output_root.path}>
+                          {pathsInfo.output_root.path}
+                        </p>
+                        <div className="flex items-center gap-3">
+                          <div className="flex-1 h-2 bg-[#1e1e22] rounded-full overflow-hidden">
+                            <div 
+                              className={`h-full transition-all ${
+                                pathsInfo.output_root.disk_info.percent_used > 90 
+                                  ? 'bg-red-500' 
+                                  : pathsInfo.output_root.disk_info.percent_used > 70 
+                                    ? 'bg-yellow-500' 
+                                    : 'bg-[#2dd4bf]'
+                              }`}
+                              style={{ width: `${pathsInfo.output_root.disk_info.percent_used}%` }}
+                            />
+                          </div>
+                          <span className="text-xs text-gray-400 whitespace-nowrap">
+                            {pathsInfo.output_root.disk_info.free_gb.toFixed(1)} GB 可用
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 媒体输出目录 */}
+                    <div className="space-y-1.5">
+                      <label className="text-sm text-gray-400">媒体输出目录</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={outputPath}
+                          onChange={(e) => setOutputPath(e.target.value)}
+                          onBlur={() => validatePath(outputPath)}
+                          className="flex-1 px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                     text-sm text-gray-200 placeholder-gray-500
+                                     focus:outline-none focus:border-[#2dd4bf]/50 transition-all"
+                          placeholder="留空使用默认 (output)"
+                        />
+                        <button
+                          onClick={handleSelectOutputFolder}
+                          className="px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                     text-gray-400 hover:text-white hover:border-[#2dd4bf]/50 transition-all"
+                          title="选择文件夹"
+                        >
+                          <FolderOpen size={16} />
+                        </button>
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        生成的图片、视频等媒体文件保存位置，支持绝对路径
+                      </p>
+                    </div>
+
+                    {/* 验证结果 */}
+                    {validating && (
+                      <div className="flex items-center gap-2 text-sm text-gray-400">
+                        <Loader2 size={14} className="animate-spin" />
+                        验证路径中...
+                      </div>
+                    )}
+                    {validationResult && !validating && (
+                      <div className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm ${
+                        validationResult.valid 
+                          ? 'bg-green-500/10 border border-green-500/20 text-green-400' 
+                          : 'bg-red-500/10 border border-red-500/20 text-red-400'
+                      }`}>
+                        {validationResult.valid ? <Check size={14} /> : <AlertCircle size={14} />}
+                        {validationResult.message}
+                      </div>
+                    )}
+
+                    {/* 下载临时目录 */}
+                    <div className="space-y-1.5">
+                      <label className="text-sm text-gray-400">下载临时目录</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={tempDownloadPath}
+                          onChange={(e) => setTempDownloadPath(e.target.value)}
+                          className="flex-1 px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                     text-sm text-gray-200 placeholder-gray-500
+                                     focus:outline-none focus:border-[#2dd4bf]/50 transition-all"
+                          placeholder="留空使用默认 (/tmp/novel_split_downloads)"
+                        />
+                        <button
+                          onClick={handleSelectTempFolder}
+                          className="px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                     text-gray-400 hover:text-white hover:border-[#2dd4bf]/50 transition-all"
+                          title="选择文件夹"
+                        >
+                          <FolderOpen size={16} />
+                        </button>
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        媒体下载过程中的临时文件存放位置
+                      </p>
+                    </div>
+
+                    {/* 提示信息 */}
+                    <div className="p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
+                      <p className="text-xs text-yellow-400/80">
+                        💡 修改存储路径后需要重启后端服务才能生效。已有的媒体文件不会自动迁移。
+                      </p>
+                    </div>
+                  </>
+                )}
+              </motion.div>
+            )}
           </AnimatePresence>
         </div>
 
@@ -461,14 +765,23 @@ export default function SettingsModal({ onClose, onSave, currentPath }: Settings
             取消
           </button>
           <button
-            onClick={activeTab === 'general' ? handleSaveGeneral : handleSaveLLM}
-            disabled={activeTab === 'llm' && (llmLoading || llmSaving)}
+            onClick={
+              activeTab === 'general' 
+                ? handleSaveGeneral 
+                : activeTab === 'llm' 
+                  ? handleSaveLLM 
+                  : handleSaveStorage
+            }
+            disabled={
+              (activeTab === 'llm' && (llmLoading || llmSaving)) ||
+              (activeTab === 'storage' && (storageLoading || storageSaving))
+            }
             className="flex-1 py-2.5 bg-[#2dd4bf] hover:bg-[#14b8a6]
                       text-sm text-black font-medium rounded-md transition-all
                       disabled:opacity-50 disabled:cursor-not-allowed
                       flex items-center justify-center gap-2"
           >
-            {llmSaving && <Loader2 size={16} className="animate-spin" />}
+            {(llmSaving || storageSaving) && <Loader2 size={16} className="animate-spin" />}
             保存
           </button>
         </div>

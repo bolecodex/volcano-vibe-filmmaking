@@ -32,8 +32,31 @@ from dotenv import load_dotenv
 # 加载环境变量
 load_dotenv()
 
-# 配置文件路径
-_CONFIG_FILE_PATH = Path(__file__).parent.parent.parent / "data" / "llm_config.json"
+
+def _get_config_file_path() -> Path:
+    """
+    获取配置文件路径（支持打包环境）
+    
+    支持以下优先级:
+    1. 环境变量 DATA_DIR
+    2. 打包环境: 当前工作目录下的 data
+    3. 开发环境: 项目根目录下的 data
+    """
+    import sys
+    
+    data_dir = os.environ.get('DATA_DIR')
+    if data_dir:
+        return Path(data_dir) / "llm_config.json"
+    
+    is_frozen = getattr(sys, 'frozen', False)
+    if is_frozen:
+        return Path.cwd() / "data" / "llm_config.json"
+    else:
+        return Path(__file__).parent.parent.parent / "data" / "llm_config.json"
+
+
+# 配置文件路径（动态获取，支持打包环境）
+_CONFIG_FILE_PATH = _get_config_file_path()
 
 
 # ============================================================================

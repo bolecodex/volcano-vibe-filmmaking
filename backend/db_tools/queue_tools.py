@@ -22,6 +22,7 @@
 
 import json
 import uuid
+import threading
 from datetime import datetime, date
 from typing import Optional, List
 
@@ -34,6 +35,10 @@ from backend.models.project_db import (
     TaskBatch,
     ProjectAsset,
 )
+
+# 模块级别锁，用于 SQLite 环境下的任务获取互斥
+# SQLite 不支持 FOR UPDATE (SKIP LOCKED)，需要应用层锁
+_fetch_lock = threading.Lock()
 
 
 def _get_session():
@@ -1059,7 +1064,8 @@ def fetch_next_task(task_type: str = "", limit: int = 1) -> str:
     """
     获取下一个待执行的任务（供 Worker 调用）
     
-    自动将任务状态更新为 queued，防止重复获取
+    自动将任务状态更新为 queued，防止重复获取。
+    使用应用层锁确保 SQLite 环境下的互斥访问。
     
     Args:
         task_type: 任务类型筛选 - "image" / "video" (可选)
@@ -1068,51 +1074,54 @@ def fetch_next_task(task_type: str = "", limit: int = 1) -> str:
     Returns:
         JSON 格式的任务列表
     """
-    session = _get_session()
-    try:
-        query = session.query(TaskQueue).filter(
-            TaskQueue.status == "pending"
-        )
-        
-        if task_type:
-            query = query.filter(TaskQueue.task_type == task_type)
-        
-        # 按优先级和创建时间排序
-        tasks = query.order_by(
-            TaskQueue.priority.asc(),
-            TaskQueue.created_at.asc()
-        ).limit(limit).with_for_update().all()  # 使用行锁防止并发问题
-        
-        if not tasks:
+    # 使用锁确保只有一个线程能获取任务
+    # SQLite 不支持 FOR UPDATE，必须用应用层锁
+    with _fetch_lock:
+        session = _get_session()
+        try:
+            query = session.query(TaskQueue).filter(
+                TaskQueue.status == "pending"
+            )
+            
+            if task_type:
+                query = query.filter(TaskQueue.task_type == task_type)
+            
+            # 按优先级和创建时间排序
+            tasks = query.order_by(
+                TaskQueue.priority.asc(),
+                TaskQueue.created_at.asc()
+            ).limit(limit).all()
+            
+            if not tasks:
+                return json.dumps({
+                    "success": True,
+                    "tasks": [],
+                    "message": "没有待执行的任务"
+                }, ensure_ascii=False)
+            
+            # 更新状态为 queued
+            result_tasks = []
+            for task in tasks:
+                task.status = "queued"
+                task.queued_at = datetime.utcnow()
+                result_tasks.append(task.to_dict())
+            
+            session.commit()
+            
             return json.dumps({
                 "success": True,
-                "tasks": [],
-                "message": "没有待执行的任务"
+                "count": len(result_tasks),
+                "tasks": result_tasks
             }, ensure_ascii=False)
-        
-        # 更新状态为 queued
-        result_tasks = []
-        for task in tasks:
-            task.status = "queued"
-            task.queued_at = datetime.utcnow()
-            result_tasks.append(task.to_dict())
-        
-        session.commit()
-        
-        return json.dumps({
-            "success": True,
-            "count": len(result_tasks),
-            "tasks": result_tasks
-        }, ensure_ascii=False)
-        
-    except Exception as e:
-        session.rollback()
-        return json.dumps({
-            "success": False,
-            "error": str(e)
-        }, ensure_ascii=False)
-    finally:
-        session.close()
+            
+        except Exception as e:
+            session.rollback()
+            return json.dumps({
+                "success": False,
+                "error": str(e)
+            }, ensure_ascii=False)
+        finally:
+            session.close()
 
 
 # ============================================================================

@@ -236,3 +236,85 @@ async def get_settings_by_category(category: str):
         "category": category,
         "data": settings
     }
+
+
+# ============================================================================
+#                              路径管理端点
+# ============================================================================
+
+class PathValidateRequest(BaseModel):
+    """路径验证请求"""
+    path: str = Field(..., description="要验证的路径")
+
+
+class PathValidateResponse(BaseModel):
+    """路径验证响应"""
+    success: bool
+    valid: bool
+    message: str
+
+
+class DiskInfoResponse(BaseModel):
+    """磁盘信息响应"""
+    success: bool = True
+    data: Dict[str, Any]
+
+
+class PathsInfoResponse(BaseModel):
+    """所有路径信息响应"""
+    success: bool = True
+    data: Dict[str, Any]
+
+
+@router.post("/path/validate", response_model=PathValidateResponse)
+async def validate_path(request: PathValidateRequest):
+    """
+    验证路径是否可用
+    
+    检查路径是否存在、是否有写入权限、磁盘空间是否充足。
+    """
+    from backend.services.path_service import path_service
+    
+    valid, message = path_service.validate_path(request.path)
+    
+    return PathValidateResponse(
+        success=True,
+        valid=valid,
+        message=message
+    )
+
+
+@router.get("/path/disk-info", response_model=DiskInfoResponse)
+async def get_current_disk_info():
+    """
+    获取当前配置路径的磁盘使用信息
+    
+    返回输出目录、临时目录等的磁盘空间信息。
+    """
+    from backend.services.path_service import path_service
+    
+    output_root = path_service.get_output_root()
+    disk_info = path_service.get_disk_info(str(output_root))
+    
+    return DiskInfoResponse(
+        success=True,
+        data={
+            "path": str(output_root),
+            "disk_info": disk_info.to_dict()
+        }
+    )
+
+
+@router.get("/path/info", response_model=PathsInfoResponse)
+async def get_all_paths_info():
+    """
+    获取所有配置路径的详细信息
+    
+    返回所有路径及其磁盘使用情况，用于设置页面展示。
+    """
+    from backend.services.path_service import path_service
+    
+    return PathsInfoResponse(
+        success=True,
+        data=path_service.get_all_paths_info()
+    )

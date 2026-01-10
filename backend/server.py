@@ -168,11 +168,10 @@ def mount_static_files(app: FastAPI):
     """
     挂载静态文件服务
     
-    支持以下优先级:
-    1. 环境变量 OUTPUT_DIR / DATA_DIR
-    2. 开发环境: 项目根目录下的 output / data
-    3. 打包环境: 当前工作目录下的 output / data
+    使用统一路径服务获取目录路径，支持数据库配置动态修改。
     """
+    from backend.services.path_service import path_service
+    
     # 检查是否是打包环境
     is_frozen = getattr(sys, 'frozen', False)
     
@@ -180,33 +179,12 @@ def mount_static_files(app: FastAPI):
     if is_frozen and hasattr(sys, '_MEIPASS'):
         print(f"   PyInstaller 临时目录: {sys._MEIPASS}")
     
-    # 获取 output 目录路径
-    output_dir = os.environ.get('OUTPUT_DIR')
-    if output_dir:
-        output_path = Path(output_dir)
-        print(f"   OUTPUT_DIR 环境变量: {output_dir}")
-    elif is_frozen:
-        # 打包环境：使用当前工作目录
-        output_path = Path.cwd() / "output"
-    else:
-        # 开发环境：使用项目根目录
-        output_path = Path(__file__).parent.parent / "output"
+    # 使用统一路径服务获取目录路径
+    output_path = path_service.get_output_root()
+    data_path = path_service.get_data_dir()
     
-    # 获取 data 目录路径
-    data_dir = os.environ.get('DATA_DIR')
-    if data_dir:
-        data_path = Path(data_dir)
-        print(f"   DATA_DIR 环境变量: {data_dir}")
-    elif is_frozen:
-        # 打包环境：优先使用打包内的 data
-        frozen_data = Path(sys._MEIPASS) / "data" if hasattr(sys, '_MEIPASS') else None
-        if frozen_data and frozen_data.exists():
-            data_path = frozen_data
-        else:
-            data_path = Path.cwd() / "data"
-    else:
-        # 开发环境
-        data_path = Path(__file__).parent.parent / "data"
+    print(f"   路径服务 - 输出目录: {output_path}")
+    print(f"   路径服务 - 数据目录: {data_path}")
     
     # 挂载 output 目录
     print(f"   检查 output 目录: {output_path} (存在: {output_path.exists()})")

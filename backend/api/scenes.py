@@ -24,8 +24,9 @@ from backend.db_tools.base_tools import (
 )
 from backend.models.project_db import ProjectAsset
 
-# 项目根目录
-PROJECT_ROOT = FilePath(__file__).parent.parent.parent
+# 导入统一路径服务
+from backend.services.path_service import path_service
+
 from backend.db_tools.scene_tools import (
     create_scene as db_create_scene,
     get_scene as db_get_scene,
@@ -143,11 +144,12 @@ class CreateSceneWithImageResponse(BaseModel):
 # ========== 工具函数 ==========
 
 def _get_scene_asset_storage_path(project_id: str, scene_id: int) -> FilePath:
-    """获取场景素材存储路径"""
-    project_short_id = project_id[:8] if project_id else "unknown"
-    storage_dir = PROJECT_ROOT / "output" / project_short_id / "assets" / "scene" / str(scene_id)
-    storage_dir.mkdir(parents=True, exist_ok=True)
-    return storage_dir
+    """获取场景素材存储路径（使用统一路径服务）"""
+    return path_service.get_asset_storage_path(
+        project_id=project_id,
+        owner_type="scene",
+        owner_id=scene_id
+    )
 
 def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     """将 ORM 模型转换为响应模型
@@ -1033,9 +1035,12 @@ async def import_scene_from_public(
                 # 本地路径，复制文件
                 source_path = FilePath(preview_path)
                 if source_path.exists():
-                    # 创建目标目录
-                    target_dir = PROJECT_ROOT / "output" / project_id / "assets" / "scene" / str(scene.id)
-                    target_dir.mkdir(parents=True, exist_ok=True)
+                    # 创建目标目录（使用统一路径服务）
+                    target_dir = path_service.get_asset_storage_path(
+                        project_id=project_id,
+                        owner_type="scene",
+                        owner_id=scene.id
+                    )
                     
                     # 生成新文件名
                     new_filename = f"{generate_uuid()}_{source_path.name}"

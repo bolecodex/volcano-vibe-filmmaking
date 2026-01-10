@@ -27,8 +27,9 @@ import logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# 项目根目录（用于存储素材）
-PROJECT_ROOT = Path(__file__).parent.parent.parent
+
+# 导入统一路径服务
+from backend.services.path_service import path_service, get_asset_storage_path
 
 # 导入图片生成工具
 from agents.image_tools import (
@@ -46,37 +47,6 @@ from backend.db_tools.queue_tools import (
 )
 from backend.db_tools.asset_tools import set_asset_status
 from backend.services.notification_service import broadcast_sync
-
-
-def get_asset_storage_path(
-    project_id: str,
-    owner_type: str,
-    owner_id: int,
-    asset_id: str,
-    asset_type: str = "image"
-) -> Path:
-    """
-    获取素材的本地存储路径
-    
-    路径结构: output/{project_id[:8]}/assets/{owner_type}/{owner_id}/
-    
-    Args:
-        project_id: 项目UUID
-        owner_type: 所属实体类型 (character/prop/scene/shot)
-        owner_id: 所属实体ID
-        asset_id: 素材UUID
-        asset_type: 素材类型 (image/video/audio)
-    
-    Returns:
-        存储目录的 Path 对象
-    """
-    # 使用项目ID的前8位作为目录名（更简洁）
-    project_short_id = project_id[:8] if project_id else "unknown"
-    
-    storage_dir = PROJECT_ROOT / "output" / project_short_id / "assets" / owner_type / str(owner_id)
-    storage_dir.mkdir(parents=True, exist_ok=True)
-    
-    return storage_dir
 
 
 def download_image_to_local(
