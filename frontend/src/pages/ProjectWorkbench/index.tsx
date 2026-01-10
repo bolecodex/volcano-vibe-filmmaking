@@ -1961,11 +1961,6 @@ function NovelProjectChatPanel({
                             当前
                           </span>
                         )}
-                        {!session.is_active && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white/40">
-                            已关闭
-                          </span>
-                        )}
                       </div>
                       {session.last_message && (
                         <p className="text-[12px] text-white/40 line-clamp-2 leading-relaxed">
