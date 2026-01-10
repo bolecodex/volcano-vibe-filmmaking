@@ -29,6 +29,10 @@ import {
   Minimize2,
   Play,
   FileText,
+  History,
+  ChevronLeft,
+  Clock,
+  MessageSquare,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -38,6 +42,7 @@ import type {
   CharacterWithImages,
   SceneWithImages,
   StoryboardSceneDetail,
+  NovelProjectSessionInfo,
 } from '@/types/novelAnalyzer';
 
 // 子组件
@@ -1576,6 +1581,12 @@ function NovelProjectChatPanel({
   const [currentResponse, setCurrentResponse] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  
+  // 历史会话相关状态
+  const [showHistory, setShowHistory] = useState(false);
+  const [sessionList, setSessionList] = useState<NovelProjectSessionInfo[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [isLoadingSessionHistory, setIsLoadingSessionHistory] = useState(false);
 
   // 滚动到底部
   const scrollToBottom = () => {
@@ -1623,6 +1634,78 @@ function NovelProjectChatPanel({
       }
     };
   }, [analysisId]);
+
+  // 加载历史会话列表
+  const loadSessionList = async () => {
+    setIsLoadingHistory(true);
+    try {
+      const response = await api.getNovelProjectSessions(analysisId);
+      if (response.success) {
+        setSessionList(response.sessions);
+      }
+    } catch (error) {
+      console.error('加载会话列表失败:', error);
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  };
+
+  // 打开历史面板
+  const openHistoryPanel = () => {
+    setShowHistory(true);
+    loadSessionList();
+  };
+
+  // 切换到历史会话
+  const switchToSession = async (historySessionId: string) => {
+    if (historySessionId === sessionId) {
+      setShowHistory(false);
+      return;
+    }
+    
+    setIsLoadingSessionHistory(true);
+    try {
+      const response = await api.getNovelProjectSessionHistory(historySessionId);
+      if (response.success) {
+        // 更新当前会话 ID
+        setSessionId(historySessionId);
+        
+        // 转换历史消息格式
+        const historyMessages: ChatMessage[] = response.messages.map(msg => ({
+          id: msg.id,
+          role: msg.role as 'user' | 'assistant',
+          content: msg.content,
+          timestamp: new Date(msg.timestamp),
+        }));
+        
+        setMessages(historyMessages);
+        setCurrentResponse('');
+        setShowHistory(false);
+      }
+    } catch (error) {
+      console.error('加载会话历史失败:', error);
+    } finally {
+      setIsLoadingSessionHistory(false);
+    }
+  };
+
+  // 格式化时间
+  const formatTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diff = now.getTime() - date.getTime();
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    
+    if (days === 0) {
+      return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    } else if (days === 1) {
+      return '昨天';
+    } else if (days < 7) {
+      return `${days}天前`;
+    } else {
+      return date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+    }
+  };
 
   // 发送消息
   const sendMessage = async () => {
@@ -1683,24 +1766,36 @@ function NovelProjectChatPanel({
     );
   };
 
-  // 新会话
+  // 新建会话
   const startNewSession = async () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
-    if (sessionId) {
-      await api.newNovelProjectConversation(sessionId).catch(() => {});
+    
+    if (!sessionId) return;
+    
+    try {
+      // 调用后端创建新会话（会保留旧会话历史）
+      const response = await api.newNovelProjectConversation(sessionId);
+      
+      if (response.success && response.session_id) {
+        // 更新为新的会话 ID
+        setSessionId(response.session_id);
+        setMessages([]);
+        setCurrentResponse('');
+        
+        // 添加新欢迎消息
+        const title = response.project_title || projectTitle || '当前项目';
+        setMessages([{
+          id: 'welcome-new',
+          role: 'assistant',
+          content: `已创建新对话。\n\n我是「${title}」的项目助手，有什么我可以帮你的吗？`,
+          timestamp: new Date(),
+        }]);
+      }
+    } catch (error) {
+      console.error('创建新会话失败:', error);
     }
-    setMessages([]);
-    setCurrentResponse('');
-    // 添加新欢迎消息
-    const title = projectTitle || '当前项目';
-    setMessages([{
-      id: 'welcome-new',
-      role: 'assistant',
-      content: `已开启新对话。\n\n我是「${title}」的项目助手，有什么我可以帮你的吗？`,
-      timestamp: new Date(),
-    }]);
   };
 
   // 处理按键
@@ -1740,22 +1835,56 @@ function NovelProjectChatPanel({
       {/* 头部工具栏 */}
       <div className="flex-shrink-0 flex items-center justify-between px-4 py-3 border-b border-white/[0.04] bg-white/[0.01]">
         <div className="flex items-center gap-2">
-          <Bot size={18} className="text-violet-400" />
-          <span className="text-sm font-medium text-white/80">项目助手</span>
+          {showHistory ? (
+            <>
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setShowHistory(false)}
+                className="p-1 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
+                         transition-all cursor-pointer"
+              >
+                <ChevronLeft size={18} />
+              </motion.button>
+              <History size={18} className="text-violet-400" />
+              <span className="text-sm font-medium text-white/80">历史会话</span>
+            </>
+          ) : (
+            <>
+              <Bot size={18} className="text-violet-400" />
+              <span className="text-sm font-medium text-white/80">项目助手</span>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-1">
-          {/* 新建会话按钮 */}
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={startNewSession}
-            disabled={isLoading || !sessionId}
-            title="新建会话"
-            className="p-1.5 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
-                     transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <RotateCcw size={16} />
-          </motion.button>
+          {!showHistory && (
+            <>
+              {/* 历史会话按钮 */}
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={openHistoryPanel}
+                disabled={isLoading}
+                title="历史会话"
+                className="p-1.5 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
+                         transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <History size={16} />
+              </motion.button>
+              {/* 新建会话按钮 */}
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={startNewSession}
+                disabled={isLoading || !sessionId}
+                title="新建会话"
+                className="p-1.5 rounded-lg text-white/40 hover:text-white/70 hover:bg-white/[0.06]
+                         transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <RotateCcw size={16} />
+              </motion.button>
+            </>
+          )}
           {/* 最大化/最小化按钮 */}
           <motion.button
             whileHover={{ scale: 1.05 }}
@@ -1781,9 +1910,74 @@ function NovelProjectChatPanel({
         </div>
       </div>
 
-      {/* 消息区域 */}
+      {/* 消息区域 / 历史会话列表 */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3 storyboard-scrollbar">
-        {isCreatingSession ? (
+        {showHistory ? (
+          // 历史会话列表
+          <div className="space-y-2">
+            {isLoadingHistory ? (
+              <div className="flex items-center justify-center h-32">
+                <div className="flex flex-col items-center gap-3">
+                  <Loader2 className="w-5 h-5 text-white/30 animate-spin" />
+                  <span className="text-sm text-white/40">加载中...</span>
+                </div>
+              </div>
+            ) : sessionList.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-32 text-white/30">
+                <History size={32} className="mb-2 opacity-50" />
+                <span className="text-sm">暂无历史会话</span>
+              </div>
+            ) : (
+              sessionList.map((session) => (
+                <motion.button
+                  key={session.session_id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
+                  onClick={() => switchToSession(session.session_id)}
+                  disabled={isLoadingSessionHistory}
+                  className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer
+                    ${session.session_id === sessionId 
+                      ? 'bg-violet-500/20 border-violet-500/40' 
+                      : 'bg-white/[0.02] border-white/[0.04] hover:bg-white/[0.05] hover:border-white/[0.08]'}
+                    ${isLoadingSessionHistory ? 'opacity-50 cursor-wait' : ''}
+                  `}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <MessageSquare size={14} className="text-violet-400 flex-shrink-0" />
+                        <span className="text-[13px] font-medium text-white/80 truncate">
+                          {session.message_count > 0 ? `${session.message_count} 条消息` : '新会话'}
+                        </span>
+                        {session.session_id === sessionId && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-500/30 text-violet-300">
+                            当前
+                          </span>
+                        )}
+                        {!session.is_active && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white/40">
+                            已关闭
+                          </span>
+                        )}
+                      </div>
+                      {session.last_message && (
+                        <p className="text-[12px] text-white/40 line-clamp-2 leading-relaxed">
+                          {session.last_message}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 text-[11px] text-white/30 flex-shrink-0">
+                      <Clock size={12} />
+                      <span>{formatTime(session.updated_at)}</span>
+                    </div>
+                  </div>
+                </motion.button>
+              ))
+            )}
+          </div>
+        ) : isCreatingSession ? (
           <div className="flex items-center justify-center h-full">
             <div className="flex flex-col items-center gap-3">
               <Loader2 className="w-6 h-6 text-white/30 animate-spin" />
@@ -1850,45 +2044,47 @@ function NovelProjectChatPanel({
         )}
       </div>
 
-      {/* 输入区域 - 分离式设计 */}
-      <div className="p-3 border-t border-white/[0.04] flex-shrink-0">
-        <div className="bg-white/[0.03] rounded-2xl border border-white/[0.06] focus-within:border-white/[0.10] transition-colors overflow-hidden">
-          {/* 输入框区域 */}
-          <textarea
-            value={inputValue}
-            onChange={handleInputChange}
-            onKeyDown={handleKeyDown}
-            placeholder="输入消息，Shift+Enter换行"
-            rows={3}
-            disabled={isLoading || !sessionId}
-            className="w-full px-4 py-3 bg-transparent text-[13px] text-white/90 leading-relaxed
-                     placeholder:text-white/25 
-                     focus:outline-none
-                     resize-none disabled:opacity-40 storyboard-scrollbar"
-            style={{ minHeight: '60px', maxHeight: '160px' }}
-          />
-          {/* 底部工具栏 - 固定分离区域 */}
-          <div className="flex items-center justify-between px-3 py-2 border-t border-white/[0.04] bg-white/[0.01]">
-            <div className="flex items-center gap-1">
-              {/* 可扩展的工具按钮区域 - 预留位置 */}
+      {/* 输入区域 - 分离式设计（历史面板时隐藏） */}
+      {!showHistory && (
+        <div className="p-3 border-t border-white/[0.04] flex-shrink-0">
+          <div className="bg-white/[0.03] rounded-2xl border border-white/[0.06] focus-within:border-white/[0.10] transition-colors overflow-hidden">
+            {/* 输入框区域 */}
+            <textarea
+              value={inputValue}
+              onChange={handleInputChange}
+              onKeyDown={handleKeyDown}
+              placeholder="输入消息，Shift+Enter换行"
+              rows={3}
+              disabled={isLoading || !sessionId}
+              className="w-full px-4 py-3 bg-transparent text-[13px] text-white/90 leading-relaxed
+                       placeholder:text-white/25 
+                       focus:outline-none
+                       resize-none disabled:opacity-40 storyboard-scrollbar"
+              style={{ minHeight: '60px', maxHeight: '160px' }}
+            />
+            {/* 底部工具栏 - 固定分离区域 */}
+            <div className="flex items-center justify-between px-3 py-2 border-t border-white/[0.04] bg-white/[0.01]">
+              <div className="flex items-center gap-1">
+                {/* 可扩展的工具按钮区域 - 预留位置 */}
+              </div>
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={sendMessage}
+                disabled={!inputValue.trim() || isLoading || !sessionId}
+                className="p-2 bg-white/10 hover:bg-white/15 
+                         text-white/70 hover:text-white rounded-lg
+                         transition-all disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ArrowUp size={16} />
+              </motion.button>
             </div>
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={sendMessage}
-              disabled={!inputValue.trim() || isLoading || !sessionId}
-              className="p-2 bg-white/10 hover:bg-white/15 
-                       text-white/70 hover:text-white rounded-lg
-                       transition-all disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <ArrowUp size={16} />
-            </motion.button>
           </div>
+          <p className="text-[11px] text-white/20 mt-2 text-center">
+            试试说 "查看项目统计" 或 "列出所有角色"
+          </p>
         </div>
-        <p className="text-[11px] text-white/20 mt-2 text-center">
-          试试说 "查看项目统计" 或 "列出所有角色"
-        </p>
-      </div>
+      )}
     </motion.div>
   );
 }

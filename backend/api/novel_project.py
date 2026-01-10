@@ -6,6 +6,8 @@
 
 接口规范：
 - POST /novel-project/sessions - 创建会话
+- GET /novel-project/sessions - 获取会话列表（支持分页和项目过滤）
+- GET /novel-project/sessions/{session_id}/history - 获取会话历史
 - POST /novel-project/chat - 非流式对话
 - POST /novel-project/chat/stream - 流式对话 (SSE)
 - DELETE /novel-project/sessions/{session_id} - 删除会话
@@ -16,10 +18,13 @@ import uuid
 import asyncio
 import queue
 from concurrent.futures import ThreadPoolExecutor
-from typing import Dict, Any
-from fastapi import APIRouter, HTTPException
+from typing import Dict, Any, List, Optional
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+
+# 导入会话历史服务
+from backend.services import session_history_service
 
 # 特殊标记：表示流结束
 _STREAM_END = object()
@@ -65,6 +70,45 @@ class NewConversationResponse(BaseModel):
     thread_id: str
 
 
+class SessionInfoResponse(BaseModel):
+    """会话信息响应"""
+    session_id: str
+    analysis_id: str
+    project_title: Optional[str] = None
+    session_title: Optional[str] = None  # 会话标题（从首条用户消息生成）
+    created_at: str
+    updated_at: str
+    message_count: int
+    last_message: Optional[str] = None
+    is_active: bool = True
+
+
+class SessionListResponse(BaseModel):
+    """会话列表响应"""
+    success: bool
+    sessions: List[SessionInfoResponse]
+    total: int
+
+
+class ChatMessageResponse(BaseModel):
+    """聊天消息响应"""
+    id: str
+    role: str
+    content: str
+    timestamp: str
+
+
+class SessionHistoryResponse(BaseModel):
+    """会话历史响应"""
+    success: bool
+    session_id: str
+    analysis_id: str
+    project_title: Optional[str] = None
+    created_at: str
+    updated_at: str
+    messages: List[ChatMessageResponse]
+
+
 # ========== 会话管理 ==========
 
 # 存储活跃的 Agent 实例
@@ -79,23 +123,30 @@ def get_agent(session_id: str):
     return _agent_sessions[session_id]
 
 
-def create_agent_session(project_id: str) -> tuple[str, Any, str | None]:
+def create_agent_session(project_id: str, session_id: str = None) -> tuple[str, Any, str | None]:
     """
     创建新的 Agent 会话
     
     Args:
         project_id: 项目 UUID
+        session_id: 会话 ID（可选，传入则使用该 ID 作为 thread_id 恢复历史对话）
         
     Returns:
         (session_id, agent, project_title) 元组
     """
     from agents.novel_project_agent import NovelProjectAgent
     
-    # 创建 Agent 实例
-    agent = NovelProjectAgent(project_id=project_id, verbose=False)
+    # 生成或使用传入的会话 ID
+    if session_id is None:
+        session_id = str(uuid.uuid4())
     
-    # 生成会话 ID
-    session_id = str(uuid.uuid4())
+    # 创建 Agent 实例，使用 session_id 作为 thread_id
+    # 这样可以从 SQLite checkpointer 恢复对话历史
+    agent = NovelProjectAgent(
+        project_id=project_id,
+        thread_id=session_id,  # 使用 session_id 作为 thread_id
+        verbose=False,
+    )
     
     # 存储 Agent
     _agent_sessions[session_id] = agent
@@ -111,6 +162,51 @@ def delete_agent_session(session_id: str) -> bool:
     return False
 
 
+def resume_agent_session(session_id: str) -> tuple[bool, Any, str | None]:
+    """
+    恢复已存在的会话（重新创建 Agent 并关联到已有 session_id）
+    
+    使用 session_id 作为 thread_id，这样可以从 SQLite checkpointer 
+    恢复对话历史上下文。
+    
+    Args:
+        session_id: 已有的会话 ID
+        
+    Returns:
+        (success, agent, project_title) 元组
+    """
+    from agents.novel_project_agent import NovelProjectAgent
+    
+    # 如果 Agent 已经在内存中，直接返回
+    if session_id in _agent_sessions:
+        agent = _agent_sessions[session_id]
+        return True, agent, getattr(agent, 'project_name', None)
+    
+    # 获取会话历史以找到 analysis_id
+    history = session_history_service.get_session_history(session_id)
+    if not history:
+        return False, None, None
+    
+    # 创建新的 Agent 实例，使用 session_id 作为 thread_id
+    # 这样可以从 SQLite checkpointer 恢复对话历史
+    try:
+        agent = NovelProjectAgent(
+            project_id=history.analysis_id,
+            thread_id=session_id,  # 关键：使用 session_id 作为 thread_id 恢复历史
+            verbose=False,
+        )
+        
+        # 存储 Agent，关联到已有的 session_id
+        _agent_sessions[session_id] = agent
+        
+        # 重新激活会话
+        session_history_service.reactivate_session(session_id)
+        
+        return True, agent, agent.project_name
+    except Exception:
+        return False, None, None
+
+
 # ========== 路由定义 ==========
 
 router = APIRouter()
@@ -123,6 +219,7 @@ async def create_session(request: CreateSessionRequest):
     
     - 绑定到指定的项目 (analysis_id)
     - 返回会话 ID 用于后续对话
+    - 同时创建本地会话历史记录
     """
     try:
         loop = asyncio.get_running_loop()
@@ -130,6 +227,13 @@ async def create_session(request: CreateSessionRequest):
             _agent_executor,
             create_agent_session,
             request.analysis_id,
+        )
+        
+        # 创建会话历史记录
+        session_history_service.create_session_history(
+            session_id=session_id,
+            analysis_id=request.analysis_id,
+            project_title=project_title,
         )
         
         return CreateSessionResponse(
@@ -152,14 +256,39 @@ async def chat(request: ChatRequest):
     
     - 使用 session_id 标识会话
     - 返回完整的回复内容
+    - 自动保存对话历史到本地文件
+    - 自动恢复历史会话（如果 Agent 不在内存中）
     """
     agent = get_agent(request.session_id)
+    
+    # 如果 Agent 不在内存中，尝试自动恢复
     if not agent:
-        raise HTTPException(status_code=404, detail="会话不存在或已过期")
+        loop = asyncio.get_running_loop()
+        success, agent, _ = await loop.run_in_executor(
+            _agent_executor,
+            resume_agent_session,
+            request.session_id,
+        )
+        if not success or not agent:
+            raise HTTPException(status_code=404, detail="会话不存在或已过期")
     
     try:
+        # 保存用户消息
+        session_history_service.add_message(
+            session_id=request.session_id,
+            role="user",
+            content=request.message,
+        )
+        
         loop = asyncio.get_running_loop()
         response = await loop.run_in_executor(_agent_executor, agent.chat, request.message)
+        
+        # 保存助手回复
+        session_history_service.add_message(
+            session_id=request.session_id,
+            role="assistant",
+            content=response,
+        )
         
         return ChatResponse(
             success=True,
@@ -181,15 +310,34 @@ async def chat_stream(request: ChatRequest):
     - 事件格式: data: 内容\\n\\n
     - 完成标记: data: [DONE]\\n\\n
     - 错误标记: data: [ERROR]错误信息\\n\\n
+    - 自动保存对话历史到本地文件
+    - 自动恢复历史会话（如果 Agent 不在内存中）
     """
     agent = get_agent(request.session_id)
+    
+    # 如果 Agent 不在内存中，尝试自动恢复
     if not agent:
-        raise HTTPException(status_code=404, detail="会话不存在或已过期")
+        loop = asyncio.get_running_loop()
+        success, agent, _ = await loop.run_in_executor(
+            _agent_executor,
+            resume_agent_session,
+            request.session_id,
+        )
+        if not success or not agent:
+            raise HTTPException(status_code=404, detail="会话不存在或已过期")
+    
+    # 保存用户消息
+    session_history_service.add_message(
+        session_id=request.session_id,
+        role="user",
+        content=request.message,
+    )
     
     async def generate():
-        # 用线程安全队列把同步 generator 的 chunk “搬运”到 async generator
+        # 用线程安全队列把同步 generator 的 chunk "搬运"到 async generator
         event_queue: queue.Queue = queue.Queue()
         loop = asyncio.get_running_loop()
+        full_response: list[str] = []  # 收集完整回复用于保存历史
         
         def _run_stream_in_thread():
             try:
@@ -225,6 +373,9 @@ async def chat_stream(request: ChatRequest):
                 if not chunk:
                     continue
                 
+                # 收集完整回复
+                full_response.append(chunk)
+                
                 # 处理多行内容：每行都加 data: 前缀
                 lines = chunk.split("\n")
                 for i, line in enumerate(lines):
@@ -232,6 +383,14 @@ async def chat_stream(request: ChatRequest):
                     if i < len(lines) - 1:
                         yield "data: \n"
                 yield "\n"
+            
+            # 保存助手回复到历史
+            if full_response:
+                session_history_service.add_message(
+                    session_id=request.session_id,
+                    role="assistant",
+                    content="".join(full_response),
+                )
             
             # 发送完成标记
             yield "data: [DONE]\n\n"
@@ -257,34 +416,197 @@ async def delete_session(session_id: str):
     """
     删除项目助手会话
     
-    - 清理 Agent 实例和会话数据
+    - 清理 Agent 实例
+    - 标记会话历史为非活跃（保留历史记录）
     """
-    if delete_agent_session(session_id):
+    deleted = delete_agent_session(session_id)
+    # 标记历史为非活跃（即使内存中不存在也尝试标记）
+    session_history_service.mark_session_inactive(session_id)
+    
+    if deleted:
         return {"success": True, "message": "会话已删除"}
     else:
+        # 即使内存中不存在，如果历史记录存在也返回成功
+        history = session_history_service.get_session_history(session_id)
+        if history:
+            return {"success": True, "message": "会话已标记为非活跃"}
         raise HTTPException(status_code=404, detail="会话不存在")
 
 
-@router.post("/sessions/{session_id}/new", response_model=NewConversationResponse, summary="开启新对话")
+@router.post("/sessions/{session_id}/resume", summary="恢复历史会话")
+async def resume_session(session_id: str):
+    """
+    恢复历史会话
+    
+    - 重新创建 Agent 实例并关联到已有会话
+    - 重新激活会话状态
+    - 可用于继续之前的对话
+    """
+    try:
+        loop = asyncio.get_running_loop()
+        success, agent, project_title = await loop.run_in_executor(
+            _agent_executor,
+            resume_agent_session,
+            session_id,
+        )
+        
+        if not success:
+            raise HTTPException(status_code=404, detail="会话不存在或恢复失败")
+        
+        return {
+            "success": True,
+            "message": "会话已恢复",
+            "session_id": session_id,
+            "project_title": project_title,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"恢复会话失败: {str(e)}")
+
+
+class NewSessionResponse(BaseModel):
+    """新建会话响应"""
+    success: bool
+    message: str
+    session_id: str
+    project_title: Optional[str] = None
+
+
+@router.post("/sessions/{session_id}/new", response_model=NewSessionResponse, summary="新建会话")
 async def new_conversation(session_id: str):
     """
-    开启新对话
+    新建会话
     
-    - 清空对话历史
-    - 保持 Agent 实例和项目绑定
+    - 将当前会话标记为非活跃（保留历史）
+    - 创建一个全新的会话（新 session_id）
+    - 返回新会话 ID
     """
+    # 获取当前会话的 Agent 来获取 project_id
     agent = get_agent(session_id)
+    
+    # 如果 Agent 不在内存中，尝试从历史获取 analysis_id
     if not agent:
-        raise HTTPException(status_code=404, detail="会话不存在或已过期")
+        history = session_history_service.get_session_history(session_id)
+        if not history:
+            raise HTTPException(status_code=404, detail="会话不存在或已过期")
+        analysis_id = history.analysis_id
+        project_title = history.project_title
+    else:
+        analysis_id = getattr(agent, 'project_id', None)
+        project_title = getattr(agent, 'project_name', None)
+        if not analysis_id:
+            raise HTTPException(status_code=500, detail="无法获取项目 ID")
     
     try:
-        new_thread_id = agent.new_session()
+        # 1. 标记旧会话为非活跃（保留历史）
+        session_history_service.mark_session_inactive(session_id)
         
-        return NewConversationResponse(
+        # 2. 清理旧 Agent
+        delete_agent_session(session_id)
+        
+        # 3. 创建新会话
+        loop = asyncio.get_running_loop()
+        new_session_id, new_agent, new_project_title = await loop.run_in_executor(
+            _agent_executor,
+            create_agent_session,
+            analysis_id,
+        )
+        
+        # 4. 创建新会话历史
+        session_history_service.create_session_history(
+            session_id=new_session_id,
+            analysis_id=analysis_id,
+            project_title=new_project_title or project_title,
+        )
+        
+        return NewSessionResponse(
             success=True,
-            message="已开启新对话",
-            thread_id=new_thread_id,
+            message="已创建新会话",
+            session_id=new_session_id,
+            project_title=new_project_title or project_title,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"开启新对话失败: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"新建会话失败: {str(e)}")
+
+
+# ========== 会话历史 API ==========
+
+@router.get("/sessions", response_model=SessionListResponse, summary="获取会话列表")
+async def list_sessions(
+    analysis_id: Optional[str] = Query(None, description="按项目 UUID 过滤"),
+    limit: int = Query(50, ge=1, le=100, description="返回数量限制"),
+    offset: int = Query(0, ge=0, description="偏移量"),
+):
+    """
+    获取会话列表
+    
+    - 支持按项目 UUID 过滤
+    - 按更新时间倒序排列
+    - 支持分页
+    """
+    try:
+        # 不返回空会话（没有消息的会话）
+        sessions = session_history_service.list_sessions(
+            analysis_id=analysis_id,
+            limit=limit,
+            offset=offset,
+            include_empty=False,  # 过滤空会话
+        )
+        total = session_history_service.get_sessions_count(
+            analysis_id=analysis_id,
+            include_empty=False,  # 统计也不包含空会话
+        )
+        
+        return SessionListResponse(
+            success=True,
+            sessions=[
+                SessionInfoResponse(
+                    session_id=s.session_id,
+                    analysis_id=s.analysis_id,
+                    project_title=s.project_title,
+                    session_title=s.session_title,  # 会话标题
+                    created_at=s.created_at,
+                    updated_at=s.updated_at,
+                    message_count=s.message_count,
+                    last_message=s.last_message,
+                    is_active=s.is_active,
+                )
+                for s in sessions
+            ],
+            total=total,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取会话列表失败: {str(e)}")
+
+
+@router.get("/sessions/{session_id}/history", response_model=SessionHistoryResponse, summary="获取会话历史")
+async def get_session_history(session_id: str):
+    """
+    获取指定会话的完整对话历史
+    
+    - 返回所有聊天消息
+    - 包含会话元信息
+    """
+    history = session_history_service.get_session_history(session_id)
+    if not history:
+        raise HTTPException(status_code=404, detail="会话历史不存在")
+    
+    return SessionHistoryResponse(
+        success=True,
+        session_id=history.session_id,
+        analysis_id=history.analysis_id,
+        project_title=history.project_title,
+        created_at=history.created_at,
+        updated_at=history.updated_at,
+        messages=[
+            ChatMessageResponse(
+                id=m.id,
+                role=m.role,
+                content=m.content,
+                timestamp=m.timestamp,
+            )
+            for m in history.messages
+        ],
+    )
 

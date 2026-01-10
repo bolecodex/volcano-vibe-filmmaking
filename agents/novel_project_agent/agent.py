@@ -56,6 +56,7 @@ class NovelProjectAgent:
         project_id: str,
         model: Optional[str] = None,
         checkpointer=None,
+        thread_id: Optional[str] = None,
         verbose: bool = True,
     ):
         """
@@ -64,7 +65,8 @@ class NovelProjectAgent:
         Args:
             project_id: 项目 UUID（必须，如 "da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9"）
             model: 模型名称（可选）
-            checkpointer: LangGraph checkpointer 用于持久化对话状态（可选）
+            checkpointer: LangGraph checkpointer 用于持久化对话状态（可选，默认使用全局 SQLite）
+            thread_id: 对话线程 ID（可选，用于恢复历史对话）
             verbose: 是否输出详细日志
         """
         self.verbose = verbose
@@ -95,8 +97,13 @@ class NovelProjectAgent:
         self.llm = streaming_config.create_llm()
         
         # Checkpointer（用于对话记忆）
+        # 默认使用全局 SQLite checkpointer 实现持久化
         if checkpointer is None:
-            checkpointer = InMemorySaver()
+            try:
+                from backend.services.checkpointer_service import get_checkpointer
+                checkpointer = get_checkpointer()
+            except ImportError:
+                checkpointer = InMemorySaver()
         self.checkpointer = checkpointer
         
         # 创建 Agent
@@ -104,8 +111,12 @@ class NovelProjectAgent:
         self._tools = None
         self._create_agent()
         
-        # 当前线程 ID
-        self._thread_id = f"project_{self._project_id[:8]}_session_{uuid.uuid4().hex[:8]}"
+        # 当前线程 ID（如果传入则使用传入的，否则生成新的）
+        # 使用传入的 thread_id 可以恢复历史对话上下文
+        if thread_id:
+            self._thread_id = thread_id
+        else:
+            self._thread_id = f"project_{self._project_id[:8]}_session_{uuid.uuid4().hex[:8]}"
     
     def _log(self, message: str):
         """输出日志"""

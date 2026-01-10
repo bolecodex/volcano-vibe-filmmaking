@@ -1655,6 +1655,10 @@ export interface NovelProjectSessionInfo {
   analysis_id: string;
   project_title?: string;
   created_at: string;
+  updated_at: string;
+  message_count: number;
+  last_message?: string;
+  is_active: boolean;
 }
 
 /**
@@ -1664,6 +1668,29 @@ export interface NovelProjectSessionsListResponse {
   success: boolean;
   total: number;
   sessions: NovelProjectSessionInfo[];
+}
+
+/**
+ * 聊天消息
+ */
+export interface NovelProjectChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+}
+
+/**
+ * 小说项目会话历史响应
+ */
+export interface NovelProjectSessionHistoryResponse {
+  success: boolean;
+  session_id: string;
+  analysis_id: string;
+  project_title?: string;
+  created_at: string;
+  updated_at: string;
+  messages: NovelProjectChatMessage[];
 }
 
 /**

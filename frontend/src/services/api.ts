@@ -78,6 +78,8 @@ import type {
   NovelProjectSessionResponse,
   NovelProjectChatRequest,
   NovelProjectChatResponse,
+  NovelProjectSessionsListResponse,
+  NovelProjectSessionHistoryResponse,
   SceneAngleImagesResponse,
   ProjectListResponse,
   CreateProjectRequest,
@@ -2619,8 +2621,45 @@ class ApiService {
    * 
    * @param sessionId 会话 ID
    */
-  async newNovelProjectConversation(sessionId: string): Promise<{ success: boolean; message: string; thread_id: string }> {
+  async newNovelProjectConversation(sessionId: string): Promise<{ success: boolean; message: string; session_id: string; project_title?: string }> {
     const { data } = await this.client.post(`/novel-project/sessions/${sessionId}/new`);
+    return data;
+  }
+
+  /**
+   * 获取项目助手会话列表
+   * 
+   * @param analysisId 可选，按项目 UUID 过滤
+   * @param limit 返回数量限制
+   * @param offset 偏移量
+   * @returns 会话列表
+   */
+  async getNovelProjectSessions(
+    analysisId?: string,
+    limit: number = 50,
+    offset: number = 0
+  ): Promise<NovelProjectSessionsListResponse> {
+    const params = new URLSearchParams();
+    if (analysisId) params.append('analysis_id', analysisId);
+    params.append('limit', limit.toString());
+    params.append('offset', offset.toString());
+    
+    const { data } = await this.client.get<NovelProjectSessionsListResponse>(
+      `/novel-project/sessions?${params.toString()}`
+    );
+    return data;
+  }
+
+  /**
+   * 获取项目助手会话历史
+   * 
+   * @param sessionId 会话 ID
+   * @returns 会话历史（包含所有消息）
+   */
+  async getNovelProjectSessionHistory(sessionId: string): Promise<NovelProjectSessionHistoryResponse> {
+    const { data } = await this.client.get<NovelProjectSessionHistoryResponse>(
+      `/novel-project/sessions/${sessionId}/history`
+    );
     return data;
   }
 
