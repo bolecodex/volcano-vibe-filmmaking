@@ -127,7 +127,7 @@ app = FastAPI(
 
 - REST API: `/api/*` - 标准请求/响应
     """,
-    version="1.0.0",
+    version="1.0.1",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
@@ -227,9 +227,35 @@ async def health_check():
     return HealthResponse(
         status="ok",
         timestamp=datetime.now().isoformat(),
-        version="1.0.0",
+        version="1.0.1",
         python_backend=True
     )
+
+
+# 优雅关闭
+@app.post("/api/shutdown", tags=["系统"])
+async def shutdown_server():
+    """
+    优雅关闭服务端点
+    
+    被 Electron 主进程调用，用于在应用退出时优雅关闭后端
+    """
+    import asyncio
+    import os
+    import signal
+    
+    async def delayed_shutdown():
+        """延迟关闭，确保响应被发送"""
+        await asyncio.sleep(0.5)
+        os.kill(os.getpid(), signal.SIGTERM)
+    
+    # 启动延迟关闭任务
+    asyncio.create_task(delayed_shutdown())
+    
+    return {
+        "status": "shutting_down",
+        "message": "服务即将关闭"
+    }
 
 
 @app.get("/api/debug/paths", tags=["系统"])

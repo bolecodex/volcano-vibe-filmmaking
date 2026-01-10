@@ -1,34 +1,81 @@
-# AI影视 桌面应用打包指南
+# AI影视 桌面应用打包指南 (Sidecar 模式)
 
 本文档详细说明如何将 AI影视项目打包成 Mac (.dmg) 和 Windows (.exe) 安装包。
 
-## 项目架构概述
+## 1. 架构概述
+
+本指南采用 **Sidecar（边车）模式** 构建桌面应用。
+
+* **前端/主控**：Electron (Node.js + Chromium)，负责 UI 展示和系统交互。
+* **后端/计算**：Python FastAPI，负责 AI Agent、媒体处理、数据库操作。
+* **交付目标**：生成单一安装包（`.exe`, `.dmg`），**用户无需安装 Python 环境，无需配置环境变量，开箱即用。**
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    AI影视 桌面应用                            │
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────────────┐    ┌─────────────────────────────┐ │
-│  │   Electron 前端      │◄──►│   Python FastAPI 后端        │ │
-│  │   (electron-builder) │    │   (PyInstaller 打包)        │ │
-│  └─────────────────────┘    └─────────────────────────────┘ │
-│           │                            │                     │
-│           ▼                            ▼                     │
-│  ┌─────────────────────┐    ┌─────────────────────────────┐ │
-│  │  .dmg / .exe 安装包  │    │  独立可执行后端服务           │ │
-│  │  (包含前端+后端)      │    │  (内嵌于 Electron 资源)      │ │
-│  └─────────────────────┘    └─────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                       AI影视 桌面应用 (Sidecar 模式)                      │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│  ┌───────────────────────┐         ┌───────────────────────────────┐   │
+│  │    Electron 前端       │◄──────►│    Python FastAPI 后端         │   │
+│  │    (UI + 系统交互)     │  HTTP   │    (AI Agent + 媒体处理)       │   │
+│  │    electron-builder    │         │    PyInstaller --onedir        │   │
+│  └───────────────────────┘         └───────────────────────────────┘   │
+│           │                                    │                        │
+│           ▼                                    ▼                        │
+│  ┌───────────────────────────────────────────────────────────────────┐ │
+│  │                    extraResources 目录                             │ │
+│  │  ├── ai-movie-backend/     # Python 打包产物 (文件夹)               │ │
+│  │  │   ├── ai-movie-backend  # 可执行文件                            │ │
+│  │  │   ├── agents/           # Agent 模块                            │ │
+│  │  │   ├── core/             # 核心配置                              │ │
+│  │  │   └── _internal/        # PyInstaller 依赖                      │ │
+│  │  └── ffmpeg/               # FFmpeg 二进制                         │ │
+│  └───────────────────────────────────────────────────────────────────┘ │
+│                                    │                                    │
+│                                    ▼                                    │
+│  ┌───────────────────────────────────────────────────────────────────┐ │
+│  │            .dmg (Mac) / .exe (Windows) 安装包                      │ │
+│  └───────────────────────────────────────────────────────────────────┘ │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-## 前置要求
+### 目录结构约定
+
+```text
+novel_split/
+├── frontend/                   # Electron 项目源码 (UI)
+│   ├── electron/               # Electron 主进程代码
+│   ├── src/                    # React 前端代码
+│   ├── resources/              # 额外资源 (后端 + FFmpeg)
+│   │   ├── python_dist/        # Python 打包产物
+│   │   │   └── ai-movie-backend/
+│   │   └── ffmpeg/             # FFmpeg 二进制
+│   ├── package.json
+│   └── ...
+├── backend/                    # Python FastAPI 后端
+│   ├── server.py               # 入口文件
+│   ├── api/                    # API 路由
+│   ├── services/               # 业务服务
+│   └── db_tools/               # 数据库工具
+├── agents/                     # AI Agent 模块
+├── core/                       # 公共配置模块
+├── data/                       # 配置文件
+├── styles/                     # 风格配置
+├── backend.spec                # PyInstaller 配置
+└── release/                    # 最终打包产物输出目录
+```
+
+---
+
+## 2. 前置要求
 
 ### 开发环境
 
 - **Python**: 3.11+ (推荐 3.11.x)
 - **Node.js**: 18+ (推荐 LTS 版本)
-- **PDM**: Python 包管理器
-- **FFmpeg**: 视频处理依赖 (需系统安装)
+- **PDM**: Python 包管理器 (可选)
+- **FFmpeg**: 视频处理依赖
 
 ### 打包工具
 
@@ -40,67 +87,146 @@ pip install pyinstaller
 npm install -g electron-builder
 ```
 
-## 打包流程概览
-
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                          分步打包流程                                    │
-├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│  第一阶段：后端独立打包与测试                                             │
-│  ┌─────────────┐    ┌─────────────┐    ┌─────────────────────────────┐ │
-│  │ 下载 FFmpeg  │ →  │ PyInstaller │ →  │ 独立运行测试                  │ │
-│  │             │    │ 打包后端     │    │ curl /api/health            │ │
-│  └─────────────┘    └─────────────┘    └─────────────────────────────┘ │
-│         ↓                                        ↓                      │
-│         └────────────────┬───────────────────────┘                      │
-│                          ↓ 测试通过                                      │
-│                                                                         │
-│  第二阶段：Electron 集成测试                                              │
-│  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │ 复制后端到 resources → npm run preview → 验证前后端通信          │   │
-│  └─────────────────────────────────────────────────────────────────┘   │
-│                          ↓ 测试通过                                      │
-│                                                                         │
-│  第三阶段：最终打包                                                       │
-│  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │ electron-builder → .dmg (Mac) / .exe (Windows)                  │   │
-│  └─────────────────────────────────────────────────────────────────┘   │
-│                                                                         │
-└─────────────────────────────────────────────────────────────────────────┘
-
-详细步骤:
-1. 下载 FFmpeg 静态二进制 → frontend/resources/ffmpeg/
-2. 打包 Python 后端 → dist/backend/ai-movie-backend
-3. ⭐ 后端独立测试 → 验证可执行文件能独立运行
-4. 复制后端到 resources → frontend/resources/
-5. 修改 Electron 主进程 → 支持启动后端
-6. ⭐ Electron 集成测试 → npm run preview 验证
-7. 最终打包 → electron-builder → .dmg/.exe
-```
-
-**⭐ 标记的步骤是验证检查点，必须通过才能继续！**
-
 ---
 
-## 第一步：打包 Python 后端
+## 3. Python 侧改造与打包
 
-后端打包需要包含以下核心模块：
+### 3.1 路径自适应 (关键)
 
-| 模块 | 说明 |
-|------|------|
-| `backend/` | FastAPI 后端服务、API 路由、数据库工具 |
-| `agents/` | AI Agent 核心逻辑（角色创建、场景提取、剧本生成等） |
-| `core/` | 公共配置模块（LLM 配置、API 配置、流式输出） |
-| `data/` | 配置文件（llm_config.json） |
-| `styles/` | 风格配置文件 |
+在生产环境中，Python 是被打包在临时或受限目录下的。**严禁**使用相对路径（如 `./config.json`）。必须使用基于"执行文件位置"的绝对路径。
 
-### 1.1 创建 PyInstaller 配置文件
+在 `backend/server.py` 中添加路径自适应代码：
 
-在项目根目录创建 `backend.spec`:
+```python
+import sys
+import os
+from pathlib import Path
+
+def get_base_path() -> Path:
+    """
+    获取资源基准路径，兼容开发环境和打包环境
+    
+    - 开发环境: 返回项目根目录
+    - 打包环境: 返回可执行文件所在目录
+    """
+    if getattr(sys, 'frozen', False):
+        # PyInstaller 打包后的运行模式
+        # sys.executable 指向 exe 文件所在目录
+        return Path(sys.executable).parent
+    else:
+        # 开发环境普通 Python 运行模式
+        return Path(__file__).parent.parent
+
+
+def get_data_path() -> Path:
+    """获取数据目录路径"""
+    # 优先使用环境变量指定的路径
+    if 'DATA_DIR' in os.environ:
+        return Path(os.environ['DATA_DIR'])
+    
+    base = get_base_path()
+    
+    if getattr(sys, 'frozen', False):
+        # 打包环境：数据放在用户目录
+        # macOS: ~/Library/Application Support/AI影视
+        # Windows: %APPDATA%\AI影视
+        import platform
+        if platform.system() == 'Darwin':
+            return Path.home() / 'Library' / 'Application Support' / 'AI影视'
+        elif platform.system() == 'Windows':
+            return Path(os.environ.get('APPDATA', '')) / 'AI影视'
+        else:
+            return Path.home() / '.ai-movie'
+    else:
+        # 开发环境：使用项目下的 data 目录
+        return base / 'data'
+
+
+def get_output_path() -> Path:
+    """获取输出目录路径"""
+    if 'OUTPUT_DIR' in os.environ:
+        return Path(os.environ['OUTPUT_DIR'])
+    
+    if getattr(sys, 'frozen', False):
+        return get_data_path() / 'output'
+    else:
+        return get_base_path() / 'output'
+
+
+# 使用示例
+BASE_DIR = get_base_path()
+DATA_DIR = get_data_path()
+OUTPUT_DIR = get_output_path()
+
+# 配置文件路径
+LLM_CONFIG_PATH = DATA_DIR / 'llm_config.json'
+PROJECT_DB_PATH = DATA_DIR / 'project.db'
+```
+
+### 3.2 修改 backend/server.py 入口
+
+在 `backend/server.py` 开头添加路径初始化：
+
+```python
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+AI影视 后端服务入口
+"""
+
+import sys
+import os
+from pathlib import Path
+
+# ============================================================================
+#                           路径自适应配置
+# ============================================================================
+
+def get_base_path() -> Path:
+    """获取资源基准路径"""
+    if getattr(sys, 'frozen', False):
+        return Path(sys.executable).parent
+    else:
+        return Path(__file__).parent.parent
+
+
+# 在打包环境下，确保能找到项目模块
+BASE_PATH = get_base_path()
+if getattr(sys, 'frozen', False):
+    # PyInstaller 打包后，模块在 _internal 目录下
+    # 但我们通过 datas 复制的模块在可执行文件同级目录
+    sys.path.insert(0, str(BASE_PATH))
+else:
+    # 开发环境
+    sys.path.insert(0, str(BASE_PATH))
+
+# ============================================================================
+#                           正常导入
+# ============================================================================
+
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+import uvicorn
+
+# ... 其余导入和代码 ...
+```
+
+### 3.3 创建 PyInstaller 配置文件
+
+在项目根目录创建 `backend.spec`：
 
 ```python
 # -*- mode: python ; coding: utf-8 -*-
+"""
+AI影视 后端 PyInstaller 配置
+
+使用 --onedir 模式，生成文件夹而非单文件：
+- 启动速度更快
+- 更容易调试
+- 资源文件直接可见
+"""
+
 import sys
 from pathlib import Path
 
@@ -110,34 +236,34 @@ block_cipher = None
 ROOT_DIR = Path(SPECPATH)
 
 # ============================================================================
-# 收集项目模块（agents, core, backend）
+#                           收集项目模块
 # ============================================================================
 from PyInstaller.utils.hooks import collect_submodules, collect_data_files
 
-# 收集 agents 模块的所有子模块
+# 收集各模块的所有子模块（用于 hiddenimports）
 agents_imports = collect_submodules('agents')
 core_imports = collect_submodules('core')
 backend_imports = collect_submodules('backend')
 
-# 需要包含的数据文件
+# ============================================================================
+#                           数据文件配置
+# ============================================================================
 datas = [
-    # 数据配置文件
+    # 配置文件
     (str(ROOT_DIR / 'data' / 'llm_config.json'), 'data'),
-    # 风格配置
     (str(ROOT_DIR / 'styles'), 'styles'),
     
-    # ======== 项目源代码模块 ========
-    # agents 模块 - AI Agent 核心逻辑
+    # 项目源代码模块 (作为数据文件复制)
     (str(ROOT_DIR / 'agents'), 'agents'),
-    # core 模块 - 配置和公共模块
     (str(ROOT_DIR / 'core'), 'core'),
-    # backend 模块 - 后端服务
     (str(ROOT_DIR / 'backend'), 'backend'),
 ]
 
-# 隐藏导入（一些动态导入的模块）
+# ============================================================================
+#                           隐藏导入
+# ============================================================================
 hiddenimports = [
-    # FastAPI 相关
+    # FastAPI / Uvicorn
     'uvicorn.logging',
     'uvicorn.loops',
     'uvicorn.loops.auto',
@@ -148,47 +274,57 @@ hiddenimports = [
     'uvicorn.protocols.websockets.auto',
     'uvicorn.lifespan',
     'uvicorn.lifespan.on',
+    
     # Pydantic
     'pydantic',
     'pydantic_core',
+    
     # LangChain 相关
     'langchain',
     'langchain_openai',
     'langchain_core',
     'langchain_community',
     'langgraph',
+    'langgraph.graph',
+    'langgraph.prebuilt',
     'langgraph_checkpoint_sqlite',
+    
     # DeepAgents
     'deepagents',
-    # 其他
+    
+    # 其他依赖
     'aiofiles',
     'orjson',
     'sse_starlette',
     'httpx',
     'json_repair',
+    
     # 媒体处理
     'PIL',
     'PIL.Image',
     'moviepy',
     'moviepy.editor',
     'mutagen',
+    
     # 网络/存储
     'oss2',
     'tos',
     'replicate',
     'aiohttp',
+    
     # 加密
     'cryptography',
 ]
 
-# 合并自动收集的隐藏导入
+# 合并自动收集的模块
 hiddenimports.extend(agents_imports)
 hiddenimports.extend(core_imports)
 hiddenimports.extend(backend_imports)
+hiddenimports = list(set(hiddenimports))  # 去重
 
-# 去重
-hiddenimports = list(set(hiddenimports))
-
+# ============================================================================
+#                           分析配置
+# ============================================================================
 a = Analysis(
     ['backend/server.py'],
     pathex=[str(ROOT_DIR)],
@@ -214,21 +350,20 @@ a = Analysis(
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
+# ============================================================================
+#                           生成可执行文件
+# ============================================================================
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
-    [],
+    [],  # 注意：onedir 模式下这里为空
+    exclude_binaries=True,  # onedir 模式
     name='ai-movie-backend',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    upx_exclude=[],
-    runtime_tmpdir=None,
-    console=False,  # 生产环境不显示控制台
+    console=False,  # 无控制台窗口 (--windowed)
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
@@ -237,115 +372,92 @@ exe = EXE(
     icon=None,
 )
 
+# ============================================================================
+#                           收集到文件夹 (--onedir)
+# ============================================================================
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    name='ai-movie-backend',
+)
+
 # macOS App Bundle (可选)
 if sys.platform == 'darwin':
     app = BUNDLE(
-        exe,
+        coll,
         name='ai-movie-backend.app',
         icon=None,
         bundle_identifier='com.sutui.aimovie.backend',
     )
 ```
 
-**重要说明：**
+**关键配置说明：**
 
-- `agents/`、`core/`、`backend/` 模块通过 `datas` 参数作为数据文件复制到打包目录
-- `collect_submodules()` 自动收集这些模块的所有子模块作为隐藏导入
-- 运行时，PyInstaller 会将这些模块解压到临时目录 `sys._MEIPASS`
-- 确保 `backend/server.py` 开头有正确的路径设置（已有 `sys.path.insert`）
+| 配置项 | 说明 |
+|--------|------|
+| `exclude_binaries=True` | 启用 `--onedir` 模式 |
+| `COLLECT(...)` | 收集所有文件到文件夹 |
+| `console=False` | `--windowed` 模式，无控制台窗口 |
+| `datas` | 复制项目模块和配置文件 |
 
-### 1.2 打包后端脚本
-
-创建 `scripts/build_backend.py`:
-
-```python
-#!/usr/bin/env python3
-"""打包 Python 后端为可执行文件"""
-
-import subprocess
-import sys
-import shutil
-from pathlib import Path
-
-def main():
-    root_dir = Path(__file__).parent.parent
-    dist_dir = root_dir / 'dist' / 'backend'
-    
-    # 清理旧构建
-    if dist_dir.exists():
-        shutil.rmtree(dist_dir)
-    
-    # 运行 PyInstaller
-    cmd = [
-        sys.executable, '-m', 'PyInstaller',
-        '--clean',
-        '--distpath', str(dist_dir),
-        '--workpath', str(root_dir / 'build' / 'pyinstaller'),
-        str(root_dir / 'backend.spec'),
-    ]
-    
-    print(f"运行: {' '.join(cmd)}")
-    result = subprocess.run(cmd, cwd=str(root_dir))
-    
-    if result.returncode != 0:
-        print("❌ PyInstaller 打包失败")
-        sys.exit(1)
-    
-    print(f"✅ 后端打包完成: {dist_dir}")
-    
-    # 复制到 frontend 资源目录
-    frontend_resources = root_dir / 'frontend' / 'resources'
-    frontend_resources.mkdir(parents=True, exist_ok=True)
-    
-    backend_exe = dist_dir / 'ai-movie-backend'
-    if sys.platform == 'win32':
-        backend_exe = backend_exe.with_suffix('.exe')
-    
-    target = frontend_resources / backend_exe.name
-    if target.exists():
-        target.unlink()
-    
-    shutil.copy2(backend_exe, target)
-    print(f"✅ 后端已复制到: {target}")
-
-if __name__ == '__main__':
-    main()
-```
-
-### 1.3 运行后端打包
+### 3.4 执行打包
 
 ```bash
-# 确保依赖已安装
-pdm install
+# 确保在项目根目录
+cd /path/to/novel_split
+
+# 激活虚拟环境
+source .venv/bin/activate  # 或 pdm shell
+
+# 安装 PyInstaller
 pip install pyinstaller
 
-# 运行打包脚本
-python scripts/build_backend.py
+# 执行打包，直接输出到 frontend/resources
+pyinstaller --noconfirm --clean \
+  --distpath "frontend/resources/python_dist" \
+  --workpath "build/pyinstaller" \
+  backend.spec
 ```
 
-### 1.4 后端独立测试（重要！）
+**打包结果：**
 
-**在集成到 Electron 之前，必须先验证打包后的后端能独立运行。**
+```
+frontend/resources/python_dist/
+└── ai-movie-backend/
+    ├── ai-movie-backend           # 可执行文件 (Mac/Linux)
+    ├── ai-movie-backend.exe       # 可执行文件 (Windows)
+    ├── _internal/                 # PyInstaller 运行时依赖
+    ├── agents/                    # Agent 模块
+    ├── backend/                   # 后端模块
+    ├── core/                      # 核心模块
+    ├── data/                      # 配置文件
+    └── styles/                    # 风格配置
+```
 
-#### 1.4.1 启动打包后的后端
+### 3.5 验证打包结果
+
+打包完成后，**必须先独立测试**后端能否正常运行：
 
 ```bash
-# macOS
-./dist/backend/ai-movie-backend
+# macOS/Linux
+./frontend/resources/python_dist/ai-movie-backend/ai-movie-backend
 
 # Windows
-.\dist\backend\ai-movie-backend.exe
+.\frontend\resources\python_dist\ai-movie-backend\ai-movie-backend.exe
 ```
 
-如果启动成功，你会看到类似输出：
+如果启动成功，你会看到：
 
 ```
 🚀 Novel-to-Anime Backend 启动中...
-   工作目录: /path/to/dist/backend
+   工作目录: /path/to/ai-movie-backend
    Python 版本: 3.11.x
    FFmpeg: /path/to/ffmpeg
-   🎬 统一媒体 Worker 启动中...
-   📥 下载 Worker 启动中...
 
 ╔══════════════════════════════════════════════════════════════╗
 ║           Novel-to-Anime Backend Server                      ║
@@ -354,773 +466,23 @@ python scripts/build_backend.py
 ╚══════════════════════════════════════════════════════════════╝
 ```
 
-#### 1.4.2 API 健康检查
+验证 API：
 
 ```bash
-# 检查服务是否运行
+# 健康检查
 curl http://127.0.0.1:8765/api/health
 
-# 期望输出:
-# {"status":"ok","timestamp":"...","version":"1.0.0","python_backend":true}
+# 期望输出
+{"status":"ok","timestamp":"...","version":"1.0.0"}
 ```
-
-#### 1.4.3 创建后端测试脚本
-
-创建 `scripts/test_packaged_backend.py`:
-
-```python
-#!/usr/bin/env python3
-"""
-测试打包后的后端服务
-
-使用方式:
-    1. 先启动打包后的后端: ./dist/backend/ai-movie-backend
-    2. 运行此测试脚本: python scripts/test_packaged_backend.py
-"""
-
-import sys
-import time
-import subprocess
-from pathlib import Path
-
-# 使用 requests 或 httpx 测试（需要单独安装）
-try:
-    import httpx
-    USE_HTTPX = True
-except ImportError:
-    import urllib.request
-    import json
-    USE_HTTPX = False
-
-
-BACKEND_URL = "http://127.0.0.1:8765"
-
-
-def make_request(path: str, method: str = "GET", data: dict = None):
-    """发送 HTTP 请求"""
-    url = f"{BACKEND_URL}{path}"
-    
-    if USE_HTTPX:
-        with httpx.Client(timeout=30) as client:
-            if method == "GET":
-                resp = client.get(url)
-            else:
-                resp = client.post(url, json=data)
-            return resp.status_code, resp.json()
-    else:
-        req = urllib.request.Request(url)
-        if data:
-            req.add_header('Content-Type', 'application/json')
-            req.data = json.dumps(data).encode()
-        with urllib.request.urlopen(req) as resp:
-            return resp.status, json.loads(resp.read())
-
-
-def test_health():
-    """测试健康检查"""
-    print("\n📋 测试: 健康检查")
-    status, data = make_request("/api/health")
-    assert status == 200, f"期望 200，实际 {status}"
-    assert data["status"] == "ok", f"期望 ok，实际 {data['status']}"
-    print(f"   ✅ 通过: {data}")
-
-
-def test_worker_stats():
-    """测试 Worker 状态"""
-    print("\n📋 测试: Worker 状态")
-    status, data = make_request("/api/worker/stats")
-    assert status == 200, f"期望 200，实际 {status}"
-    print(f"   ✅ Worker 运行中: {data['running']}")
-    print(f"   ✅ 任务类型: {data['task_types']}")
-
-
-def test_api_docs():
-    """测试 API 文档"""
-    print("\n📋 测试: API 文档可访问")
-    try:
-        if USE_HTTPX:
-            with httpx.Client(timeout=10) as client:
-                resp = client.get(f"{BACKEND_URL}/docs")
-                assert resp.status_code == 200
-        else:
-            with urllib.request.urlopen(f"{BACKEND_URL}/docs") as resp:
-                assert resp.status == 200
-        print("   ✅ /docs 可访问")
-    except Exception as e:
-        print(f"   ⚠️ /docs 访问失败: {e}")
-
-
-def test_llm_config():
-    """测试 LLM 配置读取"""
-    print("\n📋 测试: LLM 配置")
-    try:
-        status, data = make_request("/api/llm/config")
-        if status == 200:
-            print(f"   ✅ LLM 配置已加载")
-        else:
-            print(f"   ⚠️ LLM 配置状态: {status}")
-    except Exception as e:
-        print(f"   ⚠️ LLM 配置测试跳过: {e}")
-
-
-def test_project_list():
-    """测试项目列表"""
-    print("\n📋 测试: 项目列表")
-    try:
-        status, data = make_request("/api/projects")
-        print(f"   ✅ 项目列表可访问，状态: {status}")
-    except Exception as e:
-        print(f"   ⚠️ 项目列表测试跳过: {e}")
-
-
-def main():
-    print("╔══════════════════════════════════════════════════════════════╗")
-    print("║              打包后端测试                                     ║")
-    print("╚══════════════════════════════════════════════════════════════╝")
-    print(f"\n🔗 后端地址: {BACKEND_URL}")
-    
-    # 等待后端启动
-    print("\n⏳ 检查后端是否运行...")
-    max_retries = 5
-    for i in range(max_retries):
-        try:
-            make_request("/api/health")
-            print("   ✅ 后端已连接")
-            break
-        except Exception:
-            if i < max_retries - 1:
-                print(f"   等待中... ({i+1}/{max_retries})")
-                time.sleep(2)
-            else:
-                print("   ❌ 无法连接到后端，请确保后端已启动")
-                sys.exit(1)
-    
-    # 运行测试
-    tests = [
-        test_health,
-        test_worker_stats,
-        test_api_docs,
-        test_llm_config,
-        test_project_list,
-    ]
-    
-    passed = 0
-    failed = 0
-    
-    for test in tests:
-        try:
-            test()
-            passed += 1
-        except AssertionError as e:
-            print(f"   ❌ 失败: {e}")
-            failed += 1
-        except Exception as e:
-            print(f"   ⚠️ 错误: {e}")
-            failed += 1
-    
-    # 结果汇总
-    print("\n" + "=" * 60)
-    print(f"📊 测试结果: {passed} 通过, {failed} 失败")
-    
-    if failed == 0:
-        print("🎉 所有测试通过！后端打包成功，可以进行 Electron 集成。")
-        return 0
-    else:
-        print("⚠️ 部分测试失败，请检查后端打包配置。")
-        return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())
-```
-
-#### 1.4.4 测试核心功能
-
-```bash
-# 1. 启动打包后的后端（新终端）
-./dist/backend/ai-movie-backend
-
-# 2. 运行测试脚本（另一个终端）
-python scripts/test_packaged_backend.py
-
-# 3. 手动测试 API 文档
-open http://127.0.0.1:8765/docs  # macOS
-start http://127.0.0.1:8765/docs # Windows
-```
-
-#### 1.4.5 常见问题排查
-
-如果后端启动失败，按以下步骤排查：
-
-```bash
-# 1. 查看详细错误信息（添加控制台输出）
-# 修改 backend.spec 中的 console=True 重新打包
-
-# 2. 检查打包内容
-ls -la dist/backend/
-
-# 3. 检查是否缺少模块（查看错误信息中的 ModuleNotFoundError）
-
-# 4. 检查数据文件
-ls -la dist/backend/data/
-ls -la dist/backend/styles/
-ls -la dist/backend/agents/
-```
-
-#### 1.4.6 后端独立测试检查清单
-
-- [ ] 后端可执行文件存在于 `dist/backend/`
-- [ ] 运行后无 ModuleNotFoundError
-- [ ] 运行后无 FileNotFoundError（配置文件）
-- [ ] `curl /api/health` 返回 200
-- [ ] `curl /api/worker/stats` 返回 Worker 状态
-- [ ] API 文档 `/docs` 可访问
-- [ ] FFmpeg 测试通过（如果使用）
-
-**只有以上测试全部通过，才能进入下一步 Electron 集成。**
 
 ---
 
-## 第二步：修改 Electron 主进程
+## 4. Electron 侧配置
 
-修改 `frontend/electron/main/index.ts` 以支持启动和管理后端进程。
+### 4.1 配置 extraResources
 
-### 2.1 更新后的主进程代码
-
-```typescript
-// frontend/electron/main/index.ts
-
-import { app, shell, BrowserWindow, dialog, ipcMain, session, nativeImage, Menu } from 'electron';
-import { join } from 'path';
-import { spawn, ChildProcess } from 'child_process';
-import { electronApp, is } from '@electron-toolkit/utils';
-
-// 后端进程
-let backendProcess: ChildProcess | null = null;
-const BACKEND_PORT = 8765;
-
-// 获取后端可执行文件路径
-function getBackendPath(): string {
-  if (is.dev) {
-    // 开发环境：不启动打包的后端，假设开发者手动运行
-    return '';
-  }
-  
-  const platform = process.platform;
-  let backendName = 'ai-movie-backend';
-  
-  if (platform === 'win32') {
-    backendName += '.exe';
-  }
-  
-  // 生产环境：从资源目录获取
-  const resourcesPath = process.resourcesPath;
-  return join(resourcesPath, backendName);
-}
-
-// 启动后端服务
-async function startBackend(): Promise<boolean> {
-  const backendPath = getBackendPath();
-  
-  if (!backendPath) {
-    console.log('开发模式：跳过后端启动，请手动运行后端');
-    return true;
-  }
-  
-  console.log(`启动后端: ${backendPath}`);
-  
-  return new Promise((resolve) => {
-    try {
-      backendProcess = spawn(backendPath, [], {
-        env: {
-          ...process.env,
-          PORT: String(BACKEND_PORT),
-          HOST: '127.0.0.1',
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-        detached: false,
-      });
-      
-      backendProcess.stdout?.on('data', (data) => {
-        console.log(`[Backend] ${data}`);
-      });
-      
-      backendProcess.stderr?.on('data', (data) => {
-        console.error(`[Backend Error] ${data}`);
-      });
-      
-      backendProcess.on('error', (err) => {
-        console.error('后端启动失败:', err);
-        resolve(false);
-      });
-      
-      backendProcess.on('exit', (code) => {
-        console.log(`后端进程退出，代码: ${code}`);
-        backendProcess = null;
-      });
-      
-      // 等待后端启动
-      setTimeout(() => {
-        checkBackendHealth()
-          .then((healthy) => {
-            if (healthy) {
-              console.log('✅ 后端服务已就绪');
-              resolve(true);
-            } else {
-              console.error('❌ 后端健康检查失败');
-              resolve(false);
-            }
-          })
-          .catch(() => resolve(false));
-      }, 3000);
-      
-    } catch (err) {
-      console.error('启动后端异常:', err);
-      resolve(false);
-    }
-  });
-}
-
-// 检查后端健康状态
-async function checkBackendHealth(): Promise<boolean> {
-  const maxRetries = 10;
-  const retryDelay = 1000;
-  
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      const response = await fetch(`http://127.0.0.1:${BACKEND_PORT}/api/health`);
-      if (response.ok) {
-        return true;
-      }
-    } catch {
-      // 继续重试
-    }
-    await new Promise((r) => setTimeout(r, retryDelay));
-  }
-  return false;
-}
-
-// 停止后端服务
-function stopBackend(): void {
-  if (backendProcess) {
-    console.log('正在停止后端服务...');
-    
-    if (process.platform === 'win32') {
-      spawn('taskkill', ['/pid', String(backendProcess.pid), '/f', '/t']);
-    } else {
-      backendProcess.kill('SIGTERM');
-    }
-    
-    backendProcess = null;
-  }
-}
-
-// ... 其余代码保持不变 ...
-
-// 修改 app.whenReady() 部分
-app.whenReady().then(async () => {
-  // 首先启动后端
-  const backendStarted = await startBackend();
-  
-  if (!backendStarted && !is.dev) {
-    dialog.showErrorBox(
-      '启动失败',
-      '无法启动后端服务，请检查应用是否完整安装。'
-    );
-    app.quit();
-    return;
-  }
-  
-  // ... CSP 设置和其他初始化代码 ...
-  
-  createWindow();
-  
-  // ...
-});
-
-// 应用退出时停止后端
-app.on('before-quit', () => {
-  stopBackend();
-});
-
-app.on('will-quit', () => {
-  stopBackend();
-});
-```
-
-### 2.2 创建后端管理模块
-
-创建 `frontend/electron/main/backend-manager.ts`:
-
-```typescript
-/**
- * Python 后端进程管理器
- */
-
-import { spawn, ChildProcess } from 'child_process';
-import { join } from 'path';
-import { app } from 'electron';
-
-export interface BackendManagerConfig {
-  port: number;
-  host: string;
-  isDev: boolean;
-}
-
-export class BackendManager {
-  private process: ChildProcess | null = null;
-  private config: BackendManagerConfig;
-  
-  constructor(config: BackendManagerConfig) {
-    this.config = config;
-  }
-  
-  /**
-   * 获取后端可执行文件路径
-   */
-  private getExecutablePath(): string {
-    const platform = process.platform;
-    let execName = 'ai-movie-backend';
-    
-    if (platform === 'win32') {
-      execName += '.exe';
-    }
-    
-    if (this.config.isDev) {
-      // 开发环境不使用打包的后端
-      return '';
-    }
-    
-    // 生产环境
-    return join(process.resourcesPath, execName);
-  }
-  
-  /**
-   * 启动后端服务
-   */
-  async start(): Promise<boolean> {
-    if (this.config.isDev) {
-      console.log('[BackendManager] 开发模式，跳过后端启动');
-      return true;
-    }
-    
-    const execPath = this.getExecutablePath();
-    console.log(`[BackendManager] 启动后端: ${execPath}`);
-    
-    return new Promise((resolve) => {
-      try {
-        // 设置数据目录
-        const userDataPath = app.getPath('userData');
-        
-        this.process = spawn(execPath, [], {
-          env: {
-            ...process.env,
-            PORT: String(this.config.port),
-            HOST: this.config.host,
-            // 数据目录设置
-            DATA_DIR: join(userDataPath, 'data'),
-            OUTPUT_DIR: join(userDataPath, 'output'),
-          },
-          stdio: ['ignore', 'pipe', 'pipe'],
-          cwd: userDataPath,
-        });
-        
-        this.process.stdout?.on('data', (data: Buffer) => {
-          console.log(`[Backend] ${data.toString().trim()}`);
-        });
-        
-        this.process.stderr?.on('data', (data: Buffer) => {
-          console.error(`[Backend] ${data.toString().trim()}`);
-        });
-        
-        this.process.on('error', (err) => {
-          console.error('[BackendManager] 进程启动失败:', err);
-          resolve(false);
-        });
-        
-        this.process.on('exit', (code, signal) => {
-          console.log(`[BackendManager] 进程退出: code=${code}, signal=${signal}`);
-          this.process = null;
-        });
-        
-        // 健康检查
-        this.waitForReady()
-          .then(() => resolve(true))
-          .catch(() => resolve(false));
-        
-      } catch (err) {
-        console.error('[BackendManager] 启动异常:', err);
-        resolve(false);
-      }
-    });
-  }
-  
-  /**
-   * 等待后端就绪
-   */
-  private async waitForReady(maxRetries = 30, interval = 500): Promise<void> {
-    const healthUrl = `http://${this.config.host}:${this.config.port}/api/health`;
-    
-    for (let i = 0; i < maxRetries; i++) {
-      try {
-        const response = await fetch(healthUrl);
-        if (response.ok) {
-          console.log('[BackendManager] 后端已就绪');
-          return;
-        }
-      } catch {
-        // 继续等待
-      }
-      await new Promise((r) => setTimeout(r, interval));
-    }
-    
-    throw new Error('后端启动超时');
-  }
-  
-  /**
-   * 停止后端服务
-   */
-  stop(): void {
-    if (!this.process) return;
-    
-    console.log('[BackendManager] 停止后端服务');
-    
-    if (process.platform === 'win32') {
-      // Windows 需要使用 taskkill 终止进程树
-      spawn('taskkill', ['/pid', String(this.process.pid), '/f', '/t']);
-    } else {
-      this.process.kill('SIGTERM');
-    }
-    
-    this.process = null;
-  }
-  
-  /**
-   * 检查后端是否运行中
-   */
-  isRunning(): boolean {
-    return this.process !== null;
-  }
-}
-```
-
-### 2.3 Electron 集成测试（在打包前验证）
-
-**在最终打包之前，先测试 Electron 能否正确启动后端。**
-
-#### 2.3.1 准备集成测试环境
-
-```bash
-# 1. 确保后端已打包
-ls -la dist/backend/ai-movie-backend*
-
-# 2. 将后端复制到 resources 目录
-mkdir -p frontend/resources
-cp dist/backend/ai-movie-backend frontend/resources/  # macOS
-# 或
-# copy dist\backend\ai-movie-backend.exe frontend\resources\  # Windows
-
-# 3. 复制 FFmpeg（如果使用内嵌方式）
-cp -r frontend/resources/ffmpeg frontend/resources/  # 如果还没复制
-```
-
-#### 2.3.2 修改 Electron 开发模式测试后端
-
-为了在开发模式下测试打包后的后端，临时修改 `backend-manager.ts`:
-
-```typescript
-// 在 BackendManager 类中添加测试模式
-private forcePackagedBackend: boolean = false;
-
-// 修改 getExecutablePath 方法，添加测试模式支持
-private getExecutablePath(): string {
-  const platform = process.platform;
-  let execName = 'ai-movie-backend';
-  
-  if (platform === 'win32') {
-    execName += '.exe';
-  }
-  
-  // 测试模式：即使在开发环境也使用打包的后端
-  if (this.forcePackagedBackend || !this.config.isDev) {
-    // 开发环境测试：从 resources 目录获取
-    if (this.config.isDev) {
-      const devPath = path.join(app.getAppPath(), 'resources', execName);
-      if (fs.existsSync(devPath)) {
-        return devPath;
-      }
-    }
-    // 生产环境
-    return path.join(process.resourcesPath, execName);
-  }
-  
-  return ''; // 开发模式不启动后端
-}
-```
-
-#### 2.3.3 运行集成测试
-
-```bash
-cd frontend
-
-# 1. 安装依赖
-npm install
-
-# 2. 构建 Electron 代码
-npm run build
-
-# 3. 启动 Electron（预览模式）
-npm run preview
-```
-
-#### 2.3.4 集成测试检查项
-
-启动 Electron 应用后，检查以下内容：
-
-1. **后端启动**
-   - 观察终端输出，确认后端进程已启动
-   - 应该看到 `[Backend] 🚀 Novel-to-Anime Backend 启动中...`
-
-2. **前端连接**
-   - 应用界面正常显示
-   - 无网络错误提示
-
-3. **功能测试**
-   - 在应用内打开开发者工具（Ctrl+Alt+I / Cmd+Option+I）
-   - 检查 Console 无错误
-   - 检查 Network 面板，API 请求返回 200
-
-4. **关闭测试**
-   - 关闭应用窗口
-   - 确认后端进程也已终止
-   ```bash
-   # 检查是否有残留进程
-   ps aux | grep ai-movie-backend  # macOS/Linux
-   tasklist | findstr ai-movie     # Windows
-   ```
-
-#### 2.3.5 创建集成测试脚本
-
-创建 `scripts/test_electron_integration.sh` (macOS/Linux):
-
-```bash
-#!/bin/bash
-# Electron 集成测试脚本
-
-set -e
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(dirname "$SCRIPT_DIR")"
-FRONTEND_DIR="$ROOT_DIR/frontend"
-
-echo "╔══════════════════════════════════════════════════════════════╗"
-echo "║              Electron 集成测试                                ║"
-echo "╚══════════════════════════════════════════════════════════════╝"
-
-# 检查后端是否已打包
-BACKEND_EXE="$ROOT_DIR/dist/backend/ai-movie-backend"
-if [ ! -f "$BACKEND_EXE" ]; then
-    echo "❌ 后端未打包，请先运行: python scripts/build_backend.py"
-    exit 1
-fi
-echo "✅ 后端已打包: $BACKEND_EXE"
-
-# 复制到 resources
-RESOURCES_DIR="$FRONTEND_DIR/resources"
-mkdir -p "$RESOURCES_DIR"
-cp "$BACKEND_EXE" "$RESOURCES_DIR/"
-echo "✅ 后端已复制到 resources"
-
-# 检查 FFmpeg
-if [ -d "$RESOURCES_DIR/ffmpeg" ]; then
-    echo "✅ FFmpeg 已配置"
-else
-    echo "⚠️ FFmpeg 未配置，视频功能可能不可用"
-fi
-
-# 构建前端
-echo ""
-echo "📦 构建 Electron..."
-cd "$FRONTEND_DIR"
-npm install
-npm run build
-
-# 启动预览
-echo ""
-echo "🚀 启动 Electron 预览..."
-echo "   请手动测试应用功能"
-echo "   测试完成后关闭应用窗口"
-echo ""
-
-npm run preview
-
-echo ""
-echo "✅ 集成测试完成"
-```
-
-创建 `scripts/test_electron_integration.bat` (Windows):
-
-```batch
-@echo off
-REM Electron 集成测试脚本
-
-echo ╔══════════════════════════════════════════════════════════════╗
-echo ║              Electron 集成测试                                ║
-echo ╚══════════════════════════════════════════════════════════════╝
-
-set ROOT_DIR=%~dp0..
-set FRONTEND_DIR=%ROOT_DIR%\frontend
-
-REM 检查后端
-set BACKEND_EXE=%ROOT_DIR%\dist\backend\ai-movie-backend.exe
-if not exist "%BACKEND_EXE%" (
-    echo ❌ 后端未打包，请先运行: python scripts/build_backend.py
-    exit /b 1
-)
-echo ✅ 后端已打包
-
-REM 复制到 resources
-set RESOURCES_DIR=%FRONTEND_DIR%\resources
-if not exist "%RESOURCES_DIR%" mkdir "%RESOURCES_DIR%"
-copy "%BACKEND_EXE%" "%RESOURCES_DIR%\"
-echo ✅ 后端已复制到 resources
-
-REM 构建前端
-echo.
-echo 📦 构建 Electron...
-cd "%FRONTEND_DIR%"
-call npm install
-call npm run build
-
-REM 启动预览
-echo.
-echo 🚀 启动 Electron 预览...
-call npm run preview
-
-echo.
-echo ✅ 集成测试完成
-pause
-```
-
-#### 2.3.6 集成测试检查清单
-
-- [ ] 后端可执行文件已复制到 `frontend/resources/`
-- [ ] FFmpeg 已复制到 `frontend/resources/ffmpeg/`
-- [ ] `npm run build` 成功
-- [ ] `npm run preview` 启动成功
-- [ ] Electron 窗口正常显示
-- [ ] 后端进程自动启动
-- [ ] API 请求正常响应
-- [ ] 关闭窗口后后端进程终止
-- [ ] 无控制台错误
-
-**只有以上测试全部通过，才能进入最终打包步骤。**
-
----
-
-## 第三步：配置 electron-builder
-
-### 3.1 更新 `package.json`
+修改 `frontend/package.json`，将 Python 打包产物和 FFmpeg 包含进安装包：
 
 ```json
 {
@@ -1132,13 +494,14 @@ pause
     "name": "Your Name",
     "email": "your@email.com"
   },
+  "main": "out/main/index.js",
   "build": {
     "appId": "com.sutui.aimovie",
     "productName": "AI影视",
     "artifactName": "${productName}-${version}-${platform}-${arch}.${ext}",
     "directories": {
       "buildResources": "build",
-      "output": "release"
+      "output": "../release"
     },
     "files": [
       "out/**/*",
@@ -1147,8 +510,13 @@ pause
     ],
     "extraResources": [
       {
-        "from": "resources/",
-        "to": ".",
+        "from": "resources/python_dist/ai-movie-backend",
+        "to": "ai-movie-backend",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "resources/ffmpeg",
+        "to": "ffmpeg",
         "filter": ["**/*"]
       }
     ],
@@ -1163,80 +531,134 @@ pause
         {
           "target": "dmg",
           "arch": ["x64", "arm64"]
-        },
-        {
-          "target": "zip",
-          "arch": ["x64", "arm64"]
         }
       ]
     },
     "dmg": {
       "contents": [
-        {
-          "x": 130,
-          "y": 220
-        },
-        {
-          "x": 410,
-          "y": 220,
-          "type": "link",
-          "path": "/Applications"
-        }
+        { "x": 130, "y": 220 },
+        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
       ],
-      "window": {
-        "width": 540,
-        "height": 380
-      }
+      "window": { "width": 540, "height": 380 }
     },
     "win": {
       "target": [
-        {
-          "target": "nsis",
-          "arch": ["x64"]
-        },
-        {
-          "target": "portable",
-          "arch": ["x64"]
-        }
+        { "target": "nsis", "arch": ["x64"] }
       ],
-      "icon": "build/icon.ico",
-      "requestedExecutionLevel": "requireAdministrator"
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "AI影视",
-      "include": "build/installer.nsh"
+      "shortcutName": "AI影视"
     },
     "linux": {
       "target": ["AppImage", "deb"],
       "icon": "build/icon.png",
       "category": "Utility"
     },
+    "afterPack": "./scripts/afterPack.js",
     "publish": null
   },
-  "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "build:py": "cd .. && pyinstaller --noconfirm --clean --distpath frontend/resources/python_dist --workpath build/pyinstaller backend.spec",
     "package": "electron-builder",
     "package:mac": "electron-builder --mac",
     "package:win": "electron-builder --win",
-    "package:linux": "electron-builder --linux",
-    "build:all": "npm run build && npm run package"
+    "dist": "npm run build:py && npm run build && npm run package",
+    "dist:mac": "npm run build:py && npm run build && npm run package:mac",
+    "dist:win": "npm run build:py && npm run build && npm run package:win"
   }
 }
 ```
 
-### 3.2 创建 macOS 授权文件
+**配置说明：**
 
-创建 `frontend/build/entitlements.mac.plist`:
+| 配置项 | 说明 |
+|--------|------|
+| `extraResources.from` | 源路径（打包前的位置） |
+| `extraResources.to` | 目标路径（安装包内 resources 下的子目录） |
+| `afterPack` | 打包后钩子，用于修复权限问题 |
+
+### 4.2 创建 afterPack 钩子 (修复权限)
+
+创建 `frontend/scripts/afterPack.js`：
+
+```javascript
+/**
+ * electron-builder afterPack 钩子
+ * 
+ * 修复 Mac/Linux 下 Python 可执行文件的权限问题
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+exports.default = async function(context) {
+  const { appOutDir, electronPlatformName } = context;
+  
+  console.log(`[afterPack] 平台: ${electronPlatformName}`);
+  console.log(`[afterPack] 输出目录: ${appOutDir}`);
+  
+  if (electronPlatformName === 'darwin') {
+    // macOS: 修复 .app 包内的权限
+    const appName = context.packager.appInfo.productFilename;
+    const resourcesPath = path.join(
+      appOutDir, 
+      `${appName}.app`, 
+      'Contents', 
+      'Resources'
+    );
+    
+    fixPermissions(resourcesPath);
+    
+  } else if (electronPlatformName === 'linux') {
+    // Linux: 修复 resources 目录内的权限
+    const resourcesPath = path.join(appOutDir, 'resources');
+    fixPermissions(resourcesPath);
+  }
+  // Windows 不需要修复权限
+};
+
+
+function fixPermissions(resourcesPath) {
+  // 修复 Python 后端可执行文件
+  const pyExecutables = [
+    path.join(resourcesPath, 'ai-movie-backend', 'ai-movie-backend'),
+  ];
+  
+  // 修复 FFmpeg 可执行文件
+  const ffmpegExecutables = [
+    path.join(resourcesPath, 'ffmpeg', 'ffmpeg-darwin'),
+    path.join(resourcesPath, 'ffmpeg', 'ffprobe-darwin'),
+    path.join(resourcesPath, 'ffmpeg', 'ffmpeg-linux'),
+    path.join(resourcesPath, 'ffmpeg', 'ffprobe-linux'),
+  ];
+  
+  const allExecutables = [...pyExecutables, ...ffmpegExecutables];
+  
+  for (const execPath of allExecutables) {
+    if (fs.existsSync(execPath)) {
+      try {
+        fs.chmodSync(execPath, '755');
+        console.log(`[afterPack] 已修复权限: ${execPath}`);
+      } catch (err) {
+        console.warn(`[afterPack] 修复权限失败: ${execPath}`, err.message);
+      }
+    }
+  }
+}
+```
+
+### 4.3 创建 macOS 授权文件
+
+创建 `frontend/build/entitlements.mac.plist`：
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1259,39 +681,1145 @@ pause
 </plist>
 ```
 
-### 3.3 创建 Windows NSIS 自定义脚本
+---
 
-创建 `frontend/build/installer.nsh`:
+## 5. 主进程生命周期管理 (优雅启动与退出)
 
-```nsis
-!macro customInstall
-  ; 创建数据目录
-  CreateDirectory "$APPDATA\AI影视\data"
-  CreateDirectory "$APPDATA\AI影视\output"
-  CreateDirectory "$APPDATA\AI影视\drafts"
-!macroend
+本节实现优雅的应用启动和退出流程：
 
-!macro customUnInstall
-  ; 询问是否删除数据
-  MessageBox MB_YESNO "是否删除用户数据和项目文件？" IDYES deleteData IDNO skipDelete
-  deleteData:
-    RMDir /r "$APPDATA\AI影视"
-  skipDelete:
-!macroend
+- **优雅启动**：显示启动画面 → 启动后端 → 等待就绪 → 显示主窗口
+- **优雅退出**：通知后端关闭 → 等待确认 → 超时强制关闭 → 清理进程
+
+### 5.1 创建后端管理器
+
+创建 `frontend/electron/main/backend-manager.ts`：
+
+```typescript
+/**
+ * Python 后端进程管理器 (Sidecar 模式)
+ * 
+ * 特性：
+ * - 优雅启动：支持进度回调
+ * - 优雅关闭：先发送 shutdown API，超时后强制关闭
+ * - 健康检查：等待后端完全就绪
+ */
+
+import { spawn, ChildProcess, execSync } from 'child_process';
+import { join } from 'path';
+import { app } from 'electron';
+import { existsSync, mkdirSync } from 'fs';
+
+// ============================================================================
+//                              类型定义
+// ============================================================================
+
+export interface BackendManagerConfig {
+  port: number;
+  host: string;
+  /** 启动超时时间 (毫秒) */
+  startupTimeout?: number;
+  /** 关闭超时时间 (毫秒) */
+  shutdownTimeout?: number;
+}
+
+export type StartupPhase = 
+  | 'checking'      // 检查环境
+  | 'starting'      // 启动进程
+  | 'waiting'       // 等待就绪
+  | 'ready'         // 已就绪
+  | 'failed';       // 启动失败
+
+export type StartupProgressCallback = (phase: StartupPhase, message: string) => void;
+
+// ============================================================================
+//                              后端管理器
+// ============================================================================
+
+export class BackendManager {
+  private process: ChildProcess | null = null;
+  private config: Required<BackendManagerConfig>;
+  private isDev: boolean;
+  private isShuttingDown: boolean = false;
+  
+  constructor(config: BackendManagerConfig) {
+    this.config = {
+      startupTimeout: 30000,  // 30秒启动超时
+      shutdownTimeout: 5000,  // 5秒关闭超时
+      ...config,
+    };
+    this.isDev = !app.isPackaged;
+  }
+  
+  // --------------------------------------------------------------------------
+  //                              路径获取
+  // --------------------------------------------------------------------------
+  
+  /**
+   * 获取 Python 可执行文件路径
+   */
+  private getExecutableInfo(): { command: string; args: string[] } {
+    const isWindows = process.platform === 'win32';
+    const executableName = isWindows ? 'ai-movie-backend.exe' : 'ai-movie-backend';
+    
+    if (this.isDev) {
+      // 开发环境：使用本地 Python 解释器运行源码
+      const projectRoot = join(app.getAppPath(), '..');
+      const pythonPath = isWindows 
+        ? join(projectRoot, '.venv', 'Scripts', 'python.exe')
+        : join(projectRoot, '.venv', 'bin', 'python');
+      
+      return {
+        command: pythonPath,
+        args: [join(projectRoot, 'backend', 'server.py')]
+      };
+    } else {
+      // 生产环境：使用 extraResources 中的打包产物
+      const execPath = join(
+        process.resourcesPath, 
+        'ai-movie-backend', 
+        executableName
+      );
+      
+      return { command: execPath, args: [] };
+    }
+  }
+  
+  /**
+   * 获取 FFmpeg 目录路径
+   */
+  private getFFmpegDir(): string {
+    if (this.isDev) {
+      return join(app.getAppPath(), 'resources', 'ffmpeg');
+    }
+    return join(process.resourcesPath, 'ffmpeg');
+  }
+  
+  /**
+   * 获取用户数据目录
+   */
+  private getUserDataDir(): string {
+    return app.getPath('userData');
+  }
+  
+  /**
+   * 获取后端 API 地址
+   */
+  private getApiUrl(path: string): string {
+    return `http://${this.config.host}:${this.config.port}${path}`;
+  }
+  
+  // --------------------------------------------------------------------------
+  //                              优雅启动
+  // --------------------------------------------------------------------------
+  
+  /**
+   * 启动后端服务 (优雅启动)
+   * 
+   * @param onProgress 进度回调函数
+   * @returns 是否启动成功
+   */
+  async start(onProgress?: StartupProgressCallback): Promise<boolean> {
+    const notify = (phase: StartupPhase, message: string) => {
+      console.log(`[BackendManager] ${phase}: ${message}`);
+      onProgress?.(phase, message);
+    };
+    
+    // 阶段 1: 检查环境
+    notify('checking', '正在检查环境...');
+    
+    const { command, args } = this.getExecutableInfo();
+    
+    console.log(`[BackendManager] 环境: ${this.isDev ? '开发' : '生产'}`);
+    console.log(`[BackendManager] 启动命令: ${command} ${args.join(' ')}`);
+    
+    if (!existsSync(command)) {
+      notify('failed', `可执行文件不存在: ${command}`);
+      return false;
+    }
+    
+    // 阶段 2: 启动进程
+    notify('starting', '正在启动后端服务...');
+    
+    try {
+      const userDataDir = this.getUserDataDir();
+      const ffmpegDir = this.getFFmpegDir();
+      
+      // 确保数据目录存在
+      const dataDir = join(userDataDir, 'data');
+      const outputDir = join(userDataDir, 'output');
+      
+      mkdirSync(dataDir, { recursive: true });
+      mkdirSync(outputDir, { recursive: true });
+      
+      this.process = spawn(command, args, {
+        env: {
+          ...process.env,
+          PORT: String(this.config.port),
+          HOST: this.config.host,
+          DATA_DIR: dataDir,
+          OUTPUT_DIR: outputDir,
+          FFMPEG_DIR: ffmpegDir,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: false,
+      });
+      
+      // 监听输出
+      this.process.stdout?.on('data', (data: Buffer) => {
+        const output = data.toString().trim();
+        console.log(`[Backend] ${output}`);
+      });
+      
+      this.process.stderr?.on('data', (data: Buffer) => {
+        const output = data.toString().trim();
+        console.error(`[Backend] ${output}`);
+      });
+      
+      this.process.on('error', (err) => {
+        console.error('[BackendManager] 进程错误:', err);
+      });
+      
+      this.process.on('close', (code, signal) => {
+        if (!this.isShuttingDown) {
+          console.warn(`[BackendManager] 进程意外退出: code=${code}, signal=${signal}`);
+        } else {
+          console.log(`[BackendManager] 进程已关闭: code=${code}, signal=${signal}`);
+        }
+        this.process = null;
+      });
+      
+    } catch (err) {
+      notify('failed', `启动异常: ${err}`);
+      return false;
+    }
+    
+    // 阶段 3: 等待就绪
+    notify('waiting', '等待后端就绪...');
+    
+    try {
+      await this.waitForReady();
+      notify('ready', '后端服务已就绪');
+      return true;
+    } catch (err) {
+      notify('failed', `后端启动超时: ${err}`);
+      // 启动失败，清理进程
+      this.forceKill();
+      return false;
+    }
+  }
+  
+  /**
+   * 等待后端就绪 (健康检查)
+   */
+  private async waitForReady(): Promise<void> {
+    const startTime = Date.now();
+    const healthUrl = this.getApiUrl('/api/health');
+    const checkInterval = 300; // 300ms 检查一次
+    
+    while (Date.now() - startTime < this.config.startupTimeout) {
+      // 检查进程是否还在运行
+      if (!this.process) {
+        throw new Error('进程已退出');
+      }
+      
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 2000);
+        
+        const response = await fetch(healthUrl, { signal: controller.signal });
+        clearTimeout(timeout);
+        
+        if (response.ok) {
+          return; // 后端已就绪
+        }
+      } catch {
+        // 继续等待
+      }
+      
+      await new Promise((r) => setTimeout(r, checkInterval));
+    }
+    
+    throw new Error('启动超时');
+  }
+  
+  // --------------------------------------------------------------------------
+  //                              优雅关闭
+  // --------------------------------------------------------------------------
+  
+  /**
+   * 优雅关闭后端服务
+   * 
+   * 流程：
+   * 1. 发送 shutdown API 请求通知后端
+   * 2. 等待后端确认关闭 (或进程退出)
+   * 3. 超时后强制关闭
+   * 
+   * @returns 是否成功关闭
+   */
+  async gracefulStop(): Promise<boolean> {
+    if (!this.process) {
+      console.log('[BackendManager] 后端未运行，无需关闭');
+      return true;
+    }
+    
+    this.isShuttingDown = true;
+    console.log('[BackendManager] 正在优雅关闭后端服务...');
+    
+    // 步骤 1: 发送 shutdown 请求
+    const shutdownSuccess = await this.sendShutdownRequest();
+    
+    if (shutdownSuccess) {
+      // 步骤 2: 等待进程退出
+      const exited = await this.waitForExit(this.config.shutdownTimeout);
+      
+      if (exited) {
+        console.log('[BackendManager] ✅ 后端已优雅关闭');
+        return true;
+      }
+    }
+    
+    // 步骤 3: 超时，强制关闭
+    console.warn('[BackendManager] 优雅关闭超时，强制终止进程...');
+    this.forceKill();
+    
+    // 等待强制关闭完成
+    await this.waitForExit(2000);
+    
+    console.log('[BackendManager] ✅ 后端已强制关闭');
+    return true;
+  }
+  
+  /**
+   * 发送 shutdown 请求
+   */
+  private async sendShutdownRequest(): Promise<boolean> {
+    try {
+      const shutdownUrl = this.getApiUrl('/api/shutdown');
+      
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3000);
+      
+      const response = await fetch(shutdownUrl, {
+        method: 'POST',
+        signal: controller.signal,
+      });
+      
+      clearTimeout(timeout);
+      
+      if (response.ok) {
+        console.log('[BackendManager] shutdown 请求已发送');
+        return true;
+      }
+    } catch (err) {
+      // shutdown API 可能不存在或已关闭，这是正常的
+      console.log('[BackendManager] shutdown 请求失败 (可能后端已关闭)');
+    }
+    
+    return false;
+  }
+  
+  /**
+   * 等待进程退出
+   */
+  private async waitForExit(timeout: number): Promise<boolean> {
+    const startTime = Date.now();
+    const checkInterval = 100;
+    
+    while (Date.now() - startTime < timeout) {
+      if (!this.process) {
+        return true; // 进程已退出
+      }
+      await new Promise((r) => setTimeout(r, checkInterval));
+    }
+    
+    return false;
+  }
+  
+  /**
+   * 强制终止进程
+   */
+  private forceKill(): void {
+    if (!this.process) return;
+    
+    const pid = this.process.pid;
+    console.log(`[BackendManager] 强制终止进程 PID: ${pid}`);
+    
+    try {
+      if (process.platform === 'win32') {
+        // Windows: 使用 taskkill 终止进程树
+        execSync(`taskkill /pid ${pid} /f /t`, { stdio: 'ignore' });
+      } else {
+        // Mac/Linux: 先 SIGTERM，再 SIGKILL
+        this.process.kill('SIGTERM');
+        
+        // 如果 SIGTERM 不够，1秒后 SIGKILL
+        setTimeout(() => {
+          if (this.process) {
+            this.process.kill('SIGKILL');
+          }
+        }, 1000);
+      }
+    } catch (err) {
+      console.warn('[BackendManager] 强制终止失败:', err);
+    }
+  }
+  
+  /**
+   * 同步停止 (用于 will-quit 事件)
+   * 
+   * 注意：这是阻塞操作，仅在必要时使用
+   */
+  stopSync(): void {
+    if (!this.process) return;
+    
+    this.isShuttingDown = true;
+    console.log('[BackendManager] 同步停止后端服务...');
+    
+    const pid = this.process.pid;
+    
+    try {
+      if (process.platform === 'win32') {
+        execSync(`taskkill /pid ${pid} /f /t`, { stdio: 'ignore' });
+      } else {
+        this.process.kill('SIGTERM');
+      }
+    } catch {
+      // 忽略错误
+    }
+    
+    this.process = null;
+  }
+  
+  // --------------------------------------------------------------------------
+  //                              状态查询
+  // --------------------------------------------------------------------------
+  
+  /**
+   * 检查后端是否运行中
+   */
+  isRunning(): boolean {
+    return this.process !== null && !this.isShuttingDown;
+  }
+  
+  /**
+   * 获取后端进程 PID
+   */
+  getPid(): number | undefined {
+    return this.process?.pid;
+  }
+}
+```
+
+### 5.2 创建启动画面组件
+
+创建 `frontend/electron/main/splash-window.ts`：
+
+```typescript
+/**
+ * 启动画面窗口
+ * 
+ * 在后端启动期间显示加载进度
+ */
+
+import { BrowserWindow } from 'electron';
+import { join } from 'path';
+import { is } from '@electron-toolkit/utils';
+
+export class SplashWindow {
+  private window: BrowserWindow | null = null;
+  
+  /**
+   * 创建并显示启动画面
+   */
+  create(): void {
+    this.window = new BrowserWindow({
+      width: 400,
+      height: 300,
+      frame: false,           // 无边框
+      transparent: true,      // 透明背景
+      resizable: false,
+      movable: false,
+      center: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,      // 不显示在任务栏
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
+    
+    // 加载启动画面 HTML
+    if (is.dev) {
+      // 开发环境：使用内联 HTML
+      this.window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(this.getSplashHTML())}`);
+    } else {
+      // 生产环境：加载打包的 splash.html
+      const splashPath = join(__dirname, '../renderer/splash.html');
+      this.window.loadFile(splashPath).catch(() => {
+        // 如果 splash.html 不存在，使用内联 HTML
+        this.window?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(this.getSplashHTML())}`);
+      });
+    }
+    
+    this.window.once('ready-to-show', () => {
+      this.window?.show();
+    });
+  }
+  
+  /**
+   * 更新启动进度消息
+   */
+  updateMessage(message: string): void {
+    if (this.window && !this.window.isDestroyed()) {
+      this.window.webContents.executeJavaScript(
+        `document.getElementById('message').textContent = '${message}';`
+      ).catch(() => {});
+    }
+  }
+  
+  /**
+   * 关闭启动画面
+   */
+  close(): void {
+    if (this.window && !this.window.isDestroyed()) {
+      this.window.close();
+    }
+    this.window = null;
+  }
+  
+  /**
+   * 获取启动画面 HTML
+   */
+  private getSplashHTML(): string {
+    return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      -webkit-app-region: drag;
+      user-select: none;
+    }
+    
+    .logo {
+      font-size: 48px;
+      margin-bottom: 20px;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.05); opacity: 0.8; }
+    }
+    
+    .title {
+      font-size: 24px;
+      font-weight: 600;
+      margin-bottom: 30px;
+      background: linear-gradient(90deg, #e94560, #ff6b6b);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    
+    .loader {
+      width: 200px;
+      height: 4px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    
+    .loader-bar {
+      height: 100%;
+      width: 30%;
+      background: linear-gradient(90deg, #e94560, #ff6b6b);
+      border-radius: 2px;
+      animation: loading 1.5s ease-in-out infinite;
+    }
+    
+    @keyframes loading {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(400%); }
+    }
+    
+    #message {
+      font-size: 14px;
+      color: rgba(255,255,255,0.7);
+      min-height: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="logo">🎬</div>
+  <div class="title">AI影视</div>
+  <div class="loader">
+    <div class="loader-bar"></div>
+  </div>
+  <div id="message">正在启动...</div>
+</body>
+</html>
+    `.trim();
+  }
+}
+```
+
+### 5.3 更新主进程入口 (优雅启动与退出)
+
+修改 `frontend/electron/main/index.ts`：
+
+```typescript
+/**
+ * Electron 主进程入口
+ * 
+ * 实现优雅启动与退出流程
+ */
+
+import { app, shell, BrowserWindow, dialog } from 'electron';
+import { join } from 'path';
+import { electronApp, is } from '@electron-toolkit/utils';
+import { BackendManager, StartupPhase } from './backend-manager';
+import { SplashWindow } from './splash-window';
+
+// ============================================================================
+//                              配置
+// ============================================================================
+
+const BACKEND_PORT = 8765;
+const BACKEND_HOST = '127.0.0.1';
+
+// ============================================================================
+//                              全局状态
+// ============================================================================
+
+let backendManager: BackendManager | null = null;
+let mainWindow: BrowserWindow | null = null;
+let splashWindow: SplashWindow | null = null;
+let isQuitting = false;
+
+// ============================================================================
+//                              窗口创建
+// ============================================================================
+
+function createMainWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 768,
+    show: false,  // 先隐藏，等后端就绪后再显示
+    autoHideMenuBar: true,
+    titleBarStyle: 'hiddenInset',  // macOS 隐藏标题栏
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  // 页面加载完成后显示窗口
+  mainWindow.once('ready-to-show', () => {
+    // 关闭启动画面
+    splashWindow?.close();
+    splashWindow = null;
+    
+    // 显示主窗口
+    mainWindow?.show();
+    mainWindow?.focus();
+  });
+
+  // 外部链接用默认浏览器打开
+  mainWindow.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url);
+    return { action: 'deny' };
+  });
+
+  // 窗口关闭事件
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && process.platform === 'darwin') {
+      // macOS: 点击关闭按钮只隐藏窗口，不退出应用
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
+  
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  // 加载页面
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+  }
+}
+
+// ============================================================================
+//                              优雅启动
+// ============================================================================
+
+async function gracefulStartup(): Promise<void> {
+  console.log('[Main] 开始优雅启动流程...');
+  
+  // 步骤 1: 显示启动画面
+  splashWindow = new SplashWindow();
+  splashWindow.create();
+  
+  // 步骤 2: 创建后端管理器
+  backendManager = new BackendManager({
+    port: BACKEND_PORT,
+    host: BACKEND_HOST,
+    startupTimeout: 30000,
+    shutdownTimeout: 5000,
+  });
+  
+  // 步骤 3: 启动后端 (带进度回调)
+  const backendStarted = await backendManager.start((phase: StartupPhase, message: string) => {
+    // 更新启动画面消息
+    splashWindow?.updateMessage(message);
+  });
+  
+  // 步骤 4: 处理启动结果
+  if (!backendStarted) {
+    splashWindow?.close();
+    
+    if (app.isPackaged) {
+      // 生产环境：显示错误对话框
+      dialog.showErrorBox(
+        '启动失败',
+        '无法启动后端服务，请检查应用是否完整安装。\n\n' +
+        '如问题持续，请尝试：\n' +
+        '1. 重启应用\n' +
+        '2. 重新安装应用\n' +
+        '3. 联系技术支持'
+      );
+      app.quit();
+      return;
+    } else {
+      // 开发环境：警告但继续运行
+      console.warn('[Main] ⚠️ 后端未启动，请手动运行: python backend/server.py');
+      dialog.showMessageBox({
+        type: 'warning',
+        title: '后端未启动',
+        message: '后端服务未能自动启动',
+        detail: '请在终端手动运行:\npython backend/server.py',
+        buttons: ['继续', '退出'],
+      }).then((result) => {
+        if (result.response === 1) {
+          app.quit();
+          return;
+        }
+        createMainWindow();
+      });
+      return;
+    }
+  }
+  
+  // 步骤 5: 创建主窗口
+  splashWindow?.updateMessage('正在加载界面...');
+  createMainWindow();
+}
+
+// ============================================================================
+//                              优雅退出
+// ============================================================================
+
+async function gracefulShutdown(): Promise<void> {
+  if (isQuitting) return;
+  isQuitting = true;
+  
+  console.log('[Main] 开始优雅退出流程...');
+  
+  // 关闭所有窗口
+  const windows = BrowserWindow.getAllWindows();
+  for (const win of windows) {
+    if (!win.isDestroyed()) {
+      win.close();
+    }
+  }
+  
+  // 优雅关闭后端
+  if (backendManager) {
+    try {
+      await backendManager.gracefulStop();
+    } catch (err) {
+      console.error('[Main] 后端关闭异常:', err);
+    }
+    backendManager = null;
+  }
+  
+  console.log('[Main] ✅ 优雅退出完成');
+}
+
+// ============================================================================
+//                              应用生命周期
+// ============================================================================
+
+// 应用就绪
+app.whenReady().then(async () => {
+  // 设置应用用户模型 ID (Windows)
+  electronApp.setAppUserModelId('com.sutui.aimovie');
+  
+  // 开发环境: 监听快捷键切换开发者工具
+  if (is.dev) {
+    app.on('browser-window-created', (_, window) => {
+      window.webContents.on('before-input-event', (event, input) => {
+        if (input.control && input.shift && input.key.toLowerCase() === 'i') {
+          window.webContents.toggleDevTools();
+          event.preventDefault();
+        }
+      });
+    });
+  }
+  
+  // 开始优雅启动
+  await gracefulStartup();
+  
+  // macOS: 点击 dock 图标时重新显示窗口
+  app.on('activate', () => {
+    if (mainWindow) {
+      mainWindow.show();
+    } else if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
+    }
+  });
+});
+
+// 所有窗口关闭
+app.on('window-all-closed', () => {
+  // 非 macOS: 关闭所有窗口时退出应用
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+// 应用退出前 (可异步)
+app.on('before-quit', async (event) => {
+  if (!isQuitting) {
+    event.preventDefault();
+    await gracefulShutdown();
+    app.quit();
+  }
+});
+
+// 应用即将退出 (同步，最后的清理机会)
+app.on('will-quit', () => {
+  // 确保后端已关闭 (同步操作)
+  backendManager?.stopSync();
+});
+
+// 强制退出信号处理
+process.on('SIGTERM', async () => {
+  console.log('[Main] 收到 SIGTERM 信号');
+  await gracefulShutdown();
+  process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+  console.log('[Main] 收到 SIGINT 信号');
+  await gracefulShutdown();
+  process.exit(0);
+});
+```
+
+### 5.4 后端 shutdown API (可选)
+
+为了实现优雅关闭，建议在 Python 后端添加 `/api/shutdown` 端点：
+
+```python
+# backend/api/system.py
+
+from fastapi import APIRouter
+import asyncio
+import os
+import signal
+
+router = APIRouter(prefix="/api", tags=["system"])
+
+# 关闭标志
+shutdown_event = asyncio.Event()
+
+
+@router.post("/shutdown")
+async def shutdown():
+    """
+    优雅关闭后端服务
+    
+    前端调用此接口通知后端准备关闭，后端会：
+    1. 停止接受新请求
+    2. 等待当前任务完成
+    3. 关闭数据库连接
+    4. 退出进程
+    """
+    async def delayed_shutdown():
+        # 给一点时间返回响应
+        await asyncio.sleep(0.5)
+        # 发送关闭信号
+        os.kill(os.getpid(), signal.SIGTERM)
+    
+    asyncio.create_task(delayed_shutdown())
+    
+    return {"status": "shutting_down", "message": "服务即将关闭"}
+
+
+@router.get("/health")
+async def health():
+    """健康检查"""
+    return {"status": "ok"}
+```
+
+在 `backend/server.py` 中注册路由：
+
+```python
+from backend.api.system import router as system_router
+
+app.include_router(system_router)
 ```
 
 ---
 
-## 第四步：完整打包脚本
+## 6. FFmpeg 集成
 
-### 4.1 创建一键打包脚本
+### 6.1 下载 FFmpeg 静态二进制
 
-创建 `scripts/build_release.py`:
+创建 `scripts/download_ffmpeg.py`：
 
 ```python
 #!/usr/bin/env python3
 """
-AI影视 一键打包脚本
+下载 FFmpeg 静态二进制文件
+
+使用方式:
+    python scripts/download_ffmpeg.py
+    python scripts/download_ffmpeg.py --platform mac
+    python scripts/download_ffmpeg.py --platform win
+"""
+
+import argparse
+import os
+import platform
+import shutil
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).parent.parent
+FFMPEG_DIR = ROOT_DIR / 'frontend' / 'resources' / 'ffmpeg'
+
+FFMPEG_URLS = {
+    'mac': {
+        'ffmpeg': 'https://evermeet.cx/ffmpeg/getrelease/ffmpeg/zip',
+        'ffprobe': 'https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip',
+    },
+    'win': {
+        'bundle': 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+    }
+}
+
+
+def download_file(url: str, dest: Path) -> bool:
+    print(f"  下载: {url}")
+    try:
+        urllib.request.urlretrieve(url, dest)
+        return True
+    except Exception as e:
+        print(f"  ❌ 下载失败: {e}")
+        return False
+
+
+def download_mac():
+    print("\n🍎 下载 macOS FFmpeg...")
+    temp_dir = FFMPEG_DIR / 'temp'
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    
+    for name in ['ffmpeg', 'ffprobe']:
+        zip_file = temp_dir / f'{name}.zip'
+        if download_file(FFMPEG_URLS['mac'][name], zip_file):
+            with zipfile.ZipFile(zip_file, 'r') as z:
+                z.extractall(temp_dir)
+            
+            for f in temp_dir.glob(f'**/{name}'):
+                if f.is_file():
+                    dest = FFMPEG_DIR / f'{name}-darwin'
+                    shutil.move(str(f), dest)
+                    os.chmod(dest, 0o755)
+                    print(f"  ✅ {name} -> {dest}")
+                    break
+    
+    shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def download_win():
+    print("\n🪟 下载 Windows FFmpeg...")
+    temp_dir = FFMPEG_DIR / 'temp'
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    
+    zip_file = temp_dir / 'ffmpeg-win.zip'
+    if download_file(FFMPEG_URLS['win']['bundle'], zip_file):
+        with zipfile.ZipFile(zip_file, 'r') as z:
+            z.extractall(temp_dir)
+        
+        for bin_dir in temp_dir.glob('**/bin'):
+            for name in ['ffmpeg', 'ffprobe']:
+                src = bin_dir / f'{name}.exe'
+                if src.exists():
+                    dest = FFMPEG_DIR / f'{name}-win.exe'
+                    shutil.copy2(src, dest)
+                    print(f"  ✅ {name}.exe -> {dest}")
+            break
+    
+    shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--platform', choices=['mac', 'win', 'all'], default='all')
+    args = parser.parse_args()
+    
+    print("╔══════════════════════════════════════════════════════════════╗")
+    print("║              FFmpeg 下载工具                                  ║")
+    print("╚══════════════════════════════════════════════════════════════╝")
+    
+    FFMPEG_DIR.mkdir(parents=True, exist_ok=True)
+    
+    if args.platform in ('mac', 'all'):
+        download_mac()
+    if args.platform in ('win', 'all'):
+        download_win()
+    
+    print("\n✅ FFmpeg 下载完成!")
+    print(f"📁 文件位置: {FFMPEG_DIR}")
+
+
+if __name__ == '__main__':
+    main()
+```
+
+### 6.2 修改后端支持内嵌 FFmpeg
+
+在 `backend/services/media/processors/ffmpeg_utils.py` 中添加路径查找逻辑：
+
+```python
+import os
+import sys
+import shutil
+from pathlib import Path
+from typing import Optional
+
+# 缓存路径
+_ffmpeg_path: Optional[str] = None
+_ffprobe_path: Optional[str] = None
+
+
+def _get_bundled_ffmpeg_dir() -> Optional[Path]:
+    """获取内嵌 FFmpeg 目录"""
+    # 优先使用环境变量 (由 Electron 传入)
+    if 'FFMPEG_DIR' in os.environ:
+        ffmpeg_dir = Path(os.environ['FFMPEG_DIR'])
+        if ffmpeg_dir.exists():
+            return ffmpeg_dir
+    
+    # 打包环境
+    if getattr(sys, 'frozen', False):
+        base = Path(sys.executable).parent
+        possible_paths = [
+            base / 'ffmpeg',
+            base.parent / 'Resources' / 'ffmpeg',  # macOS .app
+            base.parent / 'resources' / 'ffmpeg',  # Windows
+        ]
+        for p in possible_paths:
+            if p.exists():
+                return p
+    
+    # 开发环境
+    project_root = Path(__file__).parent.parent.parent.parent.parent
+    ffmpeg_dir = project_root / 'frontend' / 'resources' / 'ffmpeg'
+    if ffmpeg_dir.exists():
+        return ffmpeg_dir
+    
+    return None
+
+
+def _get_platform_suffix() -> str:
+    if sys.platform == 'darwin':
+        return '-darwin'
+    elif sys.platform == 'win32':
+        return '-win.exe'
+    else:
+        return '-linux'
+
+
+def get_ffmpeg_path() -> str:
+    """获取 FFmpeg 路径"""
+    global _ffmpeg_path
+    if _ffmpeg_path:
+        return _ffmpeg_path
+    
+    bundled_dir = _get_bundled_ffmpeg_dir()
+    if bundled_dir:
+        suffix = _get_platform_suffix()
+        bundled = bundled_dir / f'ffmpeg{suffix}'
+        if bundled.exists():
+            _ffmpeg_path = str(bundled)
+            return _ffmpeg_path
+    
+    system = shutil.which("ffmpeg")
+    if system:
+        _ffmpeg_path = system
+        return _ffmpeg_path
+    
+    _ffmpeg_path = "ffmpeg"
+    return _ffmpeg_path
+
+
+def get_ffprobe_path() -> str:
+    """获取 ffprobe 路径"""
+    global _ffprobe_path
+    if _ffprobe_path:
+        return _ffprobe_path
+    
+    bundled_dir = _get_bundled_ffmpeg_dir()
+    if bundled_dir:
+        suffix = _get_platform_suffix()
+        bundled = bundled_dir / f'ffprobe{suffix}'
+        if bundled.exists():
+            _ffprobe_path = str(bundled)
+            return _ffprobe_path
+    
+    system = shutil.which("ffprobe")
+    if system:
+        _ffprobe_path = system
+        return _ffprobe_path
+    
+    _ffprobe_path = "ffprobe"
+    return _ffprobe_path
+```
+
+---
+
+## 7. 一键构建脚本
+
+### 7.1 创建统一打包脚本
+
+创建 `scripts/build_release.py`：
+
+```python
+#!/usr/bin/env python3
+"""
+AI影视 一键打包脚本 (Sidecar 模式)
 
 使用方式:
     python scripts/build_release.py --platform mac
@@ -1306,123 +1834,80 @@ import subprocess
 import sys
 from pathlib import Path
 
-# 项目根目录
 ROOT_DIR = Path(__file__).parent.parent
 FRONTEND_DIR = ROOT_DIR / 'frontend'
-DIST_DIR = ROOT_DIR / 'dist'
 RESOURCES_DIR = FRONTEND_DIR / 'resources'
 
 
-def run_command(cmd: list, cwd: Path = None, env: dict = None):
-    """运行命令"""
+def run_command(cmd: list, cwd: Path = None):
     print(f"\n{'=' * 60}")
     print(f"运行: {' '.join(cmd)}")
     print(f"{'=' * 60}\n")
     
-    full_env = os.environ.copy()
-    if env:
-        full_env.update(env)
-    
-    result = subprocess.run(cmd, cwd=cwd or ROOT_DIR, env=full_env)
-    
+    result = subprocess.run(cmd, cwd=cwd or ROOT_DIR)
     if result.returncode != 0:
-        print(f"❌ 命令执行失败: {' '.join(cmd)}")
+        print(f"❌ 命令失败")
         sys.exit(1)
-    
-    return result
 
 
 def clean_build():
-    """清理旧构建"""
     print("\n🧹 清理旧构建...")
-    
-    dirs_to_clean = [
-        DIST_DIR,
+    dirs = [
         ROOT_DIR / 'build' / 'pyinstaller',
+        RESOURCES_DIR / 'python_dist',
         FRONTEND_DIR / 'out',
-        FRONTEND_DIR / 'release',
+        ROOT_DIR / 'release',
     ]
-    
-    for d in dirs_to_clean:
+    for d in dirs:
         if d.exists():
             shutil.rmtree(d)
             print(f"  已删除: {d}")
 
 
-def build_backend(platform: str):
-    """打包 Python 后端"""
-    print("\n🐍 打包 Python 后端...")
+def download_ffmpeg(platform: str):
+    print("\n📥 下载 FFmpeg...")
+    script = ROOT_DIR / 'scripts' / 'download_ffmpeg.py'
+    if script.exists():
+        run_command([sys.executable, str(script), '--platform', platform])
+    else:
+        print("  ⚠️ 跳过 FFmpeg 下载（脚本不存在）")
+
+
+def build_python_backend():
+    print("\n🐍 打包 Python 后端 (--onedir 模式)...")
     
-    # 确保 resources 目录存在
     RESOURCES_DIR.mkdir(parents=True, exist_ok=True)
     
-    # 运行 PyInstaller
     spec_file = ROOT_DIR / 'backend.spec'
-    
     if not spec_file.exists():
-        print("❌ 未找到 backend.spec 文件")
+        print(f"❌ 未找到 {spec_file}")
         sys.exit(1)
     
     run_command([
         sys.executable, '-m', 'PyInstaller',
-        '--clean',
         '--noconfirm',
-        '--distpath', str(DIST_DIR / 'backend'),
+        '--clean',
+        '--distpath', str(RESOURCES_DIR / 'python_dist'),
         '--workpath', str(ROOT_DIR / 'build' / 'pyinstaller'),
         str(spec_file),
     ])
     
-    # 复制到 resources 目录
-    backend_name = 'ai-movie-backend'
-    if platform == 'win':
-        backend_name += '.exe'
-    
-    src = DIST_DIR / 'backend' / backend_name
-    dst = RESOURCES_DIR / backend_name
-    
-    if src.exists():
-        shutil.copy2(src, dst)
-        print(f"✅ 后端已复制到: {dst}")
-    else:
-        print(f"❌ 未找到后端可执行文件: {src}")
+    # 验证打包结果
+    backend_dir = RESOURCES_DIR / 'python_dist' / 'ai-movie-backend'
+    if not backend_dir.exists():
+        print(f"❌ 打包产物不存在: {backend_dir}")
         sys.exit(1)
+    
+    print(f"✅ 后端打包完成: {backend_dir}")
 
 
 def build_frontend():
-    """构建 Electron 前端"""
     print("\n⚛️ 构建 Electron 前端...")
-    
-    # 安装依赖
     run_command(['npm', 'install'], cwd=FRONTEND_DIR)
-    
-    # 构建前端
     run_command(['npm', 'run', 'build'], cwd=FRONTEND_DIR)
 
 
-def download_ffmpeg(platform: str):
-    """下载 FFmpeg 静态二进制"""
-    print("\n📥 下载 FFmpeg...")
-    
-    ffmpeg_dir = RESOURCES_DIR / 'ffmpeg'
-    ffmpeg_dir.mkdir(parents=True, exist_ok=True)
-    
-    # 调用独立的下载脚本
-    download_script = ROOT_DIR / 'scripts' / 'download_ffmpeg.py'
-    
-    if download_script.exists():
-        run_command([
-            sys.executable, str(download_script),
-            '--platform', platform
-        ])
-    else:
-        print("⚠️ 未找到 download_ffmpeg.py 脚本")
-        print(f"   请手动下载 FFmpeg 到: {ffmpeg_dir}")
-        print("   macOS: https://evermeet.cx/ffmpeg/")
-        print("   Windows: https://www.gyan.dev/ffmpeg/builds/")
-
-
 def package_app(platform: str):
-    """打包应用"""
     print(f"\n📦 打包 {platform.upper()} 应用...")
     
     if platform == 'mac':
@@ -1430,72 +1915,46 @@ def package_app(platform: str):
     elif platform == 'win':
         run_command(['npm', 'run', 'package:win'], cwd=FRONTEND_DIR)
     elif platform == 'all':
-        run_command(['npm', 'run', 'package:mac'], cwd=FRONTEND_DIR)
-        run_command(['npm', 'run', 'package:win'], cwd=FRONTEND_DIR)
+        run_command(['npm', 'run', 'package'], cwd=FRONTEND_DIR)
 
 
 def main():
     parser = argparse.ArgumentParser(description='AI影视 打包脚本')
-    parser.add_argument(
-        '--platform',
-        choices=['mac', 'win', 'all'],
-        default='mac' if sys.platform == 'darwin' else 'win',
-        help='目标平台 (默认: 当前平台)'
-    )
-    parser.add_argument(
-        '--skip-backend',
-        action='store_true',
-        help='跳过后端打包'
-    )
-    parser.add_argument(
-        '--skip-clean',
-        action='store_true',
-        help='跳过清理'
-    )
-    
-    parser.add_argument(
-        '--skip-ffmpeg',
-        action='store_true',
-        help='跳过 FFmpeg 下载'
-    )
+    parser.add_argument('--platform', choices=['mac', 'win', 'all'],
+                        default='mac' if sys.platform == 'darwin' else 'win')
+    parser.add_argument('--skip-clean', action='store_true')
+    parser.add_argument('--skip-ffmpeg', action='store_true')
+    parser.add_argument('--skip-backend', action='store_true')
     
     args = parser.parse_args()
     
     print("""
 ╔══════════════════════════════════════════════════════════════╗
-║                    AI影视 打包工具                            ║
+║              AI影视 打包工具 (Sidecar 模式)                   ║
 ╚══════════════════════════════════════════════════════════════╝
     """)
     
-    # 1. 清理
     if not args.skip_clean:
         clean_build()
     
-    # 2. 下载 FFmpeg
     if not args.skip_ffmpeg:
         download_ffmpeg(args.platform)
     
-    # 3. 打包后端
     if not args.skip_backend:
-        build_backend(args.platform)
+        build_python_backend()
     
-    # 4. 构建前端
     build_frontend()
-    
-    # 5. 打包应用
     package_app(args.platform)
     
-    # 完成
     print(f"""
 ╔══════════════════════════════════════════════════════════════╗
 ║                    ✅ 打包完成!                               ║
 ╠══════════════════════════════════════════════════════════════╣
-║  输出目录: frontend/release/                                  ║
+║  输出目录: release/                                           ║
 ╚══════════════════════════════════════════════════════════════╝
     """)
     
-    # 列出输出文件
-    release_dir = FRONTEND_DIR / 'release'
+    release_dir = ROOT_DIR / 'release'
     if release_dir.exists():
         print("\n📁 输出文件:")
         for f in release_dir.iterdir():
@@ -1508,1030 +1967,748 @@ if __name__ == '__main__':
     main()
 ```
 
-### 4.2 创建 Shell 快捷脚本
+### 7.2 Shell 快捷脚本
 
-创建 `build_mac.sh`:
+创建 `build_mac.sh`：
 
 ```bash
 #!/bin/bash
-# macOS 打包脚本
-
 set -e
-
-echo "🍎 开始 macOS 打包..."
-
-# 确保在项目根目录
 cd "$(dirname "$0")"
-
-# 激活虚拟环境（如果使用 pdm）
-eval "$(pdm venv activate)"
-
-# 运行打包脚本
+source .venv/bin/activate 2>/dev/null || true
 python scripts/build_release.py --platform mac
-
-echo "✅ macOS 打包完成!"
 ```
 
-创建 `build_win.bat`:
+创建 `build_win.bat`：
 
 ```batch
 @echo off
-REM Windows 打包脚本
-
-echo 🪟 开始 Windows 打包...
-
 cd /d "%~dp0"
-
-REM 运行打包脚本
 python scripts/build_release.py --platform win
-
-echo ✅ Windows 打包完成!
 pause
 ```
 
 ---
 
-## 第五步：集成 FFmpeg（内嵌方式）
+## 8. 分步打包与测试 (推荐)
 
-本项目使用 FFmpeg 进行视频/音频处理，打包时需要将 FFmpeg 静态二进制文件内嵌到应用中。
+**推荐使用分步测试流程**，在每个阶段验证通过后再进入下一阶段，可以更早发现问题：
 
-### 5.1 下载 FFmpeg 静态二进制
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         分步打包测试流程                                  │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│  阶段 1: 后端独立打包与测试                                               │
+│  ┌─────────────┐    ┌─────────────┐    ┌─────────────────────────────┐ │
+│  │ PyInstaller │ →  │ 独立运行     │ →  │ API 测试                     │ │
+│  │ 打包后端     │    │ 后端服务     │    │ curl /api/health            │ │
+│  └─────────────┘    └─────────────┘    └─────────────────────────────┘ │
+│         ↓                                        ↓                      │
+│         └────────────────┬───────────────────────┘                      │
+│                          ↓ ✅ 测试通过                                   │
+│                                                                         │
+│  阶段 2: Electron 集成测试                                               │
+│  ┌─────────────────────────────────────────────────────────────────┐   │
+│  │ 复制后端到 resources → npm run preview → 验证前后端通信          │   │
+│  └─────────────────────────────────────────────────────────────────┘   │
+│                          ↓ ✅ 测试通过                                   │
+│                                                                         │
+│  阶段 3: 最终打包                                                        │
+│  ┌─────────────────────────────────────────────────────────────────┐   │
+│  │ electron-builder → .dmg (Mac) / .exe (Windows)                  │   │
+│  └─────────────────────────────────────────────────────────────────┘   │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+```
 
-#### macOS 版本
+### 8.1 阶段一：后端独立打包与测试
 
-从 evermeet.cx 下载静态编译版本（推荐，体积小且稳定）：
+#### 步骤 1: 打包后端
 
 ```bash
-# 创建 FFmpeg 下载目录
-mkdir -p frontend/resources/ffmpeg
+# 确保在项目根目录
+cd /path/to/novel_split
 
-# 下载 macOS x64 版本
-# 访问 https://evermeet.cx/ffmpeg/ 下载最新版本
+# 激活虚拟环境
+source .venv/bin/activate  # 或 pdm shell
 
-# 或使用 curl 直接下载
-curl -L https://evermeet.cx/ffmpeg/ffmpeg-7.0.zip -o ffmpeg.zip
-unzip ffmpeg.zip -d frontend/resources/ffmpeg/
-mv frontend/resources/ffmpeg/ffmpeg frontend/resources/ffmpeg/ffmpeg-darwin
+# 安装 PyInstaller (如未安装)
+pip install pyinstaller
 
-curl -L https://evermeet.cx/ffmpeg/ffprobe-7.0.zip -o ffprobe.zip  
-unzip ffprobe.zip -d frontend/resources/ffmpeg/
-mv frontend/resources/ffmpeg/ffprobe frontend/resources/ffmpeg/ffprobe-darwin
-
-# 添加执行权限
-chmod +x frontend/resources/ffmpeg/ffmpeg-darwin
-chmod +x frontend/resources/ffmpeg/ffprobe-darwin
+# 执行打包
+pyinstaller --noconfirm --clean \
+  --distpath "frontend/resources/python_dist" \
+  --workpath "build/pyinstaller" \
+  backend.spec
 ```
 
-#### macOS ARM64 (Apple Silicon)
-
-从 osxexperts.net 下载 ARM64 原生版本：
+#### 步骤 2: 验证打包产物
 
 ```bash
-# 访问 https://www.osxexperts.net 下载 ARM64 版本
-# 或者 evermeet.cx 的版本也支持 Rosetta 2 运行
+# 检查产物目录结构
+ls -la frontend/resources/python_dist/ai-movie-backend/
+
+# 应该看到:
+# ai-movie-backend     (可执行文件)
+# _internal/           (PyInstaller 依赖)
+# agents/              (Agent 模块)
+# backend/             (后端模块)
+# core/                (核心模块)
+# data/                (配置文件)
 ```
 
-#### Windows 版本
-
-从 gyan.dev 下载 Windows 静态版本：
+#### 步骤 3: 独立运行后端
 
 ```bash
-# 访问 https://www.gyan.dev/ffmpeg/builds/
-# 下载 ffmpeg-release-essentials.zip (约 80MB)
+# macOS/Linux
+./frontend/resources/python_dist/ai-movie-backend/ai-movie-backend
 
-# 解压后将 bin 目录下的文件复制到:
-# frontend/resources/ffmpeg/ffmpeg-win.exe
-# frontend/resources/ffmpeg/ffprobe-win.exe
+# Windows
+.\frontend\resources\python_dist\ai-movie-backend\ai-movie-backend.exe
 ```
 
-或者使用 PowerShell 自动下载：
-
-```powershell
-# PowerShell 脚本
-$ffmpegUrl = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
-$downloadPath = "ffmpeg-release.zip"
-$extractPath = "ffmpeg-temp"
-$targetPath = "frontend/resources/ffmpeg"
-
-# 下载
-Invoke-WebRequest -Uri $ffmpegUrl -OutFile $downloadPath
-
-# 解压
-Expand-Archive -Path $downloadPath -DestinationPath $extractPath
-
-# 复制二进制文件
-New-Item -ItemType Directory -Force -Path $targetPath
-Copy-Item "$extractPath\ffmpeg-*-essentials_build\bin\ffmpeg.exe" "$targetPath\ffmpeg-win.exe"
-Copy-Item "$extractPath\ffmpeg-*-essentials_build\bin\ffprobe.exe" "$targetPath\ffprobe-win.exe"
-
-# 清理
-Remove-Item -Recurse $downloadPath, $extractPath
-```
-
-### 5.2 目录结构
-
-下载完成后，`frontend/resources/ffmpeg/` 目录应该如下：
+如果启动成功，你会看到：
 
 ```
-frontend/resources/ffmpeg/
-├── ffmpeg-darwin       # macOS x64/ARM64 (Universal)
-├── ffmpeg-win.exe      # Windows x64
-├── ffprobe-darwin      # macOS x64/ARM64
-└── ffprobe-win.exe     # Windows x64
+🚀 Novel-to-Anime Backend 启动中...
+   工作目录: /path/to/ai-movie-backend
+   Python 版本: 3.11.x
+   FFmpeg: /path/to/ffmpeg
+
+╔══════════════════════════════════════════════════════════════╗
+║           Novel-to-Anime Backend Server                      ║
+║  地址: http://127.0.0.1:8765
+║  文档: http://127.0.0.1:8765/docs
+╚══════════════════════════════════════════════════════════════╝
 ```
 
-### 5.3 修改后端代码：支持内嵌 FFmpeg
+#### 步骤 4: API 测试
 
-需要修改 `backend/services/media/processors/ffmpeg_utils.py`，让它能找到内嵌的 FFmpeg：
+打开另一个终端，测试 API：
+
+```bash
+# 健康检查
+curl http://127.0.0.1:8765/api/health
+# 期望: {"status":"ok","timestamp":"..."}
+
+# Worker 状态
+curl http://127.0.0.1:8765/api/worker/stats
+# 期望: {"running":true,"task_types":[...]}
+
+# 打开 API 文档
+open http://127.0.0.1:8765/docs  # macOS
+start http://127.0.0.1:8765/docs # Windows
+```
+
+#### 步骤 5: 创建后端测试脚本
+
+创建 `scripts/test_backend.py`：
 
 ```python
-# -*- coding: utf-8 -*-
+#!/usr/bin/env python3
 """
-FFmpeg 工具封装 - 支持内嵌 FFmpeg
+后端打包测试脚本
 
-优先使用内嵌的 FFmpeg，如果不存在则回退到系统安装的版本。
+使用方式:
+    1. 先启动打包后的后端
+    2. 运行此脚本: python scripts/test_backend.py
 """
 
-import subprocess
+import sys
+import time
 import json
-import shutil
-import os
-import sys
-from typing import Optional, Dict, Any, List
-from pathlib import Path
-import logging
+from urllib.request import urlopen, Request
+from urllib.error import URLError
 
-logger = logging.getLogger(__name__)
+BACKEND_URL = "http://127.0.0.1:8765"
 
-# ============================================================================
-#                           FFmpeg 路径管理
-# ============================================================================
+def test_api(path: str, method: str = "GET") -> dict:
+    """测试 API 端点"""
+    url = f"{BACKEND_URL}{path}"
+    req = Request(url, method=method)
+    with urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read())
 
-# 缓存 FFmpeg 路径
-_ffmpeg_path: Optional[str] = None
-_ffprobe_path: Optional[str] = None
-
-
-def _get_bundled_ffmpeg_dir() -> Optional[Path]:
-    """
-    获取内嵌 FFmpeg 所在目录
+def main():
+    print("╔══════════════════════════════════════════════════════════════╗")
+    print("║              后端打包测试                                     ║")
+    print("╚══════════════════════════════════════════════════════════════╝")
     
-    打包后的目录结构:
-    - macOS: APP_NAME.app/Contents/Resources/ffmpeg/
-    - Windows: APP_NAME/resources/ffmpeg/
-    
-    开发环境:
-    - frontend/resources/ffmpeg/
-    """
-    # 方式1: 通过环境变量指定 (Electron 可以在启动后端时设置)
-    if 'FFMPEG_DIR' in os.environ:
-        ffmpeg_dir = Path(os.environ['FFMPEG_DIR'])
-        if ffmpeg_dir.exists():
-            return ffmpeg_dir
-    
-    # 方式2: 检测打包环境
-    if getattr(sys, 'frozen', False):
-        # PyInstaller 打包后
-        # sys._MEIPASS 是 PyInstaller 临时解压目录
-        base_path = Path(sys._MEIPASS) if hasattr(sys, '_MEIPASS') else Path(sys.executable).parent
-        
-        # 检查几个可能的位置
-        possible_paths = [
-            base_path / 'ffmpeg',
-            base_path.parent / 'Resources' / 'ffmpeg',  # macOS .app
-            base_path.parent / 'resources' / 'ffmpeg',  # Windows
-        ]
-        
-        for p in possible_paths:
-            if p.exists():
-                return p
-    else:
-        # 开发环境
-        project_root = Path(__file__).parent.parent.parent.parent.parent
-        ffmpeg_dir = project_root / 'frontend' / 'resources' / 'ffmpeg'
-        if ffmpeg_dir.exists():
-            return ffmpeg_dir
-    
-    return None
-
-
-def _get_platform_suffix() -> str:
-    """获取平台后缀"""
-    if sys.platform == 'darwin':
-        return '-darwin'
-    elif sys.platform == 'win32':
-        return '-win.exe'
-    else:
-        return '-linux'
-
-
-def get_ffmpeg_path() -> str:
-    """
-    获取 FFmpeg 可执行文件路径
-    
-    优先级:
-    1. 内嵌的 FFmpeg
-    2. 系统 PATH 中的 FFmpeg
-    
-    Returns:
-        FFmpeg 路径，如果找不到返回 'ffmpeg' (依赖 PATH)
-    """
-    global _ffmpeg_path
-    
-    if _ffmpeg_path is not None:
-        return _ffmpeg_path
-    
-    # 尝试内嵌版本
-    bundled_dir = _get_bundled_ffmpeg_dir()
-    if bundled_dir:
-        suffix = _get_platform_suffix()
-        bundled_ffmpeg = bundled_dir / f'ffmpeg{suffix}'
-        
-        if bundled_ffmpeg.exists():
-            _ffmpeg_path = str(bundled_ffmpeg)
-            logger.info(f"使用内嵌 FFmpeg: {_ffmpeg_path}")
-            return _ffmpeg_path
-    
-    # 回退到系统版本
-    system_ffmpeg = shutil.which("ffmpeg")
-    if system_ffmpeg:
-        _ffmpeg_path = system_ffmpeg
-        logger.info(f"使用系统 FFmpeg: {_ffmpeg_path}")
-        return _ffmpeg_path
-    
-    # 都找不到，返回默认值
-    _ffmpeg_path = "ffmpeg"
-    return _ffmpeg_path
-
-
-def get_ffprobe_path() -> str:
-    """
-    获取 ffprobe 可执行文件路径
-    """
-    global _ffprobe_path
-    
-    if _ffprobe_path is not None:
-        return _ffprobe_path
-    
-    # 尝试内嵌版本
-    bundled_dir = _get_bundled_ffmpeg_dir()
-    if bundled_dir:
-        suffix = _get_platform_suffix()
-        bundled_ffprobe = bundled_dir / f'ffprobe{suffix}'
-        
-        if bundled_ffprobe.exists():
-            _ffprobe_path = str(bundled_ffprobe)
-            logger.info(f"使用内嵌 ffprobe: {_ffprobe_path}")
-            return _ffprobe_path
-    
-    # 回退到系统版本
-    system_ffprobe = shutil.which("ffprobe")
-    if system_ffprobe:
-        _ffprobe_path = system_ffprobe
-        logger.info(f"使用系统 ffprobe: {_ffprobe_path}")
-        return _ffprobe_path
-    
-    _ffprobe_path = "ffprobe"
-    return _ffprobe_path
-
-
-# ============================================================================
-#                              FFmpeg 检测
-# ============================================================================
-
-
-def check_ffmpeg() -> bool:
-    """
-    检查 FFmpeg 是否可用
-    """
-    ffmpeg = get_ffmpeg_path()
-    try:
-        subprocess.run(
-            [ffmpeg, "-version"],
-            capture_output=True,
-            timeout=5
-        )
-        return True
-    except Exception:
-        return False
-
-
-def check_ffprobe() -> bool:
-    """
-    检查 ffprobe 是否可用
-    """
-    ffprobe = get_ffprobe_path()
-    try:
-        subprocess.run(
-            [ffprobe, "-version"],
-            capture_output=True,
-            timeout=5
-        )
-        return True
-    except Exception:
-        return False
-
-
-def get_ffmpeg_version() -> Optional[str]:
-    """
-    获取 FFmpeg 版本号
-    """
-    if not check_ffmpeg():
-        return None
-    
-    try:
-        result = subprocess.run(
-            [get_ffmpeg_path(), "-version"],
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-        first_line = result.stdout.split("\n")[0]
-        parts = first_line.split()
-        if len(parts) >= 3:
-            return parts[2]
-        return first_line
-    except Exception as e:
-        logger.warning(f"获取 FFmpeg 版本失败: {e}")
-        return None
-
-
-def ensure_ffmpeg() -> None:
-    """
-    确保 FFmpeg 可用，否则抛出异常
-    """
-    if not check_ffmpeg():
-        raise RuntimeError(
-            "FFmpeg 未找到。\n"
-            "如果您是通过安装包安装的应用，请联系技术支持。\n"
-            "如果您是开发者，请安装 FFmpeg:\n"
-            "  macOS: brew install ffmpeg\n"
-            "  Ubuntu: apt install ffmpeg\n"
-            "  Windows: 从 https://ffmpeg.org 下载"
-        )
-
-
-# ============================================================================
-#                              媒体信息获取
-# ============================================================================
-
-
-def get_media_info(input_path: str) -> Optional[Dict[str, Any]]:
-    """
-    使用 ffprobe 获取媒体文件信息
-    """
-    if not check_ffprobe():
-        logger.error("ffprobe 不可用")
-        return None
-    
-    if not Path(input_path).exists():
-        logger.error(f"文件不存在: {input_path}")
-        return None
-    
-    try:
-        cmd = [
-            get_ffprobe_path(),
-            "-v", "quiet",
-            "-print_format", "json",
-            "-show_format",
-            "-show_streams",
-            input_path
-        ]
-        
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=30
-        )
-        
-        if result.returncode != 0:
-            logger.error(f"ffprobe 执行失败: {result.stderr}")
-            return None
-        
-        return json.loads(result.stdout)
-    
-    except subprocess.TimeoutExpired:
-        logger.error("ffprobe 执行超时")
-        return None
-    except json.JSONDecodeError as e:
-        logger.error(f"解析 ffprobe 输出失败: {e}")
-        return None
-    except Exception as e:
-        logger.error(f"获取媒体信息失败: {e}")
-        return None
-
-
-# ... 其余函数使用 get_ffmpeg_path() / get_ffprobe_path() 代替硬编码的 "ffmpeg" / "ffprobe" ...
-
-
-def run_ffmpeg(
-    args: List[str],
-    timeout: int = 600,
-    capture_output: bool = True
-) -> subprocess.CompletedProcess:
-    """
-    执行 FFmpeg 命令
-    """
-    ensure_ffmpeg()
-    
-    cmd = [get_ffmpeg_path(), "-y"] + args
-    
-    logger.debug(f"执行 FFmpeg: {' '.join(cmd)}")
-    
-    try:
-        result = subprocess.run(
-            cmd,
-            capture_output=capture_output,
-            text=True,
-            timeout=timeout
-        )
-        
-        if result.returncode != 0:
-            error_msg = result.stderr if result.stderr else "未知错误"
-            raise RuntimeError(f"FFmpeg 执行失败: {error_msg}")
-        
-        return result
-    
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"FFmpeg 执行超时 ({timeout}秒)")
-```
-
-### 5.4 配置 MoviePy 使用内嵌 FFmpeg
-
-MoviePy 使用 imageio-ffmpeg 库查找 FFmpeg。需要在后端启动时设置环境变量：
-
-在 `backend/server.py` 的 `lifespan` 函数开头添加：
-
-```python
-import os
-from backend.services.media.processors.ffmpeg_utils import get_ffmpeg_path, get_ffprobe_path
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """应用生命周期管理"""
-    
-    # 设置 FFmpeg 路径环境变量，让 MoviePy/imageio 能找到
-    ffmpeg_path = get_ffmpeg_path()
-    ffprobe_path = get_ffprobe_path()
-    
-    if ffmpeg_path != "ffmpeg":
-        os.environ['IMAGEIO_FFMPEG_EXE'] = ffmpeg_path
-        # 有些库也检查这个
-        os.environ['FFMPEG_BINARY'] = ffmpeg_path
-    
-    if ffprobe_path != "ffprobe":
-        os.environ['FFPROBE_BINARY'] = ffprobe_path
-    
-    print(f"   FFmpeg: {ffmpeg_path}")
-    print(f"   ffprobe: {ffprobe_path}")
-    
-    # ... 原有启动代码 ...
-```
-
-### 5.5 更新 electron-builder 配置
-
-确保 `package.json` 的 `extraResources` 包含 FFmpeg：
-
-```json
-{
-  "build": {
-    "extraResources": [
-      {
-        "from": "resources/",
-        "to": ".",
-        "filter": ["**/*"]
-      }
-    ],
-    "mac": {
-      "extraResources": [
-        {
-          "from": "resources/ffmpeg/ffmpeg-darwin",
-          "to": "ffmpeg/ffmpeg-darwin"
-        },
-        {
-          "from": "resources/ffmpeg/ffprobe-darwin",
-          "to": "ffmpeg/ffprobe-darwin"
-        }
-      ]
-    },
-    "win": {
-      "extraResources": [
-        {
-          "from": "resources/ffmpeg/ffmpeg-win.exe",
-          "to": "ffmpeg/ffmpeg-win.exe"
-        },
-        {
-          "from": "resources/ffmpeg/ffprobe-win.exe",
-          "to": "ffmpeg/ffprobe-win.exe"
-        }
-      ]
-    }
-  }
-}
-```
-
-### 5.6 Electron 启动后端时传递 FFmpeg 路径
-
-修改 `frontend/electron/main/backend-manager.ts`，在启动后端时设置 `FFMPEG_DIR` 环境变量：
-
-```typescript
-async start(): Promise<boolean> {
-  // ...
-  
-  // 获取 FFmpeg 目录
-  const ffmpegDir = this.config.isDev
-    ? path.join(app.getAppPath(), 'resources', 'ffmpeg')
-    : path.join(process.resourcesPath, 'ffmpeg');
-  
-  this.process = spawn(execPath, [], {
-    env: {
-      ...process.env,
-      PORT: String(this.config.port),
-      HOST: this.config.host,
-      FFMPEG_DIR: ffmpegDir,  // 传递 FFmpeg 目录
-      DATA_DIR: path.join(userDataPath, 'data'),
-      OUTPUT_DIR: path.join(userDataPath, 'output'),
-    },
-    // ...
-  });
-  
-  // ...
-}
-```
-
-### 5.7 下载 FFmpeg 的自动化脚本
-
-创建 `scripts/download_ffmpeg.py` 自动下载 FFmpeg：
-
-```python
-#!/usr/bin/env python3
-"""
-自动下载 FFmpeg 静态二进制文件
-
-用法:
-    python scripts/download_ffmpeg.py
-    python scripts/download_ffmpeg.py --platform mac
-    python scripts/download_ffmpeg.py --platform win
-    python scripts/download_ffmpeg.py --platform all
-"""
-
-import argparse
-import os
-import platform
-import shutil
-import subprocess
-import sys
-import urllib.request
-import zipfile
-from pathlib import Path
-
-# 项目根目录
-ROOT_DIR = Path(__file__).parent.parent
-FFMPEG_DIR = ROOT_DIR / 'frontend' / 'resources' / 'ffmpeg'
-
-# 下载链接
-FFMPEG_URLS = {
-    'mac': {
-        'ffmpeg': 'https://evermeet.cx/ffmpeg/getrelease/ffmpeg/zip',
-        'ffprobe': 'https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip',
-    },
-    'win': {
-        'bundle': 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
-    }
-}
-
-
-def download_file(url: str, dest: Path) -> bool:
-    """下载文件"""
-    print(f"  下载: {url}")
-    print(f"  保存到: {dest}")
-    
-    try:
-        urllib.request.urlretrieve(url, dest)
-        return True
-    except Exception as e:
-        print(f"  ❌ 下载失败: {e}")
-        return False
-
-
-def download_mac_ffmpeg():
-    """下载 macOS 版本的 FFmpeg"""
-    print("\n🍎 下载 macOS FFmpeg...")
-    
-    temp_dir = FFMPEG_DIR / 'temp'
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    
-    # 下载 ffmpeg
-    ffmpeg_zip = temp_dir / 'ffmpeg.zip'
-    if download_file(FFMPEG_URLS['mac']['ffmpeg'], ffmpeg_zip):
-        with zipfile.ZipFile(ffmpeg_zip, 'r') as z:
-            z.extractall(temp_dir)
-        
-        # 查找并移动 ffmpeg
-        for f in temp_dir.glob('**/ffmpeg'):
-            if f.is_file():
-                dest = FFMPEG_DIR / 'ffmpeg-darwin'
-                shutil.move(str(f), dest)
-                os.chmod(dest, 0o755)
-                print(f"  ✅ ffmpeg -> {dest}")
-                break
-    
-    # 下载 ffprobe
-    ffprobe_zip = temp_dir / 'ffprobe.zip'
-    if download_file(FFMPEG_URLS['mac']['ffprobe'], ffprobe_zip):
-        with zipfile.ZipFile(ffprobe_zip, 'r') as z:
-            z.extractall(temp_dir)
-        
-        for f in temp_dir.glob('**/ffprobe'):
-            if f.is_file():
-                dest = FFMPEG_DIR / 'ffprobe-darwin'
-                shutil.move(str(f), dest)
-                os.chmod(dest, 0o755)
-                print(f"  ✅ ffprobe -> {dest}")
-                break
-    
-    # 清理
-    shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-def download_win_ffmpeg():
-    """下载 Windows 版本的 FFmpeg"""
-    print("\n🪟 下载 Windows FFmpeg...")
-    
-    temp_dir = FFMPEG_DIR / 'temp'
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    
-    bundle_zip = temp_dir / 'ffmpeg-win.zip'
-    if download_file(FFMPEG_URLS['win']['bundle'], bundle_zip):
-        with zipfile.ZipFile(bundle_zip, 'r') as z:
-            z.extractall(temp_dir)
-        
-        # 查找 bin 目录
-        for bin_dir in temp_dir.glob('**/bin'):
-            ffmpeg_exe = bin_dir / 'ffmpeg.exe'
-            ffprobe_exe = bin_dir / 'ffprobe.exe'
-            
-            if ffmpeg_exe.exists():
-                dest = FFMPEG_DIR / 'ffmpeg-win.exe'
-                shutil.copy2(ffmpeg_exe, dest)
-                print(f"  ✅ ffmpeg.exe -> {dest}")
-            
-            if ffprobe_exe.exists():
-                dest = FFMPEG_DIR / 'ffprobe-win.exe'
-                shutil.copy2(ffprobe_exe, dest)
-                print(f"  ✅ ffprobe.exe -> {dest}")
-            
+    # 等待后端启动
+    print("\n⏳ 检查后端连接...")
+    for i in range(10):
+        try:
+            test_api("/api/health")
+            print("   ✅ 后端已连接")
             break
+        except URLError:
+            if i < 9:
+                print(f"   等待中... ({i+1}/10)")
+                time.sleep(1)
+            else:
+                print("   ❌ 无法连接后端")
+                sys.exit(1)
     
-    # 清理
-    shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-def main():
-    parser = argparse.ArgumentParser(description='下载 FFmpeg 静态二进制')
-    parser.add_argument(
-        '--platform',
-        choices=['mac', 'win', 'all'],
-        default='all' if platform.system() == 'Darwin' else ('win' if platform.system() == 'Windows' else 'all'),
-        help='目标平台'
-    )
+    # 测试列表
+    tests = [
+        ("健康检查", "/api/health", "GET"),
+        ("Worker 状态", "/api/worker/stats", "GET"),
+        ("项目列表", "/api/projects", "GET"),
+    ]
     
-    args = parser.parse_args()
+    passed = 0
+    failed = 0
     
-    print("╔══════════════════════════════════════════════════════════════╗")
-    print("║              FFmpeg 下载工具                                  ║")
-    print("╚══════════════════════════════════════════════════════════════╝")
+    for name, path, method in tests:
+        try:
+            print(f"\n📋 测试: {name}")
+            result = test_api(path, method)
+            print(f"   ✅ 通过")
+            passed += 1
+        except Exception as e:
+            print(f"   ❌ 失败: {e}")
+            failed += 1
     
-    # 创建目录
-    FFMPEG_DIR.mkdir(parents=True, exist_ok=True)
+    # 结果
+    print("\n" + "=" * 60)
+    print(f"📊 测试结果: {passed} 通过, {failed} 失败")
     
-    if args.platform in ('mac', 'all'):
-        download_mac_ffmpeg()
-    
-    if args.platform in ('win', 'all'):
-        download_win_ffmpeg()
-    
-    print("\n✅ FFmpeg 下载完成!")
-    print(f"\n📁 文件位置: {FFMPEG_DIR}")
-    
-    # 列出下载的文件
-    for f in FFMPEG_DIR.iterdir():
-        if f.is_file():
-            size_mb = f.stat().st_size / (1024 * 1024)
-            print(f"  • {f.name} ({size_mb:.1f} MB)")
-
-
-if __name__ == '__main__':
-    main()
-```
-
-### 5.8 验证 FFmpeg 集成
-
-创建 `scripts/test_ffmpeg_integration.py` 测试脚本：
-
-```python
-#!/usr/bin/env python3
-"""测试 FFmpeg 集成是否正常"""
-
-import sys
-from pathlib import Path
-
-# 添加项目根目录到路径
-sys.path.insert(0, str(Path(__file__).parent.parent))
-
-from backend.services.media.processors.ffmpeg_utils import (
-    check_ffmpeg,
-    check_ffprobe,
-    get_ffmpeg_path,
-    get_ffprobe_path,
-    get_ffmpeg_version
-)
-
-
-def main():
-    print("╔══════════════════════════════════════════════════════════════╗")
-    print("║              FFmpeg 集成测试                                  ║")
-    print("╚══════════════════════════════════════════════════════════════╝")
-    
-    print(f"\n📍 FFmpeg 路径: {get_ffmpeg_path()}")
-    print(f"📍 ffprobe 路径: {get_ffprobe_path()}")
-    
-    print(f"\n✅ FFmpeg 可用: {check_ffmpeg()}")
-    print(f"✅ ffprobe 可用: {check_ffprobe()}")
-    
-    version = get_ffmpeg_version()
-    if version:
-        print(f"📦 FFmpeg 版本: {version}")
+    if failed == 0:
+        print("🎉 所有测试通过！可以进入阶段二。")
+        return 0
     else:
-        print("❌ 无法获取 FFmpeg 版本")
-        sys.exit(1)
-    
-    print("\n🎉 FFmpeg 集成测试通过!")
+        print("⚠️ 部分测试失败，请检查后端打包配置。")
+        return 1
 
-
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    sys.exit(main())
 ```
 
----
+运行测试：
 
-## 第六步：处理其他原生依赖
+```bash
+# 终端 1: 启动后端
+./frontend/resources/python_dist/ai-movie-backend/ai-movie-backend
 
-### 6.1 处理原生模块
-
-如果有 Node.js 原生模块，需要在 package.json 中配置 rebuild:
-
-```json
-{
-  "build": {
-    "npmRebuild": true
-  }
-}
+# 终端 2: 运行测试
+python scripts/test_backend.py
 ```
 
----
+#### 阶段一检查清单
 
-## 第六步：代码签名（生产环境必需）
+- [ ] PyInstaller 打包成功
+- [ ] `ai-movie-backend` 目录结构正确
+- [ ] 后端可独立启动，无 ModuleNotFoundError
+- [ ] 无 FileNotFoundError（配置文件）
+- [ ] `/api/health` 返回 200
+- [ ] `/api/worker/stats` 返回正常
+- [ ] `/docs` 可访问
 
-### 6.1 macOS 代码签名
-
-1. 获取 Apple Developer ID:
-   - Developer ID Application 证书
-   - Developer ID Installer 证书
-
-2. 配置环境变量：
-   ```bash
-   export CSC_LINK=/path/to/certificate.p12
-   export CSC_KEY_PASSWORD=your_password
-   export APPLE_ID=your@apple.id
-   export APPLE_APP_SPECIFIC_PASSWORD=xxxx-xxxx-xxxx-xxxx
-   export APPLE_TEAM_ID=XXXXXXXXXX
-   ```
-
-3. 在 package.json 中配置公证：
-   ```json
-   {
-     "build": {
-       "mac": {
-         "notarize": {
-           "teamId": "XXXXXXXXXX"
-         }
-       }
-     }
-   }
-   ```
-
-### 6.2 Windows 代码签名
-
-1. 获取 EV 代码签名证书（推荐）或标准代码签名证书
-
-2. 配置环境变量：
-   ```batch
-   set CSC_LINK=path\to\certificate.pfx
-   set CSC_KEY_PASSWORD=your_password
-   ```
+**⚠️ 必须全部通过才能进入阶段二！**
 
 ---
 
-## 常见问题排查
+### 8.2 阶段二：Electron 集成测试
 
-### Q1: 后端启动失败
+#### 步骤 1: 确认后端已打包
 
-**症状**: 应用启动后显示"无法连接到后端服务"
-
-**解决方案**:
-1. 检查后端可执行文件是否存在于 resources 目录
-2. 检查端口 8765 是否被占用
-3. 查看应用日志（开发者工具控制台）
-
-### Q2: macOS 安全警告
-
-**症状**: "无法打开 xxx，因为无法验证开发者"
-
-**解决方案**:
-1. 进行代码签名和公证
-2. 或者右键点击应用选择"打开"
-
-### Q3: Windows 安全警告
-
-**症状**: Windows Defender SmartScreen 阻止
-
-**解决方案**:
-1. 使用 EV 代码签名证书
-2. 或者点击"更多信息" → "仍要运行"
-
-### Q4: PyInstaller 打包后缺少模块
-
-**症状**: 运行时报 ModuleNotFoundError
-
-**解决方案**:
-1. 在 backend.spec 的 hiddenimports 中添加缺失的模块
-2. 如果是项目模块（agents/core/backend）缺失，检查 datas 配置
-3. 运行以下命令查看打包了哪些模块：
-   ```bash
-   # 解压查看打包内容
-   # macOS
-   cd dist/backend/ai-movie-backend.app/Contents/Resources/
-   
-   # Windows  
-   cd dist\backend\
-   ```
-
-### Q4.1: agents 模块导入失败
-
-**症状**: `ModuleNotFoundError: No module named 'agents'`
-
-**解决方案**:
-1. 确保 backend.spec 的 datas 中包含了 agents 目录：
-   ```python
-   datas = [
-       # ...
-       (str(ROOT_DIR / 'agents'), 'agents'),
-   ]
-   ```
-2. 确保 collect_submodules('agents') 被添加到 hiddenimports
-3. 检查 agents/__init__.py 是否存在
-
-### Q4.2: LangChain/LangGraph 相关错误
-
-**症状**: `ImportError: cannot import name 'xxx' from 'langchain'`
-
-**解决方案**:
-LangChain 有复杂的模块结构，需要显式添加：
-```python
-hiddenimports = [
-    'langchain',
-    'langchain_core',
-    'langchain_openai', 
-    'langchain_community',
-    'langgraph',
-    'langgraph.graph',
-    'langgraph.prebuilt',
-    'langgraph_checkpoint_sqlite',
-    # 如果还有问题，添加更多具体模块
-]
+```bash
+# 确认后端产物存在
+ls frontend/resources/python_dist/ai-movie-backend/ai-movie-backend*
 ```
 
-### Q5: 应用体积过大
+#### 步骤 2: 下载 FFmpeg (如未下载)
 
-**优化建议**:
-1. 在 backend.spec 的 excludes 中排除不需要的包
-2. 使用 UPX 压缩
-3. 精简 node_modules
+```bash
+python scripts/download_ffmpeg.py --platform mac  # 或 win
+```
 
-### Q6: FFmpeg 未找到或视频处理失败
+#### 步骤 3: 构建 Electron
 
-**症状**: 提示 "FFmpeg 未找到" 或视频处理/转码失败
+```bash
+cd frontend
 
-**解决方案**:
-1. 确保 `frontend/resources/ffmpeg/` 目录包含正确的 FFmpeg 文件
-2. 检查文件名是否正确：
-   - macOS: `ffmpeg-darwin`, `ffprobe-darwin`
-   - Windows: `ffmpeg-win.exe`, `ffprobe-win.exe`
-3. macOS 需要确保文件有执行权限: `chmod +x ffmpeg-darwin ffprobe-darwin`
-4. 运行 `python scripts/test_ffmpeg_integration.py` 验证集成
+# 安装依赖
+npm install
 
-### Q7: macOS 上 FFmpeg 二进制被 Gatekeeper 阻止
+# 构建 Electron 代码
+npm run build
+```
 
-**症状**: 执行 FFmpeg 时提示 "无法打开，因为 Apple 无法检查是否包含恶意软件"
+#### 步骤 4: 启动 Electron 预览
 
-**解决方案**:
-1. 解除 quarantine 属性:
-   ```bash
-   xattr -d com.apple.quarantine frontend/resources/ffmpeg/ffmpeg-darwin
-   xattr -d com.apple.quarantine frontend/resources/ffmpeg/ffprobe-darwin
-   ```
-2. 或在系统偏好设置 → 安全性与隐私 中允许运行
-3. 生产版本需要进行代码签名
+```bash
+# 在 frontend 目录下
+npm run preview
+```
 
-### Q8: Windows 上 FFmpeg 被杀毒软件误报
+#### 步骤 5: 集成测试验证
 
-**症状**: FFmpeg 文件被 Windows Defender 或其他杀毒软件删除/隔离
+启动后检查以下内容：
 
-**解决方案**:
-1. 将 `frontend/resources/ffmpeg/` 目录添加到杀毒软件白名单
-2. 使用正规渠道（gyan.dev）下载的 FFmpeg
-3. 对最终安装包进行代码签名
+1. **后端自动启动**
+   - 观察终端，应该看到 `[Backend] 🚀 Novel-to-Anime Backend 启动中...`
+   - 看到 `[BackendManager] ✅ 后端已就绪`
 
----
+2. **前端正常显示**
+   - 启动画面显示后消失
+   - 主窗口正常加载
 
-## 发布检查清单
+3. **API 通信正常**
+   - 打开开发者工具 (Ctrl+Shift+I / Cmd+Option+I)
+   - 检查 Network 面板，API 请求返回 200
+   - 检查 Console 无错误
 
-### 阶段一：准备工作
-- [ ] 版本号已更新（package.json）
-- [ ] FFmpeg 已下载并放入 `frontend/resources/ffmpeg/`
-- [ ] FFmpeg 集成测试通过 (`python scripts/test_ffmpeg_integration.py`)
+4. **关闭测试**
+   - 关闭窗口
+   - 确认终端显示 `[BackendManager] ✅ 后端已优雅关闭`
+   - 检查无残留进程：
+     ```bash
+     ps aux | grep ai-movie-backend  # Mac/Linux
+     tasklist | findstr ai-movie     # Windows
+     ```
 
-### 阶段二：后端独立测试 ⭐
-- [ ] PyInstaller 打包成功，生成 `dist/backend/ai-movie-backend`
-- [ ] 后端可执行文件能独立启动（无 ModuleNotFoundError）
-- [ ] `curl /api/health` 返回 200
-- [ ] `curl /api/worker/stats` 返回 Worker 状态
-- [ ] API 文档 `/docs` 可访问
-- [ ] agents 模块正常加载（测试相关 API）
+#### 创建集成测试脚本
 
-### 阶段三：Electron 集成测试 ⭐
-- [ ] 后端已复制到 `frontend/resources/`
+创建 `scripts/test_electron_integration.sh` (Mac/Linux):
+
+```bash
+#!/bin/bash
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+FRONTEND_DIR="$ROOT_DIR/frontend"
+
+echo "╔══════════════════════════════════════════════════════════════╗"
+echo "║              Electron 集成测试                                ║"
+echo "╚══════════════════════════════════════════════════════════════╝"
+
+# 检查后端
+BACKEND_DIR="$FRONTEND_DIR/resources/python_dist/ai-movie-backend"
+if [ ! -d "$BACKEND_DIR" ]; then
+    echo "❌ 后端未打包，请先完成阶段一"
+    exit 1
+fi
+echo "✅ 后端已打包"
+
+# 检查 FFmpeg
+FFMPEG_DIR="$FRONTEND_DIR/resources/ffmpeg"
+if [ -d "$FFMPEG_DIR" ]; then
+    echo "✅ FFmpeg 已配置"
+else
+    echo "⚠️ FFmpeg 未配置，视频功能可能不可用"
+fi
+
+# 构建
+echo ""
+echo "📦 构建 Electron..."
+cd "$FRONTEND_DIR"
+npm install
+npm run build
+
+# 启动
+echo ""
+echo "🚀 启动 Electron 预览..."
+echo "   请手动测试以下功能："
+echo "   1. 后端自动启动"
+echo "   2. 界面正常加载"
+echo "   3. API 请求正常"
+echo "   4. 关闭时后端正确退出"
+echo ""
+
+npm run preview
+
+echo ""
+echo "✅ 集成测试完成"
+```
+
+#### 阶段二检查清单
+
+- [ ] 后端产物已在 `frontend/resources/python_dist/`
+- [ ] FFmpeg 已在 `frontend/resources/ffmpeg/`
 - [ ] `npm run build` 成功
 - [ ] `npm run preview` 启动成功
-- [ ] Electron 窗口正常显示
-- [ ] 后端进程自动启动（查看控制台日志）
-- [ ] 前端能正常调用后端 API
-- [ ] 关闭窗口后后端进程正确终止
+- [ ] 启动画面正常显示
+- [ ] 后端进程自动启动
+- [ ] 前端界面正常加载
+- [ ] API 请求正常返回
+- [ ] 关闭窗口后后端进程终止
+- [ ] 无控制台错误
 
-### 阶段四：最终打包与验证
-- [ ] `npm run package` 成功
-- [ ] 安装包可正常安装
-- [ ] 安装后的应用可正常启动
-- [ ] 所有核心功能正常工作
-- [ ] FFmpeg 功能正常（视频处理）
-- [ ] 安装包可正常卸载
-
-### 阶段五：发布准备（生产环境）
-- [ ] 代码已签名（Mac: Developer ID, Win: EV 证书）
-- [ ] 在干净系统上测试安装（无 Python/FFmpeg 预装）
-- [ ] README 已更新
-- [ ] 更新日志已记录
-
-**注意：⭐ 标记的阶段是关键检查点，必须全部通过才能进入下一阶段！**
+**⚠️ 必须全部通过才能进入阶段三！**
 
 ---
 
-## 目录结构参考
+### 8.3 阶段三：最终打包
+
+#### 步骤 1: 执行打包
+
+```bash
+cd frontend
+
+# macOS
+npm run package:mac
+
+# Windows
+npm run package:win
+
+# 或使用一键脚本（跳过已完成的步骤）
+cd ..
+python scripts/build_release.py --platform mac --skip-backend --skip-ffmpeg
+```
+
+#### 步骤 2: 验证安装包
+
+安装包输出在 `release/` 目录：
+
+```bash
+ls -la release/
+
+# 应该看到:
+# AI影视-1.0.0-mac-arm64.dmg
+# AI影视-1.0.0-mac-x64.dmg
+# AI影视-1.0.0-win-x64.exe
+```
+
+#### 步骤 3: 安装测试
+
+**macOS:**
+```bash
+# 打开 DMG
+open release/AI影视-1.0.0-mac-arm64.dmg
+
+# 拖动到 Applications
+# 启动应用
+open /Applications/AI影视.app
+```
+
+**Windows:**
+```batch
+# 运行安装程序
+release\AI影视-1.0.0-win-x64.exe
+
+# 按安装向导完成
+# 从开始菜单启动应用
+```
+
+#### 步骤 4: 功能验证
+
+在干净系统上（无 Python 环境）测试：
+
+- [ ] 安装成功
+- [ ] 应用启动正常
+- [ ] 后端自动启动
+- [ ] 主要功能正常
+- [ ] FFmpeg 功能正常（视频处理）
+- [ ] 关闭应用正常退出
+- [ ] 卸载正常
+
+#### 阶段三检查清单
+
+- [ ] `npm run package` 成功
+- [ ] 安装包在 `release/` 目录
+- [ ] 安装包大小合理
+- [ ] 安装成功
+- [ ] 在干净系统上运行正常
+- [ ] 所有核心功能可用
+
+---
+
+### 8.4 分步打包命令汇总
+
+```bash
+# ============ 阶段一：后端打包与测试 ============
+
+# 打包后端
+pyinstaller --noconfirm --clean \
+  --distpath "frontend/resources/python_dist" \
+  --workpath "build/pyinstaller" \
+  backend.spec
+
+# 测试后端
+./frontend/resources/python_dist/ai-movie-backend/ai-movie-backend
+python scripts/test_backend.py
+
+
+# ============ 阶段二：Electron 集成测试 ============
+
+# 下载 FFmpeg (可选)
+python scripts/download_ffmpeg.py
+
+# 构建并预览
+cd frontend
+npm install
+npm run build
+npm run preview
+
+
+# ============ 阶段三：最终打包 ============
+
+# 打包（跳过已完成步骤）
+python scripts/build_release.py --skip-backend --skip-ffmpeg
+
+# 或单独打包
+cd frontend
+npm run package:mac
+npm run package:win
+```
+
+---
+
+## 9. 开发流程
+
+### 9.1 开发环境启动
+
+```bash
+# 终端 1: 启动 Python 后端
+cd /path/to/novel_split
+source .venv/bin/activate
+python backend/server.py
+
+# 终端 2: 启动 Electron 前端
+cd frontend
+npm run dev
+```
+
+### 9.2 构建发布版本
+
+```bash
+# 一键打包 (自动下载 FFmpeg + 打包后端 + 打包前端)
+python scripts/build_release.py --platform mac    # macOS
+python scripts/build_release.py --platform win    # Windows
+python scripts/build_release.py --platform all    # 全平台
+
+# 或使用 npm 脚本
+cd frontend
+npm run dist:mac
+npm run dist:win
+```
+
+---
+
+## 9. 常见问题排查
+
+### Q1: 安装后双击运行，功能没反应？
+
+**原因**：通常是 Python 进程启动失败。
+
+**调试方法**：
+1. 从命令行启动应用，观察控制台输出：
+   ```bash
+   # macOS
+   /Applications/AI影视.app/Contents/MacOS/AI影视
+   
+   # Windows
+   "C:\Program Files\AI影视\AI影视.exe"
+   ```
+2. 查看 `[Backend]` 前缀的日志，找到具体错误信息。
+
+### Q2: ModuleNotFoundError: No module named 'xxx'
+
+**原因**：PyInstaller 未正确收集依赖模块。
+
+**解决**：
+1. 在 `backend.spec` 的 `hiddenimports` 中添加缺失的模块
+2. 如果是项目模块，检查 `datas` 配置是否正确
+3. 重新打包并测试
+
+### Q3: Mac/Linux 提示权限错误 (EACCES)
+
+**原因**：打包进去的 Python 二进制文件丢失了执行权限。
+
+**解决**：
+1. 确保 `afterPack.js` 钩子正确配置
+2. 手动修复权限：
+   ```bash
+   chmod +x /Applications/AI影视.app/Contents/Resources/ai-movie-backend/ai-movie-backend
+   ```
+
+### Q4: Windows 提示缺少 DLL
+
+**原因**：缺少 VC++ Runtime。
+
+**解决**：
+1. 安装 [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+2. 或在打包时确保环境干净完整
+
+### Q5: 端口被占用
+
+**现象**：提示 `Address already in use`
+
+**解决**：
+1. 检查是否有残留进程：
+   ```bash
+   lsof -i :8765        # Mac/Linux
+   netstat -ano | findstr 8765  # Windows
+   ```
+2. 杀掉占用进程后重启应用
+
+### Q6: macOS 安全警告
+
+**现象**："无法打开 xxx，因为无法验证开发者"
+
+**解决**：
+1. 右键点击应用 → 打开
+2. 或进行代码签名（生产环境必需）
+
+### Q7: FFmpeg 未找到
+
+**现象**：视频处理功能失败
+
+**解决**：
+1. 确保 `frontend/resources/ffmpeg/` 目录包含正确的文件：
+   - macOS: `ffmpeg-darwin`, `ffprobe-darwin`
+   - Windows: `ffmpeg-win.exe`, `ffprobe-win.exe`
+2. 运行 `python scripts/download_ffmpeg.py` 重新下载
+3. macOS 需要确保有执行权限
+
+---
+
+## 10. 发布检查清单
+
+> **重要：每个阶段必须全部通过才能进入下一阶段！**
+
+### 阶段一：后端打包测试 ⭐
+
+| 检查项 | 状态 | 说明 |
+|--------|------|------|
+| PyInstaller 打包成功 | [ ] | `pyinstaller backend.spec` 无错误 |
+| 产物目录存在 | [ ] | `frontend/resources/python_dist/ai-movie-backend/` |
+| 目录结构正确 | [ ] | 包含 `_internal/`, `agents/`, `backend/`, `core/` |
+| 独立启动无错误 | [ ] | 无 ModuleNotFoundError |
+| 无配置文件缺失 | [ ] | 无 FileNotFoundError |
+| 健康检查通过 | [ ] | `curl /api/health` 返回 200 |
+| Worker 状态正常 | [ ] | `curl /api/worker/stats` 返回正常 |
+| API 文档可访问 | [ ] | `/docs` 页面可打开 |
+
+**验证命令：**
+```bash
+./frontend/resources/python_dist/ai-movie-backend/ai-movie-backend
+python scripts/test_backend.py
+```
+
+---
+
+### 阶段二：Electron 集成测试 ⭐
+
+| 检查项 | 状态 | 说明 |
+|--------|------|------|
+| 后端产物就绪 | [ ] | 阶段一已通过 |
+| FFmpeg 已配置 | [ ] | `frontend/resources/ffmpeg/` 包含二进制 |
+| npm install 成功 | [ ] | 依赖安装完成 |
+| npm run build 成功 | [ ] | Electron 构建完成 |
+| npm run preview 启动 | [ ] | 预览模式正常启动 |
+| 启动画面显示 | [ ] | 显示加载动画后消失 |
+| 后端自动启动 | [ ] | 控制台显示 `[Backend]` 日志 |
+| 后端就绪提示 | [ ] | 显示 `✅ 后端已就绪` |
+| 主窗口正常加载 | [ ] | 界面显示正确 |
+| API 请求正常 | [ ] | Network 面板显示 200 |
+| Console 无错误 | [ ] | 无红色错误信息 |
+| 优雅关闭成功 | [ ] | 关闭后显示 `✅ 后端已优雅关闭` |
+| 无残留进程 | [ ] | `ps aux \| grep ai-movie` 无结果 |
+
+**验证命令：**
+```bash
+cd frontend && npm install && npm run build && npm run preview
+```
+
+---
+
+### 阶段三：最终打包
+
+| 检查项 | 状态 | 说明 |
+|--------|------|------|
+| 打包命令成功 | [ ] | `npm run package:mac/win` 无错误 |
+| 安装包生成 | [ ] | `release/` 目录有 .dmg 或 .exe |
+| 安装包大小合理 | [ ] | 通常 200-500MB |
+| 安装成功 | [ ] | 安装过程无错误 |
+| 应用启动正常 | [ ] | 双击打开正常 |
+| 后端自动启动 | [ ] | 功能正常工作 |
+| 核心功能可用 | [ ] | 测试主要功能 |
+| FFmpeg 功能正常 | [ ] | 视频处理可用 |
+| 关闭应用正常 | [ ] | 无残留进程 |
+| 卸载正常 | [ ] | 清理干净 |
+
+**验证命令：**
+```bash
+python scripts/build_release.py --skip-backend --skip-ffmpeg
+```
+
+---
+
+### 阶段四：生产发布
+
+| 检查项 | 状态 | 说明 |
+|--------|------|------|
+| 版本号已更新 | [ ] | `package.json` 版本正确 |
+| 代码签名完成 | [ ] | Mac: Developer ID, Win: EV 证书 |
+| 干净系统测试 | [ ] | 在无 Python 的电脑上测试 |
+| 更新 CHANGELOG | [ ] | 记录版本变更 |
+| 上传发布渠道 | [ ] | 上传到分发平台 |
+
+---
+
+### 快速检查命令
+
+```bash
+# 阶段一：后端测试
+./frontend/resources/python_dist/ai-movie-backend/ai-movie-backend &
+sleep 3
+curl -s http://127.0.0.1:8765/api/health | jq
+kill %1
+
+# 阶段二：Electron 测试
+cd frontend && npm run preview
+
+# 阶段三：打包
+cd frontend && npm run package:mac
+
+# 检查残留进程
+ps aux | grep -E "(ai-movie|electron)" | grep -v grep
+```
+
+---
+
+## 11. 目录结构参考
 
 打包完成后的目录结构：
 
 ```
 novel_split/
 ├── frontend/
-│   ├── build/                   # 构建资源
+│   ├── build/                     # 构建资源
 │   │   ├── entitlements.mac.plist
 │   │   ├── icon.icns
-│   │   ├── icon.ico
-│   │   ├── icon.png
-│   │   └── installer.nsh
-│   ├── resources/               # 额外资源（包含后端和 FFmpeg）
-│   │   ├── ai-movie-backend     # macOS 后端可执行文件
-│   │   ├── ai-movie-backend.exe # Windows 后端可执行文件
-│   │   └── ffmpeg/              # FFmpeg 目录
-│   │       ├── ffmpeg-darwin    # macOS FFmpeg
-│   │       ├── ffmpeg-win.exe   # Windows FFmpeg
-│   │       ├── ffprobe-darwin   # macOS ffprobe
-│   │       └── ffprobe-win.exe  # Windows ffprobe
-│   ├── release/                 # 输出目录
-│   │   ├── AI影视-1.0.0-mac-arm64.dmg
-│   │   ├── AI影视-1.0.0-mac-x64.dmg
-│   │   ├── AI影视-1.0.0-win-x64.exe
-│   │   └── AI影视-1.0.0-win-x64-portable.exe
+│   │   └── icon.ico
+│   ├── resources/                 # 额外资源
+│   │   ├── python_dist/           # Python 打包产物
+│   │   │   └── ai-movie-backend/
+│   │   │       ├── ai-movie-backend
+│   │   │       ├── _internal/
+│   │   │       ├── agents/
+│   │   │       ├── backend/
+│   │   │       ├── core/
+│   │   │       └── data/
+│   │   └── ffmpeg/
+│   │       ├── ffmpeg-darwin
+│   │       ├── ffmpeg-win.exe
+│   │       ├── ffprobe-darwin
+│   │       └── ffprobe-win.exe
+│   ├── scripts/
+│   │   └── afterPack.js
 │   └── ...
-├── backend.spec                 # PyInstaller 配置
-├── build_mac.sh                 # macOS 打包脚本
-├── build_win.bat                # Windows 打包脚本
-└── scripts/
-    ├── build_release.py         # 统一打包脚本
-    ├── download_ffmpeg.py       # FFmpeg 下载脚本
-    └── test_ffmpeg_integration.py  # FFmpeg 集成测试
+├── backend.spec                   # PyInstaller 配置
+├── scripts/
+│   ├── build_release.py           # 统一打包脚本
+│   └── download_ffmpeg.py         # FFmpeg 下载脚本
+├── build_mac.sh
+├── build_win.bat
+└── release/                       # 输出目录
+    ├── AI影视-1.0.0-mac-arm64.dmg
+    ├── AI影视-1.0.0-mac-x64.dmg
+    └── AI影视-1.0.0-win-x64.exe
 ```
 
 ---
@@ -2540,4 +2717,7 @@ novel_split/
 
 | 日期 | 版本 | 变更内容 |
 |------|------|----------|
+| 2026-01-10 | 2.2 | 添加分步打包与测试流程，详细的阶段检查清单 |
+| 2026-01-10 | 2.1 | 添加优雅启动与退出实现，启动画面组件 |
+| 2026-01-10 | 2.0 | 重构为 Sidecar 模式，使用 --onedir 打包 |
 | 2026-01-10 | 1.0 | 初始版本 |

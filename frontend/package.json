@@ -1,32 +1,97 @@
 {
   "name": "ai-movie",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AI影视 - 智能创作工具",
   "productName": "AI影视",
+  "author": {
+    "name": "Sutui",
+    "email": "dev@sutui.com"
+  },
   "build": {
     "appId": "com.sutui.aimovie",
     "productName": "AI影视",
+    "artifactName": "${productName}-${version}-${platform}-${arch}.${ext}",
     "directories": {
-      "buildResources": "build"
+      "buildResources": "build",
+      "output": "../release"
     },
+    "files": [
+      "out/**/*",
+      "!out/main/*.map",
+      "!out/preload/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/python_dist/ai-movie-backend",
+        "to": "ai-movie-backend",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "resources/ffmpeg",
+        "to": "ffmpeg",
+        "filter": ["**/*"]
+      }
+    ],
     "mac": {
       "category": "public.app-category.productivity",
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": {
+        "teamId": "${env.APPLE_TEAM_ID}"
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        }
+      ]
+    },
+    "dmg": {
+      "contents": [
+        { "x": 130, "y": 220 },
+        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+      ],
+      "window": { "width": 540, "height": 380 }
     },
     "win": {
-      "target": ["nsis"],
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ],
       "icon": "build/icon.ico"
     },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AI影视"
+    },
     "linux": {
-      "icon": "build/icon.png"
-    }
+      "target": ["AppImage", "deb"],
+      "icon": "build/icon.png",
+      "category": "Utility"
+    },
+    "afterPack": "./scripts/afterPack.js",
+    "publish": null
   },
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "node scripts/dev-with-backend.js",
+    "dev:frontend": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "package": "electron-builder"
+    "package": "electron-builder",
+    "package:mac": "electron-builder --mac",
+    "package:win": "electron-builder --win",
+    "package:linux": "electron-builder --linux",
+    "build:py": "cd .. && pyinstaller --noconfirm --clean --distpath frontend/resources/python_dist --workpath build/pyinstaller backend.spec",
+    "dist": "npm run build:py && npm run build && npm run package",
+    "dist:mac": "npm run build:py && npm run build && npm run package:mac",
+    "dist:win": "npm run build:py && npm run build && npm run package:win"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.0.5",

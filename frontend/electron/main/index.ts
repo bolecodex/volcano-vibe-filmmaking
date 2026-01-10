@@ -1,8 +1,47 @@
-import { app, shell, BrowserWindow, dialog, ipcMain, session, nativeImage, Menu } from 'electron';
+/**
+ * Electron 主进程入口
+ *
+ * 实现优雅启动与退出流程
+ */
+
+import {
+  app,
+  shell,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  session,
+  nativeImage,
+  Menu
+} from 'electron';
 import { join } from 'path';
 import { electronApp, is } from '@electron-toolkit/utils';
+import { BackendManager, StartupPhase } from './backend-manager';
+import { SplashWindow } from './splash-window';
 
-// 获取图标路径
+// ============================================================================
+//                              配置
+// ============================================================================
+
+const BACKEND_PORT = 8765;
+const BACKEND_HOST = '127.0.0.1';
+
+// ============================================================================
+//                              全局状态
+// ============================================================================
+
+let backendManager: BackendManager | null = null;
+let mainWindow: BrowserWindow | null = null;
+let splashWindow: SplashWindow | null = null;
+let isQuitting = false;
+
+// ============================================================================
+//                              工具函数
+// ============================================================================
+
+/**
+ * 获取图标路径
+ */
 function getIconPath(): string {
   if (is.dev) {
     return join(__dirname, '../../build/icon.png');
@@ -10,14 +49,17 @@ function getIconPath(): string {
   return join(__dirname, '../../build/icon.png');
 }
 
-function createWindow(): void {
-  // 创建浏览器窗口
-  const mainWindow = new BrowserWindow({
+// ============================================================================
+//                              窗口创建
+// ============================================================================
+
+function createMainWindow(): void {
+  mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 1000,
     minHeight: 700,
-    show: false,
+    show: false, // 先隐藏，等后端就绪后再显示
     autoHideMenuBar: true,
     title: 'AI影视',
     icon: getIconPath(),
@@ -25,48 +67,73 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
       contextIsolation: true,
-      nodeIntegration: false,
+      nodeIntegration: false
     },
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    backgroundColor: '#1a1a1e',
+    backgroundColor: '#1a1a1e'
   });
 
-  mainWindow.on('ready-to-show', () => {
-    mainWindow.show();
-    // 开发模式下自动打开 DevTools（已禁用）
-    // if (is.dev) {
-    //   mainWindow.webContents.openDevTools();
-    // }
+  // 页面加载完成后显示窗口
+  mainWindow.once('ready-to-show', () => {
+    // 关闭启动画面
+    splashWindow?.close();
+    splashWindow = null;
+
+    // 显示主窗口
+    mainWindow?.show();
+    mainWindow?.focus();
   });
 
   // 注册快捷键打开/关闭 DevTools
   mainWindow.webContents.on('before-input-event', (event, input) => {
     // Ctrl+Alt+I 打开 DevTools
     if (input.control && input.alt && input.key.toLowerCase() === 'i') {
-      mainWindow.webContents.toggleDevTools();
+      mainWindow?.webContents.toggleDevTools();
       event.preventDefault();
     }
-    // 拦截 Ctrl+R，只刷新页面，不打开 DevTools
+    // 拦截 Ctrl+R，只刷新页面
     if (input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'r') {
-      mainWindow.webContents.reload();
-      event.preventDefault();
-    }
-    // 禁用 Ctrl+Shift+I 打开 DevTools 的默认快捷键
-    if (input.control && input.shift && input.key.toLowerCase() === 'i') {
-      event.preventDefault();
-    }
-    // 禁用 F12 打开 DevTools
-    if (input.key === 'F12') {
+      mainWindow?.webContents.reload();
       event.preventDefault();
     }
   });
 
+  // 外部链接用默认浏览器打开
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url);
     return { action: 'deny' };
   });
 
-  // 加载应用
+  // 窗口关闭事件
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && process.platform === 'darwin') {
+      // macOS: 点击关闭按钮只隐藏窗口，不退出应用
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  // 监听页面加载事件
+  mainWindow.webContents.on(
+    'did-fail-load',
+    (_event, errorCode, errorDescription, validatedURL) => {
+      console.error('Page failed to load:', {
+        errorCode,
+        errorDescription,
+        validatedURL
+      });
+    }
+  );
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    console.log('Page finished loading');
+  });
+
+  // 加载页面
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
     console.log('Loading renderer URL:', rendererUrl);
@@ -78,52 +145,135 @@ function createWindow(): void {
     console.log('Loading file:', filePath);
     mainWindow.loadFile(filePath);
   }
-
-  // 监听页面加载事件
-  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
-    console.error('Page failed to load:', {
-      errorCode,
-      errorDescription,
-      validatedURL,
-    });
-  });
-
-  mainWindow.webContents.on('did-finish-load', () => {
-    console.log('Page finished loading');
-  });
 }
 
-// 当 Electron 完成初始化并准备创建浏览器窗口时调用此方法
-app.whenReady().then(() => {
-  // 设置 Content Security Policy（必须在创建窗口之前设置）
+// ============================================================================
+//                              优雅启动
+// ============================================================================
+
+async function gracefulStartup(): Promise<void> {
+  console.log('[Main] 开始优雅启动流程...');
+
+  // 步骤 1: 显示启动画面
+  splashWindow = new SplashWindow();
+  splashWindow.create();
+
+  // 步骤 2: 创建后端管理器
+  backendManager = new BackendManager({
+    port: BACKEND_PORT,
+    host: BACKEND_HOST,
+    startupTimeout: 30000,
+    shutdownTimeout: 5000
+  });
+
+  // 步骤 3: 启动后端 (带进度回调)
+  const backendStarted = await backendManager.start((phase: StartupPhase, message: string) => {
+    // 更新启动画面消息
+    splashWindow?.updateMessage(message);
+  });
+
+  // 步骤 4: 处理启动结果
+  if (!backendStarted) {
+    splashWindow?.close();
+
+    if (app.isPackaged) {
+      // 生产环境：显示错误对话框
+      dialog.showErrorBox(
+        '启动失败',
+        '无法启动后端服务，请检查应用是否完整安装。\n\n' +
+          '如问题持续，请尝试：\n' +
+          '1. 重启应用\n' +
+          '2. 重新安装应用\n' +
+          '3. 联系技术支持'
+      );
+      app.quit();
+      return;
+    } else {
+      // 开发环境：警告但继续运行
+      console.warn('[Main] ⚠️ 后端未启动，请手动运行: python backend/server.py');
+      const result = await dialog.showMessageBox({
+        type: 'warning',
+        title: '后端未启动',
+        message: '后端服务未能自动启动',
+        detail: '请在终端手动运行:\npython backend/server.py',
+        buttons: ['继续', '退出']
+      });
+      if (result.response === 1) {
+        app.quit();
+        return;
+      }
+    }
+  }
+
+  // 步骤 5: 创建主窗口
+  splashWindow?.updateMessage('正在加载界面...');
+  createMainWindow();
+}
+
+// ============================================================================
+//                              优雅退出
+// ============================================================================
+
+async function gracefulShutdown(): Promise<void> {
+  if (isQuitting) return;
+  isQuitting = true;
+
+  console.log('[Main] 开始优雅退出流程...');
+
+  // 关闭所有窗口
+  const windows = BrowserWindow.getAllWindows();
+  for (const win of windows) {
+    if (!win.isDestroyed()) {
+      win.close();
+    }
+  }
+
+  // 优雅关闭后端
+  if (backendManager) {
+    try {
+      await backendManager.gracefulStop();
+    } catch (err) {
+      console.error('[Main] 后端关闭异常:', err);
+    }
+    backendManager = null;
+  }
+
+  console.log('[Main] ✅ 优雅退出完成');
+}
+
+// ============================================================================
+//                              应用生命周期
+// ============================================================================
+
+// 应用就绪
+app.whenReady().then(async () => {
+  // 设置 Content Security Policy
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
         'Content-Security-Policy': [
           "default-src 'self'; " +
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
-          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-          "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-          "img-src 'self' data: https: http://localhost:* http://127.0.0.1:*; " +
-          "media-src 'self' http://localhost:* http://127.0.0.1:* https:; " +
-          "font-src 'self' data: https://fonts.gstatic.com; " +
-          "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:*;"
-        ],
-      },
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+            "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+            "img-src 'self' data: https: http://localhost:* http://127.0.0.1:*; " +
+            "media-src 'self' http://localhost:* http://127.0.0.1:* https:; " +
+            "font-src 'self' data: https://fonts.gstatic.com; " +
+            "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:*;"
+        ]
+      }
     });
   });
 
   // 设置应用名称
   app.setName('AI影视');
 
-  // 设置自定义菜单，移除默认的 DevTools 快捷键
+  // 设置自定义菜单
   const template: Electron.MenuItemConstructorOptions[] = [
     {
       label: '文件',
-      submenu: [
-        { role: 'quit', label: '退出' }
-      ]
+      submenu: [{ role: 'quit', label: '退出' }]
     },
     {
       label: '编辑',
@@ -174,28 +324,64 @@ app.whenReady().then(() => {
     }
   }
 
-  // 默认情况下，macOS 应用在点击 dock 图标时会重新创建窗口
-  app.on('activate', function () {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  // 开始优雅启动
+  await gracefulStartup();
 
-  // 创建窗口
-  createWindow();
-
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') {
-      app.quit();
+  // macOS: 点击 dock 图标时重新显示窗口
+  app.on('activate', () => {
+    if (mainWindow) {
+      mainWindow.show();
+    } else if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
     }
   });
 });
 
-// ========== IPC 处理器 ==========
+// 所有窗口关闭
+app.on('window-all-closed', () => {
+  // 非 macOS: 关闭所有窗口时退出应用
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+// 应用退出前 (可异步)
+app.on('before-quit', async (event) => {
+  if (!isQuitting) {
+    event.preventDefault();
+    await gracefulShutdown();
+    app.quit();
+  }
+});
+
+// 应用即将退出 (同步，最后的清理机会)
+app.on('will-quit', () => {
+  // 确保后端已关闭 (同步操作)
+  backendManager?.stopSync();
+});
+
+// 强制退出信号处理
+process.on('SIGTERM', async () => {
+  console.log('[Main] 收到 SIGTERM 信号');
+  await gracefulShutdown();
+  process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+  console.log('[Main] 收到 SIGINT 信号');
+  await gracefulShutdown();
+  process.exit(0);
+});
+
+// ============================================================================
+//                              IPC 处理器
+// ============================================================================
 
 // 文件操作
 ipcMain.handle('file:openFolder', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openDirectory'],
-    title: '选择项目文件夹',
+    title: '选择项目文件夹'
   });
 
   if (result.canceled) {
@@ -210,9 +396,9 @@ ipcMain.handle('file:openFile', async (_, options?: Electron.OpenDialogOptions) 
     properties: ['openFile'],
     filters: [
       { name: '文本文件', extensions: ['txt', 'md'] },
-      { name: '所有文件', extensions: ['*'] },
+      { name: '所有文件', extensions: ['*'] }
     ],
-    ...options,
+    ...options
   });
 
   if (result.canceled) {
@@ -257,9 +443,12 @@ ipcMain.handle('shell:showItemInFolder', (_, path: string) => {
 });
 
 // 获取应用路径
-ipcMain.handle('app:getPath', (_, name: 'home' | 'appData' | 'userData' | 'desktop' | 'documents') => {
-  return app.getPath(name);
-});
+ipcMain.handle(
+  'app:getPath',
+  (_, name: 'home' | 'appData' | 'userData' | 'desktop' | 'documents') => {
+    return app.getPath(name);
+  }
+);
 
 // 获取应用安装路径
 ipcMain.handle('app:getAppPath', () => {
@@ -282,4 +471,3 @@ ipcMain.handle('app:getDefaultDraftsPath', () => {
 ipcMain.handle('app:isDev', () => {
   return is.dev;
 });
-

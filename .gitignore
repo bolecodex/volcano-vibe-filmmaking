@@ -33,6 +33,7 @@ pip-log.txt
 # OS
 .DS_Store
 Thumbs.db
+*.log
 
 # Data files
 data/
@@ -53,6 +54,7 @@ drafts/
 # Build directories
 build/
 dist/
+release/
 *.spec
 
 # Sessions (runtime generated)
@@ -63,6 +65,7 @@ frontend/node_modules/
 frontend/out/
 frontend/dist/
 frontend/.turbo/
+frontend/resources/
 
 # Test media files
 test_videos/
@@ -70,8 +73,8 @@ test-img/
 test-xiaoshuo/
 
 # Logs
-logs/
 *.log
+logs/
 
 # Temporary files
 *.tmp
@@ -81,5 +84,5 @@ logs/
 # Testing
 .hypothesis/
 
-# Shared scripts (development)
+# Shared cache
 .shared/
