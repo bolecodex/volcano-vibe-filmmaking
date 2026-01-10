@@ -696,6 +696,7 @@ class Prop(ProjectBase):
     project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), nullable=False)
     source_public_id = Column(Integer, ForeignKey('public_props.id', ondelete='SET NULL'), nullable=True, comment='公共库来源ID')
     name = Column(String(128), nullable=False, comment='道具名称')
+    name_aliases_json = Column(Text, nullable=True, comment='别名列表 (JSON)')
     category = Column(String(64), nullable=True, comment='weapon/equipment/item/vehicle/other')
     description = Column(Text, nullable=True, comment='道具描述')
     significance = Column(String(32), default='normal', comment='key/important/normal')
@@ -720,6 +721,21 @@ class Prop(ProjectBase):
     )
     
     @property
+    def name_aliases(self) -> List[str]:
+        """获取道具别名列表"""
+        if self.name_aliases_json:
+            try:
+                return json.loads(self.name_aliases_json)
+            except:
+                return []
+        return []
+    
+    @name_aliases.setter
+    def name_aliases(self, value: List[str]):
+        """设置道具别名列表"""
+        self.name_aliases_json = json.dumps(value) if value else None
+    
+    @property
     def extra_data(self) -> Optional[Dict]:
         if self.extra_data_json:
             try:
@@ -738,6 +754,7 @@ class Prop(ProjectBase):
             "project_id": self.project_id,
             "source_public_id": self.source_public_id,
             "name": self.name,
+            "name_aliases": self.name_aliases,
             "category": self.category,
             "description": self.description,
             "significance": self.significance,

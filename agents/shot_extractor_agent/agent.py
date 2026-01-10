@@ -175,7 +175,8 @@ def load_scenes_from_db(project_id: str) -> str:
     
     try:
         from backend.db_tools.base_tools import resolve_project_id, set_project_context
-        from backend.models.project_db import Scene, get_project_database
+        from backend.models.project_db import Scene, SceneCameraAngle, get_project_database
+        from agents.shared_models import SceneCameraAngle as SceneCameraAngleModel
         
         result = resolve_project_id(project_id)
         if not result:
@@ -197,10 +198,33 @@ def load_scenes_from_db(project_id: str) -> str:
                 return "❌ 项目没有场景数据，请先运行 SceneExtractorAgent"
             
             scenes_list = []
+            total_angles = 0
             for scene in scenes:
                 # 从 extra_data 中获取 scene_type（数据库模型中没有这个字段）
                 extra_data = scene.extra_data or {}
                 scene_type = extra_data.get("scene_type") if extra_data else None
+                
+                # 加载场景的多角度信息
+                camera_angles = []
+                angles_db = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.scene_id == scene.id
+                ).order_by(SceneCameraAngle.angle_index).all()
+                
+                for angle in angles_db:
+                    camera_angles.append(SceneCameraAngleModel(
+                        id=angle.id,  # 数据库主键，用于分镜匹配
+                        angle_index=angle.angle_index,
+                        angle_name=angle.angle_name or "",
+                        shot_type=angle.shot_type or "wide",
+                        camera_position=angle.camera_position,
+                        camera_height=angle.camera_height,
+                        focal_length=angle.focal_length,
+                        depth_of_field=angle.depth_of_field,
+                        composition_description=angle.composition_description,
+                        prompt=angle.prompt,
+                        image_url=angle.image_url,
+                    ))
+                total_angles += len(camera_angles)
                 
                 scenes_list.append(ExtractedScene(
                     scene_number=scene.scene_number,
@@ -215,12 +239,13 @@ def load_scenes_from_db(project_id: str) -> str:
                     prompt=scene.prompt,
                     source_text=scene.source_text,
                     db_scene_id=scene.id,
+                    camera_angles=camera_angles,
                 ))
             
             ctx.extractor.load_scenes(scenes_list)
-            ctx.log(f"✅ 已加载项目的 {len(scenes_list)} 个场景")
+            ctx.log(f"✅ 已加载项目的 {len(scenes_list)} 个场景（含 {total_angles} 个场景角度）")
             
-            return f"✅ 成功加载 {len(scenes_list)} 个场景"
+            return f"✅ 成功加载 {len(scenes_list)} 个场景（含 {total_angles} 个场景角度）"
         finally:
             session.close()
             
@@ -563,7 +588,7 @@ def _load_style_from_db(db_id: int) -> Optional[StyleAnchorInfo]:
 
 
 def _load_props_from_db(db_id: int) -> List[PropInfo]:
-    """从数据库加载道具列表"""
+    """从数据库加载道具列表（包含别名）"""
     try:
         from backend.models.project_db import Prop, get_project_database
         
@@ -578,9 +603,15 @@ def _load_props_from_db(db_id: int) -> List[PropInfo]:
             
             result = []
             for prop in props:
+                # 获取别名：优先从 name_aliases 属性获取，其次从 extra_data 中获取
+                aliases = prop.name_aliases if hasattr(prop, 'name_aliases') and prop.name_aliases else []
+                if not aliases and prop.extra_data:
+                    aliases = prop.extra_data.get("aliases", [])
+                
                 result.append(PropInfo(
                     id=prop.id,
                     name=prop.name,
+                    name_aliases=aliases,
                     category=prop.category,
                     significance=prop.significance or "normal",
                     description=prop.description,
@@ -1239,9 +1270,33 @@ def extract_shots_stream(
             props.append({
                 "id": prop.id,
                 "name": prop.name,
+                "aliases": prop.name_aliases if hasattr(prop, 'name_aliases') and prop.name_aliases else [],
                 "category": prop.category,
             })
         props_json = json.dumps(props, ensure_ascii=False, indent=2)
+    
+    # 构建场景角度 JSON（合并所有场景的角度信息）
+    scene_angles_json = "[]"
+    all_angles = []
+    for scene in scenes:
+        if hasattr(scene, 'camera_angles') and scene.camera_angles:
+            for angle in scene.camera_angles:
+                angle_dict = {
+                    "angle_id": getattr(angle, 'id', None) or getattr(angle, 'angle_index', None),
+                    "angle_index": getattr(angle, 'angle_index', None),
+                    "angle_name": getattr(angle, 'angle_name', None),
+                    "shot_type": getattr(angle, 'shot_type', None),
+                    "scene_number": scene.scene_number,
+                }
+                image_url = getattr(angle, 'image_url', None)
+                if image_url:
+                    angle_dict["image_url"] = image_url
+                    angle_dict["has_reference_image"] = True
+                else:
+                    angle_dict["has_reference_image"] = False
+                all_angles.append(angle_dict)
+    if all_angles:
+        scene_angles_json = json.dumps(all_angles, ensure_ascii=False, indent=2)
     
     # 为每个场景分别生成分镜（批量模式下合并场景信息）
     # 使用正确的 prompt 参数
@@ -1255,6 +1310,7 @@ def extract_shots_stream(
         scene_info_json=json.dumps(scenes_summary, ensure_ascii=False, indent=2),
         characters_json=characters_json,
         props_json=props_json,
+        scene_angles_json=scene_angles_json,
         style_info=style_info or "写实电影风格",
         dialogue_strategy="shot_reverse",
         scene_number=scenes[0].scene_number if scenes else 1,
@@ -1336,9 +1392,14 @@ def extract_shots_stream(
             
             # 将解析的分镜数据存储到 extractor 中，以便后续保存到数据库
             if ctx.extractor and all_shots:
-                from agents.shared_models import ExtractedShot
                 ctx.extractor.state.shots_by_scene = {}
                 shot_count = 0
+                
+                # 构建场景编号到 db_scene_id 的映射
+                scene_number_to_db_id = {}
+                for scene in scenes:
+                    if hasattr(scene, 'db_scene_id') and scene.db_scene_id:
+                        scene_number_to_db_id[scene.scene_number] = scene.db_scene_id
                 
                 for shot_data in all_shots:
                     if not isinstance(shot_data, dict):
@@ -1347,22 +1408,15 @@ def extract_shots_stream(
                     scene_number = shot_data.get("scene_number", 1)
                     shot_count += 1
                     
-                    shot = ExtractedShot(
-                        shot_number=shot_data.get("shot_number", shot_count),
-                        scene_number=scene_number,
-                        shot_type=shot_data.get("shot_type"),
-                        camera_angle=shot_data.get("camera_angle"),
-                        camera_movement=shot_data.get("camera_movement"),
-                        duration_seconds=shot_data.get("duration_seconds", 3.0),
-                        action_description=shot_data.get("action_description"),
-                        dialogue=shot_data.get("dialogue"),
-                        sound_effects=shot_data.get("sound_effects"),
-                        transition=shot_data.get("transition"),
-                        prompt=shot_data.get("prompt") or shot_data.get("image_prompt"),
-                        video_prompt=shot_data.get("video_prompt"),
-                        appearing_character_ids=shot_data.get("appearing_character_ids", []),
-                        matched_props=shot_data.get("matched_props", []),
-                    )
+                    # 确保 shot_number 存在
+                    if "shot_number" not in shot_data:
+                        shot_data["shot_number"] = shot_count
+                    
+                    # 获取场景的 db_scene_id
+                    db_scene_id = scene_number_to_db_id.get(scene_number)
+                    
+                    # 使用 extractor 的 _process_shot_data 方法来正确处理角色和道具关联
+                    shot = ctx.extractor._process_shot_data(shot_data, db_scene_id)
                     
                     # 按场景分组存储
                     if scene_number not in ctx.extractor.state.shots_by_scene:
@@ -1371,6 +1425,7 @@ def extract_shots_stream(
                 
                 # 更新 extractor 状态
                 ctx.extractor.state.is_extracted = True
+                ctx.extractor.state.is_shots_generated = True
             
             result = {
                 "success": True,
@@ -1438,7 +1493,8 @@ def extract_shots_from_project_stream(
     
     try:
         from backend.db_tools.base_tools import resolve_project_id, set_project_context
-        from backend.models.project_db import Scene, get_project_database
+        from backend.models.project_db import Scene, SceneCameraAngle, get_project_database
+        from agents.shared_models import SceneCameraAngle as SceneCameraAngleModel
         
         result = resolve_project_id(project_id)
         if not result:
@@ -1466,6 +1522,27 @@ def extract_shots_from_project_stream(
                 extra_data = scene.extra_data or {}
                 scene_type = extra_data.get("scene_type") if extra_data else None
                 
+                # 加载场景的多角度信息
+                camera_angles = []
+                angles_db = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.scene_id == scene.id
+                ).order_by(SceneCameraAngle.angle_index).all()
+                
+                for angle in angles_db:
+                    camera_angles.append(SceneCameraAngleModel(
+                        id=angle.id,  # 数据库主键，用于分镜匹配
+                        angle_index=angle.angle_index,
+                        angle_name=angle.angle_name or "",
+                        shot_type=angle.shot_type or "wide",
+                        camera_position=angle.camera_position,
+                        camera_height=angle.camera_height,
+                        focal_length=angle.focal_length,
+                        depth_of_field=angle.depth_of_field,
+                        composition_description=angle.composition_description,
+                        prompt=angle.prompt,
+                        image_url=angle.image_url,
+                    ))
+                
                 scenes_list.append(ExtractedScene(
                     scene_number=scene.scene_number,
                     name=scene.name,
@@ -1479,6 +1556,7 @@ def extract_shots_from_project_stream(
                     prompt=scene.prompt,
                     source_text=scene.source_text,
                     db_scene_id=scene.id,
+                    camera_angles=camera_angles,
                 ))
         finally:
             session.close()

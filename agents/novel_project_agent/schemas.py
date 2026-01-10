@@ -276,6 +276,7 @@ class PropInfo:
     """道具信息简化模型"""
     id: Optional[int] = None
     name: str = ""
+    name_aliases: List[str] = field(default_factory=list)  # 道具别名列表
     category: str = ""
     description: str = ""
     significance: str = "normal"
@@ -285,10 +286,17 @@ class PropInfo:
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
     
+    def get_all_names(self) -> List[str]:
+        """获取所有可能的称呼（主名称 + 别名）"""
+        names = [self.name] if self.name else []
+        names.extend(self.name_aliases or [])
+        return names
+    
     def to_dict(self) -> Dict[str, Any]:
         return {
             "id": self.id,
             "name": self.name,
+            "name_aliases": self.name_aliases,
             "category": self.category,
             "description": self.description,
             "significance": self.significance,

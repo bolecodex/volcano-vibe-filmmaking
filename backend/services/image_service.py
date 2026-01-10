@@ -19,7 +19,8 @@ from pathlib import Path
 from sqlalchemy import and_, exists
 
 from backend.models.project_db import (
-    Character, Prop, Scene, Shot, ProjectAsset
+    Character, Prop, Scene, Shot, ProjectAsset,
+    ShotCharacter, ShotProp, SceneCameraAngle
 )
 from backend.db_tools.base_tools import (
     get_db_session, get_current_db_id, get_current_project_id,
@@ -176,6 +177,28 @@ class ImageGenerationService:
             extra_params=extra_params,
         )
         
+        # 分镜类型：获取关联元素的参考图和描述
+        reference_image_urls = []
+        if entity_type == "shot":
+            ref_materials = self._get_shot_reference_materials(entity_id)
+            
+            # 收集参考图 URL（按优先级排序：主焦点优先）
+            for ref in ref_materials.get("reference_images", []):
+                if ref.get("image_url"):
+                    reference_image_urls.append(ref["image_url"])
+            
+            # 将无图元素的描述追加到提示词
+            prompt_suffix = ref_materials.get("prompt_suffix", "")
+            if prompt_suffix:
+                full_prompt = f"{full_prompt}\n\n参考元素描述: {prompt_suffix}"
+            
+            # 如果有参考图，设置生成模式
+            if reference_image_urls:
+                extra_params["reference_image_urls"] = reference_image_urls
+                # 保留原始 generation_mode 或设置为 reference（根据模型支持情况）
+                if not extra_params.get("generation_mode"):
+                    extra_params["generation_mode"] = "txt2img"  # 仍然是文生图，但带参考
+        
         # 创建 Asset 记录
         asset_result = self._create_asset_record(
             entity_type=entity_type,
@@ -204,6 +227,7 @@ class ImageGenerationService:
                 entity_type=entity_type,
                 entity_id=entity_id,
                 project_id=current_project_id,
+                reference_image_urls=reference_image_urls if reference_image_urls else None,
             )
         
         # 异步执行 - 创建任务
@@ -505,6 +529,160 @@ class ImageGenerationService:
         }
         return names.get(entity_type, entity_type)
     
+    def _get_shot_reference_materials(self, shot_id: int) -> Dict[str, Any]:
+        """
+        获取分镜的所有参考素材（角色、道具、场景角度的图片或描述）
+        
+        Args:
+            shot_id: 分镜 ID
+            
+        Returns:
+            {
+                "reference_images": [  # 有图片的参考素材
+                    {"type": "character", "id": 1, "name": "角色名", "image_url": "..."},
+                    {"type": "scene_angle", "id": 5, "name": "主视角", "image_url": "..."},
+                    {"type": "prop", "id": 3, "name": "道具名", "image_url": "..."},
+                ],
+                "text_references": [   # 无图片的素材，使用描述
+                    {"type": "character", "id": 2, "name": "角色名", "description": "外貌描述"},
+                    {"type": "prop", "id": 4, "name": "道具名", "description": "道具描述"},
+                ],
+                "prompt_suffix": "参考角色: 角色1外貌; 参考道具: 道具名-描述"
+            }
+        """
+        reference_images = []
+        text_references = []
+        
+        session = get_db_session()
+        try:
+            # 获取分镜信息
+            shot = session.query(Shot).filter(Shot.id == shot_id).first()
+            if not shot:
+                return {"reference_images": [], "text_references": [], "prompt_suffix": ""}
+            
+            # 1. 获取关联角色及其图片
+            shot_characters = session.query(ShotCharacter).filter(
+                ShotCharacter.shot_id == shot_id
+            ).order_by(ShotCharacter.is_main_focus.desc()).all()
+            
+            for sc in shot_characters:
+                char = session.query(Character).filter(Character.id == sc.character_id).first()
+                if not char:
+                    continue
+                
+                # 查询角色图片
+                char_asset = session.query(ProjectAsset).filter(
+                    ProjectAsset.owner_type == 'character',
+                    ProjectAsset.owner_id == char.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.view_type == 'front',
+                    ProjectAsset.status == 'completed',
+                ).order_by(ProjectAsset.updated_at.desc()).first()
+                
+                if char_asset and char_asset.file_url:
+                    reference_images.append({
+                        "type": "character",
+                        "id": char.id,
+                        "name": char.name,
+                        "image_url": char_asset.file_url,
+                        "is_main_focus": sc.is_main_focus,
+                    })
+                else:
+                    # 无图片，使用外貌描述
+                    description = char.appearance or char.prompt or ""
+                    if description:
+                        text_references.append({
+                            "type": "character",
+                            "id": char.id,
+                            "name": char.name,
+                            "description": description,
+                            "is_main_focus": sc.is_main_focus,
+                        })
+            
+            # 2. 获取关联道具及其图片
+            shot_props = session.query(ShotProp).filter(
+                ShotProp.shot_id == shot_id
+            ).order_by(ShotProp.is_main_focus.desc()).all()
+            
+            for sp in shot_props:
+                prop = session.query(Prop).filter(Prop.id == sp.prop_id).first()
+                if not prop:
+                    continue
+                
+                # 查询道具图片
+                prop_asset = session.query(ProjectAsset).filter(
+                    ProjectAsset.owner_type == 'prop',
+                    ProjectAsset.owner_id == prop.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.status == 'completed',
+                ).order_by(ProjectAsset.updated_at.desc()).first()
+                
+                if prop_asset and prop_asset.file_url:
+                    reference_images.append({
+                        "type": "prop",
+                        "id": prop.id,
+                        "name": prop.name,
+                        "image_url": prop_asset.file_url,
+                        "is_main_focus": sp.is_main_focus,
+                    })
+                else:
+                    # 无图片，使用描述
+                    description = prop.description or prop.prompt or ""
+                    if description:
+                        text_references.append({
+                            "type": "prop",
+                            "id": prop.id,
+                            "name": prop.name,
+                            "description": description,
+                            "is_main_focus": sp.is_main_focus,
+                        })
+            
+            # 3. 获取匹配的场景角度图片
+            extra_data = shot.extra_data or {}
+            matched_scene_angle_id = extra_data.get("matched_scene_angle_id")
+            
+            if matched_scene_angle_id:
+                angle = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.id == matched_scene_angle_id
+                ).first()
+                
+                if angle:
+                    if angle.image_url:
+                        reference_images.append({
+                            "type": "scene_angle",
+                            "id": angle.id,
+                            "name": angle.angle_name or f"角度{angle.angle_index}",
+                            "image_url": angle.image_url,
+                            "is_main_focus": False,
+                        })
+                    else:
+                        # 无图片，使用提示词
+                        description = angle.prompt or angle.composition_description or ""
+                        if description:
+                            text_references.append({
+                                "type": "scene_angle",
+                                "id": angle.id,
+                                "name": angle.angle_name or f"角度{angle.angle_index}",
+                                "description": description,
+                                "is_main_focus": False,
+                            })
+            
+            # 4. 构建提示词后缀（用于无图片元素的文字描述）
+            prompt_parts = []
+            for ref in text_references:
+                ref_type_name = {"character": "角色", "prop": "道具", "scene_angle": "场景"}.get(ref["type"], ref["type"])
+                prompt_parts.append(f"{ref_type_name}[{ref['name']}]: {ref['description'][:100]}")
+            
+            prompt_suffix = "; ".join(prompt_parts) if prompt_parts else ""
+            
+            return {
+                "reference_images": reference_images,
+                "text_references": text_references,
+                "prompt_suffix": prompt_suffix,
+            }
+        finally:
+            session.close()
+    
     def _query_pending_entities(
         self,
         entity_type: str,
@@ -713,6 +891,10 @@ class ImageGenerationService:
         if extra_params.get("strength"):
             input_params["strength"] = extra_params["strength"]
         
+        # 传递参考图 URL 列表（用于分镜生成时融合角色、道具、场景角度图片）
+        if extra_params.get("reference_image_urls"):
+            input_params["reference_image_urls"] = extra_params["reference_image_urls"]
+        
         result_str = create_task.invoke({
             "task_type": "image",
             "task_subtype": task_subtype,
@@ -802,6 +984,7 @@ class ImageGenerationService:
         entity_type: str,
         entity_id: int,
         project_id: str,
+        reference_image_urls: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         处理同步生成（消除 API 层的重复代码）
@@ -814,6 +997,9 @@ class ImageGenerationService:
         
         注意：此函数内部的耗时操作是同步的，调用方应使用
         asyncio.to_thread() 或 run_in_executor() 来避免阻塞事件循环。
+        
+        Args:
+            reference_image_urls: 参考图 URL 列表（用于分镜生成时融合角色、道具图片）
         """
         try:
             from backend.services.image_worker import (
@@ -822,12 +1008,17 @@ class ImageGenerationService:
                 download_image_to_local,
             )
             
-            # 1. 执行生成
+            # 1. 执行生成（如果有参考图，传递给生成函数）
+            extra_kwargs = {}
+            if reference_image_urls:
+                extra_kwargs["reference_image_urls"] = reference_image_urls
+            
             result = generate_image_sync(
                 prompt=prompt,
                 model=model,
                 size=size,
                 aspect_ratio=aspect_ratio,
+                **extra_kwargs,
             )
             
             if result.get("success"):

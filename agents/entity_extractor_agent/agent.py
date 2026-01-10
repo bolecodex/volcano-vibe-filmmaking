@@ -276,6 +276,11 @@ def save_to_database() -> str:
                             owner_id = char.db_character_id
                             break
                 
+                # 获取别名（如果有）
+                aliases_json = None
+                if hasattr(item, 'aliases') and item.aliases:
+                    aliases_json = json.dumps(item.aliases, ensure_ascii=False)
+                
                 result = create_prop.invoke({
                     "name": item.name,
                     "category": item.category,
@@ -284,6 +289,7 @@ def save_to_database() -> str:
                     "abilities": item.abilities,
                     "prompt": item.prompt,
                     "owner_character_id": owner_id,
+                    "name_aliases": aliases_json,
                 })
                 if "创建成功" in result:
                     saved_items += 1
@@ -928,6 +934,11 @@ class EntityExtractorAgent:
                                 owner_id = char.db_character_id
                                 break
                     
+                    # 获取别名（如果有）
+                    aliases_json = None
+                    if hasattr(item, 'aliases') and item.aliases:
+                        aliases_json = json.dumps(item.aliases, ensure_ascii=False)
+                    
                     result = create_prop.invoke({
                         "name": item.name,
                         "category": item.category,
@@ -936,6 +947,7 @@ class EntityExtractorAgent:
                         "abilities": item.abilities,
                         "prompt": item.prompt,
                         "owner_character_id": owner_id,
+                        "name_aliases": aliases_json,
                     })
                     if "创建成功" in result:
                         saved_items += 1

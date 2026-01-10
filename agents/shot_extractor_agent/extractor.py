@@ -148,19 +148,21 @@ class ShotExtractor:
         """设置道具列表"""
         self.state.props = props
         
-        # 构建道具名索引（增强匹配能力）
+        # 构建道具名索引（包含主名称和所有别名）
         self._prop_name_to_id_map = {}
         self._prop_id_to_name_map = {}  # 用于将 ID 转换为主名称
         for prop in props:
-            if prop.name:
-                # 存储 ID 到主名称的映射
-                self._prop_id_to_name_map[prop.id] = prop.name
-                # 存储原始名字
-                self._prop_name_to_id_map[prop.name] = prop.id
-                # 存储去空格版本
-                self._prop_name_to_id_map[prop.name.strip()] = prop.id
-                # 存储小写版本
-                self._prop_name_to_id_map[prop.name.lower()] = prop.id
+            # 存储 ID 到主名称的映射
+            self._prop_id_to_name_map[prop.id] = prop.name
+            # 存储所有名字变体到 ID 的映射（主名称 + 别名）
+            for name in prop.get_all_names():
+                if name:
+                    # 存储原始名字
+                    self._prop_name_to_id_map[name] = prop.id
+                    # 存储去空格版本
+                    self._prop_name_to_id_map[name.strip()] = prop.id
+                    # 存储小写版本（用于大小写不敏感匹配）
+                    self._prop_name_to_id_map[name.lower()] = prop.id
     
     def set_options(self, options: ShotExtractionOptions):
         """设置提取选项"""
@@ -215,7 +217,7 @@ class ShotExtractor:
         return json.dumps(chars, ensure_ascii=False, indent=2) if chars else "[]"
     
     def _get_props_json(self) -> str:
-        """获取道具列表 JSON（包含参考图信息）"""
+        """获取道具列表 JSON（包含别名和参考图信息）"""
         if not self.state.props:
             return "[]"
         
@@ -224,6 +226,7 @@ class ShotExtractor:
             prop_dict = {
                 "id": prop.id,
                 "name": prop.name,
+                "aliases": prop.name_aliases if hasattr(prop, 'name_aliases') and prop.name_aliases else [],
                 "category": prop.category,
                 "description": prop.description,
             }
@@ -237,17 +240,27 @@ class ShotExtractor:
         return json.dumps(props, ensure_ascii=False, indent=2)
     
     def _get_scene_angles_json(self, scene: ExtractedScene) -> str:
-        """获取场景多角度信息 JSON"""
+        """获取场景多角度信息 JSON（包含 id 用于分镜匹配）"""
         if not hasattr(scene, 'camera_angles') or not scene.camera_angles:
             return "[]"
         
         angles = []
         for angle in scene.camera_angles:
+            # 获取 angle_id：优先使用 id 字段，其次使用 angle_index
+            if isinstance(angle, dict):
+                angle_id = angle.get("id") or angle.get("angle_id") or angle.get("angle_index")
+            else:
+                angle_id = getattr(angle, 'id', None) or getattr(angle, 'angle_index', None)
+            
             angle_dict = {
-                "angle_id": angle.get("id") if isinstance(angle, dict) else getattr(angle, 'id', None),
+                "angle_id": angle_id,
+                "angle_index": angle.get("angle_index") if isinstance(angle, dict) else getattr(angle, 'angle_index', None),
                 "angle_name": angle.get("angle_name") if isinstance(angle, dict) else getattr(angle, 'angle_name', None),
                 "shot_type": angle.get("shot_type") if isinstance(angle, dict) else getattr(angle, 'shot_type', None),
                 "camera_position": angle.get("camera_position") if isinstance(angle, dict) else getattr(angle, 'camera_position', None),
+                "camera_height": angle.get("camera_height") if isinstance(angle, dict) else getattr(angle, 'camera_height', None),
+                "focal_length": angle.get("focal_length") if isinstance(angle, dict) else getattr(angle, 'focal_length', None),
+                "depth_of_field": angle.get("depth_of_field") if isinstance(angle, dict) else getattr(angle, 'depth_of_field', None),
                 "composition_description": angle.get("composition_description") if isinstance(angle, dict) else getattr(angle, 'composition_description', None),
             }
             # 添加参考图信息

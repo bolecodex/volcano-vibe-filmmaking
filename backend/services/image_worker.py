@@ -601,6 +601,9 @@ class ImageWorker:
         save_path = input_params.get("save_path")
         filename_prefix = input_params.get("filename_prefix", "generated")
         
+        # 获取参考图 URL 列表（用于分镜生成时融合角色、道具、场景角度图片）
+        reference_image_urls = input_params.get("reference_image_urls", [])
+        
         if task_subtype == "img2img":
             # 图生图
             # 兼容两种参数名: image_urls (列表) 或 input_image (单个)
@@ -621,6 +624,19 @@ class ImageWorker:
                 image_urls=image_urls,
                 image_size=image_size,
                 aspect_ratio=aspect_ratio if aspect_ratio != "match_input_image" else None,
+                model=model,
+                save_to_path=save_path,
+                filename_prefix=filename_prefix,
+            )
+        elif reference_image_urls:
+            # 文生图 + 参考图模式（用于分镜图片生成）
+            # 使用图生图模式，将参考图作为风格/内容引导
+            logger.info(f"🎨 使用参考图模式生成图片，参考图数量: {len(reference_image_urls)}")
+            return _generate_image_edit_core(
+                prompt=prompt,
+                image_urls=reference_image_urls,
+                image_size=image_size,
+                aspect_ratio=aspect_ratio if aspect_ratio else None,
                 model=model,
                 save_to_path=save_path,
                 filename_prefix=filename_prefix,
@@ -1029,6 +1045,7 @@ def generate_image_sync(
     aspect_ratio: str = "1:1",
     save_path: Optional[str] = None,
     filename_prefix: str = "generated",
+    reference_image_urls: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     同步生成图片（不走队列，直接执行）
@@ -1040,10 +1057,24 @@ def generate_image_sync(
         aspect_ratio: 宽高比
         save_path: 保存路径
         filename_prefix: 文件名前缀
+        reference_image_urls: 参考图 URL 列表（用于分镜生成时融合角色、道具图片）
     
     Returns:
         生成结果
     """
+    # 如果有参考图，使用图生图模式
+    if reference_image_urls:
+        return _generate_image_edit_core(
+            prompt=prompt,
+            image_urls=reference_image_urls,
+            image_size=_normalize_size(size),
+            aspect_ratio=aspect_ratio if aspect_ratio else None,
+            model=model,
+            save_to_path=save_path,
+            filename_prefix=filename_prefix,
+        )
+    
+    # 否则使用文生图模式
     return _generate_image_core(
         prompt=prompt,
         image_size=_normalize_size(size),

@@ -44,6 +44,9 @@ class SceneCameraAngle:
     angle_index: int  # 角度序号（0为主视角）
     angle_name: str  # 角度名称（如：正对、左前、俯拍）
     
+    # 数据库 ID（用于分镜匹配）
+    id: Optional[int] = None  # 数据库主键
+    
     # 镜头参数
     shot_type: str = "wide"  # 景别
     camera_position: Optional[str] = None  # 机位方位
@@ -65,6 +68,7 @@ class SceneCameraAngle:
     
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "id": self.id,
             "angle_index": self.angle_index,
             "angle_name": self.angle_name,
             "shot_type": self.shot_type,
@@ -83,6 +87,7 @@ class SceneCameraAngle:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "SceneCameraAngle":
         return cls(
+            id=data.get("id"),
             angle_index=data.get("angle_index", 0),
             angle_name=data.get("angle_name", ""),
             shot_type=data.get("shot_type", "wide"),

@@ -129,16 +129,22 @@ class PropInfo:
     """道具信息（输入）"""
     id: int
     name: str
+    name_aliases: List[str] = field(default_factory=list)  # 道具别名列表
     category: Optional[str] = None
     significance: str = "normal"
     description: Optional[str] = None
     prompt: Optional[str] = None
     image_url: Optional[str] = None  # 道具参考图 URL
     
+    def get_all_names(self) -> List[str]:
+        """获取所有可能的称呼（主名称 + 别名）"""
+        return [self.name] + (self.name_aliases or [])
+    
     def to_dict(self) -> Dict[str, Any]:
         return {
             "id": self.id,
             "name": self.name,
+            "name_aliases": self.name_aliases,
             "category": self.category,
             "significance": self.significance,
             "description": self.description,
@@ -151,6 +157,7 @@ class PropInfo:
         return cls(
             id=data.get("id", 0),
             name=data.get("name", ""),
+            name_aliases=data.get("name_aliases", []),
             category=data.get("category"),
             significance=data.get("significance", "normal"),
             description=data.get("description"),

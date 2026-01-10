@@ -25,7 +25,8 @@ def create_prop(
     abilities: str = "",
     origin: str = "",
     prompt: str = "",
-    owner_character_id: Optional[int] = None
+    owner_character_id: Optional[int] = None,
+    name_aliases: Optional[str] = None
 ) -> str:
     """
     创建新道具
@@ -39,6 +40,7 @@ def create_prop(
         origin: 来源/出处
         prompt: 绘画提示词
         owner_character_id: 所属角色ID（可选）
+        name_aliases: 别名列表，JSON 格式如 ["别名1", "别名2"]（可选）
         
     Returns:
         创建结果
@@ -77,6 +79,15 @@ def create_prop(
         if origin:
             full_desc += f"\n\n【来源/出处】\n{origin}"
         
+        # 解析别名
+        aliases_list = None
+        if name_aliases:
+            try:
+                aliases_list = json.loads(name_aliases) if isinstance(name_aliases, str) else name_aliases
+            except json.JSONDecodeError:
+                # 如果不是 JSON 格式，尝试按逗号分隔
+                aliases_list = [a.strip() for a in name_aliases.split(",") if a.strip()]
+        
         prop = Prop(
             project_id=db_id,
             name=name,
@@ -90,6 +101,11 @@ def create_prop(
             created_at=now,
             updated_at=now
         )
+        
+        # 设置别名
+        if aliases_list:
+            prop.name_aliases = aliases_list
+        
         session.add(prop)
         session.commit()
         
@@ -103,6 +119,8 @@ def create_prop(
             "other": "其他"
         }
         
+        aliases_info = f"别名: {', '.join(aliases_list)}" if aliases_list else ""
+        
         return f"""✅ 道具创建成功！
 
 🗡️ **{name}**
@@ -110,6 +128,7 @@ def create_prop(
    类型: {category_labels.get(category, category)}
    重要程度: {significance}
    持有者: {char.name if owner_character_id and char else '无'}
+   {aliases_info}
 
 💡 提示: 道具已保存，可以为道具生成形象图。
 """
@@ -155,6 +174,10 @@ def get_prop(prop_id: int) -> str:
         output += f"🏷️ 类型: {prop.category or '未设置'}\n"
         output += f"⭐ 重要程度: {prop.significance or '未设置'}\n"
         
+        # 显示别名
+        if prop.name_aliases:
+            output += f"📛 别名: {', '.join(prop.name_aliases)}\n"
+        
         if owner_name:
             output += f"👤 持有者: {owner_name}\n"
         
@@ -176,7 +199,8 @@ def update_prop(
     description: Optional[str] = None,
     significance: Optional[str] = None,
     prompt: Optional[str] = None,
-    owner_character_id: Optional[int] = None
+    owner_character_id: Optional[int] = None,
+    name_aliases: Optional[str] = None
 ) -> str:
     """
     更新道具信息
@@ -189,6 +213,7 @@ def update_prop(
         significance: 新重要程度（可选）
         prompt: 新提示词（可选）
         owner_character_id: 新持有者ID（可选，传 0 清除）
+        name_aliases: 别名列表，JSON 格式如 ["别名1", "别名2"]（可选）
         
     Returns:
         更新结果
@@ -226,6 +251,13 @@ def update_prop(
                 prop.owner_character_id = None
             else:
                 prop.owner_character_id = owner_character_id
+            updated = True
+        if name_aliases is not None:
+            try:
+                aliases_list = json.loads(name_aliases) if isinstance(name_aliases, str) else name_aliases
+            except json.JSONDecodeError:
+                aliases_list = [a.strip() for a in name_aliases.split(",") if a.strip()]
+            prop.name_aliases = aliases_list
             updated = True
         
         if not updated:

@@ -1325,13 +1325,37 @@ async def get_project_scenes(
             ).count()
             
             asset = asset_map.get(scene.id)
-            # 确定主图状态：generating/pending > completed > none
-            if scene.id in scene_generating_set:
-                image_status = 'generating'  # pending 和 generating 都视为正在生成
-            elif asset:
+            scene_angles = camera_angles_map.get(scene.id, [])
+            
+            # 查找主视角图片（angle_index=0 且状态为 completed）
+            main_angle = None
+            for angle in scene_angles:
+                if angle.angle_index == 0 and angle.status == 'completed' and angle.image_url:
+                    main_angle = angle
+                    break
+            
+            # 确定主图 URL 和状态
+            # 优先级：ProjectAsset 主图 > 主视角角度图 > none
+            if asset:
+                # 有 ProjectAsset 主图
+                image_path = asset.file_path
+                image_url = asset.file_url
                 image_status = 'completed'
+            elif main_angle:
+                # 没有 ProjectAsset 主图，但有已完成的主视角角度图
+                image_path = None
+                image_url = main_angle.image_url
+                image_status = 'completed'
+            elif scene.id in scene_generating_set:
+                # 正在生成主图（且没有已完成的图可显示）
+                image_path = None
+                image_url = None
+                image_status = 'generating'
             else:
-                image_status = 'none'  # 从未生成过
+                # 没有任何图片
+                image_path = None
+                image_url = None
+                image_status = 'none'
             
             items.append(SceneItem(
                 id=scene.id,
@@ -1344,14 +1368,14 @@ async def get_project_scenes(
                 atmosphere=scene.atmosphere,
                 description=scene.description,
                 prompt=scene.prompt,
-                image_path=asset.file_path if asset else None,
-                image_url=asset.file_url if asset else None,
+                image_path=image_path,
+                image_url=image_url,
                 image_status=image_status,
                 shot_count=shot_count,
                 is_visible=scene.is_visible if scene.is_visible is not None else True,
                 created_at=scene.created_at.isoformat() if scene.created_at else None,
                 updated_at=scene.updated_at.isoformat() if scene.updated_at else None,
-                camera_angles=camera_angles_map.get(scene.id, []),
+                camera_angles=scene_angles,
             ))
         
         return SceneListResponse(

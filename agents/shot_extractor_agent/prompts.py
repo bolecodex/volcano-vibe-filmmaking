@@ -285,9 +285,12 @@ BATCH_SHOT_EXTRACTION_PROMPT = """为以下场景生成完整的分镜头脚本�
 
 4. **道具匹配规则（非常重要！必须严格遵守）**:
    - 必须且只能从【已知道具列表】中匹配道具
+   - 请逐一对照道具的 name 和 aliases（别名）字段
    - appearing_props 中的 prop_id 必须填写已知道具的真实 id
-   - appearing_props 中的 prop_name 必须填写道具的 name
-   - 如果场景中出现的物品不在已知道具列表中，则不要添加到 appearing_props
+   - appearing_props 中的 prop_name 必须填写道具的 name（主名称）
+   - 如果场景中出现的物品名不在已知道具列表中，则不要添加到 appearing_props
+   - 示例：已知道具 {{"id": 1, "name": "青冥剑", "aliases": ["古剑", "那把剑", "宝剑"]}}
+     - 如果场景提到"青冥剑"或"古剑"或"那把剑"或"宝剑"，都应匹配为 prop_id=1, prop_name="青冥剑"
 
 5. **场景角度选择规则**:
    - 根据分镜内容，从【场景多角度信息】中选择最合适的角度
@@ -412,6 +415,8 @@ BATCH_SHOT_EXTRACTION_PROMPT = """为以下场景生成完整的分镜头脚本�
    - 如果无法在已知角色列表中找到匹配，则不要添加该角色
 3. **道具匹配检查**:
    - appearing_props 中的每个 prop_id 都必须是【已知道具列表】中存在的 id
+   - prop_name 必须使用道具的主名称（name 字段），不是别名
+   - 匹配时需检查道具的 name 和 aliases 两个字段
    - 如果无法在已知道具列表中找到匹配，则不要添加该道具
 4. **提示词检查**: 每个分镜都包含结构化的 image_prompt 和 video_prompt 字段
 5. **参考图检查**: reference_images 列表完整记录了参考图的编号映射

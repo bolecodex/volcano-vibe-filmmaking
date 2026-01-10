@@ -161,6 +161,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     image_status: str = "none"  # 默认为 none（从未生成过）
     thumbnail_url: Optional[str] = None
     camera_angles_list: List[CameraAngleItem] = []
+    main_angle_image_url: Optional[str] = None  # 主视角角度图 URL
     
     # 从 ProjectAsset 表查询场景的当前图片
     if session:
@@ -191,18 +192,6 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                         thumb_filename = os.path.basename(asset.thumbnail_path)
                         thumbnail_url = f"{base_url}/{thumb_filename}"
             
-            # 检查是否有正在生成或等待中的主图（优先显示生成状态）
-            pending_or_generating = session.query(ProjectAsset).filter(
-                ProjectAsset.owner_type == 'scene',
-                ProjectAsset.owner_id == scene.id,
-                ProjectAsset.asset_type == 'image',
-                ProjectAsset.view_type == 'wide',
-                ProjectAsset.status.in_(['pending', 'generating'])
-            ).first()
-            
-            if pending_or_generating:
-                image_status = "generating"
-            
             # 查询多角度镜头数据
             angles = session.query(SceneCameraAngle).filter(
                 SceneCameraAngle.scene_id == scene.id
@@ -218,6 +207,28 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                     image_url=angle.image_url,
                     status=angle.status or "none",  # 默认为 none（从未生成过）
                 ))
+                # 记录主视角的图片 URL
+                if angle.angle_index == 0 and angle.status == 'completed' and angle.image_url:
+                    main_angle_image_url = angle.image_url
+            
+            # 确定最终的主图 URL 和状态
+            # 优先级：ProjectAsset 主图 > 主视角角度图 > generating > none
+            if not image_url and main_angle_image_url:
+                # 没有 ProjectAsset 主图，但有已完成的主视角角度图
+                image_url = main_angle_image_url
+                image_status = "completed"
+            elif not image_url:
+                # 检查是否有正在生成或等待中的主图
+                pending_or_generating = session.query(ProjectAsset).filter(
+                    ProjectAsset.owner_type == 'scene',
+                    ProjectAsset.owner_id == scene.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.view_type == 'wide',
+                    ProjectAsset.status.in_(['pending', 'generating'])
+                ).first()
+                
+                if pending_or_generating:
+                    image_status = "generating"
         except Exception as e:
             # 查询失败时不影响返回
             pass
