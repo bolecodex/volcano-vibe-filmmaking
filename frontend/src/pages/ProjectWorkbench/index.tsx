@@ -43,6 +43,7 @@ import type {
   SceneWithImages,
   StoryboardSceneDetail,
   NovelProjectSessionInfo,
+  TokenUsageInfo,
 } from '@/types/novelAnalyzer';
 
 // 子组件
@@ -1579,6 +1580,7 @@ function NovelProjectChatPanel({
   const [isLoading, setIsLoading] = useState(false);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
   const [currentResponse, setCurrentResponse] = useState('');
+  const [tokenUsage, setTokenUsage] = useState<TokenUsageInfo | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   
@@ -1730,6 +1732,9 @@ function NovelProjectChatPanel({
       {
         onChunk: (content) => {
           setCurrentResponse(prev => prev + content);
+        },
+        onUsage: (usage) => {
+          setTokenUsage(usage);
         },
         onDone: () => {
           setCurrentResponse(prev => {
@@ -2064,8 +2069,25 @@ function NovelProjectChatPanel({
             />
             {/* 底部工具栏 - 固定分离区域 */}
             <div className="flex items-center justify-between px-3 py-2 border-t border-white/[0.04] bg-white/[0.01]">
-              <div className="flex items-center gap-1">
-                {/* 可扩展的工具按钮区域 - 预留位置 */}
+              <div className="flex items-center gap-2">
+                {/* Token 使用信息展示 */}
+                {tokenUsage && (
+                  <div className="flex items-center gap-2 text-[10px] text-white/30 font-mono">
+                    <span className="flex items-center gap-1" title="输入 tokens">
+                      <span className="text-emerald-400/60">↑</span>
+                      {tokenUsage.input_tokens.toLocaleString()}
+                    </span>
+                    <span className="text-white/10">|</span>
+                    <span className="flex items-center gap-1" title="输出 tokens">
+                      <span className="text-blue-400/60">↓</span>
+                      {tokenUsage.output_tokens.toLocaleString()}
+                    </span>
+                    <span className="text-white/10">|</span>
+                    <span className="text-white/40" title="总计 tokens">
+                      Σ {tokenUsage.total_tokens.toLocaleString()}
+                    </span>
+                  </div>
+                )}
               </div>
               <motion.button
                 whileHover={{ scale: 1.05 }}

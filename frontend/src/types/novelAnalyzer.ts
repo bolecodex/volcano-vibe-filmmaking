@@ -1612,6 +1612,16 @@ export interface CharacterCreatorSessionsListResponse {
 // ========== 小说项目助手 ==========
 
 /**
+ * Token 使用信息
+ */
+export interface TokenUsageInfo {
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  message_count: number;
+}
+
+/**
  * 创建小说项目会话请求
  */
 export interface NovelProjectSessionRequest {

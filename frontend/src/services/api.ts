@@ -80,6 +80,7 @@ import type {
   NovelProjectChatResponse,
   NovelProjectSessionsListResponse,
   NovelProjectSessionHistoryResponse,
+  TokenUsageInfo,
   SceneAngleImagesResponse,
   ProjectListResponse,
   CreateProjectRequest,
@@ -2505,6 +2506,7 @@ class ApiService {
       onChunk: (content: string) => void;
       onDone: () => void;
       onError: (error: string) => void;
+      onUsage?: (usage: TokenUsageInfo) => void;
     }
   ): AbortController {
     const abortController = new AbortController();
@@ -2536,13 +2538,17 @@ class ApiService {
 
         // 解析单个 SSE 事件
         const parseEvent = (eventText: string): void => {
-          // SSE 事件格式: data: 内容\n\n
-          // 内容可能包含多行，每行都以 data: 开头
+          // SSE 事件格式: 
+          // 普通消息: data: 内容\n\n
+          // 带事件类型: event: usage\ndata: {...}\n\n
           const lines = eventText.split('\n');
+          let eventType: string | null = null;
           const contentLines: string[] = [];
 
           for (const line of lines) {
-            if (line.startsWith('data: ')) {
+            if (line.startsWith('event: ')) {
+              eventType = line.slice(7).trim();
+            } else if (line.startsWith('data: ')) {
               contentLines.push(line.slice(6));
             } else if (line.startsWith('data:')) {
               contentLines.push(line.slice(5));
@@ -2553,6 +2559,17 @@ class ApiService {
           const content = contentLines.join('\n');
 
           if (!content) return;
+
+          // 处理 usage 事件
+          if (eventType === 'usage' && callbacks.onUsage) {
+            try {
+              const usage = JSON.parse(content) as TokenUsageInfo;
+              callbacks.onUsage(usage);
+            } catch (e) {
+              console.warn('解析 usage 信息失败:', content);
+            }
+            return;
+          }
 
           if (content === '[DONE]') {
             receivedDone = true;
