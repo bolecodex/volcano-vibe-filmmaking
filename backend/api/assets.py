@@ -47,7 +47,6 @@ from backend.db_tools.asset_tools import (
 )
 from backend.db_tools.base_tools import set_project_context
 from backend.services.image_worker import get_image_worker
-from backend.services.image_service import get_image_service
 
 # === 统一媒体生成服务（新架构）===
 from backend.services.media import (
@@ -1501,7 +1500,7 @@ async def generate_scene_angle_images(
         set_project_context(project_id)
     
     session = get_db_session()
-    service = get_image_service()
+    service = get_media_service()
     
     try:
         # 获取场景信息
@@ -1549,28 +1548,28 @@ async def generate_scene_angle_images(
             angle_prompt = ANGLE_PROMPTS.get(view_type, "")
             combined_prompt = f"{main_prompt}, {angle_prompt}"
             
-            # 使用 Service 生成（img2img 模式）
-            result = service.generate_single(
+            # 使用 MediaGenerationService 生成（img2img 模式）
+            media_request = MediaGenerationRequest(
+                prompt=combined_prompt,
+                model=request.model,
+                mode=GenerationMode.IMAGE_TO_IMAGE,
+                aspect_ratio=request.aspect_ratio,
+                size=request.size,
+                execution_mode=ExecutionMode.QUEUE,
+                project_id=project_id,
                 entity_type="scene",
                 entity_id=scene_id,
-                prompt=combined_prompt,
-                view_type=view_type,
-                model=request.model,
-                size=request.size,
-                aspect_ratio=request.aspect_ratio,
-                sync=False,
-                project_id=project_id,
-                priority=5,
+                input_image=main_image_url,
                 extra_params={
-                    "generation_mode": "img2img",
-                    "task_subtype": "img2img",
-                    "input_image": main_image_url,
+                    "view_type": view_type,
+                    "priority": 5,
                     "strength": request.strength,
                 },
             )
+            result = service.generate(media_request)
             
-            if result.get("success"):
-                task_ids.append(result["task_id"])
+            if result.success and result.task_id:
+                task_ids.append(result.task_id)
         
         if not task_ids:
             raise HTTPException(status_code=500, detail="创建多角度生成任务失败")
@@ -1617,7 +1616,7 @@ async def generate_single_angle_image(
         set_project_context(project_id)
     
     session = get_db_session()
-    service = get_image_service()
+    service = get_media_service()
     
     try:
         # 获取场景信息
@@ -1653,33 +1652,33 @@ async def generate_single_angle_image(
         # 使用角度的 prompt（优先）或基于主图 prompt 构建
         angle_prompt = angle.prompt or scene.prompt or ""
         
-        # 使用 Service 生成（img2img 模式）
-        result = service.generate_single(
+        # 使用 MediaGenerationService 生成（img2img 模式）
+        media_request = MediaGenerationRequest(
+            prompt=angle_prompt,
+            model=request.model,
+            mode=GenerationMode.IMAGE_TO_IMAGE,
+            aspect_ratio=request.aspect_ratio,
+            size=request.size,
+            execution_mode=ExecutionMode.QUEUE,
+            project_id=project_id,
             entity_type="scene",
             entity_id=scene_id,
-            prompt=angle_prompt,
-            view_type=f"angle_{angle.angle_index}",
-            model=request.model,
-            size=request.size,
-            aspect_ratio=request.aspect_ratio,
-            sync=False,  # 异步执行
-            project_id=project_id,
-            priority=5,
+            input_image=main_image_url,
             extra_params={
-                "generation_mode": "img2img",
-                "task_subtype": "img2img",
-                "input_image": main_image_url,
+                "view_type": f"angle_{angle.angle_index}",
+                "priority": 5,
                 "strength": request.strength,
                 "angle_id": angle_id,  # 传递角度ID，用于回写
             },
         )
+        result = service.generate(media_request)
         
-        if not result.get("success"):
-            raise HTTPException(status_code=500, detail=result.get("error", "生成失败"))
+        if not result.success:
+            raise HTTPException(status_code=500, detail=result.error_message or "生成失败")
         
         return TaskResponse(
             success=True,
-            task_id=result.get("task_id", ""),
+            task_id=result.task_id,
             message=f"已创建角度 '{angle.angle_name}' 的图片生成任务"
         )
     

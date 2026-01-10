@@ -328,7 +328,7 @@ class NovelProjectAgent:
     
     def chat_stream(self, message: str, thread_id: Optional[str] = None) -> Generator[str, None, None]:
         """
-        与 Agent 流式对话
+        与 Agent 流式对话（纯文本模式，向后兼容）
         
         Args:
             message: 用户消息
@@ -354,6 +354,133 @@ class NovelProjectAgent:
             if hasattr(chunk, 'content') and chunk.content:
                 if metadata.get("langgraph_node") in ["agent", "model"]:
                     yield chunk.content
+    
+    def chat_stream_structured(self, message: str, thread_id: Optional[str] = None) -> Generator[Dict[str, Any], None, None]:
+        """
+        与 Agent 流式对话（结构化事件模式）
+        
+        输出结构化的事件流，包含思考过程、工具调用、执行结果等信息。
+        
+        Args:
+            message: 用户消息
+            thread_id: 对话线程 ID（可选）
+            
+        Yields:
+            结构化事件字典，格式如下:
+            
+            # 文本内容
+            {"type": "text", "content": "..."}
+            
+            # 工具调用开始
+            {"type": "tool_call", "id": "xxx", "name": "create_character", "args": {...}}
+            
+            # 工具调用结果
+            {"type": "tool_result", "id": "xxx", "name": "create_character", "success": True, "result": "..."}
+            
+            # 错误
+            {"type": "error", "message": "..."}
+            
+            # 完成
+            {"type": "done"}
+        """
+        if self._agent is None:
+            yield {"type": "error", "message": "Agent 未初始化"}
+            yield {"type": "done"}
+            return
+        
+        if thread_id:
+            self._thread_id = thread_id
+        
+        config = {"configurable": {"thread_id": self._thread_id}}
+        
+        # 用于跟踪工具调用
+        pending_tool_calls: Dict[str, Dict[str, Any]] = {}
+        
+        try:
+            # 使用多模式流式输出，同时获取 messages 和 updates
+            for mode, chunk in self._agent.stream(
+                {"messages": [{"role": "user", "content": message}]},
+                config=config,
+                stream_mode=["messages", "updates"],
+            ):
+                if mode == "messages":
+                    # 处理消息流
+                    message_chunk, metadata = chunk
+                    node_name = metadata.get("langgraph_node", "")
+                    
+                    # AI 文本内容
+                    if hasattr(message_chunk, 'content') and message_chunk.content:
+                        if node_name in ["agent", "model"]:
+                            yield {"type": "text", "content": message_chunk.content}
+                    
+                    # AI 工具调用请求
+                    if hasattr(message_chunk, 'tool_call_chunks') and message_chunk.tool_call_chunks:
+                        for tool_call_chunk in message_chunk.tool_call_chunks:
+                            call_id = tool_call_chunk.get("id") or tool_call_chunk.get("index", "")
+                            
+                            if call_id and call_id not in pending_tool_calls:
+                                # 新的工具调用
+                                tool_name = tool_call_chunk.get("name", "")
+                                tool_args = tool_call_chunk.get("args", {})
+                                
+                                if tool_name:
+                                    pending_tool_calls[call_id] = {
+                                        "name": tool_name,
+                                        "args": tool_args if isinstance(tool_args, dict) else {}
+                                    }
+                                    yield {
+                                        "type": "tool_call",
+                                        "id": str(call_id),
+                                        "name": tool_name,
+                                        "args": tool_args if isinstance(tool_args, dict) else {}
+                                    }
+                    
+                    # 工具执行结果消息
+                    if hasattr(message_chunk, 'type') and message_chunk.type == "tool":
+                        tool_call_id = getattr(message_chunk, 'tool_call_id', None)
+                        tool_name = getattr(message_chunk, 'name', '')
+                        tool_content = getattr(message_chunk, 'content', '')
+                        
+                        # 判断是否成功（简单判断：不包含错误关键词）
+                        is_success = not any(err in str(tool_content).lower() for err in ['error', 'failed', '失败', '错误'])
+                        
+                        yield {
+                            "type": "tool_result",
+                            "id": str(tool_call_id) if tool_call_id else "",
+                            "name": tool_name,
+                            "success": is_success,
+                            "result": tool_content
+                        }
+                
+                elif mode == "updates":
+                    # 处理状态更新（可用于获取更详细的执行信息）
+                    # updates 是一个字典，key 是节点名，value 是该节点的输出
+                    if isinstance(chunk, dict):
+                        for node_name, node_output in chunk.items():
+                            # 工具节点的输出
+                            if node_name == "tools" and isinstance(node_output, dict):
+                                messages = node_output.get("messages", [])
+                                for msg in messages:
+                                    if hasattr(msg, 'type') and msg.type == "tool":
+                                        tool_call_id = getattr(msg, 'tool_call_id', None)
+                                        tool_name = getattr(msg, 'name', '')
+                                        tool_content = getattr(msg, 'content', '')
+                                        
+                                        is_success = not any(err in str(tool_content).lower() for err in ['error', 'failed', '失败', '错误'])
+                                        
+                                        yield {
+                                            "type": "tool_result",
+                                            "id": str(tool_call_id) if tool_call_id else "",
+                                            "name": tool_name,
+                                            "success": is_success,
+                                            "result": tool_content
+                                        }
+            
+            yield {"type": "done"}
+            
+        except Exception as e:
+            yield {"type": "error", "message": str(e)}
+            yield {"type": "done"}
     
     def get_state(self) -> Optional[Dict[str, Any]]:
         """

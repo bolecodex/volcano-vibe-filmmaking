@@ -33,6 +33,9 @@ import {
   ChevronLeft,
   Clock,
   MessageSquare,
+  Wrench,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -1558,6 +1561,15 @@ function ChatMarkdownRenderer({ content, isStreaming = false }: { content: strin
   );
 }
 
+// ========== 工具调用信息类型 ==========
+interface ToolCallInfo {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  status: 'calling' | 'success' | 'error';
+  result?: string;
+}
+
 // ========== 项目助手聊天面板组件 ==========
 function NovelProjectChatPanel({
   analysisId,
@@ -1583,6 +1595,9 @@ function NovelProjectChatPanel({
   const [tokenUsage, setTokenUsage] = useState<TokenUsageInfo | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  
+  // 工具调用状态
+  const [toolCalls, setToolCalls] = useState<ToolCallInfo[]>([]);
   
   // 历史会话相关状态
   const [showHistory, setShowHistory] = useState(false);
@@ -1709,7 +1724,7 @@ function NovelProjectChatPanel({
     }
   };
 
-  // 发送消息
+  // 发送消息（使用结构化流式 API）
   const sendMessage = async () => {
     if (!inputValue.trim() || !sessionId || isLoading) return;
 
@@ -1724,14 +1739,32 @@ function NovelProjectChatPanel({
     setInputValue('');
     setIsLoading(true);
     setCurrentResponse('');
+    setToolCalls([]); // 清空工具调用状态
 
-    // 使用流式响应
-    abortControllerRef.current = api.streamChatWithNovelProject(
+    // 使用结构化流式响应
+    abortControllerRef.current = api.streamChatWithNovelProjectStructured(
       sessionId,
       userMessage.content,
       {
-        onChunk: (content) => {
+        onText: (content) => {
           setCurrentResponse(prev => prev + content);
+        },
+        onToolCall: (event) => {
+          // 添加新的工具调用
+          setToolCalls(prev => [...prev, {
+            id: event.id,
+            name: event.name,
+            args: event.args,
+            status: 'calling',
+          }]);
+        },
+        onToolResult: (event) => {
+          // 更新工具调用状态
+          setToolCalls(prev => prev.map(tc => 
+            tc.id === event.id || tc.name === event.name
+              ? { ...tc, status: event.success ? 'success' : 'error', result: event.result }
+              : tc
+          ));
         },
         onUsage: (usage) => {
           setTokenUsage(usage);
@@ -1754,6 +1787,7 @@ function NovelProjectChatPanel({
             }
             return '';
           });
+          setToolCalls([]); // 对话完成后清空工具调用状态
           setIsLoading(false);
         },
         onError: (error) => {
@@ -1765,6 +1799,7 @@ function NovelProjectChatPanel({
             timestamp: new Date(),
           }]);
           setCurrentResponse('');
+          setToolCalls([]);
           setIsLoading(false);
         },
       }
@@ -2010,6 +2045,47 @@ function NovelProjectChatPanel({
               </motion.div>
             ))}
             
+            {/* 工具调用状态显示 */}
+            {toolCalls.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex justify-start"
+              >
+                <div className="max-w-[88%] rounded-xl px-3.5 py-2.5 bg-gradient-to-br from-violet-500/10 to-blue-500/10 border border-violet-500/20">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Wrench size={14} className="text-violet-400" />
+                    <span className="text-[12px] font-medium text-violet-300">工具执行</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {toolCalls.map((tc, index) => (
+                      <motion.div 
+                        key={`${tc.id}-${index}`}
+                        initial={{ opacity: 0, x: -8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: index * 0.05 }}
+                        className="flex items-center gap-2 text-[12px]"
+                      >
+                        {tc.status === 'calling' ? (
+                          <Loader2 size={12} className="text-yellow-400 animate-spin flex-shrink-0" />
+                        ) : tc.status === 'success' ? (
+                          <CheckCircle2 size={12} className="text-emerald-400 flex-shrink-0" />
+                        ) : (
+                          <XCircle size={12} className="text-red-400 flex-shrink-0" />
+                        )}
+                        <code className="text-white/70 font-mono bg-black/20 px-1.5 py-0.5 rounded">
+                          {tc.name}
+                        </code>
+                        {tc.status === 'calling' && (
+                          <span className="text-white/40">执行中...</span>
+                        )}
+                      </motion.div>
+                    ))}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+            
             {/* 流式响应显示 */}
             {currentResponse && (
               <motion.div
@@ -2024,7 +2100,7 @@ function NovelProjectChatPanel({
             )}
             
             {/* 加载指示器 */}
-            {isLoading && !currentResponse && (
+            {isLoading && !currentResponse && toolCalls.length === 0 && (
               <div className="flex justify-start">
                 <div className="rounded-xl px-3.5 py-2.5 bg-white/[0.03] border border-white/[0.04]">
                   <div className="flex items-center gap-2">

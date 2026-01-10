@@ -289,6 +289,7 @@ create_prop(
 - `batch_generate_character_images`: 批量生成角色图
 - `batch_generate_scene_images`: 批量生成场景图
 - `batch_generate_shot_images`: 批量生成分镜图
+- `batch_generate_prop_images`: 批量生成道具图
 
 ### 素材管理:
 - `create_asset`: 创建素材记录

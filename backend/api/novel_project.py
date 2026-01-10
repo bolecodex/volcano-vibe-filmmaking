@@ -9,7 +9,8 @@
 - GET /novel-project/sessions - 获取会话列表（支持分页和项目过滤）
 - GET /novel-project/sessions/{session_id}/history - 获取会话历史
 - POST /novel-project/chat - 非流式对话
-- POST /novel-project/chat/stream - 流式对话 (SSE)
+- POST /novel-project/chat/stream - 流式对话 (SSE) - 纯文本模式
+- POST /novel-project/chat/stream/structured - 流式对话 (SSE) - 结构化事件模式
 - DELETE /novel-project/sessions/{session_id} - 删除会话
 - POST /novel-project/sessions/{session_id}/new - 开启新对话
 """
@@ -415,6 +416,148 @@ async def chat_stream(request: ChatRequest):
             
         except asyncio.CancelledError:
             # 客户端断开连接：尽量取消 future（线程内 LLM 调用未必可中断）
+            stream_future.cancel()
+            return
+    
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        }
+    )
+
+
+@router.post("/chat/stream/structured", summary="与项目助手流式对话（结构化事件 SSE）")
+async def chat_stream_structured(request: ChatRequest):
+    """
+    与项目助手进行流式对话（结构化事件模式）
+    
+    返回结构化的事件流，包含思考过程、工具调用、执行结果等信息。
+    
+    事件格式（JSON）:
+    - text: {"type": "text", "content": "..."}
+    - tool_call: {"type": "tool_call", "id": "xxx", "name": "...", "args": {...}}
+    - tool_result: {"type": "tool_result", "id": "xxx", "name": "...", "success": true/false, "result": "..."}
+    - error: {"type": "error", "message": "..."}
+    - usage: {"type": "usage", "data": {...}}
+    - done: {"type": "done"}
+    
+    SSE 格式: event: <type>\\ndata: <json>\\n\\n
+    """
+    agent = get_agent(request.session_id)
+    
+    # 如果 Agent 不在内存中，尝试自动恢复
+    if not agent:
+        loop = asyncio.get_running_loop()
+        success, agent, _ = await loop.run_in_executor(
+            _agent_executor,
+            resume_agent_session,
+            request.session_id,
+        )
+        if not success or not agent:
+            raise HTTPException(status_code=404, detail="会话不存在或已过期")
+    
+    # 保存用户消息
+    session_history_service.add_message(
+        session_id=request.session_id,
+        role="user",
+        content=request.message,
+    )
+    
+    async def generate():
+        event_queue: queue.Queue = queue.Queue()
+        loop = asyncio.get_running_loop()
+        full_response: list[str] = []  # 收集完整回复用于保存历史
+        
+        def _run_stream_in_thread():
+            try:
+                for event in agent.chat_stream_structured(request.message):
+                    event_queue.put(event)
+                    
+                # 流结束后获取 token 使用信息
+                usage_info = agent.get_usage_info()
+                if usage_info:
+                    event_queue.put({"type": "usage", "data": usage_info})
+            except Exception as e:
+                event_queue.put({"type": "error", "message": str(e)})
+            finally:
+                event_queue.put(_STREAM_END)
+        
+        stream_future = loop.run_in_executor(_agent_executor, _run_stream_in_thread)
+        
+        try:
+            # 发送流开始标记
+            yield ": stream-start\n\n"
+            
+            usage_info = None
+            seen_tool_results = set()  # 用于去重工具结果
+            
+            while True:
+                try:
+                    event = event_queue.get_nowait()
+                except queue.Empty:
+                    await asyncio.sleep(0.02)
+                    continue
+                
+                if event is _STREAM_END:
+                    break
+                
+                event_type = event.get("type", "")
+                
+                # 处理不同类型的事件
+                if event_type == "text":
+                    content = event.get("content", "")
+                    if content:
+                        full_response.append(content)
+                        event_json = json.dumps(event, ensure_ascii=False)
+                        yield f"event: text\ndata: {event_json}\n\n"
+                
+                elif event_type == "tool_call":
+                    event_json = json.dumps(event, ensure_ascii=False)
+                    yield f"event: tool_call\ndata: {event_json}\n\n"
+                
+                elif event_type == "tool_result":
+                    # 去重：同一工具调用可能从 messages 和 updates 两个通道收到
+                    result_key = (event.get("id", ""), event.get("name", ""))
+                    if result_key not in seen_tool_results:
+                        seen_tool_results.add(result_key)
+                        event_json = json.dumps(event, ensure_ascii=False)
+                        yield f"event: tool_result\ndata: {event_json}\n\n"
+                
+                elif event_type == "error":
+                    event_json = json.dumps(event, ensure_ascii=False)
+                    yield f"event: error\ndata: {event_json}\n\n"
+                
+                elif event_type == "usage":
+                    usage_info = event.get("data")
+                
+                elif event_type == "done":
+                    # 先不发送，等最后统一发送
+                    pass
+            
+            # 保存助手回复到历史
+            if full_response:
+                session_history_service.add_message(
+                    session_id=request.session_id,
+                    role="assistant",
+                    content="".join(full_response),
+                )
+            
+            # 发送 usage 信息
+            if usage_info:
+                usage_event = {"type": "usage", "data": usage_info}
+                usage_json = json.dumps(usage_event, ensure_ascii=False)
+                yield f"event: usage\ndata: {usage_json}\n\n"
+            
+            # 发送完成标记
+            done_event = {"type": "done"}
+            done_json = json.dumps(done_event, ensure_ascii=False)
+            yield f"event: done\ndata: {done_json}\n\n"
+            
+        except asyncio.CancelledError:
             stream_future.cancel()
             return
     

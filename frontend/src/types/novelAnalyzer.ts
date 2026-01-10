@@ -1621,6 +1621,71 @@ export interface TokenUsageInfo {
   message_count: number;
 }
 
+// ========== 结构化流式事件 ==========
+
+/**
+ * 结构化流式事件 - 文本内容
+ */
+export interface StreamEventText {
+  type: 'text';
+  content: string;
+}
+
+/**
+ * 结构化流式事件 - 工具调用
+ */
+export interface StreamEventToolCall {
+  type: 'tool_call';
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+
+/**
+ * 结构化流式事件 - 工具结果
+ */
+export interface StreamEventToolResult {
+  type: 'tool_result';
+  id: string;
+  name: string;
+  success: boolean;
+  result: string;
+}
+
+/**
+ * 结构化流式事件 - 错误
+ */
+export interface StreamEventError {
+  type: 'error';
+  message: string;
+}
+
+/**
+ * 结构化流式事件 - Token 使用信息
+ */
+export interface StreamEventUsage {
+  type: 'usage';
+  data: TokenUsageInfo;
+}
+
+/**
+ * 结构化流式事件 - 完成
+ */
+export interface StreamEventDone {
+  type: 'done';
+}
+
+/**
+ * 结构化流式事件联合类型
+ */
+export type StructuredStreamEvent =
+  | StreamEventText
+  | StreamEventToolCall
+  | StreamEventToolResult
+  | StreamEventError
+  | StreamEventUsage
+  | StreamEventDone;
+
 /**
  * 创建小说项目会话请求
  */
