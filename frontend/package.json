@@ -1,15 +1,15 @@
 {
   "name": "ai-movie",
   "version": "1.0.1",
-  "description": "AI影视 - 智能创作工具",
-  "productName": "AI影视",
+  "description": "速推AI - 一键生成短剧的AI创作引擎",
+  "productName": "速推AI",
   "author": {
     "name": "Sutui",
     "email": "dev@sutui.com"
   },
   "build": {
     "appId": "com.sutui.aimovie",
-    "productName": "AI影视",
+    "productName": "速推AI",
     "artifactName": "${productName}-${version}-${platform}-${arch}.${ext}",
     "directories": {
       "buildResources": "build",
@@ -24,41 +24,61 @@
       {
         "from": "resources/python_dist/ai-movie-backend",
         "to": "ai-movie-backend",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "resources/ffmpeg",
         "to": "ffmpeg",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "mac": {
+      "identity": "yi liu (3DP337K4T3)",
       "category": "public.app-category.productivity",
       "icon": "build/icon.icns",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
-      "notarize": {
-        "teamId": "${env.APPLE_TEAM_ID}"
-      },
       "target": [
         {
           "target": "dmg",
-          "arch": ["arm64"]
+          "arch": [
+            "arm64"
+          ]
         }
       ]
     },
     "dmg": {
       "contents": [
-        { "x": 130, "y": 220 },
-        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
       ],
-      "window": { "width": 540, "height": 380 }
+      "window": {
+        "width": 540,
+        "height": 380
+      }
     },
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "build/icon.ico"
     },
@@ -68,14 +88,17 @@
       "installerIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "AI影视"
+      "shortcutName": "速推AI"
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "icon": "build/icon.png",
       "category": "Utility"
     },
-    "afterPack": "./scripts/afterPack.js",
+    "afterPack": "./scripts/sign-ffmpeg.js",
     "publish": null
   },
   "main": "out/main/index.js",
@@ -86,6 +109,7 @@
     "preview": "electron-vite preview",
     "package": "electron-builder",
     "package:mac": "electron-builder --mac",
+    "package:mac:debug": "DEBUG=electron-notarize* electron-builder --mac",
     "package:win": "electron-builder --win",
     "package:linux": "electron-builder --linux",
     "build:py": "cd .. && pyinstaller --noconfirm --clean --distpath frontend/resources/python_dist --workpath build/pyinstaller backend.spec",
@@ -115,6 +139,7 @@
   },
   "devDependencies": {
     "@electron-toolkit/utils": "^3.0.0",
+    "@electron/notarize": "^3.1.1",
     "@types/react": "^18.2.48",
     "@types/react-dom": "^18.2.18",
     "@typescript-eslint/eslint-plugin": "^6.19.0",
@@ -130,6 +155,7 @@
     "postcss": "^8.4.33",
     "tailwindcss": "^3.4.1",
     "typescript": "^5.3.3",
-    "vite": "^5.0.12"
+    "vite": "^5.0.12",
+    "yargs": "^17.7.2"
   }
 }
