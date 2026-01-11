@@ -231,7 +231,10 @@ class ImageTaskHandler(BaseTaskHandler):
         input_image = None
         input_images = []  # 使用空列表而非 None，避免 Pydantic 验证错误
         if task_subtype == "img2img":
-            image_urls = input_params.get("image_urls", [])
+            # 兼容多种参数名: input_images (列表) / image_urls (列表) / input_image (单个)
+            image_urls = input_params.get("input_images", [])
+            if not image_urls:
+                image_urls = input_params.get("image_urls", [])
             if not image_urls:
                 input_image_param = input_params.get("input_image", "")
                 if input_image_param:

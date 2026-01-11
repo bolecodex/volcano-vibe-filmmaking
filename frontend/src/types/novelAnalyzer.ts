@@ -511,6 +511,66 @@ export interface StoryboardListResponse {
   };
 }
 
+// ========== 分镜关联元素参考图类型 ==========
+
+/**
+ * 关联角色参考图信息
+ */
+export interface ReferenceCharacterItem {
+  id: number;
+  name: string;
+  is_main_focus: boolean;
+  has_image: boolean;
+  image_path: string | null;  // 本地图片路径（优先使用）
+  image_url: string | null;   // 远程图片 URL（用于前端预览）
+  description: string | null; // 角色描述（无图时使用）
+}
+
+/**
+ * 关联场景参考图信息
+ */
+export interface ReferenceSceneItem {
+  id: number;
+  scene_name: string;
+  matched_angle_id: number | null;
+  matched_angle_name: string | null;
+  has_image: boolean;
+  image_path: string | null;  // 本地图片路径（优先使用）
+  image_url: string | null;   // 远程图片 URL（用于前端预览）
+}
+
+/**
+ * 关联道具参考图信息
+ */
+export interface ReferencePropItem {
+  id: number;
+  name: string;
+  is_main_focus: boolean;
+  has_image: boolean;
+  image_path: string | null;  // 本地图片路径（优先使用）
+  image_url: string | null;   // 远程图片 URL（用于前端预览）
+  description: string | null; // 道具描述（无图时使用）
+}
+
+/**
+ * 分镜关联元素参考图数据
+ */
+export interface ShotReferencesData {
+  characters: ReferenceCharacterItem[];
+  scenes: ReferenceSceneItem[];
+  props: ReferencePropItem[];
+}
+
+/**
+ * 获取分镜关联元素参考图响应
+ */
+export interface ShotReferencesResponse {
+  success: boolean;
+  message: string;
+  shot_id: number;
+  references: ShotReferencesData | null;
+}
+
 // ========== 图片生成会话类型 ==========
 
 /**

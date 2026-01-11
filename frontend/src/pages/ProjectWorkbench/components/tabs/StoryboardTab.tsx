@@ -32,6 +32,10 @@ import {
   Sparkles,
   Volume2,
   VolumeX,
+  Save,
+  PlusCircle,
+  Plus,
+  X,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -42,8 +46,10 @@ import type {
   ShotImageVersion,
   CharacterWithImages,
   SceneWithImages,
+  ShotReferencesData,
 } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
+import ConfirmModal from '@/components/ConfirmModal';
 
 // 模型信息类型（扩展支持动态参数）
 interface ModelInfo {
@@ -185,6 +191,10 @@ export default function StoryboardTab({
 
   // 视频生成状态
   const [isGeneratingVideo, setIsGeneratingVideo] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [generatingVideoShotIds, setGeneratingVideoShotIds] = useState<Set<number>>(new Set());
 
   // 媒体类型切换（图片/视频）
@@ -209,6 +219,25 @@ export default function StoryboardTab({
   const [showTopVideoSettings, setShowTopVideoSettings] = useState(false);
   const topImageSettingsRef = useRef<HTMLDivElement>(null);
   const topVideoSettingsRef = useRef<HTMLDivElement>(null);
+
+  // ========== 分镜关联元素参考图状态 ==========
+  const [shotReferences, setShotReferences] = useState<ShotReferencesData | null>(null);
+  const [isLoadingReferences, setIsLoadingReferences] = useState(false);
+  
+  // 用户可勾选启用/禁用某个参考图
+  const [enabledReferenceIds, setEnabledReferenceIds] = useState<{
+    characters: Set<number>;
+    scenes: Set<number>;
+    props: Set<number>;
+  }>({ characters: new Set(), scenes: new Set(), props: new Set() });
+
+  // 添加关联元素的下拉菜单状态
+  const [showAddReferenceDropdown, setShowAddReferenceDropdown] = useState<'characters' | 'props' | null>(null);
+  const [isAddingReference, setIsAddingReference] = useState(false);
+  const addReferenceDropdownRef = useRef<HTMLDivElement>(null);
+  
+  // 道具列表（用于添加关联）
+  const [projectProps, setProjectProps] = useState<Array<{ id: number; name: string; image_path?: string; image_url?: string }>>([]);
 
   // 尺寸选项配置
   const sizeOptions: Array<{ value: '2K' | '4K'; label: string; description: string }> = [
@@ -515,12 +544,239 @@ export default function StoryboardTab({
   useEffect(() => {
     if (selectedShot && analysisId) {
       loadShotHistory();
+      loadShotReferences();  // 加载关联元素参考图
       scrollToSelectedShot();
       // 同步提示词到可编辑状态
       setEditedImagePrompt(selectedShot.shot.image_prompt || '');
       setEditedVideoPrompt(selectedShot.shot.video_prompt || selectedShot.shot.image_prompt || '');
+    } else {
+      // 清空关联元素数据
+      setShotReferences(null);
+      setEnabledReferenceIds({ characters: new Set(), scenes: new Set(), props: new Set() });
     }
   }, [selectedShot, analysisId]);
+
+  // 加载分镜关联元素参考图
+  const loadShotReferences = async () => {
+    if (!selectedShot) {
+      setShotReferences(null);
+      return;
+    }
+    
+    setIsLoadingReferences(true);
+    try {
+      const response = await api.getShotReferences(selectedShot.shot.id);
+      if (response.success && response.references) {
+        setShotReferences(response.references);
+        // 默认启用所有有图片的参考元素
+        setEnabledReferenceIds({
+          characters: new Set(
+            response.references.characters
+              .filter(c => c.has_image)
+              .map(c => c.id)
+          ),
+          scenes: new Set(
+            response.references.scenes
+              .filter(s => s.has_image)
+              .map(s => s.id)
+          ),
+          props: new Set(
+            response.references.props
+              .filter(p => p.has_image)
+              .map(p => p.id)
+          ),
+        });
+      } else {
+        setShotReferences(null);
+        setEnabledReferenceIds({ characters: new Set(), scenes: new Set(), props: new Set() });
+      }
+    } catch (err) {
+      console.error('加载关联元素参考图失败:', err);
+      setShotReferences(null);
+    } finally {
+      setIsLoadingReferences(false);
+    }
+  };
+
+  // 切换参考图启用状态
+  const toggleReferenceEnabled = (type: 'characters' | 'scenes' | 'props', id: number) => {
+    setEnabledReferenceIds(prev => {
+      const newSet = new Set(prev[type]);
+      if (newSet.has(id)) {
+        newSet.delete(id);
+      } else {
+        newSet.add(id);
+      }
+      return { ...prev, [type]: newSet };
+    });
+  };
+
+  // 添加角色关联
+  const handleAddCharacterReference = async (characterId: number) => {
+    if (!selectedShot || isAddingReference) return;
+    
+    setIsAddingReference(true);
+    setShowAddReferenceDropdown(null);
+    
+    try {
+      const response = await api.addShotCharacter(selectedShot.shot.id, characterId);
+      if (response.success) {
+        console.log('✅ 已添加角色关联');
+        // 重新加载关联数据
+        loadShotReferences();
+      } else {
+        console.error('❌ 添加角色关联失败:', response.message);
+      }
+    } catch (err) {
+      console.error('添加角色关联失败:', err);
+    } finally {
+      setIsAddingReference(false);
+    }
+  };
+
+  // 移除角色关联
+  const handleRemoveCharacterReference = async (characterId: number) => {
+    if (!selectedShot || isAddingReference) return;
+    
+    setIsAddingReference(true);
+    
+    try {
+      const response = await api.removeShotCharacter(selectedShot.shot.id, characterId);
+      if (response.success) {
+        console.log('✅ 已移除角色关联');
+        // 重新加载关联数据
+        loadShotReferences();
+      } else {
+        console.error('❌ 移除角色关联失败:', response.message);
+      }
+    } catch (err) {
+      console.error('移除角色关联失败:', err);
+    } finally {
+      setIsAddingReference(false);
+    }
+  };
+
+  // 添加道具关联
+  const handleAddPropReference = async (propId: number) => {
+    if (!selectedShot || isAddingReference) return;
+    
+    setIsAddingReference(true);
+    setShowAddReferenceDropdown(null);
+    
+    try {
+      const response = await api.addShotProp(selectedShot.shot.id, propId);
+      if (response.success) {
+        console.log('✅ 已添加道具关联');
+        loadShotReferences();
+      } else {
+        console.error('❌ 添加道具关联失败:', response.message);
+      }
+    } catch (err) {
+      console.error('添加道具关联失败:', err);
+    } finally {
+      setIsAddingReference(false);
+    }
+  };
+
+  // 移除道具关联
+  const handleRemovePropReference = async (propId: number) => {
+    if (!selectedShot || isAddingReference) return;
+    
+    setIsAddingReference(true);
+    
+    try {
+      const response = await api.removeShotProp(selectedShot.shot.id, propId);
+      if (response.success) {
+        console.log('✅ 已移除道具关联');
+        loadShotReferences();
+      } else {
+        console.error('❌ 移除道具关联失败:', response.message);
+      }
+    } catch (err) {
+      console.error('移除道具关联失败:', err);
+    } finally {
+      setIsAddingReference(false);
+    }
+  };
+
+  // 获取可添加的角色列表（排除已关联的）
+  const getAvailableCharacters = () => {
+    if (!shotReferences) return characters;
+    const linkedIds = new Set(shotReferences.characters.map(c => c.id));
+    return characters.filter(c => !linkedIds.has(c.id));
+  };
+
+  // 获取可添加的道具列表（排除已关联的）
+  const getAvailableProps = () => {
+    if (!shotReferences) return projectProps;
+    const linkedIds = new Set(shotReferences.props.map(p => p.id));
+    return projectProps.filter(p => !linkedIds.has(p.id));
+  };
+
+  // 加载项目道具列表
+  useEffect(() => {
+    if (analysisId) {
+      api.getProjectProps(analysisId).then(response => {
+        if (response.success && response.data) {
+          setProjectProps(response.data.map((p: any) => ({
+            id: p.id,
+            name: p.name,
+            image_path: p.image_path,
+            image_url: p.image_url,
+          })));
+        }
+      }).catch(err => {
+        console.error('加载道具列表失败:', err);
+      });
+    }
+  }, [analysisId]);
+
+  // 点击外部关闭下拉菜单
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (addReferenceDropdownRef.current && !addReferenceDropdownRef.current.contains(event.target as Node)) {
+        setShowAddReferenceDropdown(null);
+      }
+    };
+    
+    if (showAddReferenceDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showAddReferenceDropdown]);
+
+  // 获取启用的参考图路径列表（优先使用 image_path）
+  const getEnabledReferenceImagePaths = (): string[] => {
+    if (!shotReferences) return [];
+    
+    const paths: string[] = [];
+    
+    // 收集启用的角色参考图
+    shotReferences.characters
+      .filter(c => enabledReferenceIds.characters.has(c.id) && (c.image_path || c.image_url))
+      .forEach(c => {
+        // 优先使用本地路径
+        paths.push(c.image_path || c.image_url!);
+      });
+    
+    // 收集启用的场景参考图
+    shotReferences.scenes
+      .filter(s => enabledReferenceIds.scenes.has(s.id) && (s.image_path || s.image_url))
+      .forEach(s => {
+        paths.push(s.image_path || s.image_url!);
+      });
+    
+    // 收集启用的道具参考图
+    shotReferences.props
+      .filter(p => enabledReferenceIds.props.has(p.id) && (p.image_path || p.image_url))
+      .forEach(p => {
+        paths.push(p.image_path || p.image_url!);
+      });
+    
+    return paths;
+  };
 
   // 加载镜头图片历史
   // 注意：后端暂未实现 shot image history 接口，此功能暂时禁用
@@ -769,6 +1025,225 @@ export default function StoryboardTab({
     // }
   };
 
+  // 更新分镜信息
+  const handleUpdateShot = async () => {
+    if (!selectedShot || !analysisId || isUpdating) return;
+
+    setIsUpdating(true);
+    try {
+      const response = await api.updateShot(analysisId, selectedShot.shot.id, {
+        image_prompt: editedImagePrompt,
+        video_prompt: editedVideoPrompt,
+      });
+
+      if (response.success) {
+        console.log('✅ 分镜信息已更新');
+        
+        // 更新本地 scenes 状态
+        setScenes((prev) => prev.map((scene) => {
+          if (scene.id === selectedShot.scene.id) {
+            return {
+              ...scene,
+              shots: scene.shots.map((shot) => {
+                if (shot.id === selectedShot.shot.id) {
+                  return {
+                    ...shot,
+                    image_prompt: editedImagePrompt,
+                    video_prompt: editedVideoPrompt,
+                  };
+                }
+                return shot;
+              }),
+            };
+          }
+          return scene;
+        }));
+        
+        // 更新 selectedShot 引用
+        setSelectedShot(prev => prev ? {
+          ...prev,
+          shot: {
+            ...prev.shot,
+            image_prompt: editedImagePrompt,
+            video_prompt: editedVideoPrompt,
+          }
+        } : null);
+      } else {
+        console.error('❌ 更新失败:', response.message);
+      }
+    } catch (err) {
+      console.error('Failed to update shot:', err);
+      console.error('❌ 更新请求失败');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  // 删除分镜 - 显示确认弹窗
+  const handleDeleteShot = async () => {
+    if (!selectedShot || !analysisId || isDeleting) return;
+    setShowDeleteConfirm(true);
+  };
+
+  // 确认删除分镜逻辑
+  const handleConfirmDelete = async () => {
+    if (!selectedShot || !analysisId) return;
+    
+    setIsDeleting(true);
+    setShowDeleteConfirm(false);
+
+    try {
+      const response = await api.deleteShot(analysisId, selectedShot.shot.id);
+
+      if (response.success) {
+        console.log('✅ 分镜已删除');
+        
+        // 计算下一个选中的分镜
+        let nextShot: { scene: StoryboardSceneDetail; shot: StoryboardShotDetail } | null = null;
+        
+        // 基于当前 scenes 状态计算所有分镜列表
+        const flatShots = scenes.flatMap(s => s.shots.map(shot => ({ scene: s, shot })));
+        const currentIndex = flatShots.findIndex(item => item.shot.id === selectedShot.shot.id);
+        
+        if (currentIndex !== -1) {
+          // 优先选下一个
+          if (currentIndex < flatShots.length - 1) {
+            nextShot = flatShots[currentIndex + 1];
+          } 
+          // 否则选上一个
+          else if (currentIndex > 0) {
+            nextShot = flatShots[currentIndex - 1];
+          }
+        }
+
+        // 更新本地状态移除分镜
+        setScenes((prev) => prev.map((scene) => {
+          if (scene.id === selectedShot.scene.id) {
+            return {
+              ...scene,
+              shots: scene.shots.filter((shot) => shot.id !== selectedShot.shot.id),
+            };
+          }
+          return scene;
+        }));
+        
+        // 设置新的选中项
+        if (nextShot) {
+          // 为了确保引用正确，我们尝试在更新后的 scenes 里找对应的对象
+          // 但由于 setScenes 是异步的，我们暂时使用 nextShot 的引用
+          // 这通常足以触发正确的 UI 渲染
+          setSelectedShot(nextShot);
+        } else {
+          setSelectedShot(null);
+        }
+        
+        // 强制刷新列表以确保数据一致性
+        onRefresh('storyboard');
+      } else {
+        console.error('❌ 删除失败:', response.message);
+      }
+    } catch (err) {
+      console.error('Failed to delete shot:', err);
+      console.error('❌ 删除请求失败');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // 插入分镜头（在指定位置后插入）
+  const handleInsertShotAt = async (sceneId: number, afterShotNumber: number) => {
+    if (!analysisId || isCreating) return;
+
+    setIsCreating(true);
+    try {
+      const response = await api.insertShot(analysisId, sceneId, afterShotNumber, {
+        shot_type: 'medium',
+        action_description: '新分镜',
+      });
+
+      if (response.success && response.shot_id) {
+        console.log('✅ 分镜已插入');
+        
+        // 由于插入分镜会导致后续分镜号变化，最好刷新整个分镜列表
+        onRefresh('storyboard');
+      } else {
+        console.error('❌ 插入失败:', response.message);
+      }
+    } catch (err) {
+      console.error('Failed to insert shot:', err);
+      console.error('❌ 插入请求失败');
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  // 插入分镜头（基于当前选中的镜头）
+  const handleInsertShot = async () => {
+    if (!selectedShot) return;
+    await handleInsertShotAt(selectedShot.scene.id, selectedShot.shot.shot_number);
+  };
+
+  // 添加分镜头 (在场景末尾)
+  const handleAddShot = async (sceneId: number) => {
+    if (!analysisId || isCreating) return;
+
+    setIsCreating(true);
+    try {
+      const response = await api.createShot(analysisId, sceneId, {
+        shot_type: 'medium',
+        camera_angle: 'eye_level',
+        camera_movement: 'static',
+        composition: '',
+        action_description: '新分镜',
+        dialogue: '',
+        dialogue_speaker: '',
+        dialogue_type: 'dialogue',
+        image_prompt: '',
+        video_prompt: '',
+        duration_seconds: 3.0,
+      });
+
+      if (response.success && (response.shot_id || response.shot)) {
+        console.log('✅ 分镜已添加');
+        
+        // 手动更新 state 以立即显示
+        if (response.shot) {
+          const newShot = {
+            ...response.shot,
+            // 补充 StoryboardShotDetail 需要但 createResponse 可能缺失的字段
+            image_url: null,
+            image_path: null,
+            video_url: null,
+            video_path: null,
+            image_status: (response.shot.image_status as any) || 'none',
+            video_status: (response.shot.video_status as any) || 'none',
+            dialogues: response.shot.dialogues || []
+          };
+
+          setScenes((prev) => prev.map((scene) => {
+            if (scene.id === sceneId) {
+              return {
+                ...scene,
+                shots: [...scene.shots, newShot as any],
+              };
+            }
+            return scene;
+          }));
+        }
+
+        // 添加到末尾不需要重排，可以手动更新 state 优化体验，但为了保险起见还是刷新
+        onRefresh('storyboard');
+      } else {
+        console.error('❌ 添加失败:', response.message);
+      }
+    } catch (err) {
+      console.error('Failed to add shot:', err);
+      console.error('❌ 添加请求失败');
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
   // 生成单个镜头图片（使用统一媒体生成接口）
   const handleGenerateSingle = async () => {
     if (!analysisId || !selectedShot || isGeneratingSingle) return;
@@ -777,16 +1252,63 @@ export default function StoryboardTab({
     const shotPrompt = editedImagePrompt || selectedShot.shot.image_prompt || selectedShot.shot.composition || '';
     const shotId = selectedShot.shot.id;
 
+    // 获取启用的参考图路径（优先使用 image_path 本地路径）
+    const referenceImagePaths = getEnabledReferenceImagePaths();
+    const hasReferenceImages = referenceImagePaths.length > 0;
+
     setIsGeneratingSingle(true);
     // 添加到生成中集合
     setGeneratingShotIds((prev) => new Set(prev).add(shotId));
 
     try {
+      // 如果图片提示词被修改了，先更新分镜头信息
+      const promptChanged = editedImagePrompt && editedImagePrompt !== selectedShot.shot.image_prompt;
+      if (promptChanged) {
+        console.log('📝 检测到提示词修改，先更新分镜信息...');
+        const updateResponse = await api.updateShot(analysisId, selectedShot.shot.id, {
+          image_prompt: editedImagePrompt,
+        });
+        
+        if (updateResponse.success) {
+          console.log('✅ 分镜提示词已更新');
+          // 更新本地 scenes 状态
+          setScenes((prev) => prev.map((scene) => {
+            if (scene.id === selectedShot.scene.id) {
+              return {
+                ...scene,
+                shots: scene.shots.map((shot) => {
+                  if (shot.id === selectedShot.shot.id) {
+                    return {
+                      ...shot,
+                      image_prompt: editedImagePrompt,
+                    };
+                  }
+                  return shot;
+                }),
+              };
+            }
+            return scene;
+          }));
+          
+          // 更新 selectedShot 引用
+          setSelectedShot(prev => prev ? {
+            ...prev,
+            shot: {
+              ...prev.shot,
+              image_prompt: editedImagePrompt,
+            }
+          } : null);
+        } else {
+          console.warn('⚠️ 更新提示词失败，继续生成图片:', updateResponse.message);
+        }
+      }
+
       // 使用统一媒体生成接口（异步模式）
+      // 如果有参考图，传递 input_images 参数
       const response = await api.generateMedia({
         prompt: shotPrompt || 'Cinematic shot, high quality, detailed composition',
         model: selectedModel,
-        mode: 't2i',
+        mode: hasReferenceImages ? 'i2i' : 't2i',  // 有参考图时使用图生图模式
         aspect_ratio: selectedAspectRatio,
         size: selectedSize,
         project_id: analysisId,
@@ -794,10 +1316,12 @@ export default function StoryboardTab({
         entity_id: shotId,
         sync: false,  // 异步模式
         priority: 5,
+        // 传递参考图（优先使用本地路径 image_path）
+        input_images: hasReferenceImages ? referenceImagePaths : undefined,
       });
 
       if (response.success && response.task_id) {
-        console.log('📸 分镜图片生成任务已提交:', response.task_id);
+        console.log('📸 分镜图片生成任务已提交:', response.task_id, hasReferenceImages ? `(含 ${referenceImagePaths.length} 张参考图)` : '');
         // 任务提交成功，通过 SSE 事件监听结果
         // 不需要在这里等待，SSE 会推送完成事件
       } else {
@@ -852,6 +1376,48 @@ export default function StoryboardTab({
     setGeneratingVideoShotIds((prev) => new Set(prev).add(shotId));
 
     try {
+      // 如果视频提示词被修改了，先更新分镜头信息
+      const promptChanged = editedVideoPrompt && editedVideoPrompt !== selectedShot.shot.video_prompt;
+      if (promptChanged) {
+        console.log('📝 检测到视频提示词修改，先更新分镜信息...');
+        const updateResponse = await api.updateShot(analysisId, selectedShot.shot.id, {
+          video_prompt: editedVideoPrompt,
+        });
+        
+        if (updateResponse.success) {
+          console.log('✅ 分镜视频提示词已更新');
+          // 更新本地 scenes 状态
+          setScenes((prev) => prev.map((scene) => {
+            if (scene.id === selectedShot.scene.id) {
+              return {
+                ...scene,
+                shots: scene.shots.map((shot) => {
+                  if (shot.id === selectedShot.shot.id) {
+                    return {
+                      ...shot,
+                      video_prompt: editedVideoPrompt,
+                    };
+                  }
+                  return shot;
+                }),
+              };
+            }
+            return scene;
+          }));
+          
+          // 更新 selectedShot 引用
+          setSelectedShot(prev => prev ? {
+            ...prev,
+            shot: {
+              ...prev.shot,
+              video_prompt: editedVideoPrompt,
+            }
+          } : null);
+        } else {
+          console.warn('⚠️ 更新视频提示词失败，继续生成视频:', updateResponse.message);
+        }
+      }
+
       // 使用统一媒体生成接口（异步模式）
       // 检测是否是 Sora2 模型，传递专用参数
       const isSora2 = selectedVideoModel.startsWith('sora2');
@@ -1538,6 +2104,54 @@ export default function StoryboardTab({
             </div>
           </div>
 
+          {/* 镜头操作栏 */}
+          {selectedShot && (
+            <div className="flex-shrink-0 px-4 py-3 border-b border-white/[0.06] flex items-center justify-between bg-[#0c0c0e]">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-white">
+                  S{selectedShot.scene.scene_id} 镜头{selectedShot.shot.shot_number}
+                </span>
+                {selectedShot.shot.shot_type && (
+                  <span className="text-xs text-white/40 px-1.5 py-0.5 bg-white/5 rounded">
+                    {selectedShot.shot.shot_type}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                <motion.button
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={handleUpdateShot}
+                  disabled={isUpdating}
+                  className="p-1.5 text-white/40 hover:text-violet-400 hover:bg-white/5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                  title="保存修改"
+                >
+                  {isUpdating ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                </motion.button>
+                <motion.button
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={handleInsertShot}
+                  disabled={isCreating}
+                  className="p-1.5 text-white/40 hover:text-emerald-400 hover:bg-white/5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                  title="在此后插入新镜头"
+                >
+                  {isCreating ? <Loader2 size={14} className="animate-spin" /> : <PlusCircle size={14} />}
+                </motion.button>
+                <motion.button
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={handleDeleteShot}
+                  disabled={isDeleting}
+                  className="p-1.5 text-white/40 hover:text-red-400 hover:bg-white/5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                  title="删除镜头"
+                >
+                  {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                </motion.button>
+              </div>
+            </div>
+          )}
+
           {/* 滚动内容区 */}
           <div className="flex-1 overflow-y-auto storyboard-scrollbar relative">
             {selectedShot ? (
@@ -1546,46 +2160,314 @@ export default function StoryboardTab({
                   {/* ========== 图片生成模式 ========== */}
                   {mediaTypeTab === 'image' && (
                     <>
-                      {/* 关联元素 - 放在最上面 */}
-                      <div className="pb-2 border-b border-white/[0.04]">
-                        <div className="text-[10px] text-white/40 uppercase tracking-wider mb-2">关联元素</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {selectedShot.shot.characters?.map((charName, idx) => {
-                            const character = characters.find(c => c.elementCtx?.name === charName);
-                            const charImage = character?.images?.find(img => img.is_current);
-                            const imageUrl = charImage ? getDisplayImageUrl(charImage.path, charImage.url) : null;
-
-                            return (
-                              <div
-                                key={`char-${idx}`}
-                                onClick={() => imageUrl && setZoomImageUrl(imageUrl)}
-                                className={`flex items-center gap-1 px-2 py-1 bg-violet-500/10 rounded-full border border-violet-500/20 ${imageUrl ? 'cursor-pointer hover:bg-violet-500/20' : ''}`}
+                      {/* 关联元素参考图 - 放在最上面 */}
+                      <div className="pb-2 border-b border-white/[0.04]" ref={addReferenceDropdownRef}>
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="text-[10px] text-white/40 uppercase tracking-wider">关联元素参考图</div>
+                          <div className="flex items-center gap-2">
+                            {shotReferences && (
+                              <span className="text-[9px] text-white/30">
+                                {enabledReferenceIds.characters.size + enabledReferenceIds.scenes.size + enabledReferenceIds.props.size}/
+                                {shotReferences.characters.filter(c => c.has_image).length + 
+                                 shotReferences.scenes.filter(s => s.has_image).length + 
+                                 shotReferences.props.filter(p => p.has_image).length} 启用
+                              </span>
+                            )}
+                            {/* 添加角色按钮 */}
+                            <div className="relative">
+                              <motion.button
+                                whileHover={{ scale: 1.05 }}
+                                whileTap={{ scale: 0.95 }}
+                                onClick={() => setShowAddReferenceDropdown(showAddReferenceDropdown === 'characters' ? null : 'characters')}
+                                disabled={isAddingReference}
+                                className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 border border-violet-500/20 cursor-pointer disabled:opacity-50"
+                                title="添加角色"
                               >
-                                {imageUrl ? (
-                                  <img src={imageUrl} alt={charName} className="w-4 h-4 rounded-full object-cover" />
-                                ) : (
-                                  <div className="w-4 h-4 rounded-full bg-violet-500/20 flex items-center justify-center">
-                                    <span className="text-[7px] text-violet-300">{charName.charAt(0)}</span>
-                                  </div>
+                                <Plus size={10} />
+                                <span>角色</span>
+                              </motion.button>
+                              {/* 角色下拉菜单 */}
+                              <AnimatePresence>
+                                {showAddReferenceDropdown === 'characters' && (
+                                  <motion.div
+                                    initial={{ opacity: 0, y: -8 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -8 }}
+                                    className="absolute right-0 top-full mt-1 w-48 max-h-48 overflow-y-auto bg-[#1a1a1f] border border-white/10 rounded-lg shadow-xl z-50 storyboard-scrollbar"
+                                  >
+                                    {getAvailableCharacters().length > 0 ? (
+                                      getAvailableCharacters().map(char => (
+                                        <button
+                                          key={char.id}
+                                          onClick={() => handleAddCharacterReference(char.id)}
+                                          className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-white/5 transition-colors cursor-pointer"
+                                        >
+                                          {char.front_image_url || char.front_image_path ? (
+                                            <img src={getDisplayImageUrl(char.front_image_path, char.front_image_url) || ''} alt={char.name} className="w-6 h-6 rounded object-cover" />
+                                          ) : (
+                                            <div className="w-6 h-6 rounded bg-white/10 flex items-center justify-center text-[10px]">👤</div>
+                                          )}
+                                          <span className="text-xs text-white/70 truncate">{char.name}</span>
+                                        </button>
+                                      ))
+                                    ) : (
+                                      <div className="px-3 py-2 text-[10px] text-white/40">所有角色已关联</div>
+                                    )}
+                                  </motion.div>
                                 )}
-                                <span className="text-[10px] text-violet-300">{charName}</span>
-                              </div>
-                            );
-                          })}
-
-                          {selectedShot.scene && (
-                            <div className="flex items-center gap-1 px-2 py-1 bg-emerald-500/10 rounded-full border border-emerald-500/20">
-                              <div className="w-4 h-4 rounded bg-emerald-500/20 flex items-center justify-center">
-                                <span className="text-[7px] text-emerald-300">{selectedShot.scene.scene_name?.charAt(0) || 'S'}</span>
-                              </div>
-                              <span className="text-[10px] text-emerald-300">{selectedShot.scene.scene_name || `场景${selectedShot.scene.scene_id}`}</span>
+                              </AnimatePresence>
                             </div>
-                          )}
-
-                          {(!selectedShot.shot.characters?.length && !selectedShot.scene) && (
-                            <span className="text-[10px] text-white/30">暂无关联元素</span>
-                          )}
+                            {/* 添加道具按钮 */}
+                            <div className="relative">
+                              <motion.button
+                                whileHover={{ scale: 1.05 }}
+                                whileTap={{ scale: 0.95 }}
+                                onClick={() => setShowAddReferenceDropdown(showAddReferenceDropdown === 'props' ? null : 'props')}
+                                disabled={isAddingReference}
+                                className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 cursor-pointer disabled:opacity-50"
+                                title="添加道具"
+                              >
+                                <Plus size={10} />
+                                <span>道具</span>
+                              </motion.button>
+                              {/* 道具下拉菜单 */}
+                              <AnimatePresence>
+                                {showAddReferenceDropdown === 'props' && (
+                                  <motion.div
+                                    initial={{ opacity: 0, y: -8 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -8 }}
+                                    className="absolute right-0 top-full mt-1 w-48 max-h-48 overflow-y-auto bg-[#1a1a1f] border border-white/10 rounded-lg shadow-xl z-50 storyboard-scrollbar"
+                                  >
+                                    {getAvailableProps().length > 0 ? (
+                                      getAvailableProps().map(prop => (
+                                        <button
+                                          key={prop.id}
+                                          onClick={() => handleAddPropReference(prop.id)}
+                                          className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-white/5 transition-colors cursor-pointer"
+                                        >
+                                          {prop.image_url || prop.image_path ? (
+                                            <img src={getDisplayImageUrl(prop.image_path, prop.image_url) || ''} alt={prop.name} className="w-6 h-6 rounded object-cover" />
+                                          ) : (
+                                            <div className="w-6 h-6 rounded bg-white/10 flex items-center justify-center text-[10px]">📦</div>
+                                          )}
+                                          <span className="text-xs text-white/70 truncate">{prop.name}</span>
+                                        </button>
+                                      ))
+                                    ) : (
+                                      <div className="px-3 py-2 text-[10px] text-white/40">所有道具已关联</div>
+                                    )}
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+                            </div>
+                          </div>
                         </div>
+                        
+                        {isLoadingReferences ? (
+                          <div className="flex items-center gap-2 text-white/30 text-xs py-2">
+                            <Loader2 size={12} className="animate-spin" />
+                            <span>加载中...</span>
+                          </div>
+                        ) : shotReferences && (shotReferences.characters.length > 0 || shotReferences.scenes.length > 0 || shotReferences.props.length > 0) ? (
+                          <div className="space-y-1.5 max-h-36 overflow-y-auto storyboard-scrollbar">
+                            {/* 角色参考图 */}
+                            {shotReferences.characters.map((char) => {
+                              const isEnabled = enabledReferenceIds.characters.has(char.id);
+                              const displayUrl = char.image_url || (char.image_path ? getDisplayImageUrl(null, char.image_path) : null);
+                              
+                              return (
+                                <div
+                                  key={`ref-char-${char.id}`}
+                                  className={`flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors group
+                                    ${isEnabled ? 'bg-violet-500/10 border border-violet-500/20' : 'bg-white/[0.02] border border-white/[0.04]'}
+                                    ${char.has_image ? 'cursor-pointer hover:bg-violet-500/15' : ''}`}
+                                  onClick={() => char.has_image && toggleReferenceEnabled('characters', char.id)}
+                                >
+                                  {/* 启用复选框 */}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (char.has_image) toggleReferenceEnabled('characters', char.id);
+                                    }}
+                                    disabled={!char.has_image}
+                                    className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0
+                                      ${isEnabled ? 'bg-violet-500' : 'bg-white/10'}
+                                      ${!char.has_image ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
+                                  >
+                                    {isEnabled && <Check size={10} className="text-white" />}
+                                  </button>
+                                  
+                                  {/* 类型图标 */}
+                                  <span className="text-xs flex-shrink-0">👤</span>
+                                  
+                                  {/* 名称 */}
+                                  <span className="text-[10px] text-white/70 flex-1 truncate">{char.name}</span>
+                                  
+                                  {/* 主焦点标记 */}
+                                  {char.is_main_focus && (
+                                    <span className="text-[8px] text-amber-400 flex-shrink-0" title="主焦点">📍</span>
+                                  )}
+                                  
+                                  {/* 图片预览 */}
+                                  {char.has_image && displayUrl ? (
+                                    <img 
+                                      src={displayUrl} 
+                                      alt={char.name}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setZoomImageUrl(displayUrl);
+                                      }}
+                                      className="w-6 h-6 rounded object-cover flex-shrink-0 cursor-zoom-in hover:ring-1 hover:ring-violet-400/50"
+                                    />
+                                  ) : (
+                                    <span className="text-[9px] text-white/30 flex-shrink-0">无图</span>
+                                  )}
+                                  
+                                  {/* 移除按钮 */}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoveCharacterReference(char.id);
+                                    }}
+                                    disabled={isAddingReference}
+                                    className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 opacity-0 group-hover:opacity-100 bg-red-500/20 hover:bg-red-500/40 text-red-400 transition-all cursor-pointer disabled:opacity-30"
+                                    title="移除关联"
+                                  >
+                                    <X size={8} />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                            
+                            {/* 场景参考图 */}
+                            {shotReferences.scenes.map((scene) => {
+                              const isEnabled = enabledReferenceIds.scenes.has(scene.id);
+                              const displayUrl = scene.image_url || (scene.image_path ? getDisplayImageUrl(null, scene.image_path) : null);
+                              
+                              return (
+                                <div
+                                  key={`ref-scene-${scene.id}`}
+                                  className={`flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors
+                                    ${isEnabled ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-white/[0.02] border border-white/[0.04]'}
+                                    ${scene.has_image ? 'cursor-pointer hover:bg-emerald-500/15' : ''}`}
+                                  onClick={() => scene.has_image && toggleReferenceEnabled('scenes', scene.id)}
+                                >
+                                  {/* 启用复选框 */}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (scene.has_image) toggleReferenceEnabled('scenes', scene.id);
+                                    }}
+                                    disabled={!scene.has_image}
+                                    className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0
+                                      ${isEnabled ? 'bg-emerald-500' : 'bg-white/10'}
+                                      ${!scene.has_image ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
+                                  >
+                                    {isEnabled && <Check size={10} className="text-white" />}
+                                  </button>
+                                  
+                                  {/* 类型图标 */}
+                                  <span className="text-xs flex-shrink-0">🏠</span>
+                                  
+                                  {/* 名称 */}
+                                  <span className="text-[10px] text-white/70 flex-1 truncate">
+                                    {scene.scene_name}
+                                    {scene.matched_angle_name && (
+                                      <span className="text-white/40 ml-1">({scene.matched_angle_name})</span>
+                                    )}
+                                  </span>
+                                  
+                                  {/* 图片预览 */}
+                                  {scene.has_image && displayUrl ? (
+                                    <img 
+                                      src={displayUrl} 
+                                      alt={scene.scene_name}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setZoomImageUrl(displayUrl);
+                                      }}
+                                      className="w-6 h-6 rounded object-cover flex-shrink-0 cursor-zoom-in hover:ring-1 hover:ring-emerald-400/50"
+                                    />
+                                  ) : (
+                                    <span className="text-[9px] text-white/30 flex-shrink-0">无图</span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                            
+                            {/* 道具参考图 */}
+                            {shotReferences.props.map((prop) => {
+                              const isEnabled = enabledReferenceIds.props.has(prop.id);
+                              const displayUrl = prop.image_url || (prop.image_path ? getDisplayImageUrl(null, prop.image_path) : null);
+                              
+                              return (
+                                <div
+                                  key={`ref-prop-${prop.id}`}
+                                  className={`flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors group
+                                    ${isEnabled ? 'bg-amber-500/10 border border-amber-500/20' : 'bg-white/[0.02] border border-white/[0.04]'}
+                                    ${prop.has_image ? 'cursor-pointer hover:bg-amber-500/15' : ''}`}
+                                  onClick={() => prop.has_image && toggleReferenceEnabled('props', prop.id)}
+                                >
+                                  {/* 启用复选框 */}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (prop.has_image) toggleReferenceEnabled('props', prop.id);
+                                    }}
+                                    disabled={!prop.has_image}
+                                    className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0
+                                      ${isEnabled ? 'bg-amber-500' : 'bg-white/10'}
+                                      ${!prop.has_image ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
+                                  >
+                                    {isEnabled && <Check size={10} className="text-white" />}
+                                  </button>
+                                  
+                                  {/* 类型图标 */}
+                                  <span className="text-xs flex-shrink-0">📦</span>
+                                  
+                                  {/* 名称 */}
+                                  <span className="text-[10px] text-white/70 flex-1 truncate">{prop.name}</span>
+                                  
+                                  {/* 主焦点标记 */}
+                                  {prop.is_main_focus && (
+                                    <span className="text-[8px] text-amber-400 flex-shrink-0" title="主焦点">📍</span>
+                                  )}
+                                  
+                                  {/* 图片预览 */}
+                                  {prop.has_image && displayUrl ? (
+                                    <img 
+                                      src={displayUrl} 
+                                      alt={prop.name}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setZoomImageUrl(displayUrl);
+                                      }}
+                                      className="w-6 h-6 rounded object-cover flex-shrink-0 cursor-zoom-in hover:ring-1 hover:ring-amber-400/50"
+                                    />
+                                  ) : (
+                                    <span className="text-[9px] text-white/30 flex-shrink-0">无图</span>
+                                  )}
+                                  
+                                  {/* 移除按钮 */}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemovePropReference(prop.id);
+                                    }}
+                                    disabled={isAddingReference}
+                                    className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 opacity-0 group-hover:opacity-100 bg-red-500/20 hover:bg-red-500/40 text-red-400 transition-all cursor-pointer disabled:opacity-30"
+                                    title="移除关联"
+                                  >
+                                    <X size={8} />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-white/30">暂无关联元素</span>
+                        )}
                       </div>
 
                       {/* 图片提示词卡片 - 可编辑 */}
@@ -2377,7 +3259,7 @@ export default function StoryboardTab({
                     </div>
 
                     {/* 镜头卡片组 */}
-                    {scene.shots.map((shot) => {
+                    {scene.shots.map((shot, shotIdx) => {
                       const isSelected = selectedShot?.scene.id === scene.id && selectedShot?.shot.id === shot.id;
                       const imageUrl = getDisplayImageUrl(shot.image_path, shot.image_url);
                       const hasDialogues = shot.dialogues && shot.dialogues.length > 0;
@@ -2385,91 +3267,130 @@ export default function StoryboardTab({
                       const isGenerating = generatingShotIds.has(shot.id) || shot.image_status === 'generating' || shot.image_status === 'pending';
 
                       return (
-                        <motion.div
-                          key={shot.id}
-                          data-shot-id={shot.id}
-                          whileHover={{ y: -2 }}
-                          whileTap={{ scale: 0.98 }}
-                          onClick={() => setSelectedShot({ scene, shot })}
-                          className={`relative flex-shrink-0 w-[88px] h-[72px] rounded-lg overflow-hidden cursor-pointer transition-all duration-200 ${isSelected
-                            ? 'ring-1 ring-violet-400/50'
-                            : 'ring-1 ring-white/[0.04] hover:ring-white/[0.1]'
-                            }`}
-                        >
-                          {/* 镜头缩略图 */}
-                          <div className="absolute inset-0">
-                            {imageUrl ? (
-                              <img
-                                src={imageUrl}
-                                alt={`${scene.scene_id}-${shot.shot_number}`}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <div className="w-full h-full bg-gradient-to-br from-[#14141a] to-[#0c0c10] flex flex-col items-center justify-center">
-                                <ImageIcon size={14} className="text-white/10 mb-0.5" />
-                                <span className="text-[7px] text-white/20">待生成</span>
+                        <React.Fragment key={shot.id}>
+                          {/* 镜头卡片 */}
+                          <motion.div
+                            data-shot-id={shot.id}
+                            whileHover={{ y: -2 }}
+                            whileTap={{ scale: 0.98 }}
+                            onClick={() => setSelectedShot({ scene, shot })}
+                            className={`relative flex-shrink-0 w-[88px] h-[72px] rounded-lg overflow-hidden cursor-pointer transition-all duration-200 ${isSelected
+                              ? 'ring-1 ring-violet-400/50'
+                              : 'ring-1 ring-white/[0.04] hover:ring-white/[0.1]'
+                              }`}
+                          >
+                            {/* 镜头缩略图 */}
+                            <div className="absolute inset-0">
+                              {imageUrl ? (
+                                <img
+                                  src={imageUrl}
+                                  alt={`${scene.scene_id}-${shot.shot_number}`}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full bg-gradient-to-br from-[#14141a] to-[#0c0c10] flex flex-col items-center justify-center">
+                                  <ImageIcon size={14} className="text-white/10 mb-0.5" />
+                                  <span className="text-[7px] text-white/20">待生成</span>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* 生成中覆盖层 - 居中显示 */}
+                            <AnimatePresence>
+                              {isGenerating && (
+                                <motion.div
+                                  initial={{ opacity: 0 }}
+                                  animate={{ opacity: 1 }}
+                                  exit={{ opacity: 0 }}
+                                  className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center"
+                                >
+                                  <motion.div
+                                    animate={{ rotate: 360 }}
+                                    transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                                    className="w-6 h-6 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-1"
+                                  />
+                                  <span className="text-white/70 text-[7px]">急速生成中</span>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+
+                            {/* 镜头编号标签 */}
+                            <div className={`absolute top-1 left-1 px-1.5 py-0.5 rounded text-[8px] font-medium backdrop-blur-sm ${isSelected
+                              ? 'bg-violet-500/80 text-white'
+                              : 'bg-black/50 text-white/70'
+                              }`}>
+                              {shot.shot_number}
+                            </div>
+
+                            {/* 状态指示器 - 只在非生成中时显示 */}
+                            {!isGenerating && shot.image_status === 'completed' && (
+                              <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-emerald-500/80 flex items-center justify-center">
+                                <Check size={6} className="text-white" />
                               </div>
                             )}
-                          </div>
-
-                          {/* 生成中覆盖层 - 居中显示 */}
-                          <AnimatePresence>
-                            {isGenerating && (
-                              <motion.div
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center"
-                              >
-                                <motion.div
-                                  animate={{ rotate: 360 }}
-                                  transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-                                  className="w-6 h-6 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-1"
-                                />
-                                <span className="text-white/70 text-[7px]">急速生成中</span>
-                              </motion.div>
+                            {!isGenerating && shot.image_status === 'failed' && (
+                              <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-red-500/80 flex items-center justify-center">
+                                <XCircle size={6} className="text-white" />
+                              </div>
                             )}
-                          </AnimatePresence>
 
-                          {/* 镜头编号标签 */}
-                          <div className={`absolute top-1 left-1 px-1.5 py-0.5 rounded text-[8px] font-medium backdrop-blur-sm ${isSelected
-                            ? 'bg-violet-500/80 text-white'
-                            : 'bg-black/50 text-white/70'
-                            }`}>
-                            {shot.shot_number}
-                          </div>
+                            {/* 底部信息 */}
+                            {!isGenerating && (
+                              <div className="absolute inset-x-0 bottom-0 px-1 py-0.5 bg-gradient-to-t from-black/70 to-transparent">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[7px] text-white/40 truncate">
+                                    {shot.shot_type?.replace('镜头', '')}
+                                  </span>
+                                  {hasDialogues && (
+                                    <div className="flex items-center gap-0.5 text-violet-300/60">
+                                      <MessageCircle size={5} />
+                                      <span className="text-[6px]">{shot.dialogues.length}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </motion.div>
 
-                          {/* 状态指示器 - 只在非生成中时显示 */}
-                          {!isGenerating && shot.image_status === 'completed' && (
-                            <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-emerald-500/80 flex items-center justify-center">
-                              <Check size={6} className="text-white" />
-                            </div>
-                          )}
-                          {!isGenerating && shot.image_status === 'failed' && (
-                            <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-red-500/80 flex items-center justify-center">
-                              <XCircle size={6} className="text-white" />
-                            </div>
-                          )}
-
-                          {/* 底部信息 */}
-                          {!isGenerating && (
-                            <div className="absolute inset-x-0 bottom-0 px-1 py-0.5 bg-gradient-to-t from-black/70 to-transparent">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[7px] text-white/40 truncate">
-                                  {shot.shot_type?.replace('镜头', '')}
-                                </span>
-                                {hasDialogues && (
-                                  <div className="flex items-center gap-0.5 text-violet-300/60">
-                                    <MessageCircle size={5} />
-                                    <span className="text-[6px]">{shot.dialogues.length}</span>
-                                  </div>
+                          {/* 镜头之间的插入按钮 - 只在非最后一个镜头后显示 */}
+                          {shotIdx < scene.shots.length - 1 && (
+                            <motion.div
+                              whileHover={{ scale: 1.1 }}
+                              whileTap={{ scale: 0.9 }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleInsertShotAt(scene.id, shot.shot_number);
+                              }}
+                              className="flex-shrink-0 w-5 h-[72px] flex items-center justify-center cursor-pointer group"
+                              title={`在镜头 ${shot.shot_number} 后插入`}
+                            >
+                              <div className="w-4 h-4 rounded-full bg-white/[0.03] border border-dashed border-white/10 hover:border-violet-400/50 hover:bg-violet-500/10 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100">
+                                {isCreating ? (
+                                  <Loader2 size={8} className="text-violet-400 animate-spin" />
+                                ) : (
+                                  <Plus size={8} className="text-white/40 group-hover:text-violet-400 transition-colors" />
                                 )}
                               </div>
-                            </div>
+                            </motion.div>
                           )}
-                        </motion.div>
+                        </React.Fragment>
                       );
                     })}
+
+                    {/* 添加分镜按钮 - 追加到场景末尾 */}
+                    <motion.div
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => handleAddShot(scene.id)}
+                      className="relative flex-shrink-0 w-[40px] h-[72px] rounded-lg border border-dashed border-white/10 hover:border-white/30 hover:bg-white/5 flex items-center justify-center cursor-pointer transition-all group"
+                      title="添加镜头"
+                    >
+                      {isCreating ? (
+                        <Loader2 size={16} className="text-white/30 animate-spin" />
+                      ) : (
+                        <Plus size={16} className="text-white/30 group-hover:text-white/60 transition-colors" />
+                      )}
+                    </motion.div>
 
                     {/* 场景分隔 */}
                     {sceneIdx < scenes.length - 1 && (
@@ -2490,6 +3411,17 @@ export default function StoryboardTab({
         title={modalStatus === 'submitting' ? '提交任务' : modalStatus === 'success' ? '提交成功' : '提交失败'}
         message={modalMessage}
         onClose={() => setShowModal(false)}
+      />
+
+      {/* 删除确认弹窗 */}
+      <ConfirmModal
+        isOpen={showDeleteConfirm}
+        title="删除分镜"
+        message="确定要删除这个分镜吗？此操作不可恢复，相关的图片和视频历史记录也将被删除。"
+        confirmText={isDeleting ? '删除中...' : '确认删除'}
+        confirmType="danger"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setShowDeleteConfirm(false)}
       />
 
       {/* 简单图片放大弹窗 - 使用 Portal 确保不被遮挡 */}

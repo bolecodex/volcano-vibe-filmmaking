@@ -576,8 +576,10 @@ class ImageWorker:
         
         if task_subtype == "img2img":
             # 图生图
-            # 兼容两种参数名: image_urls (列表) 或 input_image (单个)
-            image_urls = input_params.get("image_urls", [])
+            # 兼容多种参数名: input_images (列表) / image_urls (列表) / input_image (单个)
+            image_urls = input_params.get("input_images", [])
+            if not image_urls:
+                image_urls = input_params.get("image_urls", [])
             if not image_urls:
                 input_image = input_params.get("input_image", "")
                 if input_image:

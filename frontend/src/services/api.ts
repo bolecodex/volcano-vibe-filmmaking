@@ -20,6 +20,7 @@ import type {
   ImportAnalysisResponse,
   EntitiesListResponse,
   StoryboardListResponse,
+  ShotReferencesResponse,
   ImageGenStartSessionRequest,
   ImageGenSessionResponse,
   ImageGenChatRequest,
@@ -355,6 +356,68 @@ class ApiService {
    */
   async getProjectStoryboard(projectId: string): Promise<StoryboardListResponse> {
     const { data } = await this.client.get<StoryboardListResponse>(`/projects/${projectId}/storyboard`);
+    return data;
+  }
+
+  /**
+   * 获取分镜关联元素参考图信息
+   * @param shotId 分镜 ID
+   * @returns 分镜关联的角色、场景、道具及其图片信息
+   */
+  async getShotReferences(shotId: number): Promise<ShotReferencesResponse> {
+    const { data } = await this.client.get<ShotReferencesResponse>(`/shots/${shotId}/references`);
+    return data;
+  }
+
+  /**
+   * 添加分镜角色关联
+   * @param shotId 分镜 ID
+   * @param characterId 角色 ID
+   * @param isMainFocus 是否为主焦点
+   */
+  async addShotCharacter(shotId: number, characterId: number, isMainFocus: boolean = false): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.post<{ success: boolean; message: string }>(
+      `/shots/${shotId}/characters`,
+      { character_id: characterId, is_main_focus: isMainFocus }
+    );
+    return data;
+  }
+
+  /**
+   * 移除分镜角色关联
+   * @param shotId 分镜 ID
+   * @param characterId 角色 ID
+   */
+  async removeShotCharacter(shotId: number, characterId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete<{ success: boolean; message: string }>(
+      `/shots/${shotId}/characters/${characterId}`
+    );
+    return data;
+  }
+
+  /**
+   * 添加分镜道具关联
+   * @param shotId 分镜 ID
+   * @param propId 道具 ID
+   * @param isMainFocus 是否为主焦点
+   */
+  async addShotProp(shotId: number, propId: number, isMainFocus: boolean = false): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.post<{ success: boolean; message: string }>(
+      `/shots/${shotId}/props`,
+      { prop_id: propId, is_main_focus: isMainFocus }
+    );
+    return data;
+  }
+
+  /**
+   * 移除分镜道具关联
+   * @param shotId 分镜 ID
+   * @param propId 道具 ID
+   */
+  async removeShotProp(shotId: number, propId: number): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete<{ success: boolean; message: string }>(
+      `/shots/${shotId}/props/${propId}`
+    );
     return data;
   }
 
@@ -1019,14 +1082,14 @@ class ApiService {
   /**
    * 更新分镜头信息
    * 
-   * @param analysisId 分析任务 ID
+   * @param analysisId 分析任务 ID (API 不需要，但保留参数兼容性)
    * @param shotId 镜头 ID
    * @param request 更新请求（景别、角度、运动、描述、提示词、角色、对白等）
    * @returns 更新响应
    */
   async updateShot(analysisId: string, shotId: number, request: ShotUpdateRequest): Promise<ShotUpdateResponse> {
     const { data } = await this.client.put<ShotUpdateResponse>(
-      `/analysis/${analysisId}/shots/${shotId}`,
+      `/shots/${shotId}`,
       request
     );
     return data;
@@ -1035,13 +1098,13 @@ class ApiService {
   /**
    * 删除分镜头
    * 
-   * @param analysisId 分析任务 ID
+   * @param analysisId 分析任务 ID (API 不需要，但保留参数兼容性)
    * @param shotId 镜头 ID
    * @returns 删除响应
    */
   async deleteShot(analysisId: string, shotId: number): Promise<ShotDeleteResponse> {
     const { data } = await this.client.delete<ShotDeleteResponse>(
-      `/analysis/${analysisId}/shots/${shotId}`
+      `/shots/${shotId}`
     );
     return data;
   }
@@ -1056,8 +1119,35 @@ class ApiService {
    */
   async createShot(analysisId: string, sceneId: number, request: ShotCreateRequest): Promise<ShotCreateResponse> {
     const { data } = await this.client.post<ShotCreateResponse>(
-      `/analysis/${analysisId}/scenes/${sceneId}/shots`,
+      `/projects/${analysisId}/scenes/${sceneId}/shots`,
       request
+    );
+    return data;
+  }
+
+  /**
+   * 插入分镜头
+   * 
+   * @param analysisId 分析任务 ID
+   * @param sceneId 场景 ID
+   * @param afterShotNumber 在此分镜序号后插入
+   * @param request 创建请求参数（可选 shot_type 等）
+   * @returns 创建响应
+   */
+  async insertShot(
+    analysisId: string,
+    sceneId: number,
+    afterShotNumber: number,
+    request?: Partial<ShotCreateRequest>
+  ): Promise<ShotCreateResponse> {
+    const params = new URLSearchParams();
+    params.append('after_shot_number', afterShotNumber.toString());
+    if (request?.shot_type) params.append('shot_type', request.shot_type);
+    if (request?.camera_angle) params.append('camera_angle', request.camera_angle);
+    if (request?.action_description) params.append('action_description', request.action_description);
+
+    const { data } = await this.client.post<ShotCreateResponse>(
+      `/projects/${analysisId}/scenes/${sceneId}/shots/insert?${params.toString()}`
     );
     return data;
   }

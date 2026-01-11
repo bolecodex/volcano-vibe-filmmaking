@@ -216,6 +216,56 @@ class OperationResponse(BaseModel):
     shot_id: Optional[int] = None
 
 
+# ========== 分镜关联元素参考图 ==========
+
+class ReferenceCharacterItem(BaseModel):
+    """关联角色参考图信息"""
+    id: int = Field(..., description="角色 ID")
+    name: str = Field(..., description="角色名称")
+    is_main_focus: bool = Field(False, description="是否为主焦点")
+    has_image: bool = Field(False, description="是否有图片")
+    image_path: Optional[str] = Field(None, description="本地图片路径（优先使用）")
+    image_url: Optional[str] = Field(None, description="远程图片 URL（用于前端预览）")
+    description: Optional[str] = Field(None, description="角色描述（无图时使用）")
+
+
+class ReferenceSceneItem(BaseModel):
+    """关联场景参考图信息"""
+    id: int = Field(..., description="场景 ID")
+    scene_name: str = Field(..., description="场景名称")
+    matched_angle_id: Optional[int] = Field(None, description="匹配的场景角度 ID")
+    matched_angle_name: Optional[str] = Field(None, description="匹配的场景角度名称")
+    has_image: bool = Field(False, description="是否有图片")
+    image_path: Optional[str] = Field(None, description="本地图片路径（优先使用）")
+    image_url: Optional[str] = Field(None, description="远程图片 URL（用于前端预览）")
+
+
+class ReferencePropItem(BaseModel):
+    """关联道具参考图信息"""
+    id: int = Field(..., description="道具 ID")
+    name: str = Field(..., description="道具名称")
+    is_main_focus: bool = Field(False, description="是否为主焦点")
+    has_image: bool = Field(False, description="是否有图片")
+    image_path: Optional[str] = Field(None, description="本地图片路径（优先使用）")
+    image_url: Optional[str] = Field(None, description="远程图片 URL（用于前端预览）")
+    description: Optional[str] = Field(None, description="道具描述（无图时使用）")
+
+
+class ShotReferencesData(BaseModel):
+    """分镜关联元素参考图数据"""
+    characters: List[ReferenceCharacterItem] = Field(default_factory=list, description="关联角色列表")
+    scenes: List[ReferenceSceneItem] = Field(default_factory=list, description="关联场景列表")
+    props: List[ReferencePropItem] = Field(default_factory=list, description="关联道具列表")
+
+
+class ShotReferencesResponse(BaseModel):
+    """分镜关联元素参考图响应"""
+    success: bool
+    message: str = ""
+    shot_id: int
+    references: Optional[ShotReferencesData] = None
+
+
 # ========== 工具函数 ==========
 
 def shot_to_response(shot: Shot, session=None) -> ShotResponse:
@@ -858,5 +908,311 @@ async def set_shot_audio_hints(
         success=success,
         message=result,
         shot_id=shot_id if success else None,
+    )
+
+
+@router.get("/shots/{shot_id}/references", response_model=ShotReferencesResponse)
+async def get_shot_references(
+    shot_id: int = Path(..., description="分镜 ID"),
+):
+    """
+    获取分镜的关联元素参考图信息
+    
+    返回分镜关联的所有元素及其图片状态，包括：
+    - 关联角色及其图片（优先返回 image_path 本地路径）
+    - 关联场景及匹配的场景角度图片
+    - 关联道具及其图片
+    
+    注意：
+    - image_path 为本地绝对路径，用于生成时传递给后端
+    - image_url 为远程 URL，用于前端预览展示
+    """
+    from backend.models.project_db import (
+        Character, Prop, SceneCameraAngle,
+        ShotCharacter, ShotProp,
+    )
+    
+    session = get_db_session()
+    try:
+        # 获取分镜信息
+        shot = session.query(Shot).filter(Shot.id == shot_id).first()
+        
+        if not shot:
+            return ShotReferencesResponse(
+                success=False,
+                message=f"未找到 ID 为 {shot_id} 的分镜",
+                shot_id=shot_id,
+            )
+        
+        characters_list: List[ReferenceCharacterItem] = []
+        scenes_list: List[ReferenceSceneItem] = []
+        props_list: List[ReferencePropItem] = []
+        
+        # 1. 获取关联角色及其图片
+        shot_characters = session.query(ShotCharacter).filter(
+            ShotCharacter.shot_id == shot_id
+        ).order_by(ShotCharacter.is_main_focus.desc()).all()
+        
+        for sc in shot_characters:
+            char = session.query(Character).filter(Character.id == sc.character_id).first()
+            if not char:
+                continue
+            
+            # 查询角色图片（优先使用 front 视角）
+            char_asset = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == 'character',
+                ProjectAsset.owner_id == char.id,
+                ProjectAsset.asset_type == 'image',
+                ProjectAsset.view_type == 'front',
+                ProjectAsset.status == 'completed',
+            ).order_by(ProjectAsset.updated_at.desc()).first()
+            
+            # 如果没有 front 视角，尝试获取任意已完成的图片
+            if not char_asset:
+                char_asset = session.query(ProjectAsset).filter(
+                    ProjectAsset.owner_type == 'character',
+                    ProjectAsset.owner_id == char.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.status == 'completed',
+                ).order_by(ProjectAsset.updated_at.desc()).first()
+            
+            has_image = bool(char_asset and (char_asset.file_path or char_asset.file_url))
+            image_path = char_asset.file_path if char_asset else None
+            image_url = char_asset.file_url if char_asset else None
+            
+            # 如果没有远程 URL 但有本地路径，生成静态文件 URL
+            if not image_url and image_path:
+                image_url = path_service.path_to_static_url(image_path)
+            
+            # 获取描述（无图时使用）
+            description = char.appearance or char.prompt or ""
+            
+            characters_list.append(ReferenceCharacterItem(
+                id=char.id,
+                name=char.name or f"角色{char.id}",
+                is_main_focus=sc.is_main_focus or False,
+                has_image=has_image,
+                image_path=image_path,
+                image_url=image_url,
+                description=description if not has_image else None,
+            ))
+        
+        # 2. 获取关联场景及匹配的场景角度图片
+        if shot.scene:
+            scene = shot.scene
+            
+            # 解析 extra_data 获取匹配的场景角度
+            extra_data = {}
+            if shot.extra_data_json:
+                try:
+                    extra_data = json.loads(shot.extra_data_json)
+                except:
+                    pass
+            
+            matched_angle_id = extra_data.get("matched_scene_angle_id")
+            matched_angle_name = None
+            has_image = False
+            image_path = None
+            image_url = None
+            
+            if matched_angle_id:
+                angle = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.id == matched_angle_id
+                ).first()
+                
+                if angle:
+                    matched_angle_name = angle.angle_name or f"角度{angle.angle_index}"
+                    
+                    # 优先使用本地路径
+                    if angle.image_path:
+                        image_path = angle.image_path
+                        has_image = True
+                    
+                    if angle.image_url:
+                        image_url = angle.image_url
+                        if not has_image:
+                            has_image = True
+                    
+                    # 如果没有远程 URL 但有本地路径，生成静态文件 URL
+                    if not image_url and image_path:
+                        image_url = path_service.path_to_static_url(image_path)
+            
+            # 如果没有匹配的角度，尝试获取场景主图
+            if not has_image:
+                scene_asset = session.query(ProjectAsset).filter(
+                    ProjectAsset.owner_type == 'scene',
+                    ProjectAsset.owner_id == scene.id,
+                    ProjectAsset.asset_type == 'image',
+                    ProjectAsset.status == 'completed',
+                ).order_by(ProjectAsset.updated_at.desc()).first()
+                
+                if scene_asset:
+                    has_image = bool(scene_asset.file_path or scene_asset.file_url)
+                    image_path = scene_asset.file_path
+                    image_url = scene_asset.file_url
+                    
+                    if not image_url and image_path:
+                        image_url = path_service.path_to_static_url(image_path)
+            
+            scenes_list.append(ReferenceSceneItem(
+                id=scene.id,
+                scene_name=scene.name or f"场景{scene.scene_number}",
+                matched_angle_id=matched_angle_id,
+                matched_angle_name=matched_angle_name,
+                has_image=has_image,
+                image_path=image_path,
+                image_url=image_url,
+            ))
+        
+        # 3. 获取关联道具及其图片
+        shot_props = session.query(ShotProp).filter(
+            ShotProp.shot_id == shot_id
+        ).order_by(ShotProp.is_main_focus.desc()).all()
+        
+        for sp in shot_props:
+            prop = session.query(Prop).filter(Prop.id == sp.prop_id).first()
+            if not prop:
+                continue
+            
+            # 查询道具图片
+            prop_asset = session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == 'prop',
+                ProjectAsset.owner_id == prop.id,
+                ProjectAsset.asset_type == 'image',
+                ProjectAsset.status == 'completed',
+            ).order_by(ProjectAsset.updated_at.desc()).first()
+            
+            has_image = bool(prop_asset and (prop_asset.file_path or prop_asset.file_url))
+            image_path = prop_asset.file_path if prop_asset else None
+            image_url = prop_asset.file_url if prop_asset else None
+            
+            # 如果没有远程 URL 但有本地路径，生成静态文件 URL
+            if not image_url and image_path:
+                image_url = path_service.path_to_static_url(image_path)
+            
+            # 获取描述（无图时使用）
+            description = prop.description or prop.prompt or ""
+            
+            props_list.append(ReferencePropItem(
+                id=prop.id,
+                name=prop.name or f"道具{prop.id}",
+                is_main_focus=sp.is_main_focus or False,
+                has_image=has_image,
+                image_path=image_path,
+                image_url=image_url,
+                description=description if not has_image else None,
+            ))
+        
+        return ShotReferencesResponse(
+            success=True,
+            message="查询成功",
+            shot_id=shot_id,
+            references=ShotReferencesData(
+                characters=characters_list,
+                scenes=scenes_list,
+                props=props_list,
+            ),
+        )
+    except Exception as e:
+        return ShotReferencesResponse(
+            success=False,
+            message=f"查询失败: {str(e)}",
+            shot_id=shot_id,
+        )
+    finally:
+        session.close()
+
+
+# ========== 分镜关联管理 API ==========
+
+class AddShotCharacterRequest(BaseModel):
+    character_id: int = Field(..., description="角色ID")
+    is_main_focus: bool = Field(False, description="是否为主焦点")
+
+
+class AddShotPropRequest(BaseModel):
+    prop_id: int = Field(..., description="道具ID")
+    is_main_focus: bool = Field(False, description="是否为主焦点")
+
+
+@router.post("/shots/{shot_id}/characters", response_model=OperationResponse)
+async def add_shot_character(
+    shot_id: int = Path(..., description="分镜 ID"),
+    request: AddShotCharacterRequest = ...,
+):
+    """添加分镜角色关联"""
+    from backend.db_tools.relation_tools import add_shot_character as db_add_shot_character
+    
+    result = db_add_shot_character.invoke({
+        "shot_id": shot_id,
+        "character_id": request.character_id,
+        "is_main_focus": request.is_main_focus,
+    })
+    
+    success = result.startswith("✅") or result.startswith("⚠️")
+    return OperationResponse(
+        success=success,
+        message=result,
+    )
+
+
+@router.delete("/shots/{shot_id}/characters/{character_id}", response_model=OperationResponse)
+async def remove_shot_character(
+    shot_id: int = Path(..., description="分镜 ID"),
+    character_id: int = Path(..., description="角色 ID"),
+):
+    """移除分镜角色关联"""
+    from backend.db_tools.relation_tools import remove_shot_character as db_remove_shot_character
+    
+    result = db_remove_shot_character.invoke({
+        "shot_id": shot_id,
+        "character_id": character_id,
+    })
+    
+    success = result.startswith("✅")
+    return OperationResponse(
+        success=success,
+        message=result,
+    )
+
+
+@router.post("/shots/{shot_id}/props", response_model=OperationResponse)
+async def add_shot_prop(
+    shot_id: int = Path(..., description="分镜 ID"),
+    request: AddShotPropRequest = ...,
+):
+    """添加分镜道具关联"""
+    from backend.db_tools.relation_tools import add_shot_prop as db_add_shot_prop
+    
+    result = db_add_shot_prop.invoke({
+        "shot_id": shot_id,
+        "prop_id": request.prop_id,
+        "is_main_focus": request.is_main_focus,
+    })
+    
+    success = result.startswith("✅") or result.startswith("⚠️")
+    return OperationResponse(
+        success=success,
+        message=result,
+    )
+
+
+@router.delete("/shots/{shot_id}/props/{prop_id}", response_model=OperationResponse)
+async def remove_shot_prop(
+    shot_id: int = Path(..., description="分镜 ID"),
+    prop_id: int = Path(..., description="道具 ID"),
+):
+    """移除分镜道具关联"""
+    from backend.db_tools.relation_tools import remove_shot_prop as db_remove_shot_prop
+    
+    result = db_remove_shot_prop.invoke({
+        "shot_id": shot_id,
+        "prop_id": prop_id,
+    })
+    
+    success = result.startswith("✅")
+    return OperationResponse(
+        success=success,
+        message=result,
     )
 
