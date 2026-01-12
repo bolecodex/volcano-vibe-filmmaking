@@ -17,6 +17,9 @@ import {
   Share2,
   Check,
   Download,
+  Sparkles,
+  BookOpen,
+  Wand2,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -727,12 +730,85 @@ export default function CharactersTab({
                 </div>
 
 
-                {/* 角色信息 - 简洁展示 */}
-                <div className="mt-3 px-0.5">
-                  <h3 className="text-sm font-semibold text-white group-hover:text-violet-300 transition-colors mb-1.5" title={name}>
-                    {name.length > 8 ? `${name.slice(0, 8)}...` : name}
-                  </h3>
-                  <p className="text-xs text-white/40 line-clamp-2 leading-relaxed">{prompt || '暂无描述'}</p>
+                {/* 角色信息 - 丰富展示 */}
+                <div className="mt-3 px-0.5 relative group/info">
+                  {/* 名称和角色类型 */}
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <h3 className="text-sm font-semibold text-white group-hover:text-violet-300 transition-colors truncate flex-1" title={name}>
+                      {name}
+                    </h3>
+                    {/* 角色类型徽章 */}
+                    {(character as any).role_type && (
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0 ${
+                        (character as any).role_type === 'protagonist' 
+                          ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' 
+                          : 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
+                      }`}>
+                        {(character as any).role_type === 'protagonist' ? '主角' : '配角'}
+                      </span>
+                    )}
+                  </div>
+                  
+                  {/* 性别 · 年龄 */}
+                  {((character as any).gender || (character as any).age) && (
+                    <div className="text-[11px] text-white/50 mb-1.5 flex items-center gap-1.5">
+                      {(character as any).gender && (
+                        <span className={`${(character as any).gender === '男' ? 'text-sky-400' : (character as any).gender === '女' ? 'text-pink-400' : 'text-white/50'}`}>
+                          {(character as any).gender}
+                        </span>
+                      )}
+                      {(character as any).gender && (character as any).age && <span className="text-white/20">·</span>}
+                      {(character as any).age && <span>{(character as any).age}</span>}
+                      {/* 能力标签 */}
+                      {(character as any).abilities && (
+                        <>
+                          <span className="text-white/20">·</span>
+                          <span className="text-violet-400 flex items-center gap-0.5">
+                            <Wand2 size={10} />
+                            {(character as any).abilities.length > 12 ? `${(character as any).abilities.slice(0, 12)}...` : (character as any).abilities}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  
+                  {/* 性格描述 */}
+                  <p className="text-xs text-white/40 line-clamp-2 leading-relaxed" title={(character as any).personality || prompt}>
+                    {(character as any).personality || prompt || '暂无描述'}
+                  </p>
+                  
+                  {/* 悬浮详情面板 - 仅当有额外信息时显示 */}
+                  {((character as any).appearance || (character as any).background) && (
+                    <div className="absolute left-0 right-0 top-full mt-2 opacity-0 invisible group-hover/info:opacity-100 group-hover/info:visible transition-all duration-200 z-50">
+                      <div className="bg-gray-900/95 backdrop-blur-lg border border-white/10 rounded-xl p-3 shadow-xl">
+                        {/* 外观描述 */}
+                        {(character as any).appearance && (
+                          <div className="mb-2">
+                            <div className="flex items-center gap-1.5 text-[10px] text-white/50 uppercase tracking-wider mb-1">
+                              <Sparkles size={10} className="text-cyan-400" />
+                              外观
+                            </div>
+                            <p className="text-xs text-white/70 leading-relaxed line-clamp-2">
+                              {(character as any).appearance}
+                            </p>
+                          </div>
+                        )}
+                        
+                        {/* 背景故事 */}
+                        {(character as any).background && (
+                          <div>
+                            <div className="flex items-center gap-1.5 text-[10px] text-white/50 uppercase tracking-wider mb-1">
+                              <BookOpen size={10} className="text-amber-400" />
+                              背景
+                            </div>
+                            <p className="text-xs text-white/70 leading-relaxed line-clamp-3">
+                              {(character as any).background}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </motion.div>
             );
