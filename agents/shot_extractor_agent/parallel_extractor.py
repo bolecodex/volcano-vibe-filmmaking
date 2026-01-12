@@ -33,10 +33,11 @@ import json
 import operator
 import time
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Callable, Dict, Generator, List, Optional, TypedDict
+from typing import Annotated, Any, Callable, Dict, Generator, List, Optional, Tuple, TypedDict
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langsmith import traceable
+from pydantic import BaseModel, Field
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Send
@@ -45,6 +46,79 @@ from langgraph.checkpoint.memory import MemorySaver
 from core.config import create_llm
 
 from agents.json_utils import parse_json_safely
+
+
+# ============================================================================
+#                     Pydantic 结构化输出模型（用于 LLM 强制 JSON 输出）
+# ============================================================================
+
+class CharacterAppearance(BaseModel):
+    """分镜中出现的角色"""
+    character_id: int = Field(..., description="角色 ID（必须来自已知角色列表）")
+    character_name: str = Field(..., description="角色主名称")
+    position: Optional[str] = Field(None, description="角色位置: left/center/right/background")
+    action: Optional[str] = Field(None, description="角色动作")
+    expression: Optional[str] = Field(None, description="角色表情")
+    is_focus: bool = Field(False, description="是否为镜头焦点")
+
+
+class PropAppearance(BaseModel):
+    """分镜中出现的道具"""
+    prop_id: int = Field(..., description="道具 ID（必须来自已知道具列表）")
+    prop_name: str = Field(..., description="道具主名称")
+    position: Optional[str] = Field(None, description="道具位置")
+    state: Optional[str] = Field(None, description="道具状态描述")
+
+
+class ReferenceImage(BaseModel):
+    """参考图映射"""
+    index: int = Field(..., description="参考图编号（从 1 开始）")
+    type: str = Field(..., description="类型: character/scene/prop")
+    entity_id: int = Field(..., description="实体 ID")
+    entity_name: str = Field(..., description="实体名称")
+
+
+class ShotOutput(BaseModel):
+    """单个分镜的结构化输出"""
+    shot_number: int = Field(..., description="分镜序号")
+    shot_type: str = Field(..., description="镜头类型: extreme_wide/wide/full/medium/medium_close/close_up/extreme_close/insert/pov")
+    camera_angle: str = Field("eye_level", description="相机角度: eye_level/high_angle/low_angle/dutch_angle/bird_eye/worm_eye")
+    camera_movement: str = Field("static", description="相机运动: static/pan/tilt/zoom_in/zoom_out/dolly/tracking/crane/handheld")
+    focal_length: Optional[str] = Field(None, description="焦距描述，如 '35-50mm标准'")
+    camera_position: Optional[str] = Field(None, description="相机位置，如 '正对/侧面'")
+    depth_of_field: Optional[str] = Field(None, description="景深描述")
+    focus_point: Optional[str] = Field(None, description="焦点描述")
+    composition: Optional[str] = Field(None, description="构图描述")
+    action_description: str = Field(..., description="画面内容描述")
+    duration_seconds: float = Field(3.0, description="建议时长（秒）")
+    
+    # 对话相关
+    dialogue: Optional[str] = Field(None, description="对话内容")
+    dialogue_speaker: Optional[str] = Field(None, description="说话者名称")
+    dialogue_speaker_id: Optional[int] = Field(None, description="说话者角色 ID")
+    dialogue_type: Optional[str] = Field(None, description="对话类型: dialogue/vo/os")
+    
+    # 音效和音乐
+    sound_effects: Optional[str] = Field(None, description="音效描述")
+    bgm_hint: Optional[str] = Field(None, description="BGM 提示")
+    
+    # 场景角度匹配
+    matched_scene_angle_id: Optional[int] = Field(None, description="匹配的场景角度 ID")
+    
+    # 提示词
+    image_prompt: str = Field(..., description="结构化图片提示词")
+    video_prompt: Optional[str] = Field(None, description="视频提示词")
+    
+    # 关联元素
+    appearing_characters: List[CharacterAppearance] = Field(default_factory=list, description="出现的角色列表")
+    appearing_props: List[PropAppearance] = Field(default_factory=list, description="出现的道具列表")
+    reference_images: List[ReferenceImage] = Field(default_factory=list, description="参考图映射列表")
+
+
+class ShotListOutput(BaseModel):
+    """分镜列表的结构化输出"""
+    scene_number: int = Field(..., description="场景编号")
+    shots: List[ShotOutput] = Field(..., description="分镜列表")
 from agents.shared_models import (
     CharacterInfo,
     StyleAnchorInfo,
@@ -337,12 +411,21 @@ def _get_scene_angles_json(scene) -> str:
     return json.dumps(camera_angles, ensure_ascii=False, indent=2)
 
 
-def _parse_shot_response(response: str, scene_number: int, db_scene_id: Optional[int] = None) -> List[ShotResult]:
-    """解析 LLM 返回的分镜数据，包括参考图映射"""
+def _parse_shot_response(response: str, scene_number: int, db_scene_id: Optional[int] = None) -> Tuple[List[ShotResult], Optional[str]]:
+    """解析 LLM 返回的分镜数据，包括参考图映射
+    
+    Returns:
+        Tuple[List[ShotResult], Optional[str]]: (分镜列表, 错误信息)
+        - 成功时返回 (shots, None)
+        - 失败时返回 ([], error_message)
+    """
     result, error = parse_json_safely(response, default=None, repair=True)
     
     if result is None:
-        return []
+        # 记录解析失败的详细信息
+        error_preview = response[:200] if response else "(空响应)"
+        error_msg = f"JSON 解析失败: {error or '未知原因'}. 响应预览: {error_preview}..."
+        return [], error_msg
     
     shots = []
     shots_data = []
@@ -353,6 +436,9 @@ def _parse_shot_response(response: str, scene_number: int, db_scene_id: Optional
     elif isinstance(result, list):
         # 可能直接返回 shots 列表
         shots_data = result
+    
+    if not shots_data:
+        return [], f"LLM 返回的数据中没有 shots 列表或列表为空"
     
     for idx, shot_data in enumerate(shots_data):
         if not isinstance(shot_data, dict):
@@ -389,7 +475,10 @@ def _parse_shot_response(response: str, scene_number: int, db_scene_id: Optional
         )
         shots.append(shot)
     
-    return shots
+    if not shots:
+        return [], f"解析后没有有效的分镜数据（shots_data 有 {len(shots_data)} 条但都无效）"
+    
+    return shots, None
 
 
 # ============================================================================
@@ -665,6 +754,81 @@ def assign_workers(state: ParallelShotState) -> List[Send]:
     return workers
 
 
+def _convert_structured_output_to_shots(
+    structured_result: ShotListOutput, 
+    scene_number: int, 
+    db_scene_id: Optional[int]
+) -> List[ShotResult]:
+    """
+    将 Pydantic 结构化输出转换为 ShotResult 列表
+    """
+    shots = []
+    for shot_output in structured_result.shots:
+        # 转换 appearing_characters
+        appearing_characters = []
+        for char in shot_output.appearing_characters:
+            appearing_characters.append({
+                "character_id": char.character_id,
+                "character_name": char.character_name,
+                "position": char.position,
+                "action": char.action,
+                "expression": char.expression,
+                "is_focus": char.is_focus,
+            })
+        
+        # 转换 appearing_props
+        appearing_props = []
+        for prop in shot_output.appearing_props:
+            appearing_props.append({
+                "prop_id": prop.prop_id,
+                "prop_name": prop.prop_name,
+                "position": prop.position,
+                "state": prop.state,
+            })
+        
+        # 转换 reference_images
+        reference_images = []
+        for ref in shot_output.reference_images:
+            reference_images.append({
+                "index": ref.index,
+                "type": ref.type,
+                "entity_id": ref.entity_id,
+                "entity_name": ref.entity_name,
+            })
+        
+        shot = ShotResult(
+            scene_number=scene_number,
+            shot_number=shot_output.shot_number,
+            shot_type=shot_output.shot_type,
+            camera_angle=shot_output.camera_angle,
+            camera_movement=shot_output.camera_movement,
+            composition=shot_output.composition,
+            focal_length=shot_output.focal_length,
+            camera_position=shot_output.camera_position,
+            depth_of_field=shot_output.depth_of_field,
+            focus_point=shot_output.focus_point,
+            action_description=shot_output.action_description,
+            duration_seconds=shot_output.duration_seconds,
+            dialogue=shot_output.dialogue,
+            dialogue_speaker=shot_output.dialogue_speaker,
+            dialogue_speaker_id=shot_output.dialogue_speaker_id,
+            dialogue_type=shot_output.dialogue_type,
+            sound_effects=shot_output.sound_effects,
+            bgm_hint=shot_output.bgm_hint,
+            image_prompt=shot_output.image_prompt,
+            video_prompt=shot_output.video_prompt,
+            appearing_characters=appearing_characters,
+            appearing_props=appearing_props,
+            db_scene_id=db_scene_id,
+            status="success",
+            reference_images=reference_images,
+            matched_scene_angle_id=shot_output.matched_scene_angle_id,
+        )
+        shots.append(shot)
+    
+    return shots
+
+
 @traceable(name="extract_shot_worker", run_type="chain")
 def extract_shot_worker(state: WorkerState) -> Dict:
     """
@@ -672,64 +836,140 @@ def extract_shot_worker(state: WorkerState) -> Dict:
     
     为单个场景提取分镜，多个 Worker 并行执行。
     支持场景多角度匹配和结构化参考图输出。
+    
+    增强功能：
+    - 使用 Pydantic 结构化输出保证 JSON 格式正确（主策略）
+    - 如果结构化输出不支持，降级为传统 JSON 解析（备用策略）
+    - 解析失败时自动重试（最多 3 次），使用指数退避
     """
     scene = state["scene"]
+    scene_number = scene.scene_number if hasattr(scene, 'scene_number') else scene.get("scene_number", 1)
+    db_scene_id = scene.db_scene_id if hasattr(scene, 'db_scene_id') else scene.get("db_scene_id")
     
-    try:
-        llm = get_llm()
-        
-        # 构建 Prompt
-        characters_json = _get_characters_json(state.get("characters", []))
-        props_json = _get_props_json(state.get("props", []))
-        scene_angles_json = _get_scene_angles_json(scene)
-        style_info = _get_style_context(state.get("style", {}))
-        
-        scene_info = scene.to_dict() if hasattr(scene, 'to_dict') else scene
-        
-        prompt = BATCH_SHOT_EXTRACTION_PROMPT.format(
-            scene_info_json=json.dumps(scene_info, ensure_ascii=False, indent=2),
-            characters_json=characters_json,
-            props_json=props_json,
-            scene_angles_json=scene_angles_json,
-            style_info=style_info,
-            dialogue_strategy=state.get("dialogue_strategy", "shot_reverse"),
-            scene_number=scene.scene_number if hasattr(scene, 'scene_number') else scene.get("scene_number", 1),
-            scene_text=scene.source_text if hasattr(scene, 'source_text') else scene.get("source_text", "") or 
-                      (scene.description if hasattr(scene, 'description') else scene.get("description", "")),
-        )
-        
-        # 调用 LLM
-        messages = [
-            SystemMessage(content=SHOT_SYSTEM_PROMPT),
-            HumanMessage(content=prompt),
-        ]
-        
-        response = llm.invoke(messages)
-        response_text = response.content
-        
-        # 解析结果
-        scene_number = scene.scene_number if hasattr(scene, 'scene_number') else scene.get("scene_number", 1)
-        db_scene_id = scene.db_scene_id if hasattr(scene, 'db_scene_id') else scene.get("db_scene_id")
-        
-        shots = _parse_shot_response(response_text, scene_number, db_scene_id)
-        
-        # 限制数量
-        max_shots = state.get("max_shots_per_scene", 30)
-        if len(shots) > max_shots:
-            shots = shots[:max_shots]
-        
-        return {
-            "completed_shots": shots,
-        }
-        
-    except Exception as e:
-        scene_number = scene.scene_number if hasattr(scene, 'scene_number') else scene.get("scene_number", 1)
-        return {
-            "errors": [SceneError(
+    MAX_RETRIES = 3
+    RETRY_DELAYS = [2, 5, 10]  # 指数退避延迟
+    last_error = None
+    use_structured_output = True  # 优先使用结构化输出
+    
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            llm = get_llm()
+            
+            # 构建 Prompt
+            characters_json = _get_characters_json(state.get("characters", []))
+            props_json = _get_props_json(state.get("props", []))
+            scene_angles_json = _get_scene_angles_json(scene)
+            style_info = _get_style_context(state.get("style", {}))
+            
+            scene_info = scene.to_dict() if hasattr(scene, 'to_dict') else scene
+            
+            prompt = BATCH_SHOT_EXTRACTION_PROMPT.format(
+                scene_info_json=json.dumps(scene_info, ensure_ascii=False, indent=2),
+                characters_json=characters_json,
+                props_json=props_json,
+                scene_angles_json=scene_angles_json,
+                style_info=style_info,
+                dialogue_strategy=state.get("dialogue_strategy", "shot_reverse"),
                 scene_number=scene_number,
-                error=str(e),
-            )]
-        }
+                scene_text=scene.source_text if hasattr(scene, 'source_text') else scene.get("source_text", "") or 
+                          (scene.description if hasattr(scene, 'description') else scene.get("description", "")),
+            )
+            
+            messages = [
+                SystemMessage(content=SHOT_SYSTEM_PROMPT),
+                HumanMessage(content=prompt),
+            ]
+            
+            shots = []
+            
+            # 策略 1: 使用 Pydantic 结构化输出（最稳定）
+            if use_structured_output:
+                try:
+                    structured_llm = llm.with_structured_output(ShotListOutput)
+                    structured_result = structured_llm.invoke(messages)
+                    
+                    if structured_result and structured_result.shots:
+                        shots = _convert_structured_output_to_shots(
+                            structured_result, scene_number, db_scene_id
+                        )
+                except Exception as structured_error:
+                    # 结构化输出失败，记录并降级到传统解析
+                    error_msg = str(structured_error)
+                    if "not supported" in error_msg.lower() or "does not support" in error_msg.lower():
+                        # API 不支持结构化输出，永久降级
+                        use_structured_output = False
+                        print(f"   ⚠️ API 不支持结构化输出，降级为传统 JSON 解析")
+                    else:
+                        # 其他错误，本次降级
+                        print(f"   ⚠️ 结构化输出失败: {error_msg[:100]}，降级为传统解析")
+            
+            # 策略 2: 降级为传统 JSON 解析
+            if not shots:
+                response = llm.invoke(messages)
+                response_text = response.content
+                
+                # 解析结果（现在返回元组）
+                shots, parse_error = _parse_shot_response(response_text, scene_number, db_scene_id)
+                
+                if not shots and parse_error:
+                    last_error = parse_error
+            
+            # 解析成功且有分镜
+            if shots:
+                # 限制数量
+                max_shots = state.get("max_shots_per_scene", 30)
+                if len(shots) > max_shots:
+                    shots = shots[:max_shots]
+                
+                return {
+                    "completed_shots": shots,
+                }
+            
+            # 解析失败或无分镜，记录错误并尝试重试
+            if not last_error:
+                last_error = "LLM 未返回有效分镜数据"
+            
+            if attempt < MAX_RETRIES:
+                delay = RETRY_DELAYS[attempt] if attempt < len(RETRY_DELAYS) else RETRY_DELAYS[-1]
+                print(f"   ⚠️ 场景 {scene_number} 提取失败，{delay}s 后重试 ({attempt + 2}/{MAX_RETRIES + 1}): {last_error[:50]}...")
+                time.sleep(delay)
+                continue
+            
+            # 达到最大重试次数，返回错误
+            return {
+                "completed_shots": [],
+                "errors": [SceneError(
+                    scene_number=scene_number,
+                    error=f"场景 {scene_number} 分镜提取失败（重试 {MAX_RETRIES} 次）: {last_error}",
+                )]
+            }
+            
+        except Exception as e:
+            last_error = str(e)
+            
+            if attempt < MAX_RETRIES:
+                delay = RETRY_DELAYS[attempt] if attempt < len(RETRY_DELAYS) else RETRY_DELAYS[-1]
+                print(f"   ⚠️ 场景 {scene_number} 异常，{delay}s 后重试 ({attempt + 2}/{MAX_RETRIES + 1}): {last_error[:50]}...")
+                time.sleep(delay)
+                continue
+            
+            # 达到最大重试次数，返回错误
+            return {
+                "completed_shots": [],
+                "errors": [SceneError(
+                    scene_number=scene_number,
+                    error=f"场景 {scene_number} 分镜提取异常（重试 {MAX_RETRIES} 次）: {last_error}",
+                )]
+            }
+    
+    # 理论上不会到达这里，但作为安全兜底
+    return {
+        "completed_shots": [],
+        "errors": [SceneError(
+            scene_number=scene_number,
+            error=f"场景 {scene_number} 分镜提取失败: {last_error or '未知错误'}",
+        )]
+    }
 
 
 def aggregate_shots_node(state: ParallelShotState) -> Dict:

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 import operator
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Dict, List, Optional, TypedDict
@@ -60,9 +61,51 @@ class ExtractedSceneInfo:
     
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "ExtractedSceneInfo":
+        """
+        从字典创建 ExtractedSceneInfo 实例
+        
+        支持多种字段名别名：
+        - scene_number: 支持 "id", "index", "scene_id", "scene_index"
+        - name: 支持 "scene_name", "title", "场景名", "场景名称"
+        
+        如果 name 仍然为空，会尝试从 source_text 中自动提取场景名称
+        """
+        # 字段别名映射 - scene_number
+        scene_number = (
+            data.get("scene_number") or
+            data.get("id") or
+            data.get("index") or
+            data.get("scene_id") or
+            data.get("scene_index") or
+            1
+        )
+        # 确保是整数
+        if isinstance(scene_number, str):
+            try:
+                scene_number = int(scene_number)
+            except ValueError:
+                scene_number = 1
+        
+        # 字段别名映射 - name
+        name = (
+            data.get("name") or
+            data.get("scene_name") or
+            data.get("title") or
+            data.get("场景名") or
+            data.get("场景名称") or
+            ""
+        )
+        
+        # 获取 source_text
+        source_text = data.get("source_text", "")
+        
+        # 如果 name 仍然为空，尝试从 source_text 中提取
+        if not name and source_text:
+            name = cls._extract_scene_name_from_source(source_text)
+        
         return cls(
-            scene_number=data.get("scene_number", 1),
-            name=data.get("name", ""),
+            scene_number=scene_number,
+            name=name,
             scene_type=data.get("scene_type", "室内"),
             location=data.get("location", ""),
             time_of_day=data.get("time_of_day", ""),
@@ -74,11 +117,52 @@ class ExtractedSceneInfo:
             texture_quality=data.get("texture_quality", ""),
             description=data.get("description", ""),
             prompt=data.get("prompt", ""),
-            source_text=data.get("source_text", ""),
+            source_text=source_text,
             matched_props=data.get("matched_props", []),
             appearing_character_ids=data.get("appearing_character_ids", []),
             db_scene_id=data.get("db_scene_id"),
         )
+    
+    @staticmethod
+    def _extract_scene_name_from_source(source_text: str) -> str:
+        """
+        从 source_text 中提取场景名称
+        
+        支持的格式：
+        - "## 场景 2-1 石村·晨练场"
+        - "## 场景 1: 石村训练场"
+        - "# 场景名称"
+        """
+        if not source_text:
+            return ""
+        
+        # 尝试匹配 "## 场景 X-Y 场景名" 格式
+        match = re.search(r'^##?\s*场景\s*[\d\-\.]+\s*[：:·\s]*(.+?)(?:\n|$)', source_text, re.MULTILINE)
+        if match:
+            name = match.group(1).strip()
+            # 清理可能的尾部标点
+            name = re.sub(r'[。，、；：]+$', '', name)
+            if name:
+                return name
+        
+        # 尝试匹配 "# 任意标题" 格式
+        match = re.search(r'^##?\s+(.+?)(?:\n|$)', source_text, re.MULTILINE)
+        if match:
+            name = match.group(1).strip()
+            # 排除明显不是场景名的内容
+            if not name.startswith('>') and len(name) < 50:
+                return name
+        
+        # 尝试从 "> **日/夜 内/外** · 地点" 格式中提取地点
+        match = re.search(r'>\s*\*\*[日夜]\s*[内外/]+\*\*\s*[·:：]\s*(.+?)(?:\n|$)', source_text)
+        if match:
+            location = match.group(1).strip()
+            # 取第一个逗号前的内容作为简短名称
+            short_name = location.split('，')[0].split(',')[0].strip()
+            if short_name and len(short_name) < 20:
+                return short_name
+        
+        return ""
 
 
 @dataclass

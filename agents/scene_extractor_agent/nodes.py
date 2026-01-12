@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any, Dict, List
 
@@ -16,6 +17,35 @@ from langsmith import traceable
 from core.config import create_llm
 
 from agents.json_utils import parse_json_safely
+
+
+# ============================================================================
+#                              LLM 调用配置
+# ============================================================================
+
+# 镜头角度生成的 LLM 调用配置
+CAMERA_ANGLE_BASE_TIMEOUT = 120      # 基础超时时间（秒）
+CAMERA_ANGLE_TIMEOUT_INCREMENT = 30  # 每次重试增加的超时时间（秒）
+CAMERA_ANGLE_MAX_RETRIES = 3         # 最大重试次数
+CAMERA_ANGLE_RETRY_DELAYS = [2, 5, 10]  # 指数退避等待时间（秒）
+
+# 并发限制：最多同时进行的 LLM 调用数
+MAX_CONCURRENT_LLM_CALLS = 3
+_llm_semaphore: asyncio.Semaphore = None
+
+
+def _get_llm_semaphore() -> asyncio.Semaphore:
+    """获取 LLM 调用信号量（用于限制并发）"""
+    global _llm_semaphore
+    if _llm_semaphore is None:
+        _llm_semaphore = asyncio.Semaphore(MAX_CONCURRENT_LLM_CALLS)
+    return _llm_semaphore
+
+
+def reset_llm_semaphore():
+    """重置信号量（用于新的分析任务）"""
+    global _llm_semaphore
+    _llm_semaphore = None
 
 from .state import (
     ExtractedSceneInfo,
@@ -90,10 +120,18 @@ def _get_style_context(style: Dict) -> str:
 
 
 def _parse_scenes_response(response: str) -> List[ExtractedSceneInfo]:
-    """解析 LLM 返回的场景列表"""
+    """
+    解析 LLM 返回的场景列表
+    
+    增强功能：
+    - 支持多种字段名别名（在 ExtractedSceneInfo.from_dict 中处理）
+    - 确保场景编号正确递增（即使 LLM 返回的编号不正确）
+    - 如果场景名称为空，自动从 source_text 中提取
+    """
     result, error = parse_json_safely(response, default=None, repair=True)
     
     if result is None:
+        print(f"⚠️ 场景解析失败: {error or '无法解析 JSON'}")
         return []
     
     scenes = []
@@ -105,11 +143,23 @@ def _parse_scenes_response(response: str) -> List[ExtractedSceneInfo]:
     elif isinstance(result, list):
         scenes_data = result
     
-    for scene_data in scenes_data:
+    for idx, scene_data in enumerate(scenes_data):
         if not isinstance(scene_data, dict):
             continue
         
         scene = ExtractedSceneInfo.from_dict(scene_data)
+        
+        # 确保场景编号递增（使用索引+1作为正确的编号）
+        scene.scene_number = idx + 1
+        
+        # 如果场景名称仍然为空，生成默认名称
+        if not scene.name:
+            if scene.location:
+                # 使用 location 的前 20 个字符作为名称
+                scene.name = scene.location[:20].strip()
+            else:
+                scene.name = f"场景 {scene.scene_number}"
+        
         scenes.append(scene)
     
     return scenes
@@ -463,16 +513,16 @@ async def camera_angle_worker(state: CameraAngleWorkerState) -> Dict:
     镜头角度生成 Worker 节点（异步版本）
     
     为单个场景生成 3-5 个镜头角度。
-    多个 Worker 并行执行。
+    多个 Worker 并行执行，但通过信号量限制并发数。
     
     增强的错误处理：
-    - 超时保护（60秒）
-    - 重试机制（最多2次）
+    - 并发限制（最多同时 3 个 LLM 调用）
+    - 动态超时（基础 120 秒，每次重试增加 30 秒）
+    - 指数退避重试（2s, 5s, 10s）
+    - 最多 3 次重试
     - 解析错误容错
     - 确保返回结构化结果，不抛出异常
     """
-    import asyncio
-    
     scene = state["scene"]
     style = state.get("style", {})
     
@@ -495,99 +545,106 @@ async def camera_angle_worker(state: CameraAngleWorkerState) -> Dict:
     if scene_id is None:
         return make_failure_result("场景未保存到数据库")
     
-    try:
-        llm = get_llm()
-        
-        # 构建 Prompt
-        style_info = _get_style_context(style)
-        
-        matched_props = scene.matched_props
-        if isinstance(matched_props, list):
-            matched_props_str = "、".join(matched_props) if matched_props else "无"
-        else:
-            matched_props_str = str(matched_props) if matched_props else "无"
-        
-        user_prompt = CAMERA_ANGLE_USER_PROMPT.format(
-            scene_id=scene_id,
-            scene_name=scene.name,
-            scene_type=scene.scene_type,
-            location=scene.location,
-            time_of_day=scene.time_of_day,
-            weather=scene.weather,
-            atmosphere=scene.atmosphere,
-            environment_elements=scene.environment_elements,
-            spatial_structure=scene.spatial_structure,
-            lighting_description=scene.lighting_description,
-            texture_quality=scene.texture_quality,
-            matched_props=matched_props_str,
-            style_info=style_info,
-        )
-        
-        messages = [
-            SystemMessage(content=CAMERA_ANGLE_SYSTEM_PROMPT),
-            HumanMessage(content=user_prompt),
-        ]
-        
-        # 带超时和重试的 LLM 调用
-        max_retries = 2
-        timeout_seconds = 60
-        last_error = None
-        response_text = None
-        
-        for attempt in range(max_retries):
-            try:
-                response = await asyncio.wait_for(
-                    llm.ainvoke(messages),
-                    timeout=timeout_seconds
-                )
-                response_text = response.content
-                break  # 成功，跳出重试循环
-            except asyncio.TimeoutError:
-                last_error = f"LLM 调用超时 ({timeout_seconds}秒)"
-                if attempt < max_retries - 1:
-                    print(f"   ⚠️ 场景 {scene_name} 超时，重试 {attempt + 2}/{max_retries}...")
-                    await asyncio.sleep(1)  # 短暂等待后重试
-                continue
-            except Exception as e:
-                last_error = str(e)
-                if attempt < max_retries - 1:
-                    print(f"   ⚠️ 场景 {scene_name} 失败，重试 {attempt + 2}/{max_retries}: {e}")
-                    await asyncio.sleep(1)
-                continue
-        
-        # 如果所有重试都失败
-        if response_text is None:
-            print(f"   ❌ 场景 {scene_name} 镜头角度生成失败: {last_error}")
-            return make_failure_result(last_error or "LLM 调用失败")
-        
-        # 解析镜头角度（带容错）
+    # 获取信号量，限制并发 LLM 调用
+    semaphore = _get_llm_semaphore()
+    
+    async with semaphore:
         try:
-            angles = _parse_camera_angles_response(response_text, scene_id)
-        except Exception as parse_error:
-            print(f"   ❌ 场景 {scene_name} 镜头角度解析失败: {parse_error}")
-            return make_failure_result(f"解析失败: {parse_error}")
-        
-        # 检查是否解析出有效结果
-        if not angles:
-            print(f"   ⚠️ 场景 {scene_name} 未能解析出镜头角度")
-            return make_failure_result("未能解析出有效的镜头角度")
-        
-        result = CameraAngleResult(
-            scene_id=scene_id,
-            scene_number=scene_number,
-            angles=angles,
-            success=True,
-        )
-        
-        return {
-            "camera_angle_results": [result],
-        }
-        
-    except Exception as e:
-        # 兜底异常处理：确保不会抛出未处理的异常导致整个 Graph 中断
-        error_msg = f"未预期的错误: {str(e)}"
-        print(f"   ❌ 场景 {scene_name} 镜头角度生成异常: {error_msg}")
-        return make_failure_result(error_msg)
+            llm = get_llm()
+            
+            # 构建 Prompt
+            style_info = _get_style_context(style)
+            
+            matched_props = scene.matched_props
+            if isinstance(matched_props, list):
+                matched_props_str = "、".join(matched_props) if matched_props else "无"
+            else:
+                matched_props_str = str(matched_props) if matched_props else "无"
+            
+            user_prompt = CAMERA_ANGLE_USER_PROMPT.format(
+                scene_id=scene_id,
+                scene_name=scene.name,
+                scene_type=scene.scene_type,
+                location=scene.location,
+                time_of_day=scene.time_of_day,
+                weather=scene.weather,
+                atmosphere=scene.atmosphere,
+                environment_elements=scene.environment_elements,
+                spatial_structure=scene.spatial_structure,
+                lighting_description=scene.lighting_description,
+                texture_quality=scene.texture_quality,
+                matched_props=matched_props_str,
+                style_info=style_info,
+            )
+            
+            messages = [
+                SystemMessage(content=CAMERA_ANGLE_SYSTEM_PROMPT),
+                HumanMessage(content=user_prompt),
+            ]
+            
+            # 带动态超时和指数退避重试的 LLM 调用
+            last_error = None
+            response_text = None
+            
+            for attempt in range(CAMERA_ANGLE_MAX_RETRIES):
+                # 动态超时：每次重试增加超时时间
+                current_timeout = CAMERA_ANGLE_BASE_TIMEOUT + (attempt * CAMERA_ANGLE_TIMEOUT_INCREMENT)
+                
+                try:
+                    response = await asyncio.wait_for(
+                        llm.ainvoke(messages),
+                        timeout=current_timeout
+                    )
+                    response_text = response.content
+                    break  # 成功，跳出重试循环
+                except asyncio.TimeoutError:
+                    last_error = f"LLM 调用超时 ({current_timeout}秒)"
+                    if attempt < CAMERA_ANGLE_MAX_RETRIES - 1:
+                        retry_delay = CAMERA_ANGLE_RETRY_DELAYS[attempt] if attempt < len(CAMERA_ANGLE_RETRY_DELAYS) else 10
+                        print(f"   ⚠️ 场景 {scene_name} 超时，{retry_delay}秒后重试 ({attempt + 2}/{CAMERA_ANGLE_MAX_RETRIES})...")
+                        await asyncio.sleep(retry_delay)  # 指数退避等待
+                    continue
+                except Exception as e:
+                    last_error = str(e)
+                    if attempt < CAMERA_ANGLE_MAX_RETRIES - 1:
+                        retry_delay = CAMERA_ANGLE_RETRY_DELAYS[attempt] if attempt < len(CAMERA_ANGLE_RETRY_DELAYS) else 10
+                        print(f"   ⚠️ 场景 {scene_name} 失败，{retry_delay}秒后重试 ({attempt + 2}/{CAMERA_ANGLE_MAX_RETRIES}): {e}")
+                        await asyncio.sleep(retry_delay)
+                    continue
+            
+            # 如果所有重试都失败
+            if response_text is None:
+                print(f"   ❌ 场景 {scene_name} 镜头角度生成失败: {last_error}")
+                return make_failure_result(last_error or "LLM 调用失败")
+            
+            # 解析镜头角度（带容错）
+            try:
+                angles = _parse_camera_angles_response(response_text, scene_id)
+            except Exception as parse_error:
+                print(f"   ❌ 场景 {scene_name} 镜头角度解析失败: {parse_error}")
+                return make_failure_result(f"解析失败: {parse_error}")
+            
+            # 检查是否解析出有效结果
+            if not angles:
+                print(f"   ⚠️ 场景 {scene_name} 未能解析出镜头角度")
+                return make_failure_result("未能解析出有效的镜头角度")
+            
+            result = CameraAngleResult(
+                scene_id=scene_id,
+                scene_number=scene_number,
+                angles=angles,
+                success=True,
+            )
+            
+            return {
+                "camera_angle_results": [result],
+            }
+            
+        except Exception as e:
+            # 兜底异常处理：确保不会抛出未处理的异常导致整个 Graph 中断
+            error_msg = f"未预期的错误: {str(e)}"
+            print(f"   ❌ 场景 {scene_name} 镜头角度生成异常: {error_msg}")
+            return make_failure_result(error_msg)
 
 
 @traceable(name="aggregate_and_save_node", run_type="chain")

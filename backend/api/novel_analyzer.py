@@ -11,6 +11,7 @@
 import json
 import asyncio
 import queue
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter
@@ -23,6 +24,9 @@ router = APIRouter()
 
 # 特殊标记：表示生成器结束
 _STREAM_END = object()
+
+# 心跳间隔（秒）- 每 15 秒发送一次心跳保持连接活跃
+_HEARTBEAT_INTERVAL = 15
 
 # 创建专用的线程池执行器，用于运行小说分析任务
 # max_workers=3 意味着最多同时运行 3 个分析任务
@@ -123,14 +127,23 @@ def _build_streaming_response(project_id: str, save_to_db: bool) -> StreamingRes
             event_queue
         )
 
+        # 心跳计时器
+        last_heartbeat = time.time()
+
         try:
             while True:
                 # 非阻塞地检查队列
                 try:
                     event = event_queue.get_nowait()
                 except queue.Empty:
-                    # 队列为空，让出控制权给其他协程
-                    # 使用较短的等待时间以保持响应性
+                    # 队列为空时，检查是否需要发送心跳
+                    current_time = time.time()
+                    if current_time - last_heartbeat >= _HEARTBEAT_INTERVAL:
+                        # 发送 SSE 心跳（注释行），保持连接活跃
+                        yield ": heartbeat\n\n"
+                        last_heartbeat = current_time
+                    
+                    # 让出控制权给其他协程
                     await asyncio.sleep(0.02)
                     continue
 

@@ -1023,19 +1023,14 @@ async def get_shot_references(
                 if angle:
                     matched_angle_name = angle.angle_name or f"角度{angle.angle_index}"
                     
-                    # 优先使用本地路径
-                    if angle.image_path:
-                        image_path = angle.image_path
-                        has_image = True
-                    
+                    # SceneCameraAngle 只有 image_url 字段，没有 image_path
                     if angle.image_url:
                         image_url = angle.image_url
-                        if not has_image:
-                            has_image = True
-                    
-                    # 如果没有远程 URL 但有本地路径，生成静态文件 URL
-                    if not image_url and image_path:
-                        image_url = path_service.path_to_static_url(image_path)
+                        has_image = bool(angle.status == "completed")
+                        
+                        # 如果 image_url 是本地路径格式，也设置到 image_path
+                        if image_url and not image_url.startswith(("http://", "https://")):
+                            image_path = image_url
             
             # 如果没有匹配的角度，尝试获取场景主图
             if not has_image:

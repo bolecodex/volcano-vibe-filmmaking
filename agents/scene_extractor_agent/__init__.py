@@ -61,6 +61,7 @@ from agents.scene_extractor_agent.nodes import (
     get_llm,
     set_llm,
     reset_llm,
+    reset_llm_semaphore,
     load_context_node,
     extract_scenes_node,
     save_scenes_node,

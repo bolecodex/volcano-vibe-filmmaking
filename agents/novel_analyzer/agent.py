@@ -1229,6 +1229,15 @@ class NovelAnalyzerOrchestrator:
                 if result.get("success"):
                     shots_count = result.get("total_shots", 0)
                     processing_time = result.get("processing_time_ms", 0)
+                    saved_count = result.get("saved_count", 0)
+                    
+                    # 判断是否已保存到数据库（非流式模式下根据 saved_count 判断）
+                    if saved_count > 0:
+                        result["saved_to_db"] = True
+                        self._log(f"   💾 已保存 {saved_count} 个分镜到数据库")
+                    elif self.save_to_db:
+                        result["saved_to_db"] = False
+                    
                     self._log(f"   ✓ 并行提取完成，共 {shots_count} 个分镜头 ({processing_time}ms)")
                 else:
                     self._log(f"   ⚠️ 分镜头提取未成功: {result.get('error', '未知原因')}")

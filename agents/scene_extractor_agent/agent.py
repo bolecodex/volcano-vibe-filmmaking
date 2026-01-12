@@ -38,7 +38,7 @@ from core.config import get_llm_config, create_llm, LLMConfig
 from backend.db_tools.base_tools import set_project_context, resolve_project_id
 
 from .graph import create_graph
-from .nodes import set_llm, reset_llm
+from .nodes import set_llm, reset_llm, reset_llm_semaphore
 from .state import SceneExtractionState
 from .prompts import DEFAULT_STYLE_INFO
 
@@ -148,6 +148,9 @@ class SceneExtractorAgent:
         Returns:
             提取结果
         """
+        # 重置 LLM 调用信号量（确保每次分析任务开始时信号量是干净的）
+        reset_llm_semaphore()
+        
         self._emit_progress("init", "开始场景提取...", 0)
         
         if self.on_phase_start:
