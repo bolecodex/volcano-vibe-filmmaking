@@ -32,20 +32,41 @@ CAMERA_ANGLE_RETRY_DELAYS = [2, 5, 10]  # 指数退避等待时间（秒）
 # 并发限制：最多同时进行的 LLM 调用数
 MAX_CONCURRENT_LLM_CALLS = 3
 _llm_semaphore: asyncio.Semaphore = None
+_llm_semaphore_loop: asyncio.AbstractEventLoop = None  # 记录信号量绑定的事件循环
 
 
 def _get_llm_semaphore() -> asyncio.Semaphore:
-    """获取 LLM 调用信号量（用于限制并发）"""
-    global _llm_semaphore
-    if _llm_semaphore is None:
+    """
+    获取 LLM 调用信号量（用于限制并发）
+    
+    重要：asyncio.Semaphore 会绑定到创建时的事件循环。
+    如果在不同的事件循环中使用同一个信号量会报错：
+    "Semaphore is bound to a different event loop"
+    
+    因此需要检查当前事件循环是否与信号量绑定的一致，
+    如果不一致则重新创建信号量。
+    """
+    global _llm_semaphore, _llm_semaphore_loop
+    
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        # 没有正在运行的事件循环，返回一个新的信号量
+        return asyncio.Semaphore(MAX_CONCURRENT_LLM_CALLS)
+    
+    # 如果信号量为空，或者绑定的事件循环不是当前的，就重新创建
+    if _llm_semaphore is None or _llm_semaphore_loop is not current_loop:
         _llm_semaphore = asyncio.Semaphore(MAX_CONCURRENT_LLM_CALLS)
+        _llm_semaphore_loop = current_loop
+    
     return _llm_semaphore
 
 
 def reset_llm_semaphore():
     """重置信号量（用于新的分析任务）"""
-    global _llm_semaphore
+    global _llm_semaphore, _llm_semaphore_loop
     _llm_semaphore = None
+    _llm_semaphore_loop = None
 
 from .state import (
     ExtractedSceneInfo,
@@ -556,8 +577,11 @@ async def camera_angle_worker(state: CameraAngleWorkerState) -> Dict:
             style_info = _get_style_context(style)
             
             matched_props = scene.matched_props
-            if isinstance(matched_props, list):
-                matched_props_str = "、".join(matched_props) if matched_props else "无"
+            if isinstance(matched_props, list) and matched_props:
+                # 防御性编程：确保所有元素都转换为字符串
+                matched_props_str = "、".join(str(p) for p in matched_props if p)
+                if not matched_props_str:
+                    matched_props_str = "无"
             else:
                 matched_props_str = str(matched_props) if matched_props else "无"
             

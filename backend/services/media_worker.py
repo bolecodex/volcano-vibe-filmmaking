@@ -1234,28 +1234,30 @@ class MediaWorker:
                             urls = [asset.url for asset in query_result.assets if asset.url]
                             logger.info(f"   [{task_id_short}] ✅ 云端已完成，获取到 {len(urls)} 个资源")
                             
-                            # 更新任务状态为完成
-                            output_result = {
+                            # 构建结果
+                            result_data = {
                                 "success": True,
                                 "urls": urls,
                                 "request_id": request_id,
                                 "recovered": True,
                             }
+                            
+                            # 调用 on_success 回调（创建下载任务等）
+                            # 这是修复启动恢复时下载任务丢失的关键
+                            handler = self._handlers.get(task_type)
+                            if handler and urls:
+                                try:
+                                    handler.on_success(task, input_params, result_data)
+                                    logger.info(f"   [{task_id_short}] 已触发 on_success 回调（创建下载任务）")
+                                except Exception as e:
+                                    logger.error(f"   [{task_id_short}] on_success 回调失败: {e}")
+                            
+                            # 更新任务状态为完成
                             update_task_status.invoke({
                                 "task_id": task_id,
                                 "status": "completed",
-                                "output_result": json.dumps(output_result, ensure_ascii=False)
+                                "output_result": json.dumps(result_data, ensure_ascii=False)
                             })
-                            
-                            # 更新 Asset 状态
-                            asset_id = input_params.get("asset_id")
-                            if asset_id and urls:
-                                set_asset_status.invoke({
-                                    "asset_id": asset_id,
-                                    "status": "generated" if task_type == "video" else "completed",
-                                    "file_url": urls[0],
-                                    "file_format": "mp4" if task_type == "video" else "png",
-                                })
                             
                             recovered_count += 1
                             

@@ -476,10 +476,10 @@ export interface StoryboardShotDetail {
   composition: string;
   image_prompt: string;
   video_prompt: string;
-  image_status: 'none' | 'pending' | 'generating' | 'completed' | 'failed';  // none: 从未生成, pending: 队列等待中
+  image_status: 'none' | 'pending' | 'generating' | 'downloading' | 'completed' | 'failed';  // none: 从未生成, pending: 队列等待中, downloading: 下载中
   image_url: string | null;
   image_path: string | null;
-  video_status: 'none' | 'pending' | 'generating' | 'completed' | 'failed';  // none: 从未生成, pending: 队列等待中
+  video_status: 'none' | 'pending' | 'generating' | 'downloading' | 'completed' | 'failed';  // none: 从未生成, pending: 队列等待中, downloading: 下载中
   video_url: string | null;
   video_path: string | null;
   characters: string[];
@@ -2021,7 +2021,7 @@ export interface ProjectCharacterItem {
   current_image_id?: string;
   image_url?: string;
   image_path?: string;
-  image_status?: 'pending' | 'generating' | 'completed' | 'failed';
+  image_status?: 'none' | 'pending' | 'generating' | 'downloading' | 'completed' | 'failed';
   created_at?: string;
 }
 
@@ -2052,7 +2052,7 @@ export interface ProjectPropItem {
   current_image_id?: string;
   image_url?: string;
   image_path?: string;
-  image_status?: 'pending' | 'generating' | 'completed' | 'failed';
+  image_status?: 'none' | 'pending' | 'generating' | 'downloading' | 'completed' | 'failed';
   created_at?: string;
 }
 
@@ -2082,7 +2082,7 @@ export interface ProjectSceneItem {
   current_image_id?: string;
   image_url?: string;
   image_path?: string;
-  image_status?: 'pending' | 'generating' | 'completed' | 'failed';
+  image_status?: 'none' | 'pending' | 'generating' | 'downloading' | 'completed' | 'failed';
   shot_count?: number;
   created_at?: string;
   // 多角度镜头

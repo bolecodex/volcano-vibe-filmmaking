@@ -126,12 +126,12 @@ export default function CharactersTab({
 
   // ========== 初始化时根据 image_status 设置生成状态 ==========
   useEffect(() => {
-    // 遍历角色列表，将 image_status === 'generating' 或 'pending' 的角色添加到生成中集合
-    // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
+    // 遍历角色列表，将进行中状态的角色添加到生成中集合
+    // pending: 队列等待中，generating: 正在生成，downloading: 正在下载
     const generatingCharacterIds: number[] = [];
     characters.forEach((char) => {
       const imageStatus = (char as any).image_status;
-      if (imageStatus === 'generating' || imageStatus === 'pending') {
+      if (imageStatus === 'generating' || imageStatus === 'pending' || imageStatus === 'downloading') {
         generatingCharacterIds.push(char.id);
       }
     });
@@ -578,10 +578,12 @@ export default function CharactersTab({
             const frontImageUrl = (character as any).front_image_url;
             const imageUrl = getImageUrl(frontImageUrl, frontImagePath) || getImageUrl(currentImage?.url, currentImage?.path);
             const imageStatus = (character as any).image_status || 'none';
-            // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
+            // pending: 队列等待中，generating: 正在生成，downloading: 正在下载
             const isGenerating = generatingIds.has(character.id) || imageStatus === 'generating' || imageStatus === 'pending';
+            const isDownloading = imageStatus === 'downloading';
             const isRedrawing = redrawingIds.has(character.id);
             const isFailed = imageStatus === 'failed';
+            const isInProgress = isGenerating || isDownloading;
 
             return (
               <motion.div
@@ -635,9 +637,9 @@ export default function CharactersTab({
                     </div>
                   )}
 
-                  {/* 生成中/重绘中覆盖层 - 居中显示 */}
+                  {/* 生成中/下载中/重绘中覆盖层 - 居中显示 */}
                   <AnimatePresence>
-                    {(isGenerating || isRedrawing) && (
+                    {(isInProgress || isRedrawing) && (
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -647,19 +649,32 @@ export default function CharactersTab({
                         <motion.div
                           animate={{ rotate: 360 }}
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-                          className={`w-12 h-12 rounded-full border-2 mb-3 ${isRedrawing
-                            ? 'border-cyan-500/30 border-t-cyan-400'
-                            : 'border-violet-500/30 border-t-violet-400'
-                            }`}
+                          className={`w-12 h-12 rounded-full border-2 mb-3 ${
+                            isDownloading
+                              ? 'border-blue-500/30 border-t-blue-400'
+                              : isRedrawing
+                                ? 'border-cyan-500/30 border-t-cyan-400'
+                                : 'border-violet-500/30 border-t-violet-400'
+                          }`}
                         />
                         <span className="text-white/80 text-sm font-medium">
-                          {isRedrawing ? '正在重绘中...' : '正在急速生成...'}
+                          {isRedrawing 
+                            ? '正在重绘中...' 
+                            : isDownloading 
+                              ? '正在下载中...' 
+                              : '正在急速生成...'}
                         </span>
                         <div className="flex items-center gap-1.5 mt-2">
                           {[0, 1, 2].map((i) => (
                             <motion.div
                               key={i}
-                              className={`w-1.5 h-1.5 rounded-full ${isRedrawing ? 'bg-cyan-400' : 'bg-violet-400'}`}
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isDownloading 
+                                  ? 'bg-blue-400' 
+                                  : isRedrawing 
+                                    ? 'bg-cyan-400' 
+                                    : 'bg-violet-400'
+                              }`}
                               animate={{ opacity: [0.3, 1, 0.3] }}
                               transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
                             />
@@ -670,7 +685,7 @@ export default function CharactersTab({
                   </AnimatePresence>
 
                   {/* 生成失败覆盖层 */}
-                  {isFailed && !isGenerating && !isRedrawing && (
+                  {isFailed && !isInProgress && !isRedrawing && (
                     <div className="absolute inset-0 bg-red-900/70 backdrop-blur-sm flex flex-col items-center justify-center">
                       <XCircle size={32} className="text-red-400 mb-3" />
                       <span className="text-white/80 text-sm font-medium">生成失败</span>

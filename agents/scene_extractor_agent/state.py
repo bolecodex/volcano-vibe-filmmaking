@@ -103,6 +103,27 @@ class ExtractedSceneInfo:
         if not name and source_text:
             name = cls._extract_scene_name_from_source(source_text)
         
+        # 处理 matched_props，确保所有元素都是字符串
+        matched_props = data.get("matched_props", [])
+        if isinstance(matched_props, list):
+            # 将所有元素转换为字符串（LLM 可能错误地输出整数 ID）
+            matched_props = [str(p) for p in matched_props if p is not None]
+        else:
+            matched_props = []
+        
+        # 处理 appearing_character_ids，确保所有元素都是整数
+        appearing_character_ids = data.get("appearing_character_ids", [])
+        if isinstance(appearing_character_ids, list):
+            parsed_ids = []
+            for cid in appearing_character_ids:
+                if isinstance(cid, int):
+                    parsed_ids.append(cid)
+                elif isinstance(cid, str) and cid.isdigit():
+                    parsed_ids.append(int(cid))
+            appearing_character_ids = parsed_ids
+        else:
+            appearing_character_ids = []
+        
         return cls(
             scene_number=scene_number,
             name=name,
@@ -118,8 +139,8 @@ class ExtractedSceneInfo:
             description=data.get("description", ""),
             prompt=data.get("prompt", ""),
             source_text=source_text,
-            matched_props=data.get("matched_props", []),
-            appearing_character_ids=data.get("appearing_character_ids", []),
+            matched_props=matched_props,
+            appearing_character_ids=appearing_character_ids,
             db_scene_id=data.get("db_scene_id"),
         )
     

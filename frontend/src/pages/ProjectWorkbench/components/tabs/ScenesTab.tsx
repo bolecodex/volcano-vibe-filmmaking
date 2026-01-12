@@ -379,23 +379,22 @@ export default function ScenesTab({
 
   // ========== 初始化时根据 image_status 设置生成状态 ==========
   useEffect(() => {
-    // 遍历场景列表，将 image_status === 'generating' 的场景添加到生成中集合
-    // 注意：'pending' 表示"从未生成过"，不应该显示为 loading
-    // 只有 'generating' 才表示正在生成中
+    // 遍历场景列表，将进行中状态的场景添加到生成中集合
+    // pending: 队列等待中，generating: 正在生成，downloading: 正在下载
     const generatingSceneIds: number[] = [];
     const generatingAngleIdsList: number[] = [];
 
     scenes.forEach((scene) => {
       const imageStatus = (scene as any).image_status;
-      if (imageStatus === 'generating') {
+      // generating, pending, downloading 都视为进行中
+      if (imageStatus === 'generating' || imageStatus === 'pending' || imageStatus === 'downloading') {
         generatingSceneIds.push(scene.id);
       }
 
-      // 遍历角度图，检查是否有正在生成中的角度
-      // 注意：'pending' 或 'none' 表示"从未生成过"，不是正在生成
+      // 遍历角度图，检查是否有进行中的角度
       const cameraAngles = (scene as any).camera_angles || [];
       cameraAngles.forEach((angle: any) => {
-        if (angle.status === 'generating') {
+        if (angle.status === 'generating' || angle.status === 'pending' || angle.status === 'downloading') {
           generatingAngleIdsList.push(angle.id);
         }
       });
@@ -818,8 +817,9 @@ export default function ScenesTab({
 
             const mainImageUrl = finalThumbUrl || finalFullUrl;
             const imageStatus = (scene as any).image_status || 'none';
-            // 只有 'generating' 才表示正在生成中，'pending' 和 'none' 表示从未生成过
-            const isGenerating = generatingIds.has(scene.id) || imageStatus === 'generating';
+            // pending: 队列等待中，generating: 正在生成，downloading: 正在下载
+            const isGenerating = generatingIds.has(scene.id) || imageStatus === 'generating' || imageStatus === 'pending';
+            const isDownloading = imageStatus === 'downloading';
 
             // 获取多角度镜头数据（包含 status 字段）
             const cameraAngles: CameraAngleItem[] = ((scene as any).camera_angles || []).map((a: any) => ({
@@ -859,13 +859,16 @@ export default function ScenesTab({
               ? cameraAngles.find(a => a.angle_index === selectedAngle)
               : null;
             // 优先使用后端的 status 字段，兼容前端本地的 generatingAngleIds
-            // 只有 'generating' 才表示正在生成中，'pending' 和 'none' 表示从未生成过
+            // pending: 队列等待中，generating: 正在生成，downloading: 正在下载
             const isAngleGenerating = isAngleSelected && selectedAngleData
-              ? (selectedAngleData.status === 'generating' || generatingAngleIds.has(selectedAngleData.id))
+              ? (selectedAngleData.status === 'generating' || selectedAngleData.status === 'pending' || generatingAngleIds.has(selectedAngleData.id))
               : false;
+            const isAngleDownloading = isAngleSelected && selectedAngleData?.status === 'downloading';
             const isAngleFailed = isAngleSelected && selectedAngleData?.status === 'failed';
             const isRedrawing = redrawingIds.has(scene.id);
-            const isAnyGenerating = isGenerating || isAngleGenerating || isRedrawing;
+            const isInProgress = isGenerating || isDownloading;
+            const isAngleInProgress = isAngleGenerating || isAngleDownloading;
+            const isAnyGenerating = isInProgress || isAngleInProgress || isRedrawing;
 
             return (
               <motion.div
@@ -941,7 +944,7 @@ export default function ScenesTab({
                     </div>
                   )}
 
-                  {/* 生成中覆盖层 - 居中显示 */}
+                  {/* 生成中/下载中覆盖层 - 居中显示 */}
                   <AnimatePresence>
                     {isAnyGenerating && (
                       <motion.div
@@ -953,16 +956,32 @@ export default function ScenesTab({
                         <motion.div
                           animate={{ rotate: 360 }}
                           transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-                          className="w-10 h-10 rounded-full border-2 border-purple-500/30 border-t-purple-400 mb-3"
+                          className={`w-10 h-10 rounded-full border-2 mb-3 ${
+                            (isDownloading || isAngleDownloading)
+                              ? 'border-blue-500/30 border-t-blue-400'
+                              : isRedrawing
+                                ? 'border-cyan-500/30 border-t-cyan-400'
+                                : 'border-purple-500/30 border-t-purple-400'
+                          }`}
                         />
                         <span className="text-white/80 text-xs font-medium">
-                          {isRedrawing ? '正在重绘中...' : '图片生成中'}
+                          {isRedrawing 
+                            ? '正在重绘中...' 
+                            : (isDownloading || isAngleDownloading) 
+                              ? '正在下载中...' 
+                              : '图片生成中'}
                         </span>
                         <div className="flex items-center gap-1 mt-1.5">
                           {[0, 1, 2].map((i) => (
                             <motion.div
                               key={i}
-                              className="w-1 h-1 rounded-full bg-purple-400"
+                              className={`w-1 h-1 rounded-full ${
+                                (isDownloading || isAngleDownloading) 
+                                  ? 'bg-blue-400' 
+                                  : isRedrawing 
+                                    ? 'bg-cyan-400' 
+                                    : 'bg-purple-400'
+                              }`}
                               animate={{ opacity: [0.3, 1, 0.3] }}
                               transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
                             />

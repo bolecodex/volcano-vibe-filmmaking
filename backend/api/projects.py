@@ -990,13 +990,13 @@ async def get_project_characters(
             ProjectAsset.status == 'completed',
         ).order_by(ProjectAsset.updated_at.desc()).all()
         
-        # 批量查询角色的生成中或等待中的图片（pending 和 generating 都视为正在生成）
-        pending_or_generating_assets = session.query(ProjectAsset).filter(
+        # 批量查询角色的进行中图片（pending, generating, generated 都视为进行中）
+        in_progress_assets = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'character',
             ProjectAsset.owner_id.in_(char_ids),
             ProjectAsset.asset_type == 'image',
             ProjectAsset.view_type == 'front',
-            ProjectAsset.status.in_(['pending', 'generating'])
+            ProjectAsset.status.in_(['pending', 'generating', 'generated'])
         ).all()
         
         # 构建映射：每个角色取最新的已完成图片
@@ -1005,16 +1005,20 @@ async def get_project_characters(
             if a.owner_id not in asset_map:
                 asset_map[a.owner_id] = a
         
-        # 正在生成的角色集合
-        generating_set = {a.owner_id for a in pending_or_generating_assets}
+        # 正在生成的角色集合（pending, generating）
+        generating_set = {a.owner_id for a in in_progress_assets if a.status in ['pending', 'generating']}
+        # 正在下载的角色集合（generated = 图片已生成，等待下载）
+        downloading_set = {a.owner_id for a in in_progress_assets if a.status == 'generated'}
         
         # 构建响应数据
         items = []
         for char in characters:
             asset = asset_map.get(char.id)
-            # 确定图片状态：generating/pending > completed > none
+            # 确定图片状态：generating > downloading > completed > none
             if char.id in generating_set:
                 image_status = 'generating'  # pending 和 generating 都视为正在生成
+            elif char.id in downloading_set:
+                image_status = 'downloading'  # generated = 下载中
             elif asset:
                 image_status = 'completed'
             else:
@@ -1123,12 +1127,12 @@ async def get_project_props(
             ProjectAsset.status == 'completed',
         ).order_by(ProjectAsset.updated_at.desc()).all()
         
-        # 批量查询道具的生成中或等待中的图片
-        pending_or_generating_assets = session.query(ProjectAsset).filter(
+        # 批量查询道具的进行中图片（pending, generating, generated）
+        in_progress_assets = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'prop',
             ProjectAsset.owner_id.in_(prop_ids),
             ProjectAsset.asset_type == 'image',
-            ProjectAsset.status.in_(['pending', 'generating'])
+            ProjectAsset.status.in_(['pending', 'generating', 'generated'])
         ).all()
         
         # 构建映射：每个道具取最新的已完成图片
@@ -1137,8 +1141,10 @@ async def get_project_props(
             if a.owner_id not in asset_map:
                 asset_map[a.owner_id] = a
         
-        # 正在生成的道具集合
-        generating_set = {a.owner_id for a in pending_or_generating_assets}
+        # 正在生成的道具集合（pending, generating）
+        generating_set = {a.owner_id for a in in_progress_assets if a.status in ['pending', 'generating']}
+        # 正在下载的道具集合（generated = 图片已生成，等待下载）
+        downloading_set = {a.owner_id for a in in_progress_assets if a.status == 'generated'}
         
         # 获取所有持有者的名称
         owner_ids = [p.owner_character_id for p in props if p.owner_character_id]
@@ -1153,9 +1159,11 @@ async def get_project_props(
         items = []
         for prop in props:
             asset = asset_map.get(prop.id)
-            # 确定图片状态：generating/pending > completed > none
+            # 确定图片状态：generating > downloading > completed > none
             if prop.id in generating_set:
                 image_status = 'generating'  # pending 和 generating 都视为正在生成
+            elif prop.id in downloading_set:
+                image_status = 'downloading'  # generated = 下载中
             elif asset:
                 image_status = 'completed'
             else:
@@ -1290,13 +1298,13 @@ async def get_project_scenes(
             ProjectAsset.status == 'completed',
         ).order_by(ProjectAsset.updated_at.desc()).all()
         
-        # 批量查询场景的生成中或等待中主图
-        pending_or_generating_assets = session.query(ProjectAsset).filter(
+        # 批量查询场景的进行中主图（pending, generating, generated）
+        in_progress_assets = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'scene',
             ProjectAsset.owner_id.in_(scene_ids),
             ProjectAsset.asset_type == 'image',
             ProjectAsset.view_type.in_(['wide', 'default']),  # 兼容主图的两种类型
-            ProjectAsset.status.in_(['pending', 'generating'])
+            ProjectAsset.status.in_(['pending', 'generating', 'generated'])
         ).all()
         
         # 构建映射：每个场景取最新的已完成图片
@@ -1305,8 +1313,10 @@ async def get_project_scenes(
             if a.owner_id not in asset_map:
                 asset_map[a.owner_id] = a
         
-        # 正在生成的场景集合
-        scene_generating_set = {a.owner_id for a in pending_or_generating_assets}
+        # 正在生成的场景集合（pending, generating）
+        scene_generating_set = {a.owner_id for a in in_progress_assets if a.status in ['pending', 'generating']}
+        # 正在下载的场景集合（generated = 图片已生成，等待下载）
+        scene_downloading_set = {a.owner_id for a in in_progress_assets if a.status == 'generated'}
         
         # 批量查询所有场景的 camera_angles
         all_camera_angles = session.query(SceneCameraAngle).filter(
@@ -1366,6 +1376,11 @@ async def get_project_scenes(
                 image_path = None
                 image_url = None
                 image_status = 'generating'
+            elif scene.id in scene_downloading_set:
+                # 正在下载主图（图片已生成，等待下载）
+                image_path = None
+                image_url = None
+                image_status = 'downloading'
             else:
                 # 没有任何图片
                 image_path = None
