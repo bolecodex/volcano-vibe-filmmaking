@@ -377,6 +377,11 @@ for t in SHOT_TOOLS:
     if t.name in ['query_shots', 'get_shot', 'create_shot', 'update_shot', 'delete_shot']:
         _core_query_tools.append(t)
 
+# 从 RELATION_TOOLS 提取（分镜角色关联，创建分镜时需要）
+for t in RELATION_TOOLS:
+    if t.name in ['add_shot_character', 'remove_shot_character']:
+        _core_query_tools.append(t)
+
 
 # ============================================================================
 #                              Skills 工具
