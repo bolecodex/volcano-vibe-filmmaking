@@ -1790,7 +1790,7 @@ class ProjectDatabase:
         {
             'name': '日漫新海诚',
             'category': 'anime',
-            'description': '日漫新海诚风格（写实细腻的现代风格，高细节刻画与干净线稿，冷暖对比明显，体积光与逆光光晕、边缘高光，电影级构图与景深，8k超高清，高质量）',
+            'description': '日漫新海诚风格（写实细腻的现代风格，高细节刻画与干净线稿，冷暖对比明显，体积光、边缘高光，电影级构图与景深，8k超高清，高质量）',
             'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E6%97%A5%E6%BC%AB%E6%96%B0%E6%B5%B7%E8%AF%9A.jpg',
         },
         {
