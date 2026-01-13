@@ -105,7 +105,6 @@ export default function AddSceneModal({
   const handleSubmit = useCallback(async () => {
     // 防止重复提交
     if (isSubmittingRef.current) {
-      console.log('⚠️ AddSceneModal: 正在提交中，忽略重复点击');
       return;
     }
     

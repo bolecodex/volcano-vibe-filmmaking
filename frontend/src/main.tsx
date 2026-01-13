@@ -4,8 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import './styles/globals.css';
 
-console.log('main.tsx loaded');
-console.log('Root element:', document.getElementById('root'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,10 +21,8 @@ if (!rootElement) {
   const newRoot = document.createElement('div');
   newRoot.id = 'root';
   document.body.appendChild(newRoot);
-  console.log('Created root element');
 }
 
-console.log('Rendering React app...');
 try {
   ReactDOM.createRoot(rootElement || document.getElementById('root')!).render(
     <React.StrictMode>
@@ -35,7 +31,6 @@ try {
       </QueryClientProvider>
     </React.StrictMode>
   );
-  console.log('React app rendered successfully');
 } catch (error) {
   console.error('Failed to render React app:', error);
   // 显示错误信息

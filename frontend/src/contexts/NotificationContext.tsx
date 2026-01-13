@@ -102,14 +102,12 @@ export function NotificationProvider({ children, initialProjectId = null }: Noti
       url += `?project_id=${encodeURIComponent(projectId)}`;
     }
     
-    console.log('🔔 SSE 连接中...', url);
     
     const eventSource = new EventSource(url);
     eventSourceRef.current = eventSource;
     
     // 连接成功
     eventSource.onopen = () => {
-      console.log('✅ SSE 已连接');
       setIsConnected(true);
       setError(null);
       reconnectAttemptsRef.current = 0;
@@ -186,7 +184,6 @@ export function NotificationProvider({ children, initialProjectId = null }: Noti
       if (reconnectAttemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
         reconnectAttemptsRef.current++;
         const delay = RECONNECT_DELAY * Math.min(reconnectAttemptsRef.current, 5);
-        console.log(`🔄 ${delay}ms 后重连 (第 ${reconnectAttemptsRef.current} 次)`);
         
         reconnectTimeoutRef.current = setTimeout(() => {
           connect();
@@ -205,7 +202,6 @@ export function NotificationProvider({ children, initialProjectId = null }: Noti
     
     // 忽略 ping 消息的日志
     if (type !== 'ping') {
-      console.log('📨 收到消息:', type, payload);
     }
     
     // 通知订阅了该事件类型的处理器

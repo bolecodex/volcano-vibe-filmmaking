@@ -21,7 +21,6 @@ export default function UpdateModal({ onClose }: UpdateModalProps) {
 
   const handleUpdate = () => {
     // 触发更新逻辑
-    console.log('开始更新...');
     onClose();
   };
 

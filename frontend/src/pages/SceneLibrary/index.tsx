@@ -309,7 +309,6 @@ export default function SceneLibraryPage() {
                                     scene={scene}
                                     onClick={() => {
                                         // TODO: 打开详情弹窗
-                                        console.log('Click scene:', scene.id);
                                     }}
                                     onDelete={() => handleDeleteScene(scene)}
                                 />

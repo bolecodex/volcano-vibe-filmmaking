@@ -8,13 +8,11 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import { SSEMonitor } from './components/DevTools/SSEMonitor';
 import { TaskQueueMonitor } from './components/DevTools/TaskQueueMonitor';
 
-console.log('App.tsx loaded');
 
 // 是否显示开发者工具
 const SHOW_DEV_TOOLS = import.meta.env.DEV;
 
 function App() {
-  console.log('App component rendering');
   return (
     <NotificationProvider>
       <BrowserRouter>

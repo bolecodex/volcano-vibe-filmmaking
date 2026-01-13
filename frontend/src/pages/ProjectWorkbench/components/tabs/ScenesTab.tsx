@@ -203,7 +203,6 @@ export default function ScenesTab({
 
       // 只处理场景类型的事件
       if (entity_type === 'scene') {
-        console.log('📸 ScenesTab: 收到场景图片生成完成', entity_id, view_type);
 
         // 从重绘中集合移除
         setRedrawingIds((prev) => {
@@ -286,7 +285,6 @@ export default function ScenesTab({
     // ⭐ 订阅场景角度图开始生成事件
     const unsubAngleGenerating = subscribe(SSE_EVENTS.SCENE.ANGLE_GENERATING, (payload) => {
       const { scene_id, angle_id, angle_index, angle_name } = payload as SceneAngleGeneratingPayload;
-      console.log('🔄 ScenesTab: 角度图开始生成', scene_id, angle_name);
 
       // 添加到生成中集合
       setGeneratingAngleIds((prev) => new Set(prev).add(angle_id));
@@ -309,7 +307,6 @@ export default function ScenesTab({
     // ⭐ 订阅场景角度图生成完成事件
     const unsubAngleCompleted = subscribe(SSE_EVENTS.SCENE.ANGLE_COMPLETED, (payload) => {
       const { scene_id, angle_id, angle_index, angle_name, image_url } = payload as SceneAngleCompletedPayload;
-      console.log('✅ ScenesTab: 角度图生成完成', scene_id, angle_name, image_url);
 
       // 从生成中集合移除
       setGeneratingAngleIds((prev) => {
@@ -475,7 +472,6 @@ export default function ScenesTab({
         });
 
         if (response.success && response.task_id) {
-          console.log('📸 场景图片生成任务已提交:', response.task_id);
           // 任务提交成功，通过 SSE 事件监听结果
           // 不需要在这里等待，SSE 会推送完成事件
         } else {
@@ -514,7 +510,6 @@ export default function ScenesTab({
         });
 
         if (response.success) {
-          console.log('✅ 角度图片生成任务已创建:', response.task_id);
           // 任务是异步的，需要等待完成后刷新
           // 这里设置一个简单的轮询来检查状态
           setTimeout(() => {
@@ -580,7 +575,6 @@ export default function ScenesTab({
 
       // 如果没有主图，先生成主图，再生成角度图
       if (!mainImageUrl) {
-        console.log('📷 没有主图，先生成主图...');
         setGeneratingIds((prev) => new Set(prev).add(sceneId));
 
         try {
@@ -595,7 +589,6 @@ export default function ScenesTab({
           });
 
           if (response.success) {
-            console.log('✅ 主图生成成功，继续生成角度图...');
             // 刷新后再生成角度图（只刷新场景数据）
             onRefresh('scenes');
             // 等待一小段时间后生成角度图
@@ -642,7 +635,6 @@ export default function ScenesTab({
       setIsBatchGenerating(false);
 
       if (response.success) {
-        console.log('📤 批量生成任务已提交:', response.message);
         // 刷新场景数据以显示最新状态（SSE 也会推送更新）
         onRefresh('scenes');
       } else {

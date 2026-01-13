@@ -206,7 +206,6 @@ export default function CharactersTab({
 
       // 只处理角色类型的事件
       if (entity_type === 'character') {
-        console.log('📸 CharactersTab: 收到角色图片生成完成', entity_id);
 
         // 从重绘中集合移除
         setRedrawingIds((prev) => {
@@ -313,7 +312,6 @@ export default function CharactersTab({
         });
 
         if (response.success && response.task_id) {
-          console.log('📸 角色图片生成任务已提交:', response.task_id);
           // 任务提交成功，通过 SSE 事件监听结果
           // 不需要在这里等待，SSE 会推送完成事件
         } else {
@@ -403,7 +401,6 @@ export default function CharactersTab({
       const successCount = results.filter(r => r.success).length;
 
       if (successCount > 0) {
-        console.log(`📸 批量角色图片生成任务已提交: ${successCount}/${targetIds.length} 个成功`);
         // 任务提交成功，通过 SSE 事件监听结果
         // 刷新数据以获取最新状态
         setTimeout(() => onRefresh('characters'), 500);

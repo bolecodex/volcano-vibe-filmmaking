@@ -107,7 +107,6 @@ export default function SceneAnglePreviewModal({
             return;
         }
 
-        console.log(`🎨 开始生成角度图片: ${angle}`);
         setGeneratingAngles(prev => ({ ...prev, [angle]: true }));
 
         try {
@@ -121,7 +120,6 @@ export default function SceneAnglePreviewModal({
                 // onAnglesGenerated(newImages);
             }
 
-            console.log(`✅ 角度图片生成完成: ${angle}`);
         } catch (err) {
             console.error(`❌ 生成角度图片失败: ${angle}`, err);
         } finally {

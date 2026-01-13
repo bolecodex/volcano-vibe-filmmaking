@@ -69,7 +69,6 @@ export default function AddStyleModal({
       
       // 处理风格预览图生成（entity_type 可能是 'style' 或 'style_preview'）
       if (entity_type === 'style' || entity_type === 'style_preview') {
-        console.log('📸 AddStyleModal: 收到风格预览图生成完成', entity_id);
         
         if (image_url) {
           setPreviewUrl(image_url);

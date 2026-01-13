@@ -429,7 +429,6 @@ export default function ProjectWorkbenchPage() {
   const startNovelAnalysis = useCallback((pid: string) => {
     // 不再自动取消之前的请求，因为 StrictMode 会导致问题
     // 如果需要取消，应该由用户明确触发
-    console.log('[ANALYSIS] Starting novel analysis for project:', pid);
     setIsLiveMode(true);
     setProgress(0);
     setIsCompleted(false);
@@ -444,7 +443,6 @@ export default function ProjectWorkbenchPage() {
 
     analysisAbortRef.current = api.runNovelAnalysisStream(pid, true, {
       onPhaseStart: (phase, message) => {
-        console.log('[PHASE_START]', phase, message);
         // 清空 token buffer，为新阶段做准备
         tokenBufferRef.current = '';
         addLog(`开始阶段: ${phase} - ${message}`, 'info');
@@ -503,7 +501,6 @@ export default function ProjectWorkbenchPage() {
       },
 
       onPhaseComplete: (phase, result) => {
-        console.log('[PHASE_COMPLETE]', phase, result);
 
         // Phase complete 映射关系：
         // summary = 概要完成 - 更新 synopsis 数据，style tab 继续 running
@@ -571,7 +568,6 @@ export default function ProjectWorkbenchPage() {
       },
 
       onRefresh: (scope, message) => {
-        console.log('[REFRESH]', scope, message);
         addLog(`📝 ${message}`, 'info');
 
         // 根据 scope 刷新数据 - 使用细粒度刷新，避免触发其他 Tab 状态变化
@@ -666,7 +662,6 @@ export default function ProjectWorkbenchPage() {
       },
 
       onComplete: (result) => {
-        console.log('[COMPLETE]', result);
 
         setIsLiveMode(false);
         setIsCompleted(true);
@@ -705,7 +700,6 @@ export default function ProjectWorkbenchPage() {
   // ========== 手动启动分析 ==========
   const handleStartAnalysis = useCallback(() => {
     if (projectId && !isLiveMode) {
-      console.log('[MANUAL] Starting analysis for project:', projectId);
       hasStartedAnalysis.current = true;
       startNovelAnalysis(projectId);
     }
@@ -725,7 +719,6 @@ export default function ProjectWorkbenchPage() {
       try {
         // 如果有 projectId，加载项目信息
         if (projectId) {
-          console.log('[INIT] Loading project:', projectId);
           
           // 尝试获取项目信息
           try {
@@ -734,7 +727,6 @@ export default function ProjectWorkbenchPage() {
               setAnalysisId(projectId);
             }
           } catch (e) {
-            console.log('[INIT] Project select failed');
           }
 
           // 并行加载项目数据
@@ -785,11 +777,9 @@ export default function ProjectWorkbenchPage() {
       );
 
       if (!isAlreadyAnalyzed) {
-        console.log('[AUTO_ANALYZE] Starting automatic analysis for project:', projectId);
         hasStartedAnalysis.current = true;
         startNovelAnalysis(projectId);
       } else {
-        console.log('[AUTO_ANALYZE] Project already analyzed, skipping');
       }
 
       // 移除 URL 参数，避免刷新页面重复触发
@@ -908,7 +898,6 @@ export default function ProjectWorkbenchPage() {
   const handleAssetGenerated = useCallback((payload: AssetGeneratedPayload) => {
     const { entity_type, entity_id, image_url, image_path } = payload;
     
-    console.log('📸 SSE asset:generated', entity_type, entity_id);
     
     // 根据 entity_type 更新对应的状态
     if (entity_type === 'character') {

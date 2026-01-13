@@ -417,7 +417,6 @@ export default function StoryboardTab({
         const isVideo = asset_type === 'video' || view_type === 'video' || video_url || video_path;
 
         if (isVideo) {
-          console.log('🎬 StoryboardTab: 收到分镜视频生成完成', entity_id, 'asset_id:', asset_id);
 
           // 从视频生成中集合移除
           setGeneratingVideoShotIds((prev) => {
@@ -503,7 +502,6 @@ export default function StoryboardTab({
             return prev;
           });
         } else {
-          console.log('📸 StoryboardTab: 收到分镜图片生成完成', entity_id, 'asset_id:', asset_id);
 
           // 从生成中集合移除
           setGeneratingShotIds((prev) => {
@@ -894,7 +892,6 @@ export default function StoryboardTab({
     try {
       const response = await api.addShotCharacter(selectedShot.shot.id, characterId);
       if (response.success) {
-        console.log('✅ 已添加角色关联');
         // 重新加载关联数据
         loadShotReferences();
       } else {
@@ -916,7 +913,6 @@ export default function StoryboardTab({
     try {
       const response = await api.removeShotCharacter(selectedShot.shot.id, characterId);
       if (response.success) {
-        console.log('✅ 已移除角色关联');
         // 重新加载关联数据
         loadShotReferences();
       } else {
@@ -939,7 +935,6 @@ export default function StoryboardTab({
     try {
       const response = await api.addShotProp(selectedShot.shot.id, propId);
       if (response.success) {
-        console.log('✅ 已添加道具关联');
         loadShotReferences();
       } else {
         console.error('❌ 添加道具关联失败:', response.message);
@@ -960,7 +955,6 @@ export default function StoryboardTab({
     try {
       const response = await api.removeShotProp(selectedShot.shot.id, propId);
       if (response.success) {
-        console.log('✅ 已移除道具关联');
         loadShotReferences();
       } else {
         console.error('❌ 移除道具关联失败:', response.message);
@@ -1054,11 +1048,9 @@ export default function StoryboardTab({
   // 加载分镜的图片/视频版本列表
   const loadShotVersions = async (mediaType: 'image' | 'video') => {
     if (!selectedShot || !analysisId) {
-      console.log('📋 loadShotVersions: 跳过加载，selectedShot 或 analysisId 为空');
       return;
     }
 
-    console.log(`📋 loadShotVersions: 开始加载 ${mediaType} 版本列表, shotId=${selectedShot.shot.id}`);
     setIsLoadingVersions(true);
 
     try {
@@ -1072,7 +1064,6 @@ export default function StoryboardTab({
         mediaType === 'video' ? { view_type: 'video' } : {}  // 图片不传 view_type
       );
 
-      console.log(`📋 loadShotVersions: API 响应`, response);
 
       if (response.success && response.images) {
         const versions: MediaVersionItem[] = response.images.map((item, index) => ({
@@ -1089,7 +1080,6 @@ export default function StoryboardTab({
           created_at: item.created_at,
         }));
 
-        console.log(`📋 loadShotVersions: 解析后的版本列表`, versions);
 
         if (mediaType === 'image') {
           setImageVersions(versions);
@@ -1097,7 +1087,6 @@ export default function StoryboardTab({
           setVideoVersions(versions);
         }
       } else {
-        console.log(`📋 loadShotVersions: 响应无数据或失败`, response);
         // 清空对应列表
         if (mediaType === 'image') {
           setImageVersions([]);
@@ -1123,7 +1112,6 @@ export default function StoryboardTab({
     if (!selectedShot || !analysisId) return;
     
     const mediaType = mediaTypeTab;
-    console.log(`🔄 handleSetCurrentVersion: 设置 ${mediaType} 版本为当前, assetId=${assetId}`);
     
     try {
       // 调用 API 设置当前版本
@@ -1135,7 +1123,6 @@ export default function StoryboardTab({
       );
 
       if (response.success) {
-        console.log(`✅ handleSetCurrentVersion: 设置成功`);
         
         // 更新本地版本列表：更新 is_current 标记
         if (mediaType === 'image') {
@@ -1222,7 +1209,6 @@ export default function StoryboardTab({
     if (!selectedShot || !analysisId) return;
 
     const assetType = mediaTypeTab;
-    console.log(`📁 handleAddLocalFile: 添加本地 ${assetType} 文件, shotId=${selectedShot.shot.id}, filePath=${filePath}`);
 
     setIsUploading(true);
 
@@ -1237,7 +1223,6 @@ export default function StoryboardTab({
       );
 
       if (response.success && response.asset_id) {
-        console.log(`✅ handleAddLocalFile: 添加成功, assetId=${response.asset_id}`);
 
         if (assetType === 'image') {
           // 使用函数式更新来正确计算版本号
@@ -1470,7 +1455,6 @@ export default function StoryboardTab({
 
             if (response.success && response.task_id) {
               successCount++;
-              console.log(`🎬 分镜 S${scene.scene_id}-${shot.shot_number} 视频任务已提交:`, response.task_id);
             } else {
               failCount++;
               console.error(`❌ 分镜 S${scene.scene_id}-${shot.shot_number} 视频提交失败:`, response.error_message);
@@ -1494,7 +1478,6 @@ export default function StoryboardTab({
 
             if (response.success && response.task_id) {
               successCount++;
-              console.log(`📸 分镜 S${scene.scene_id}-${shot.shot_number} 图片任务已提交:`, response.task_id);
             } else {
               failCount++;
               console.error(`❌ 分镜 S${scene.scene_id}-${shot.shot_number} 图片提交失败:`, response.error_message);
@@ -1539,7 +1522,6 @@ export default function StoryboardTab({
     if (!analysisId || !selectedShot) return;
 
     // TODO: 后端实现后启用
-    console.log('handleDeleteVersion: 功能暂未实现', version);
     // try {
     //   const response = await api.deleteShotVersion(analysisId, selectedShot.shot.id, version);
     //   if (response.success) {
@@ -1563,7 +1545,6 @@ export default function StoryboardTab({
       });
 
       if (response.success) {
-        console.log('✅ 分镜信息已更新');
         
         // 更新本地 scenes 状态
         setScenes((prev) => prev.map((scene) => {
@@ -1622,7 +1603,6 @@ export default function StoryboardTab({
       const response = await api.deleteShot(analysisId, selectedShot.shot.id);
 
       if (response.success) {
-        console.log('✅ 分镜已删除');
         
         // 计算下一个选中的分镜
         let nextShot: { scene: StoryboardSceneDetail; shot: StoryboardShotDetail } | null = null;
@@ -1687,7 +1667,6 @@ export default function StoryboardTab({
       const response = await api.deleteShot(analysisId, confirmDeleteShotId);
 
       if (response.success) {
-        console.log('✅ 分镜已删除');
         
         // 如果删除的是当前选中的分镜，清除选中状态
         if (selectedShot?.shot.id === confirmDeleteShotId) {
@@ -1736,7 +1715,6 @@ export default function StoryboardTab({
       });
 
       if (response.success && response.shot_id) {
-        console.log('✅ 分镜已插入');
         
         // 由于插入分镜会导致后续分镜号变化，最好刷新整个分镜列表
         onRefresh('storyboard');
@@ -1778,7 +1756,6 @@ export default function StoryboardTab({
       });
 
       if (response.success && (response.shot_id || response.shot)) {
-        console.log('✅ 分镜已添加');
         
         // 手动更新 state 以立即显示
         if (response.shot) {
@@ -1825,7 +1802,6 @@ export default function StoryboardTab({
     const shotId = selectedShot.shot.id;
     const callId = Date.now() + Math.random(); // 用于区分多次调用
     
-    console.log(`🎨 handleGenerateSingle [${callId}]: 开始执行, shotId=${shotId}`);
     
     // 注意：移除了 generatingShotIds.has(shotId) 检查，允许同一镜头同时生成多个版本（支持 x2/x3 倍数生成）
 
@@ -1843,13 +1819,11 @@ export default function StoryboardTab({
       // 如果图片提示词被修改了，先更新分镜头信息
       const promptChanged = editedImagePrompt && editedImagePrompt !== selectedShot.shot.image_prompt;
       if (promptChanged) {
-        console.log('📝 检测到提示词修改，先更新分镜信息...');
         const updateResponse = await api.updateShot(analysisId, selectedShot.shot.id, {
           image_prompt: editedImagePrompt,
         });
         
         if (updateResponse.success) {
-          console.log('✅ 分镜提示词已更新');
           // 更新本地 scenes 状态
           setScenes((prev) => prev.map((scene) => {
             if (scene.id === selectedShot.scene.id) {
@@ -1904,7 +1878,6 @@ export default function StoryboardTab({
       });
 
       if (response.success && response.task_id) {
-        console.log('📸 分镜图片生成任务已提交:', response.task_id, hasReferenceImages ? `(含 ${referenceImagePaths.length} 张参考图)` : '');
         
         // ⭐ 创建占位版本：优先使用 API 返回的 asset_id，否则使用 task_id 作为临时 ID
         const assetId = response.asset_id || `temp-${response.task_id}`;
@@ -1931,7 +1904,6 @@ export default function StoryboardTab({
         // 自动选中新版本，用户可以看到生成进度
         setSelectedImageAssetId(assetId);
         
-        console.log('📋 已添加占位版本:', assetId);
       } else {
         console.error('生成任务提交失败:', response.error_message);
         // 任务提交失败，从生成中集合移除
@@ -1960,7 +1932,6 @@ export default function StoryboardTab({
     const shotId = selectedShot.shot.id;
     const callId = Date.now() + Math.random(); // 用于区分多次调用
     
-    console.log(`🎬 handleGenerateVideo [${callId}]: 开始执行, shotId=${shotId}`);
     
     // 注意：移除了 generatingVideoShotIds.has(shotId) 检查，允许同一镜头同时生成多个版本（支持 x2/x3 倍数生成）
 
@@ -1989,13 +1960,11 @@ export default function StoryboardTab({
       // 如果视频提示词被修改了，先更新分镜头信息
       const promptChanged = editedVideoPrompt && editedVideoPrompt !== selectedShot.shot.video_prompt;
       if (promptChanged) {
-        console.log('📝 检测到视频提示词修改，先更新分镜信息...');
         const updateResponse = await api.updateShot(analysisId, selectedShot.shot.id, {
           video_prompt: editedVideoPrompt,
         });
         
         if (updateResponse.success) {
-          console.log('✅ 分镜视频提示词已更新');
           // 更新本地 scenes 状态
           setScenes((prev) => prev.map((scene) => {
             if (scene.id === selectedShot.scene.id) {
@@ -2063,7 +2032,6 @@ export default function StoryboardTab({
       });
 
       if (response.success && response.task_id) {
-        console.log('🎬 分镜视频生成任务已提交:', response.task_id);
         
         // ⭐ 创建占位版本：优先使用 API 返回的 asset_id，否则使用 task_id 作为临时 ID
         const assetId = response.asset_id || `temp-${response.task_id}`;
@@ -2090,7 +2058,6 @@ export default function StoryboardTab({
         // 自动选中新版本，用户可以看到生成进度
         setSelectedVideoAssetId(assetId);
         
-        console.log('📋 已添加视频占位版本:', assetId);
       } else {
         console.error('视频生成任务提交失败:', response.error_message);
         // 任务提交失败，从生成中集合移除

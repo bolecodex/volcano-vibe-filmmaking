@@ -228,17 +228,11 @@ app.add_middleware(
 )
 
 
-# 请求日志中间件
+# 请求日志中间件（已禁用详细日志输出以减少日志噪音）
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     """记录请求日志"""
-    start_time = datetime.now()
-    
     response = await call_next(request)
-    
-    duration = (datetime.now() - start_time).total_seconds() * 1000
-    print(f"[{request.method}] {request.url.path} - {response.status_code} ({duration:.1f}ms)")
-    
     return response
 
 

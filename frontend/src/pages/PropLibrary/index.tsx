@@ -305,7 +305,6 @@ export default function PropLibraryPage() {
                                     prop={prop}
                                     onClick={() => {
                                         // TODO: 打开详情弹窗
-                                        console.log('Click prop:', prop.id);
                                     }}
                                     onDelete={() => handleDeleteProp(prop)}
                                 />

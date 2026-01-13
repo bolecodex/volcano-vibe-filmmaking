@@ -77,7 +77,6 @@ class NotificationService:
         async with self._lock:
             self._clients[client_id] = client
         
-        print(f"📥 客户端已连接: {client_id[:8]}... (项目: {project_id or '全局'})")
         return client
     
     async def unregister_client(self, client_id: str):
@@ -90,7 +89,6 @@ class NotificationService:
         async with self._lock:
             if client_id in self._clients:
                 del self._clients[client_id]
-                print(f"📤 客户端已断开: {client_id[:8]}...")
     
     async def broadcast(
         self,
@@ -135,10 +133,7 @@ class NotificationService:
             except asyncio.QueueFull:
                 print(f"⚠️ 客户端 {client.client_id[:8]} 队列已满，消息被丢弃")
         
-        client_count = len(clients_to_notify)
-        # 高频事件不打印日志，避免刷屏
-        if client_count > 0 and event_type not in ("download_progress", "ping"):
-            print(f"📢 广播 [{event_type}] -> {client_count} 个客户端")
+        # 已禁用广播日志以减少日志噪音
     
     async def send_ping(self):
         """
