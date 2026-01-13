@@ -2176,6 +2176,31 @@ export default function StoryboardTab({
     return getDisplayImageUrl(selectedShot.shot.image_path, selectedShot.shot.image_url);
   };
 
+  // 获取当前视频版本的缩略图（用于视频 poster，保持正确的宽高比）
+  const getCurrentVideoThumbnail = (): string | null => {
+    if (!selectedShot) return null;
+
+    // 如果选中了特定视频版本，优先使用该版本的缩略图
+    if (selectedVideoAssetId && videoVersions.length > 0) {
+      const version = videoVersions.find((v) => v.asset_id === selectedVideoAssetId);
+      if (version && version.status === 'completed') {
+        // 优先使用视频的缩略图（与视频宽高比一致）
+        if (version.thumbnail_url) {
+          return getDisplayImageUrl(null, version.thumbnail_url);
+        }
+      }
+    }
+
+    // 如果没有选中特定版本，尝试从当前版本获取缩略图
+    const currentVersion = videoVersions.find((v) => v.is_current && v.status === 'completed');
+    if (currentVersion?.thumbnail_url) {
+      return getDisplayImageUrl(null, currentVersion.thumbnail_url);
+    }
+
+    // 最后回退到镜头的图片（可能宽高比不匹配，但总比没有好）
+    return getCurrentImage();
+  };
+
   // 判断当前选中的版本是否正在生成
   const isSelectedVersionGenerating = (): boolean => {
     if (!selectedShot) return false;
@@ -3980,7 +4005,7 @@ export default function StoryboardTab({
                           src={getCurrentVideo()!}
                           controls
                           className="max-h-[calc(100vh-480px)] max-w-full rounded-xl shadow-2xl shadow-black/40"
-                          poster={getCurrentImage() || undefined}
+                          poster={getCurrentVideoThumbnail() || undefined}
                           style={{ objectFit: 'contain' }}
                         />
                         <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
