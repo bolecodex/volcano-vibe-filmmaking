@@ -212,6 +212,22 @@ export default function StoryboardTab({
   const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>('2K');
   const [selectedAspectRatio, setSelectedAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:3' | '3:4'>('16:9');
   const [showSizeDropdown, setShowSizeDropdown] = useState(false);
+
+  // 生成倍数选择器状态（单个生成和批量生成分开控制）
+  const [singleMultiplier, setSingleMultiplier] = useState<number>(1);  // 单个分镜的倍数
+  const [batchMultiplier, setBatchMultiplier] = useState<number>(1);    // 批量生成的倍数
+  const [showSingleMultiplierDropdown, setShowSingleMultiplierDropdown] = useState(false);
+  const [showBatchMultiplierDropdown, setShowBatchMultiplierDropdown] = useState(false);
+  const singleMultiplierDropdownRef = useRef<HTMLDivElement>(null);
+  const batchMultiplierDropdownRef = useRef<HTMLDivElement>(null);
+  
+  // 批量生成确认弹窗
+  const [showBatchConfirm, setShowBatchConfirm] = useState(false);
+  const [pendingBatchType, setPendingBatchType] = useState<'image_pending' | 'image_all' | 'video_pending' | 'video_all' | null>(null);
+
+  // 分镜卡片删除确认状态
+  const [confirmDeleteShotId, setConfirmDeleteShotId] = useState<number | null>(null);
+  const [deletingShotId, setDeletingShotId] = useState<number | null>(null);
   const sizeDropdownRef = useRef<HTMLDivElement>(null);
 
   // 上方工具栏专用设置下拉状态
@@ -336,6 +352,12 @@ export default function StoryboardTab({
       }
       if (batchMenuRef.current && !batchMenuRef.current.contains(event.target as Node)) {
         setShowBatchMenu(false);
+      }
+      if (singleMultiplierDropdownRef.current && !singleMultiplierDropdownRef.current.contains(event.target as Node)) {
+        setShowSingleMultiplierDropdown(false);
+      }
+      if (batchMultiplierDropdownRef.current && !batchMultiplierDropdownRef.current.contains(event.target as Node)) {
+        setShowBatchMultiplierDropdown(false);
       }
       // 上方工具栏设置下拉
       if (topImageSettingsRef.current && !topImageSettingsRef.current.contains(event.target as Node)) {
@@ -1147,6 +1169,54 @@ export default function StoryboardTab({
       console.error('❌ 删除请求失败');
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  // 确认删除分镜卡片（从卡片右上角删除按钮触发）
+  const handleConfirmDeleteShotCard = async () => {
+    if (!confirmDeleteShotId || !analysisId) return;
+    
+    setDeletingShotId(confirmDeleteShotId);
+    setConfirmDeleteShotId(null);
+
+    try {
+      const response = await api.deleteShot(analysisId, confirmDeleteShotId);
+
+      if (response.success) {
+        console.log('✅ 分镜已删除');
+        
+        // 如果删除的是当前选中的分镜，清除选中状态
+        if (selectedShot?.shot.id === confirmDeleteShotId) {
+          // 计算下一个选中的分镜
+          const flatShots = scenes.flatMap(s => s.shots.map(shot => ({ scene: s, shot })));
+          const currentIndex = flatShots.findIndex(item => item.shot.id === confirmDeleteShotId);
+          
+          let nextShot: { scene: StoryboardSceneDetail; shot: StoryboardShotDetail } | null = null;
+          if (currentIndex !== -1) {
+            if (currentIndex < flatShots.length - 1) {
+              nextShot = flatShots[currentIndex + 1];
+            } else if (currentIndex > 0) {
+              nextShot = flatShots[currentIndex - 1];
+            }
+          }
+          setSelectedShot(nextShot);
+        }
+
+        // 更新本地状态移除分镜
+        setScenes((prev) => prev.map((scene) => ({
+          ...scene,
+          shots: scene.shots.filter((shot) => shot.id !== confirmDeleteShotId),
+        })));
+        
+        // 强制刷新列表以确保数据一致性
+        onRefresh('storyboard');
+      } else {
+        console.error('❌ 删除失败:', response.message);
+      }
+    } catch (err) {
+      console.error('Failed to delete shot:', err);
+    } finally {
+      setDeletingShotId(null);
     }
   };
 
@@ -1989,86 +2059,142 @@ export default function StoryboardTab({
             </AnimatePresence>
           </div>
 
-          {/* 批量生成下拉菜单 */}
-          <div className="relative" ref={batchMenuRef}>
-            <motion.button
-              whileHover={{ scale: 1.02, y: -1 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => setShowBatchMenu(!showBatchMenu)}
-              disabled={isBatchGenerating}
-              className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
-            >
-              {isBatchGenerating ? (
-                <>
-                  <Loader2 size={12} className="animate-spin" />
-                  <span>正在生成...</span>
-                </>
-              ) : (
-                <>
-                  <span>批量生成 ({allShots.length})</span>
-                  <ChevronDown size={12} className={`transition-transform ${showBatchMenu ? 'rotate-180' : ''}`} />
-                </>
-              )}
-            </motion.button>
+          {/* 批量生成区域：倍数选择 + 下拉菜单 */}
+          <div className="flex items-center gap-1.5">
+            {/* 批量倍数选择器 */}
+            <div className="relative" ref={batchMultiplierDropdownRef}>
+              <button
+                onClick={() => setShowBatchMultiplierDropdown(!showBatchMultiplierDropdown)}
+                disabled={isBatchGenerating}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] rounded-full text-white/60 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <span>x{batchMultiplier}</span>
+                <ChevronDown size={10} className={`transition-transform ${showBatchMultiplierDropdown ? 'rotate-180' : ''}`} />
+              </button>
+              <AnimatePresence>
+                {showBatchMultiplierDropdown && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.95 }}
+                    transition={{ duration: 0.12 }}
+                    className="absolute top-full left-0 mt-1 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl overflow-hidden z-50"
+                  >
+                    {[1, 2, 3, 4, 5].map((num) => (
+                      <button
+                        key={num}
+                        onClick={() => {
+                          setBatchMultiplier(num);
+                          setShowBatchMultiplierDropdown(false);
+                        }}
+                        className={`w-full px-4 py-1.5 text-xs text-left transition-colors cursor-pointer
+                          ${batchMultiplier === num ? 'bg-violet-500/20 text-violet-400' : 'text-white/70 hover:bg-white/[0.06]'}`}
+                      >
+                        x{num}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
 
-            {/* 下拉菜单 */}
-            <AnimatePresence>
-              {showBatchMenu && !isBatchGenerating && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                  transition={{ duration: 0.15 }}
-                  className="absolute right-0 mt-2 w-52 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 overflow-hidden z-50"
-                >
-                  {/* 图片部分 */}
-                  <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">图片</div>
-                  <button
-                    onClick={() => handleBatchGenerate('image_pending')}
-                    disabled={batchStats.pendingImageCount === 0}
-                    className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between cursor-pointer"
-                  >
-                    <span>批量图片生成</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingImageCount > 0 ? 'text-violet-400 bg-violet-500/20' : 'text-white/30 bg-white/5'}`}>
-                      {batchStats.pendingImageCount}
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => handleBatchGenerate('image_all')}
-                    className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between cursor-pointer"
-                  >
-                    <span>批量图片重绘</span>
-                    <span className="text-xs text-fuchsia-400 bg-fuchsia-500/20 px-2 py-0.5 rounded-full">
-                      {batchStats.totalShotCount}
-                    </span>
-                  </button>
+            {/* 批量生成按钮 */}
+            <div className="relative" ref={batchMenuRef}>
+              <motion.button
+                whileHover={{ scale: 1.02, y: -1 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setShowBatchMenu(!showBatchMenu)}
+                disabled={isBatchGenerating}
+                className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
+              >
+                {isBatchGenerating ? (
+                  <>
+                    <Loader2 size={12} className="animate-spin" />
+                    <span>正在生成...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>批量生成 ({allShots.length * batchMultiplier})</span>
+                    <ChevronDown size={12} className={`transition-transform ${showBatchMenu ? 'rotate-180' : ''}`} />
+                  </>
+                )}
+              </motion.button>
 
-                  {/* 分隔线 + 视频部分 */}
-                  <div className="border-t border-white/10 my-1" />
-                  <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">视频</div>
-                  <button
-                    onClick={() => handleBatchGenerate('video_pending')}
-                    disabled={batchStats.pendingVideoCount === 0}
-                    className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between cursor-pointer"
+              {/* 下拉菜单 */}
+              <AnimatePresence>
+                {showBatchMenu && !isBatchGenerating && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute right-0 mt-2 w-56 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 overflow-hidden z-50"
                   >
-                    <span>批量视频生成</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingVideoCount > 0 ? 'text-emerald-400 bg-emerald-500/20' : 'text-white/30 bg-white/5'}`}>
-                      {batchStats.pendingVideoCount}
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => handleBatchGenerate('video_all')}
-                    disabled={batchStats.totalVideoCount === 0}
-                    className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between cursor-pointer"
-                  >
-                    <span>批量视频重绘</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.totalVideoCount > 0 ? 'text-amber-400 bg-amber-500/20' : 'text-white/30 bg-white/5'}`}>
-                      {batchStats.totalVideoCount}
-                    </span>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                    {/* 图片部分 */}
+                    <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">图片</div>
+                    <button
+                      onClick={() => {
+                        setPendingBatchType('image_pending');
+                        setShowBatchConfirm(true);
+                        setShowBatchMenu(false);
+                      }}
+                      disabled={batchStats.pendingImageCount === 0}
+                      className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between cursor-pointer"
+                    >
+                      <span>批量图片生成</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingImageCount > 0 ? 'text-violet-400 bg-violet-500/20' : 'text-white/30 bg-white/5'}`}>
+                        {batchStats.pendingImageCount * batchMultiplier}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPendingBatchType('image_all');
+                        setShowBatchConfirm(true);
+                        setShowBatchMenu(false);
+                      }}
+                      className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between cursor-pointer"
+                    >
+                      <span>批量图片重绘</span>
+                      <span className="text-xs text-fuchsia-400 bg-fuchsia-500/20 px-2 py-0.5 rounded-full">
+                        {batchStats.totalShotCount * batchMultiplier}
+                      </span>
+                    </button>
+
+                    {/* 分隔线 + 视频部分 */}
+                    <div className="border-t border-white/10 my-1" />
+                    <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">视频</div>
+                    <button
+                      onClick={() => {
+                        setPendingBatchType('video_pending');
+                        setShowBatchConfirm(true);
+                        setShowBatchMenu(false);
+                      }}
+                      disabled={batchStats.pendingVideoCount === 0}
+                      className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between cursor-pointer"
+                    >
+                      <span>批量视频生成</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingVideoCount > 0 ? 'text-emerald-400 bg-emerald-500/20' : 'text-white/30 bg-white/5'}`}>
+                        {batchStats.pendingVideoCount * batchMultiplier}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPendingBatchType('video_all');
+                        setShowBatchConfirm(true);
+                        setShowBatchMenu(false);
+                      }}
+                      disabled={batchStats.totalVideoCount === 0}
+                      className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between cursor-pointer"
+                    >
+                      <span>批量视频重绘</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.totalVideoCount > 0 ? 'text-amber-400 bg-amber-500/20' : 'text-white/30 bg-white/5'}`}>
+                        {batchStats.totalVideoCount * batchMultiplier}
+                      </span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
         </div>
       </div>
@@ -2104,51 +2230,12 @@ export default function StoryboardTab({
             </div>
           </div>
 
-          {/* 镜头操作栏 */}
+          {/* 镜头标题栏 */}
           {selectedShot && (
-            <div className="flex-shrink-0 px-4 py-3 border-b border-white/[0.06] flex items-center justify-between bg-[#0c0c0e]">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-white">
-                  S{selectedShot.scene.scene_id} 镜头{selectedShot.shot.shot_number}
-                </span>
-                {selectedShot.shot.shot_type && (
-                  <span className="text-xs text-white/40 px-1.5 py-0.5 bg-white/5 rounded">
-                    {selectedShot.shot.shot_type}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                <motion.button
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={handleUpdateShot}
-                  disabled={isUpdating}
-                  className="p-1.5 text-white/40 hover:text-violet-400 hover:bg-white/5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
-                  title="保存修改"
-                >
-                  {isUpdating ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                </motion.button>
-                <motion.button
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={handleInsertShot}
-                  disabled={isCreating}
-                  className="p-1.5 text-white/40 hover:text-emerald-400 hover:bg-white/5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
-                  title="在此后插入新镜头"
-                >
-                  {isCreating ? <Loader2 size={14} className="animate-spin" /> : <PlusCircle size={14} />}
-                </motion.button>
-                <motion.button
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={handleDeleteShot}
-                  disabled={isDeleting}
-                  className="p-1.5 text-white/40 hover:text-red-400 hover:bg-white/5 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
-                  title="删除镜头"
-                >
-                  {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                </motion.button>
-              </div>
+            <div className="flex-shrink-0 px-4 py-3 border-b border-white/[0.06] bg-[#0c0c0e]">
+              <span className="text-sm font-medium text-white">
+                S{selectedShot.scene.scene_id} 镜头{selectedShot.shot.shot_number}
+              </span>
             </div>
           )}
 
@@ -2303,11 +2390,6 @@ export default function StoryboardTab({
                                   
                                   {/* 名称 */}
                                   <span className="text-[10px] text-white/70 flex-1 truncate">{char.name}</span>
-                                  
-                                  {/* 主焦点标记 */}
-                                  {char.is_main_focus && (
-                                    <span className="text-[8px] text-amber-400 flex-shrink-0" title="主焦点">📍</span>
-                                  )}
                                   
                                   {/* 图片预览 */}
                                   {char.has_image && displayUrl ? (
@@ -3014,49 +3096,98 @@ export default function StoryboardTab({
 
                 {/* 悬浮生成按钮 */}
                 <div className="sticky bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-[#0c0c0e] via-[#0c0c0e]/95 to-transparent">
-                  {mediaTypeTab === 'image' ? (
-                    <motion.button
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={handleGenerateSingle}
-                      disabled={isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id)}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
-                    >
-                      {isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id) ? (
-                        <>
-                          <Loader2 size={16} className="animate-spin" />
-                          <span>生成中...</span>
-                        </>
-                      ) : getCurrentImage() ? (
-                        <>
-                          <RefreshCcw size={16} />
-                          <span>重新生成图片</span>
-                        </>
-                      ) : (
-                        <>
-                          <Wand2 size={16} />
-                          <span>生成图片</span>
-                        </>
-                      )}
-                    </motion.button>
-                  ) : (
-                    <motion.button
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={handleGenerateVideo}
-                      disabled={isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id)}
-                      className="w-full flex items-center justify-center px-4 py-3 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/20"
-                    >
-                      {isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id) ? (
-                        <>
-                          <Loader2 size={16} className="animate-spin mr-2" />
-                          <span>生成中...</span>
-                        </>
-                      ) : (
-                        <span>生成视频</span>
-                      )}
-                    </motion.button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {/* 倍数选择器 */}
+                    <div className="relative" ref={singleMultiplierDropdownRef}>
+                      <button
+                        onClick={() => setShowSingleMultiplierDropdown(!showSingleMultiplierDropdown)}
+                        className="flex items-center gap-1 px-3 py-3 bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] rounded-xl text-white/70 text-sm font-medium transition-colors cursor-pointer"
+                      >
+                        <span>x{singleMultiplier}</span>
+                        <ChevronDown size={12} className={`transition-transform ${showSingleMultiplierDropdown ? 'rotate-180' : ''}`} />
+                      </button>
+                      <AnimatePresence>
+                        {showSingleMultiplierDropdown && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 4, scale: 0.95 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 4, scale: 0.95 }}
+                            transition={{ duration: 0.12 }}
+                            className="absolute bottom-full left-0 mb-1 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl overflow-hidden z-50"
+                          >
+                            {[1, 2, 3, 4, 5].map((num) => (
+                              <button
+                                key={num}
+                                onClick={() => {
+                                  setSingleMultiplier(num);
+                                  setShowSingleMultiplierDropdown(false);
+                                }}
+                                className={`w-full px-4 py-2 text-sm text-left transition-colors cursor-pointer
+                                  ${singleMultiplier === num ? 'bg-violet-500/20 text-violet-400' : 'text-white/70 hover:bg-white/[0.06]'}`}
+                              >
+                                x{num}
+                              </button>
+                            ))}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+
+                    {/* 生成按钮 */}
+                    {mediaTypeTab === 'image' ? (
+                      <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => {
+                          // 根据倍数提交多次
+                          for (let i = 0; i < singleMultiplier; i++) {
+                            handleGenerateSingle();
+                          }
+                        }}
+                        disabled={isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id)}
+                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
+                      >
+                        {isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id) ? (
+                          <>
+                            <Loader2 size={16} className="animate-spin" />
+                            <span>生成中...</span>
+                          </>
+                        ) : getCurrentImage() ? (
+                          <>
+                            <RefreshCcw size={16} />
+                            <span>重新生成图片</span>
+                          </>
+                        ) : (
+                          <>
+                            <Wand2 size={16} />
+                            <span>生成图片</span>
+                          </>
+                        )}
+                      </motion.button>
+                    ) : (
+                      <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => {
+                          // 根据倍数提交多次
+                          for (let i = 0; i < singleMultiplier; i++) {
+                            handleGenerateVideo();
+                          }
+                        }}
+                        disabled={isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id)}
+                        className="flex-1 flex items-center justify-center px-4 py-3 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/20"
+                      >
+                        {isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id) ? (
+                          <>
+                            <Loader2 size={16} className="animate-spin mr-2" />
+                            <span>生成中...</span>
+                          </>
+                        ) : (
+                          <span>生成视频</span>
+                        )}
+                      </motion.button>
+                    )}
+                  </div>
                 </div>
               </>
             ) : (
@@ -3274,7 +3405,7 @@ export default function StoryboardTab({
                             whileHover={{ y: -2 }}
                             whileTap={{ scale: 0.98 }}
                             onClick={() => setSelectedShot({ scene, shot })}
-                            className={`relative flex-shrink-0 w-[88px] h-[72px] rounded-lg overflow-hidden cursor-pointer transition-all duration-200 ${isSelected
+                            className={`group relative flex-shrink-0 w-[88px] h-[72px] rounded-lg overflow-hidden cursor-pointer transition-all duration-200 ${isSelected
                               ? 'ring-1 ring-violet-400/50'
                               : 'ring-1 ring-white/[0.04] hover:ring-white/[0.1]'
                               }`}
@@ -3322,34 +3453,24 @@ export default function StoryboardTab({
                               {shot.shot_number}
                             </div>
 
-                            {/* 状态指示器 - 只在非生成中时显示 */}
-                            {!isGenerating && shot.image_status === 'completed' && (
-                              <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-emerald-500/80 flex items-center justify-center">
-                                <Check size={6} className="text-white" />
-                              </div>
+                            {/* 删除按钮 - 悬浮显示 */}
+                            {deletingShotId !== shot.id && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteShotId(shot.id);
+                                }}
+                                className="absolute top-1 right-1 p-0.5 rounded bg-black/60 hover:bg-red-500/80 transition-colors z-10 opacity-0 group-hover:opacity-100"
+                              >
+                                <Trash2 size={10} className="text-white/70 hover:text-white" />
+                              </button>
                             )}
-                            {!isGenerating && shot.image_status === 'failed' && (
-                              <div className="absolute top-1 right-1 w-3 h-3 rounded-full bg-red-500/80 flex items-center justify-center">
-                                <XCircle size={6} className="text-white" />
+                            {deletingShotId === shot.id && (
+                              <div className="absolute top-1 right-1 p-0.5 rounded bg-black/60 z-10">
+                                <Loader2 size={10} className="text-white/70 animate-spin" />
                               </div>
                             )}
 
-                            {/* 底部信息 */}
-                            {!isGenerating && (
-                              <div className="absolute inset-x-0 bottom-0 px-1 py-0.5 bg-gradient-to-t from-black/70 to-transparent">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[7px] text-white/40 truncate">
-                                    {shot.shot_type?.replace('镜头', '')}
-                                  </span>
-                                  {hasDialogues && (
-                                    <div className="flex items-center gap-0.5 text-violet-300/60">
-                                      <MessageCircle size={5} />
-                                      <span className="text-[6px]">{shot.dialogues.length}</span>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
                           </motion.div>
 
                           {/* 镜头之间的插入按钮 - 只在非最后一个镜头后显示 */}
@@ -3422,6 +3543,56 @@ export default function StoryboardTab({
         confirmType="danger"
         onConfirm={handleConfirmDelete}
         onCancel={() => setShowDeleteConfirm(false)}
+      />
+
+      {/* 分镜卡片删除确认弹窗 */}
+      <ConfirmModal
+        isOpen={confirmDeleteShotId !== null}
+        title="删除分镜"
+        message="确定要删除这个分镜吗？此操作不可恢复。"
+        confirmText="确认删除"
+        confirmType="danger"
+        onConfirm={handleConfirmDeleteShotCard}
+        onCancel={() => setConfirmDeleteShotId(null)}
+      />
+
+      {/* 批量生成确认弹窗 */}
+      <ConfirmModal
+        isOpen={showBatchConfirm}
+        title="确认批量生成"
+        message={(() => {
+          if (!pendingBatchType) return '';
+          const typeNames = {
+            image_pending: '图片生成',
+            image_all: '图片重绘',
+            video_pending: '视频生成',
+            video_all: '视频重绘',
+          };
+          const counts = {
+            image_pending: batchStats.pendingImageCount,
+            image_all: batchStats.totalShotCount,
+            video_pending: batchStats.pendingVideoCount,
+            video_all: batchStats.totalVideoCount,
+          };
+          const totalTasks = counts[pendingBatchType] * batchMultiplier;
+          return `确定要提交 ${totalTasks} 个${typeNames[pendingBatchType]}任务吗？\n（${counts[pendingBatchType]} 个镜头 × ${batchMultiplier} 倍）`;
+        })()}
+        confirmText="确认提交"
+        confirmType="primary"
+        onConfirm={() => {
+          if (pendingBatchType) {
+            // 根据倍数多次调用
+            for (let i = 0; i < batchMultiplier; i++) {
+              handleBatchGenerate(pendingBatchType);
+            }
+          }
+          setShowBatchConfirm(false);
+          setPendingBatchType(null);
+        }}
+        onCancel={() => {
+          setShowBatchConfirm(false);
+          setPendingBatchType(null);
+        }}
       />
 
       {/* 简单图片放大弹窗 - 使用 Portal 确保不被遮挡 */}
