@@ -1903,7 +1903,7 @@ class ProjectDatabase:
         # LLM 配置
         {
             'key': 'llm_model',
-            'value': 'claude-sonnet-4-5-20250929',
+            'value': 'doubao-seed-1-8-251215',
             'value_type': 'string',
             'category': 'llm',
             'label': '当前 LLM 模型',

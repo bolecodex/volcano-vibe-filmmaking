@@ -397,7 +397,7 @@ def get_videos_url() -> str:
 
 def get_llm_model() -> str:
     """获取当前 LLM 模型"""
-    return get_setting('llm_model', 'claude-sonnet-4-5-20250929')
+    return get_setting('llm_model', 'doubao-seed-1-8-251215')
 
 
 def get_llm_temperature() -> float:

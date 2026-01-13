@@ -21,6 +21,10 @@ from core.config import (
     AVAILABLE_MODELS,
     DEFAULT_MODEL,
 )
+from backend.services.settings_service import (
+    update_setting,
+    update_settings_batch,
+)
 
 router = APIRouter()
 
@@ -202,6 +206,22 @@ async def update_llm_settings(request: LLMSettingsUpdateRequest):
         # 设置全局配置（同时保存到配置文件）
         all_models = _get_all_available_models()
         set_llm_config(new_config, save_to_file=True, available_models=all_models)
+        
+        # 同步更新数据库设置
+        try:
+            db_updates = {}
+            if request.current_model:
+                db_updates['llm_model'] = new_model
+            if request.api_key:
+                db_updates['api_key'] = new_api_key
+            if request.base_url:
+                db_updates['api_base_url'] = new_base_url
+            
+            if db_updates:
+                update_settings_batch(db_updates)
+        except Exception as db_error:
+            # 数据库更新失败不影响主流程，只记录日志
+            print(f"[LLMSettings] 同步到数据库失败: {db_error}")
         
         return LLMSettingsUpdateResponse(
             success=True,

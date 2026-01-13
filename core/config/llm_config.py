@@ -84,7 +84,7 @@ _DEFAULT_AVAILABLE_MODELS: List[str] = [
 ]
 
 # 默认模型
-_DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
+_DEFAULT_MODEL = "doubao-seed-1-8-251215"
 
 
 def _get_llm_settings_from_db():
