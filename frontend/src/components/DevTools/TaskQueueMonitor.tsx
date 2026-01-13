@@ -21,8 +21,6 @@ import {
   X, 
   ListTodo, 
   RefreshCw, 
-  Pause, 
-  Play, 
   XCircle, 
   RotateCcw,
   Clock,
@@ -34,7 +32,6 @@ import {
   Image,
   Video,
   Music,
-  Trash2,
   Filter,
 } from 'lucide-react';
 
@@ -327,7 +324,7 @@ export function TaskQueueMonitor({
       <div className="flex items-center justify-between px-3 py-2 bg-gray-800/80 border-b border-gray-700">
         <div className="flex items-center gap-2">
           <ListTodo className="w-4 h-4 text-amber-400" />
-          <span className="text-sm font-medium text-gray-200">Task Queue</span>
+          <span className="text-sm font-medium text-gray-200">任务机列表</span>
           {stats && (
             <span className="flex items-center gap-1 text-xs text-gray-400">
               <span className="text-amber-400">{stats.queue_length}</span> 排队
@@ -337,16 +334,6 @@ export function TaskQueueMonitor({
           )}
         </div>
         <div className="flex items-center gap-1">
-          {/* 自动刷新开关 */}
-          <button
-            onClick={() => setAutoRefresh(!autoRefresh)}
-            className={`p-1 rounded hover:bg-gray-700 transition-colors ${
-              autoRefresh ? 'text-emerald-400' : 'text-gray-500'
-            }`}
-            title={autoRefresh ? '自动刷新已开启' : '自动刷新已关闭'}
-          >
-            {autoRefresh ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-          </button>
           {/* 手动刷新 */}
           <button
             onClick={refresh}
@@ -397,7 +384,7 @@ export function TaskQueueMonitor({
                 className="flex-1 px-2 py-1 text-xs bg-gray-800 border border-gray-600 
                            rounded text-gray-200 focus:border-amber-500 focus:outline-none"
               >
-                <option value="active">🔥 活跃任务</option>
+                <option value="active">活跃任务</option>
                 <option value="">全部状态</option>
                 <option value="pending">待处理</option>
                 <option value="queued">排队中</option>
