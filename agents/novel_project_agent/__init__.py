@@ -68,6 +68,9 @@ from .agent import (
     create_novel_project_agent,
     run_agent,
     run_agent_stream,
+    set_debug_mode,
+    get_debug_callbacks,
+    PrettyDebugHandler,
 )
 
 # Skills 模式提示词
@@ -170,6 +173,9 @@ __all__ = [
     "create_novel_project_agent",
     "run_agent",
     "run_agent_stream",
+    "set_debug_mode",
+    "get_debug_callbacks",
+    "PrettyDebugHandler",
     
     # ============ Skills 系统（推荐）============
     # 技能注册表

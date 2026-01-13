@@ -14,7 +14,12 @@ from typing import Any, Callable, Dict, Generator, List, Optional
 from langchain_core.tools import tool
 
 from core.config import create_llm
-from .prompts import SCREENPLAY_SYSTEM, SCREENPLAY_CONVERSION_PROMPT
+from .prompts import (
+    SCREENPLAY_SYSTEM, 
+    SCREENPLAY_CONVERSION_PROMPT,
+    SCREENPLAY_FORMAT_RULES_V1_1,
+    get_screenplay_system_with_rules,
+)
 
 
 # ============================================================================
@@ -161,8 +166,10 @@ def convert_to_screenplay(adaptation_requirements: str = "按照电影剧本风�
         from langchain_core.messages import HumanMessage, SystemMessage
         
         model = create_llm()
+        # 使用包含完整格式规则的系统提示
+        system_content = get_screenplay_system_with_rules()
         messages = [
-            SystemMessage(content=SCREENPLAY_SYSTEM),
+            SystemMessage(content=system_content),
             HumanMessage(content=prompt),
         ]
         
@@ -352,8 +359,8 @@ def create_screenplay_agent(
             get_project_screenplay_tool,
         ])
     
-    # 系统提示词
-    system_prompt = f"""{SCREENPLAY_SYSTEM}
+    # 系统提示词（使用包含完整格式规则的版本）
+    system_prompt = f"""{get_screenplay_system_with_rules()}
 
 你可以使用以下工具来完成剧本改编任务:
 
@@ -706,8 +713,10 @@ def convert_novel_to_screenplay_stream(
     if model is None:
         model = create_llm()
     
+    # 使用包含完整格式规则的系统提示
+    system_content = get_screenplay_system_with_rules()
     messages = [
-        SystemMessage(content=SCREENPLAY_SYSTEM),
+        SystemMessage(content=system_content),
         HumanMessage(content=prompt),
     ]
     
@@ -796,8 +805,10 @@ def convert_content_to_screenplay_stream(
     if model is None:
         model = create_llm()
     
+    # 使用包含完整格式规则的系统提示
+    system_content = get_screenplay_system_with_rules()
     messages = [
-        SystemMessage(content=SCREENPLAY_SYSTEM),
+        SystemMessage(content=system_content),
         HumanMessage(content=prompt),
     ]
     

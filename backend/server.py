@@ -9,12 +9,87 @@ Novel-to-Anime FastAPI 后端服务
 """
 import os
 import sys
+import warnings
 from pathlib import Path
 from datetime import datetime
 from contextlib import asynccontextmanager
 
+# 过滤 Pydantic 的 NotRequired 警告（Python 3.13 + Pydantic 兼容问题）
+# 必须在导入其他模块之前设置
+warnings.filterwarnings(
+    "ignore",
+    message="typing.NotRequired is not a Python type",
+    category=UserWarning,
+    module="pydantic"
+)
+
 # 确保父目录在路径中
 sys.path.insert(0, str(Path(__file__).parent.parent))
+
+# 加载 .env 文件（必须在 Phoenix 初始化之前）
+from dotenv import load_dotenv
+load_dotenv()
+
+# 配置 Phoenix 数据持久化目录（必须在导入 Phoenix 之前设置）
+_phoenix_data_dir = Path(__file__).parent.parent / "data" / "phoenix"
+_phoenix_data_dir.mkdir(parents=True, exist_ok=True)
+os.environ["PHOENIX_WORKING_DIR"] = str(_phoenix_data_dir)
+
+
+# ============ Phoenix 可观察性 ============
+
+def _init_phoenix():
+    """
+    初始化 Phoenix 可观察性追踪
+    
+    通过环境变量 PHOENIX_ENABLED=true 启用
+    启用后可以在 http://localhost:6006 查看完整的调用链
+    """
+    phoenix_enabled = os.environ.get("PHOENIX_ENABLED", "false").lower() in ("true", "1", "yes")
+    
+    if not phoenix_enabled:
+        print("   📊 Phoenix 可观察性已禁用 (设置 PHOENIX_ENABLED=true 启用)")
+        return None
+    
+    try:
+        import phoenix as px
+        from phoenix.otel import register
+        from openinference.instrumentation.langchain import LangChainInstrumentor
+        
+        # 启动 Phoenix 服务器
+        # use_temp_dir=False 确保使用 PHOENIX_WORKING_DIR 进行持久化存储
+        phoenix_session = px.launch_app(use_temp_dir=False)
+        
+        # 注册 OpenTelemetry tracer provider（连接到 Phoenix）
+        tracer_provider = register(
+            project_name="novel-project-agent",
+            endpoint="http://localhost:6006/v1/traces",
+        )
+        
+        # 启用 LangChain instrumentation（使用注册的 tracer）
+        LangChainInstrumentor().instrument(tracer_provider=tracer_provider)
+        
+        phoenix_url = getattr(phoenix_session, 'url', "http://localhost:6006")
+        print(f"🔭 Phoenix 可观察性已启用")
+        print(f"   📊 追踪界面: {phoenix_url}")
+        print(f"   💾 数据存储: {_phoenix_data_dir}")
+        print(f"   💡 可以看到完整的 Agent 调用链、工具调用、Token 用量")
+        
+        return phoenix_session
+        
+    except ImportError as e:
+        print(f"⚠️ Phoenix 未安装，跳过可观察性追踪: {e}")
+        print(f"   💡 安装命令: pip install arize-phoenix openinference-instrumentation-langchain")
+        return None
+    except Exception as e:
+        import traceback
+        print(f"⚠️ Phoenix 初始化失败: {e}")
+        traceback.print_exc()
+        return None
+
+
+# Phoenix 会在 lifespan 中初始化，确保在正确的进程中运行
+_phoenix_session = None
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -55,10 +130,15 @@ class WorkerStatsResponse(BaseModel):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
+    global _phoenix_session
+    
     # 启动时
     print("🚀 Novel-to-Anime Backend 启动中...")
     print(f"   工作目录: {os.getcwd()}")
     print(f"   Python 版本: {sys.version}")
+    
+    # 初始化 Phoenix 可观察性（在工作进程中）
+    _phoenix_session = _init_phoenix()
     
     # 启动统一媒体 Worker
     worker_enabled = os.environ.get("MEDIA_WORKER_ENABLED", "true").lower() == "true"

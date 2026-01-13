@@ -13,15 +13,256 @@ Skills 模式优势:
 - 显著降低 token 消耗
 - 减少工具选择错误
 - 按需加载，用什么加什么
+
+调试模式:
+- 使用 set_debug_mode(True) 开启 LangChain 调试日志
+- 会输出 LLM 请求/响应、工具调用详情等
 """
 
+import os
 import uuid
+import warnings
 from typing import Optional, Dict, Any, Generator, Tuple, List
 
+# 过滤 Pydantic 的 NotRequired 警告（Python 3.13 + Pydantic 兼容问题）
+warnings.filterwarnings(
+    "ignore",
+    message="typing.NotRequired is not a Python type",
+    category=UserWarning,
+    module="pydantic"
+)
+
+from dotenv import load_dotenv
 from langgraph.checkpoint.memory import InMemorySaver
 from langchain_core.tools import BaseTool
 
 from .skills_prompts import get_skills_system_prompt
+
+# 加载 .env 文件（如果存在）
+load_dotenv()
+
+
+# ============================================================================
+# 调试模式控制
+# ============================================================================
+
+# 模块级别的调试状态
+_debug_initialized = False
+_pretty_callback_handler = None
+
+
+class PrettyDebugHandler:
+    """
+    美化的调试日志处理器
+    
+    提供更易读的工具调用日志格式，替代默认的 LangChain 调试输出
+    """
+    
+    def __init__(self, show_llm: bool = False, show_tool_input: bool = True, 
+                 show_tool_output: bool = True, max_output_len: int = 500):
+        """
+        初始化美化调试处理器
+        
+        Args:
+            show_llm: 是否显示 LLM 调用详情（默认关闭，因为内容太长）
+            show_tool_input: 是否显示工具输入参数
+            show_tool_output: 是否显示工具输出结果
+            max_output_len: 输出内容最大长度（超过则截断）
+        """
+        from langchain_core.callbacks import BaseCallbackHandler
+        
+        self.show_llm = show_llm
+        self.show_tool_input = show_tool_input
+        self.show_tool_output = show_tool_output
+        self.max_output_len = max_output_len
+        self._handler = None
+        self._create_handler()
+    
+    def _create_handler(self):
+        """创建回调处理器"""
+        from langchain_core.callbacks import BaseCallbackHandler
+        import json
+        
+        parent = self
+        
+        class _PrettyCallbackHandler(BaseCallbackHandler):
+            """内部回调处理器"""
+            
+            def on_tool_start(self, serialized, input_str, **kwargs):
+                tool_name = serialized.get("name", "unknown")
+                print(f"\n{'─'*60}")
+                print(f"🔧 工具调用: {tool_name}")
+                if parent.show_tool_input:
+                    try:
+                        # 尝试美化 JSON
+                        if isinstance(input_str, str):
+                            try:
+                                parsed = json.loads(input_str.replace("'", '"'))
+                                formatted = json.dumps(parsed, ensure_ascii=False, indent=2)
+                            except:
+                                formatted = input_str
+                        else:
+                            formatted = json.dumps(input_str, ensure_ascii=False, indent=2)
+                        print(f"📥 输入:")
+                        for line in formatted.split('\n'):
+                            print(f"   {line}")
+                    except:
+                        print(f"📥 输入: {input_str}")
+            
+            def on_tool_end(self, output, **kwargs):
+                if parent.show_tool_output:
+                    output_str = str(output)
+                    if len(output_str) > parent.max_output_len:
+                        output_str = output_str[:parent.max_output_len] + "... (截断)"
+                    print(f"📤 输出:")
+                    # 尝试美化输出
+                    try:
+                        parsed = json.loads(output_str)
+                        formatted = json.dumps(parsed, ensure_ascii=False, indent=2)
+                        for line in formatted.split('\n')[:20]:  # 最多显示20行
+                            print(f"   {line}")
+                        if len(formatted.split('\n')) > 20:
+                            print(f"   ... (更多内容省略)")
+                    except:
+                        # 非 JSON，直接显示
+                        lines = output_str.split('\n')[:15]
+                        for line in lines:
+                            print(f"   {line[:100]}")
+                        if len(lines) > 15:
+                            print(f"   ... (更多内容省略)")
+                print(f"{'─'*60}")
+            
+            def on_tool_error(self, error, **kwargs):
+                print(f"❌ 工具错误: {error}")
+                print(f"{'─'*60}")
+            
+            def on_llm_start(self, serialized, prompts, **kwargs):
+                if parent.show_llm:
+                    model = serialized.get("name", serialized.get("id", ["unknown"])[-1])
+                    print(f"\n{'═'*60}")
+                    print(f"🤖 LLM 调用: {model}")
+                    print(f"{'═'*60}")
+            
+            def on_llm_end(self, response, **kwargs):
+                if parent.show_llm:
+                    try:
+                        text = response.generations[0][0].text
+                        if len(text) > 300:
+                            text = text[:300] + "..."
+                        print(f"💬 LLM 响应: {text}")
+                    except:
+                        pass
+        
+        self._handler = _PrettyCallbackHandler()
+    
+    @property
+    def handler(self):
+        return self._handler
+
+
+def set_debug_mode(enabled: bool = True, silent: bool = False, pretty: bool = False):
+    """
+    开启/关闭 LangChain 调试模式
+    
+    开启后会输出:
+    - LLM 请求和响应的完整内容
+    - 工具调用的参数和返回值
+    - Agent 决策过程
+    
+    Args:
+        enabled: True 开启调试, False 关闭调试
+        silent: 是否静默模式（不输出提示信息）
+        pretty: 是否使用美化格式（推荐，更易读）
+        
+    使用示例:
+        from agents.novel_project_agent import set_debug_mode
+        set_debug_mode(True)  # 开启调试（原始格式）
+        set_debug_mode(True, pretty=True)  # 开启调试（美化格式，推荐）
+        
+        agent = NovelProjectAgent(project_id="...")
+        agent.chat("你好")  # 会输出详细日志
+        
+    .env 文件配置:
+        在项目根目录创建 .env 文件，添加:
+        LANGCHAIN_DEBUG=true
+        LANGCHAIN_DEBUG_PRETTY=true  # 可选，使用美化格式
+    """
+    from langchain_core.globals import set_debug, set_verbose
+    
+    # 检查是否使用美化格式
+    if os.environ.get("LANGCHAIN_DEBUG_PRETTY", "").lower() in ("true", "1", "yes"):
+        pretty = True
+    
+    if pretty and enabled:
+        # 使用美化格式，不开启默认的 verbose 调试
+        set_debug(False)
+        set_verbose(False)
+        
+        # 设置回调处理器
+        global _pretty_callback_handler
+        _pretty_callback_handler = PrettyDebugHandler(
+            show_llm=False,  # 默认不显示 LLM 详情（太长）
+            show_tool_input=True,
+            show_tool_output=True,
+            max_output_len=800,
+        )
+        
+        if not silent:
+            print("🎨 LangChain 调试模式已开启（美化格式）")
+            print("   💡 工具调用会显示格式化的输入/输出")
+    else:
+        set_debug(enabled)
+        set_verbose(enabled)
+        
+        if enabled:
+            import logging
+            logging.getLogger("langchain").setLevel(logging.DEBUG)
+            logging.getLogger("langgraph").setLevel(logging.DEBUG)
+            if not silent:
+                print("🔍 LangChain 调试模式已开启（原始格式）")
+        else:
+            import logging
+            logging.getLogger("langchain").setLevel(logging.WARNING)
+            logging.getLogger("langgraph").setLevel(logging.WARNING)
+            if not silent:
+                print("🔇 LangChain 调试模式已关闭")
+
+
+def get_debug_callbacks():
+    """
+    获取调试回调处理器列表
+    
+    在使用 Agent 时，将返回值添加到 callbacks 参数中：
+    
+        callbacks = get_debug_callbacks()
+        agent.invoke(..., config={"callbacks": callbacks})
+    
+    Returns:
+        回调处理器列表，如果未启用美化调试则返回空列表
+    """
+    global _pretty_callback_handler
+    if _pretty_callback_handler:
+        return [_pretty_callback_handler.handler]
+    return []
+
+
+def _auto_init_debug():
+    """自动初始化调试模式（只执行一次）"""
+    global _debug_initialized
+    if _debug_initialized:
+        return
+    _debug_initialized = True
+    
+    # 检查环境变量，自动开启调试模式
+    debug_enabled = os.environ.get("LANGCHAIN_DEBUG", "").lower() in ("true", "1", "yes")
+    pretty_enabled = os.environ.get("LANGCHAIN_DEBUG_PRETTY", "").lower() in ("true", "1", "yes")
+    
+    if debug_enabled:
+        set_debug_mode(True, pretty=pretty_enabled)
+
+
+# 模块加载时自动检查
+_auto_init_debug()
 
 
 class NovelProjectAgent:
@@ -315,7 +556,12 @@ class NovelProjectAgent:
         if thread_id:
             self._thread_id = thread_id
         
-        config = {"configurable": {"thread_id": self._thread_id}}
+        # 添加调试回调（如果启用了美化调试模式）
+        callbacks = get_debug_callbacks()
+        config = {
+            "configurable": {"thread_id": self._thread_id},
+            "callbacks": callbacks,
+        }
         
         result = self._agent.invoke(
             {"messages": [{"role": "user", "content": message}]},
@@ -344,7 +590,12 @@ class NovelProjectAgent:
         if thread_id:
             self._thread_id = thread_id
         
-        config = {"configurable": {"thread_id": self._thread_id}}
+        # 添加调试回调（如果启用了美化调试模式）
+        callbacks = get_debug_callbacks()
+        config = {
+            "configurable": {"thread_id": self._thread_id},
+            "callbacks": callbacks,
+        }
         
         for chunk, metadata in self._agent.stream(
             {"messages": [{"role": "user", "content": message}]},
@@ -391,7 +642,12 @@ class NovelProjectAgent:
         if thread_id:
             self._thread_id = thread_id
         
-        config = {"configurable": {"thread_id": self._thread_id}}
+        # 添加调试回调（如果启用了美化调试模式）
+        callbacks = get_debug_callbacks()
+        config = {
+            "configurable": {"thread_id": self._thread_id},
+            "callbacks": callbacks,
+        }
         
         # 用于跟踪工具调用
         pending_tool_calls: Dict[str, Dict[str, Any]] = {}

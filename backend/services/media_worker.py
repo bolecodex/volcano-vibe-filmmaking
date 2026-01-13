@@ -72,9 +72,11 @@ def _get_project_root() -> Path:
 PROJECT_ROOT = _get_project_root()
 
 # 导入数据库工具
+# 使用 _raw 版本的轮询函数避免被 Phoenix 追踪（减少噪音日志）
 from backend.db_tools.queue_tools import (
-    fetch_next_task,
-    update_task_status,
+    fetch_next_task_raw,
+    list_tasks_raw,
+    update_task_status,  # 保留 @tool 版本，因为这些调用较少且有价值
     get_task,
     recover_stale_tasks,
 )
@@ -1162,13 +1164,8 @@ class MediaWorker:
         
         for task_type in self.task_types:
             try:
-                # 获取所有 running 状态的任务
-                result_str = list_tasks.invoke({
-                    "status": "running",
-                    "task_type": task_type,
-                    "limit": 100
-                })
-                result = json.loads(result_str)
+                # 获取所有 running 状态的任务（使用 _raw 版本避免被追踪）
+                result = list_tasks_raw(status="running", task_type=task_type, limit=100)
                 
                 if not result.get("success"):
                     continue
@@ -1484,11 +1481,8 @@ class MediaWorker:
     def _poll_task_type(self, task_type: str):
         """轮询单个任务类型"""
         try:
-            result_str = fetch_next_task.invoke({
-                "task_type": task_type,
-                "limit": self.batch_size
-            })
-            result = json.loads(result_str)
+            # 使用 _raw 版本避免被 Phoenix 追踪（每2秒轮询一次会产生大量噪音）
+            result = fetch_next_task_raw(task_type=task_type, limit=self.batch_size)
             
             if result.get("success") and result.get("tasks"):
                 tasks = result["tasks"]

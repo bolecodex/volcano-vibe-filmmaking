@@ -11,7 +11,17 @@
 https://docs.langchain.com/oss/python/langchain/multi-agent/skills-sql-assistant
 """
 
+import warnings
 from typing import Callable, List, Set, Any, TypedDict
+
+# 过滤 Pydantic 的 NotRequired 警告（Python 3.13 + Pydantic 兼容问题）
+warnings.filterwarnings(
+    "ignore",
+    message="typing.NotRequired is not a Python type",
+    category=UserWarning,
+    module="pydantic"
+)
+
 from langchain_core.tools import BaseTool
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 
