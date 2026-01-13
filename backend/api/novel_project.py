@@ -20,10 +20,10 @@ import json
 import asyncio
 import queue
 from concurrent.futures import ThreadPoolExecutor
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # 导入会话历史服务
 from backend.services import session_history_service
@@ -31,11 +31,182 @@ from backend.services import session_history_service
 # 特殊标记：表示流结束
 _STREAM_END = object()
 
+
+def _enhance_message_with_page_context(message: str, page_context: Optional["PageContext"]) -> str:
+    """
+    用页面上下文增强用户消息
+    
+    将 page_context 转换为 <page_context> 标签，注入到用户消息前面。
+    这样 Agent 可以从消息中解析上下文，快速理解用户意图。
+    
+    Args:
+        message: 原始用户消息
+        page_context: 页面上下文（可选）
+        
+    Returns:
+        增强后的消息（如果有上下文）或原始消息
+    """
+    if not page_context:
+        return message
+    
+    context_text = page_context.to_prompt_text()
+    if not context_text:
+        return message
+    
+    # 用 <page_context> 标签包裹上下文，便于 Agent 解析
+    enhanced_message = f"""<page_context>
+{context_text}
+</page_context>
+
+{message}"""
+    
+    return enhanced_message
+
 # 专用线程池：运行 LLM/Agent 的同步逻辑，避免阻塞 FastAPI 事件循环
 # 同时限制并发，避免占满默认线程池影响其他接口
 _agent_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="novel_project_agent_")
 
 # ========== Pydantic 模型 ==========
+
+# ---------- PageContext 模型（页面上下文） ----------
+
+class EntityFocus(BaseModel):
+    """聚焦的实体信息"""
+    type: Literal['character', 'scene', 'shot', 'prop', 'style', 'screenplay']
+    id: int
+    name: Optional[str] = None
+    context: Optional[Dict[str, Any]] = None
+
+
+class SelectedEntity(BaseModel):
+    """选中的实体"""
+    type: str
+    id: int
+    name: Optional[str] = None
+
+
+class PageState(BaseModel):
+    """页面状态"""
+    editing: Optional[bool] = None
+    modal: Optional[str] = None
+    expanded: Optional[List[str]] = None
+
+
+class PageContext(BaseModel):
+    """
+    页面上下文信息
+    
+    用于前端传递用户当前所在页面、聚焦实体等信息，
+    帮助 Agent 快速理解用户意图，减少反问。
+    """
+    page: str = Field(..., description="当前页面标识")
+    tab: Optional[str] = Field(None, description="当前 Tab 标识")
+    focus: Optional[EntityFocus] = Field(None, description="当前聚焦的实体")
+    selected: Optional[List[SelectedEntity]] = Field(None, description="选中的实体列表（批量操作）")
+    state: Optional[PageState] = Field(None, description="页面状态")
+    
+    def to_prompt_text(self) -> str:
+        """
+        转换为适合注入提示词的文本格式
+        
+        Returns:
+            格式化的页面上下文文本，用于注入到用户消息前
+        """
+        lines = []
+        
+        # 页面位置
+        page_display = self._get_page_display()
+        lines.append(f"📍 页面: {page_display}")
+        
+        # 聚焦实体
+        if self.focus:
+            lines.append(f"🎯 聚焦: {self._format_focus()}")
+        
+        # 选中实体（包含详细 ID 列表）
+        if self.selected and len(self.selected) > 0:
+            entity_types = set(e.type for e in self.selected)
+            type_display = self._get_entity_type_display(list(entity_types)[0]) if len(entity_types) == 1 else "实体"
+            # 构建选中实体的详细列表
+            selected_items = []
+            for e in self.selected:
+                e_type = self._get_entity_type_display(e.type)
+                e_name = e.name or f"ID:{e.id}"
+                selected_items.append(f"{e_type}「{e_name}」(ID:{e.id})")
+            lines.append(f"☑️ 已选: {len(self.selected)} 个{type_display} → {', '.join(selected_items)}")
+        
+        # 编辑状态
+        if self.state and self.state.editing:
+            lines.append("✏️ 编辑中")
+        
+        return "\n".join(lines)
+    
+    def _get_page_display(self) -> str:
+        """获取页面的友好显示名称"""
+        page_names = {
+            "workbench": "项目工作台",
+            "home": "首页",
+            "library": "素材库",
+            "settings": "设置",
+        }
+        tab_names = {
+            "characters": "角色列表",
+            "scenes": "场景列表",
+            "storyboard": "分镜头列表",
+            "shots": "分镜列表",
+            "props": "道具列表",
+            "style": "风格设置",
+            "screenplay": "剧本",
+            "overview": "概览",
+        }
+        
+        page_display = page_names.get(self.page, self.page)
+        if self.tab:
+            tab_display = tab_names.get(self.tab, self.tab)
+            return f"{page_display} > {tab_display}"
+        return page_display
+    
+    def _get_entity_type_display(self, entity_type: str) -> str:
+        """获取实体类型的中文名称"""
+        type_names = {
+            "character": "角色",
+            "scene": "场景",
+            "shot": "分镜",
+            "prop": "道具",
+            "style": "风格",
+            "screenplay": "剧本",
+        }
+        return type_names.get(entity_type, entity_type)
+    
+    def _format_focus(self) -> str:
+        """格式化聚焦实体信息"""
+        if not self.focus:
+            return ""
+        
+        type_display = self._get_entity_type_display(self.focus.type)
+        name = self.focus.name or f"ID:{self.focus.id}"
+        result = f"{type_display}「{name}」(ID:{self.focus.id})"
+        
+        # 添加附加信息
+        if self.focus.context:
+            extras = []
+            if "role_type" in self.focus.context:
+                role_types = {
+                    "protagonist": "主角",
+                    "supporting": "配角",
+                    "minor": "次要角色",
+                    "extra": "群演",
+                }
+                role_display = role_types.get(self.focus.context["role_type"], self.focus.context["role_type"])
+                extras.append(role_display)
+            if "gender" in self.focus.context:
+                extras.append(self.focus.context["gender"])
+            if extras:
+                result += f" [{'/'.join(extras)}]"
+        
+        return result
+
+
+# ---------- 会话和对话模型 ----------
 
 class CreateSessionRequest(BaseModel):
     """创建会话请求"""
@@ -55,6 +226,7 @@ class ChatRequest(BaseModel):
     """对话请求"""
     session_id: str
     message: str
+    page_context: Optional[PageContext] = Field(None, description="页面上下文信息（可选）")
 
 
 class ChatResponse(BaseModel):
@@ -275,15 +447,18 @@ async def chat(request: ChatRequest):
             raise HTTPException(status_code=404, detail="会话不存在或已过期")
     
     try:
-        # 保存用户消息
+        # 保存用户消息（保存原始消息，不含上下文标签）
         session_history_service.add_message(
             session_id=request.session_id,
             role="user",
             content=request.message,
         )
         
+        # 用页面上下文增强消息
+        enhanced_message = _enhance_message_with_page_context(request.message, request.page_context)
+        
         loop = asyncio.get_running_loop()
-        response = await loop.run_in_executor(_agent_executor, agent.chat, request.message)
+        response = await loop.run_in_executor(_agent_executor, agent.chat, enhanced_message)
         
         # 保存助手回复
         session_history_service.add_message(
@@ -328,12 +503,15 @@ async def chat_stream(request: ChatRequest):
         if not success or not agent:
             raise HTTPException(status_code=404, detail="会话不存在或已过期")
     
-    # 保存用户消息
+    # 保存用户消息（保存原始消息，不含上下文标签）
     session_history_service.add_message(
         session_id=request.session_id,
         role="user",
         content=request.message,
     )
+    
+    # 用页面上下文增强消息
+    enhanced_message = _enhance_message_with_page_context(request.message, request.page_context)
     
     async def generate():
         # 用线程安全队列把同步 generator 的 chunk "搬运"到 async generator
@@ -343,7 +521,7 @@ async def chat_stream(request: ChatRequest):
         
         def _run_stream_in_thread():
             try:
-                for chunk in agent.chat_stream(request.message):
+                for chunk in agent.chat_stream(enhanced_message):
                     if chunk:
                         event_queue.put({"type": "chunk", "data": chunk})
                 
@@ -460,12 +638,15 @@ async def chat_stream_structured(request: ChatRequest):
         if not success or not agent:
             raise HTTPException(status_code=404, detail="会话不存在或已过期")
     
-    # 保存用户消息
+    # 保存用户消息（保存原始消息，不含上下文标签）
     session_history_service.add_message(
         session_id=request.session_id,
         role="user",
         content=request.message,
     )
+    
+    # 用页面上下文增强消息
+    enhanced_message = _enhance_message_with_page_context(request.message, request.page_context)
     
     async def generate():
         event_queue: queue.Queue = queue.Queue()
@@ -474,7 +655,7 @@ async def chat_stream_structured(request: ChatRequest):
         
         def _run_stream_in_thread():
             try:
-                for event in agent.chat_stream_structured(request.message):
+                for event in agent.chat_stream_structured(enhanced_message):
                     event_queue.put(event)
                     
                 # 流结束后获取 token 使用信息

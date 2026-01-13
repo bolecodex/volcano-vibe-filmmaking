@@ -38,6 +38,7 @@ from .asset_tools import ASSET_TOOLS
 from .style_tools import STYLE_TOOLS
 from .public_library_tools import PUBLIC_LIBRARY_TOOLS
 from .image_generation_tools import IMAGE_GENERATION_TOOLS
+from .screenplay_tools import SCREENPLAY_TOOLS
 
 
 # ============================================================================
@@ -345,6 +346,57 @@ generate_character_image(
 ### 风格类别:
 anime(动漫), realistic(写实), comic(漫画), watercolor(水彩), 
 3d(3D渲染), pixel(像素), sketch(素描)
+""",
+    ),
+    
+    "screenplay_management": SkillDefinition(
+        name="剧本管理",
+        description="剧本读取、编辑、改写，小说原文查看",
+        keywords=["剧本", "screenplay", "原文", "source", "改写", "rewrite", "source_text"],
+        tools=SCREENPLAY_TOOLS,
+        prompt="""## 📜 剧本管理工具已加载
+
+### 读取操作:
+- `get_screenplay`: 获取剧本内容（全部或按场景）
+- `get_source_content`: 获取小说原文
+- `get_screenplay_stats`: 剧本统计信息
+
+### 编辑操作:
+- `update_screenplay`: 更新整体剧本内容
+- `update_scene_source_text`: 更新场景剧本片段
+
+### 改写操作:
+- `rewrite_screenplay`: AI 智能改写剧本（可参考原文）
+
+### 同步操作:
+- `batch_sync_scene_source_text`: 从总剧本同步到各场景
+
+### 数据结构说明:
+- **Project.screenplay**: 完整的剧本文本
+- **Scene.source_text**: 每个场景对应的剧本片段  
+- **Project.source_content**: 原始的小说文本
+
+### 使用示例:
+```python
+# 查看完整剧本
+get_screenplay()
+
+# 查看指定场景剧本
+get_screenplay(scene_id=3)
+
+# 查看小说原文
+get_source_content(max_length=5000)
+
+# AI 改写剧本（参考原文）
+rewrite_screenplay(
+    scene_id=3,
+    instruction="增加更多对话，让场景更生动",
+    reference_original=True
+)
+
+# 更新场景剧本
+update_scene_source_text(scene_id=3, source_text="新的剧本内容...")
+```
 """,
     ),
 }

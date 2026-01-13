@@ -68,6 +68,7 @@ interface ScenesTabProps {
   onRefresh: (scope?: RefreshScope) => void;
   hasStyleAnchor?: boolean;      // 项目是否有风格锚点
   projectStyleName?: string;     // 项目风格名称
+  onFocusScene?: (scene: { id: number; name: string } | null) => void;  // 聚焦场景回调
 }
 
 export default function ScenesTab({
@@ -78,9 +79,11 @@ export default function ScenesTab({
   onRefresh,
   hasStyleAnchor = false,
   projectStyleName = '',
+  onFocusScene,
 }: ScenesTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
+  const [focusedSceneId, setFocusedSceneId] = useState<number | null>(null);
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
   const [showBatchMenu, setShowBatchMenu] = useState(false);
   const batchMenuRef = useRef<HTMLDivElement>(null);
@@ -858,16 +861,24 @@ export default function ScenesTab({
             const isAngleInProgress = isAngleGenerating || isAngleDownloading;
             const isAnyGenerating = isInProgress || isAngleInProgress || isRedrawing;
 
+            // 处理场景聚焦
+            const handleSceneFocus = () => {
+              setFocusedSceneId(scene.id);
+              onFocusScene?.({ id: scene.id, name });
+            };
+
             return (
               <motion.div
                 key={scene.id}
                 variants={cardVariants}
                 whileHover={{ y: -4 }}
+                onClick={handleSceneFocus}
+                className={focusedSceneId === scene.id ? 'ring-2 ring-purple-500/50 rounded-xl' : ''}
               >
                 {/* 大图区域 - 独立的 group 控制悬浮操作按钮显示 */}
                 <div
                   className="group/image relative aspect-video rounded-xl overflow-hidden bg-gradient-to-br from-white/[0.03] to-white/[0.01] border border-white/[0.06] hover:border-purple-500/30 transition-all cursor-pointer"
-                  onClick={() => handleImageClick(scene.id, selectedAngle)}
+                  onClick={(e) => { e.stopPropagation(); handleImageClick(scene.id, selectedAngle); }}
                 >
                   {/* 左上角发布按钮 - 悬浮显示 */}
                   <button

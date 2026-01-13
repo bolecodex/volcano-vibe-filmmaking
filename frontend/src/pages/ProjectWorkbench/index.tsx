@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
+import { PageContextProvider, usePageContext } from '@/contexts/PageContext';
 import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from '@/constants/sseEvents';
 import type {
   NovelAnalysisResult,
@@ -48,6 +49,7 @@ import type {
   NovelProjectSessionInfo,
   TokenUsageInfo,
 } from '@/types/novelAnalyzer';
+import type { TabType as PageTabType } from '@/types/pageContext';
 
 // 子组件
 import LogPanel from './components/LogPanel';
@@ -217,6 +219,10 @@ export default function ProjectWorkbenchPage() {
   const [sourceContent, setSourceContent] = useState<string | null>(null);
   const [screenplayForPanel, setScreenplayForPanel] = useState<string | null>(null);
   const [isLoadingSource, setIsLoadingSource] = useState(false);
+
+  // ========== 页面上下文状态（用于传递给 Agent） ==========
+  const [focusedEntity, setFocusedEntity] = useState<{ type: string; id: number; name?: string } | undefined>(undefined);
+  const [selectedEntities, setSelectedEntities] = useState<Array<{ type: string; id: number; name?: string }>>([]);
 
   // ========== Refs ==========
   const eventSourceRef = useRef<EventSource | null>(null);
@@ -1293,6 +1299,13 @@ export default function ProjectWorkbenchPage() {
                 onRefresh={handleRefresh}
                 hasStyleAnchor={!!(styleData?.style?.base_style || styleData?.style?.detailed_prompt)}
                 projectStyleName={styleData?.style?.matched_style_name || styleData?.style?.base_style || ''}
+                onFocusCharacter={(char) => {
+                  if (char) {
+                    setFocusedEntity({ type: 'character', id: char.id, name: char.name });
+                  } else {
+                    setFocusedEntity(undefined);
+                  }
+                }}
               />
             </motion.div>
           )}
@@ -1333,6 +1346,13 @@ export default function ProjectWorkbenchPage() {
                 onRefresh={handleRefresh}
                 hasStyleAnchor={!!(styleData?.style?.base_style || styleData?.style?.detailed_prompt)}
                 projectStyleName={styleData?.style?.matched_style_name || styleData?.style?.base_style || ''}
+                onFocusScene={(scene) => {
+                  if (scene) {
+                    setFocusedEntity({ type: 'scene', id: scene.id, name: scene.name });
+                  } else {
+                    setFocusedEntity(undefined);
+                  }
+                }}
               />
             </motion.div>
           )}
@@ -1354,6 +1374,13 @@ export default function ProjectWorkbenchPage() {
                 projectScenes={scenes}
                 isLoading={tabStatus.storyboard === 'running'}
                 onRefresh={handleRefresh}
+                onFocusShot={(shot) => {
+                  if (shot) {
+                    setFocusedEntity({ type: 'shot', id: shot.id, name: shot.name });
+                  } else {
+                    setFocusedEntity(undefined);
+                  }
+                }}
               />
             </motion.div>
           )}
@@ -1384,6 +1411,9 @@ export default function ProjectWorkbenchPage() {
             onMaximize={() => setIsChatMaximized(!isChatMaximized)}
             onClose={() => setIsChatCollapsed(true)}
             onDataUpdated={handleRefresh}
+            currentTab={activeTab}
+            focusedEntity={focusedEntity}
+            selectedEntities={selectedEntities.length > 0 ? selectedEntities : undefined}
           />
         )}
       </AnimatePresence>
@@ -1578,6 +1608,9 @@ function NovelProjectChatPanel({
   onMaximize,
   onClose,
   onDataUpdated,
+  currentTab,
+  focusedEntity,
+  selectedEntities,
 }: {
   analysisId: string;
   projectTitle?: string;
@@ -1585,6 +1618,9 @@ function NovelProjectChatPanel({
   onMaximize: () => void;
   onClose: () => void;
   onDataUpdated: () => void;
+  currentTab?: TabType;
+  focusedEntity?: { type: string; id: number; name?: string };
+  selectedEntities?: Array<{ type: string; id: number; name?: string }>;
 }) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -1741,6 +1777,14 @@ function NovelProjectChatPanel({
     setCurrentResponse('');
     setToolCalls([]); // 清空工具调用状态
 
+    // 构建页面上下文
+    const pageContext = {
+      page: 'workbench' as const,
+      tab: currentTab,
+      focus: focusedEntity,
+      selected: selectedEntities,
+    };
+
     // 使用结构化流式响应
     abortControllerRef.current = api.streamChatWithNovelProjectStructured(
       sessionId,
@@ -1802,7 +1846,8 @@ function NovelProjectChatPanel({
           setToolCalls([]);
           setIsLoading(false);
         },
-      }
+      },
+      pageContext
     );
   };
 

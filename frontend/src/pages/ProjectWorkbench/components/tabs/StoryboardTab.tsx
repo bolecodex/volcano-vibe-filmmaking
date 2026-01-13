@@ -118,6 +118,7 @@ interface StoryboardTabProps {
   projectScenes: SceneWithImages[];
   isLoading: boolean;
   onRefresh: (scope?: RefreshScope) => void;
+  onFocusShot?: (shot: { id: number; name: string } | null) => void;  // 聚焦镜头回调
 }
 
 export default function StoryboardTab({
@@ -128,12 +129,16 @@ export default function StoryboardTab({
   projectScenes,
   isLoading,
   onRefresh,
+  onFocusShot,
 }: StoryboardTabProps) {
   // 当前选中的镜头
   const [selectedShot, setSelectedShot] = useState<{
     scene: StoryboardSceneDetail;
     shot: StoryboardShotDetail;
   } | null>(null);
+  
+  // 当前聚焦的镜头 ID（用于高亮显示）
+  const [focusedShotId, setFocusedShotId] = useState<number | null>(null);
 
   // 右侧面板 Tab
   const [rightPanelTab, setRightPanelTab] = useState<'detail' | 'history'>('detail');
@@ -3404,10 +3409,16 @@ export default function StoryboardTab({
                             data-shot-id={shot.id}
                             whileHover={{ y: -2 }}
                             whileTap={{ scale: 0.98 }}
-                            onClick={() => setSelectedShot({ scene, shot })}
+                            onClick={() => {
+                              setSelectedShot({ scene, shot });
+                              setFocusedShotId(shot.id);
+                              onFocusShot?.({ id: shot.id, name: `S${scene.scene_id} 镜头 ${shot.shot_number}` });
+                            }}
                             className={`group relative flex-shrink-0 w-[88px] h-[72px] rounded-lg overflow-hidden cursor-pointer transition-all duration-200 ${isSelected
                               ? 'ring-1 ring-violet-400/50'
-                              : 'ring-1 ring-white/[0.04] hover:ring-white/[0.1]'
+                              : focusedShotId === shot.id
+                                ? 'ring-2 ring-violet-500/50'
+                                : 'ring-1 ring-white/[0.04] hover:ring-white/[0.1]'
                               }`}
                           >
                             {/* 镜头缩略图 */}

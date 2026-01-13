@@ -2587,6 +2587,7 @@ class ApiService {
    * @param sessionId 会话 ID
    * @param message 用户消息
    * @param callbacks 回调函数
+   * @param pageContext 可选的页面上下文信息
    * @returns 用于取消请求的 AbortController
    */
   streamChatWithNovelProject(
@@ -2597,6 +2598,13 @@ class ApiService {
       onDone: () => void;
       onError: (error: string) => void;
       onUsage?: (usage: TokenUsageInfo) => void;
+    },
+    pageContext?: {
+      page: string;
+      tab?: string;
+      focus?: { type: string; id: number; name?: string; context?: Record<string, any> };
+      selected?: Array<{ type: string; id: number; name?: string }>;
+      state?: { editing?: boolean; modal?: string; expanded?: string[] };
     }
   ): AbortController {
     const abortController = new AbortController();
@@ -2609,6 +2617,7 @@ class ApiService {
       body: JSON.stringify({
         session_id: sessionId,
         message,
+        page_context: pageContext,
       }),
       signal: abortController.signal,
     })
@@ -2721,6 +2730,7 @@ class ApiService {
    * @param sessionId 会话 ID
    * @param message 用户消息
    * @param callbacks 回调函数
+   * @param pageContext 可选的页面上下文信息
    * @returns 用于取消请求的 AbortController
    */
   streamChatWithNovelProjectStructured(
@@ -2733,6 +2743,13 @@ class ApiService {
       onDone: () => void;
       onError: (error: string) => void;
       onUsage?: (usage: TokenUsageInfo) => void;
+    },
+    pageContext?: {
+      page: string;
+      tab?: string;
+      focus?: { type: string; id: number; name?: string; context?: Record<string, any> };
+      selected?: Array<{ type: string; id: number; name?: string }>;
+      state?: { editing?: boolean; modal?: string; expanded?: string[] };
     }
   ): AbortController {
     const abortController = new AbortController();
@@ -2745,6 +2762,7 @@ class ApiService {
       body: JSON.stringify({
         session_id: sessionId,
         message,
+        page_context: pageContext,
       }),
       signal: abortController.signal,
     })

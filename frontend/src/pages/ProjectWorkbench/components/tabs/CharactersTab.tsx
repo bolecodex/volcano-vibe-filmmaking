@@ -64,6 +64,7 @@ interface CharactersTabProps {
   onRefresh: (scope?: RefreshScope) => void;
   hasStyleAnchor?: boolean;  // 项目是否有风格锚点
   projectStyleName?: string;  // 项目风格名称
+  onFocusCharacter?: (character: { id: number; name: string } | null) => void;  // 聚焦角色回调
 }
 
 export default function CharactersTab({
@@ -74,6 +75,7 @@ export default function CharactersTab({
   onRefresh,
   hasStyleAnchor = false,
   projectStyleName = '',
+  onFocusCharacter,
 }: CharactersTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
@@ -120,6 +122,9 @@ export default function CharactersTab({
 
   // 图片放大弹窗状态
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+
+  // 当前聚焦的角色 ID（用于高亮显示）
+  const [focusedCharacterId, setFocusedCharacterId] = useState<number | null>(null);
 
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
@@ -580,12 +585,19 @@ export default function CharactersTab({
             const isFailed = imageStatus === 'failed';
             const isInProgress = isGenerating || isDownloading;
 
+            // 处理角色聚焦
+            const handleCharacterFocus = () => {
+              setFocusedCharacterId(character.id);
+              onFocusCharacter?.({ id: character.id, name });
+            };
+
             return (
               <motion.div
                 key={character.id}
                 variants={cardVariants}
                 whileHover={{ y: -4 }}
-                className="group cursor-pointer"
+                onClick={handleCharacterFocus}
+                className={`group cursor-pointer ${focusedCharacterId === character.id ? 'ring-2 ring-violet-500/50 rounded-xl' : ''}`}
               >
                 {/* 更大的卡片，使用 2:3 比例让人物更完整显示 */}
                 <div
