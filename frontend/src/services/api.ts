@@ -2040,6 +2040,85 @@ class ApiService {
     return data;
   }
 
+  /**
+   * 上传本地文件到版本列表（Web 环境，需要上传文件内容）
+   * 
+   * @deprecated 桌面应用请使用 addLocalAsset 方法
+   */
+  async uploadAsset(
+    analysisId: string,
+    entityType: 'character' | 'scene' | 'prop' | 'shot',
+    entityId: number,
+    file: File,
+    assetType: 'image' | 'video',
+    setAsCurrent: boolean = false
+  ): Promise<{
+    success: boolean;
+    asset_id?: string;
+    file_path?: string;
+    file_url?: string;
+    is_current?: boolean;
+    message?: string;
+  }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('analysis_id', analysisId);
+    formData.append('entity_type', entityType);
+    formData.append('entity_id', String(entityId));
+    formData.append('asset_type', assetType);
+    formData.append('set_as_current', String(setAsCurrent));
+
+    const { data } = await this.client.post('/assets/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: 120000,
+    });
+    return data;
+  }
+
+  /**
+   * 添加本地文件到版本列表（桌面应用专用，直接使用文件路径）
+   * 
+   * @param analysisId 项目 ID
+   * @param entityType 实体类型
+   * @param entityId 实体 ID
+   * @param filePath 本地文件的绝对路径
+   * @param assetType 素材类型: image/video
+   * @param setAsCurrent 是否设为当前版本
+   * @returns 添加响应
+   */
+  async addLocalAsset(
+    analysisId: string,
+    entityType: 'character' | 'scene' | 'prop' | 'shot',
+    entityId: number,
+    filePath: string,
+    assetType: 'image' | 'video',
+    setAsCurrent: boolean = false
+  ): Promise<{
+    success: boolean;
+    asset_id?: string;
+    file_path?: string;
+    file_url?: string;
+    is_current?: boolean;
+    message?: string;
+  }> {
+    const { data } = await this.client.post(
+      '/assets/add-local',
+      {
+        file_path: filePath,
+        entity_type: entityType,
+        entity_id: entityId,
+        asset_type: assetType,
+        set_as_current: setAsCurrent,
+      },
+      {
+        params: { analysis_id: analysisId },
+      }
+    );
+    return data;
+  }
+
   // ========== 角色库 ==========
 
   /**

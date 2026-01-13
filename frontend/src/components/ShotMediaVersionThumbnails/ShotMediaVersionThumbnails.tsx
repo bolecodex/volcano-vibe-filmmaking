@@ -6,7 +6,7 @@
  */
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Loader2, ImageIcon, Video, Play, X } from 'lucide-react';
+import { Loader2, ImageIcon, Video, Play, X, Plus } from 'lucide-react';
 import { getImageUrl } from '@/utils/imageUrl';
 
 // 媒体版本项
@@ -32,6 +32,8 @@ interface ShotMediaVersionThumbnailsProps {
   onSelect: (assetId: string | null) => void;
   /** 设为当前版本回调（点击即应用） */
   onSetCurrent?: (assetId: string, version: MediaVersionItem) => void;
+  /** 添加本地文件回调（桌面应用使用文件路径） */
+  onAddLocal?: (filePath: string) => void;
   /** 媒体类型 */
   mediaType: 'image' | 'video';
   /** 是否正在加载版本列表 */
@@ -40,17 +42,29 @@ interface ShotMediaVersionThumbnailsProps {
   disabled?: boolean;
   /** 正在生成中的 asset_id 集合（前端本地状态） */
   generatingAssetIds?: Set<string>;
+  /** 是否正在添加 */
+  isAdding?: boolean;
 }
+
+// Electron API 文件过滤器
+const IMAGE_FILTERS = [
+  { name: '图片文件', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }
+];
+const VIDEO_FILTERS = [
+  { name: '视频文件', extensions: ['mp4', 'mov', 'webm', 'avi', 'mkv'] }
+];
 
 export default function ShotMediaVersionThumbnails({
   versions,
   selectedAssetId,
   onSelect,
   onSetCurrent,
+  onAddLocal,
   mediaType,
   isLoading = false,
   disabled = false,
   generatingAssetIds = new Set(),
+  isAdding = false,
 }: ShotMediaVersionThumbnailsProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -110,6 +124,29 @@ export default function ShotMediaVersionThumbnails({
   // 按版本号倒序排列（最新的在最左边）
   const sortedVersions = [...versions].sort((a, b) => b.version - a.version);
 
+  // 使用 Electron 打开文件选择对话框
+  const handleAddClick = async () => {
+    if (!onAddLocal || !window.electron?.file?.openFile) {
+      console.warn('Electron API 不可用');
+      return;
+    }
+
+    try {
+      const filters = mediaType === 'image' ? IMAGE_FILTERS : VIDEO_FILTERS;
+      const filePath = await window.electron.file.openFile({
+        title: `选择${mediaType === 'image' ? '图片' : '视频'}文件`,
+        filters,
+        properties: ['openFile'],
+      });
+
+      if (filePath) {
+        onAddLocal(filePath);
+      }
+    } catch (err) {
+      console.error('打开文件选择对话框失败:', err);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-14 text-white/30 text-xs">
@@ -119,10 +156,53 @@ export default function ShotMediaVersionThumbnails({
     );
   }
 
+  // 渲染添加按钮
+  const renderAddButton = () => {
+    if (!onAddLocal) return null;
+
+    return (
+      <div className="flex flex-col items-center flex-shrink-0">
+        <motion.button
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
+          onClick={handleAddClick}
+          disabled={disabled || isAdding}
+          className={`
+            relative w-11 h-11 rounded-lg overflow-hidden
+            border-2 border-dashed transition-all duration-200 cursor-pointer
+            ${mediaType === 'image' 
+              ? 'border-violet-500/40 hover:border-violet-500/70 hover:bg-violet-500/10' 
+              : 'border-fuchsia-500/40 hover:border-fuchsia-500/70 hover:bg-fuchsia-500/10'
+            }
+            ${disabled || isAdding ? 'opacity-50 cursor-not-allowed' : ''}
+            flex items-center justify-center
+          `}
+          title={`添加本地${mediaType === 'image' ? '图片' : '视频'}`}
+        >
+          {isAdding ? (
+            <Loader2 
+              size={16} 
+              className={`animate-spin ${mediaType === 'image' ? 'text-violet-400' : 'text-fuchsia-400'}`} 
+            />
+          ) : (
+            <Plus 
+              size={16} 
+              className={mediaType === 'image' ? 'text-violet-400/70' : 'text-fuchsia-400/70'} 
+            />
+          )}
+        </motion.button>
+        <span className="text-[9px] mt-1 text-white/40">
+          添加
+        </span>
+      </div>
+    );
+  };
+
   if (versions.length === 0) {
     return (
-      <div className="flex items-center justify-center h-14 text-white/30 text-xs">
-        <span>暂无{mediaType === 'image' ? '图片' : '视频'}版本</span>
+      <div className="flex items-center gap-3 h-14">
+        {renderAddButton()}
+        <span className="text-white/30 text-xs">暂无{mediaType === 'image' ? '图片' : '视频'}版本</span>
       </div>
     );
   }
@@ -166,7 +246,7 @@ export default function ShotMediaVersionThumbnails({
               className={`
                 relative w-11 h-11 rounded-lg overflow-hidden
                 border-2 transition-all duration-200 cursor-pointer
-                ${isSelected
+                ${isSelected && !isGenerating
                   ? mediaType === 'image' 
                     ? 'border-violet-500 ring-2 ring-violet-500/40' 
                     : 'border-fuchsia-500 ring-2 ring-fuchsia-500/40'
@@ -232,14 +312,12 @@ export default function ShotMediaVersionThumbnails({
                 </div>
               )}
 
-              {/* 生成中脉冲动画边框 */}
+              {/* 生成中静态边框（无闪烁） */}
               {isGenerating && (
-                <motion.div
+                <div
                   className={`absolute inset-0 rounded-lg border-2 pointer-events-none ${
                     mediaType === 'image' ? 'border-violet-500' : 'border-fuchsia-500'
                   }`}
-                  animate={{ opacity: [0.3, 0.8, 0.3] }}
-                  transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
                 />
               )}
             </motion.button>
@@ -253,6 +331,9 @@ export default function ShotMediaVersionThumbnails({
           </div>
         );
       })}
+
+      {/* 添加按钮放在最右侧 */}
+      {renderAddButton()}
     </div>
   );
 }

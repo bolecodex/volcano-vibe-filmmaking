@@ -165,6 +165,8 @@ export default function StoryboardTab({
   const [selectedVideoAssetId, setSelectedVideoAssetId] = useState<string | null>(null);
   // 版本列表加载状态
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
+  // 文件上传状态
+  const [isUploading, setIsUploading] = useState(false);
 
   // 版本缩略图滚动容器 refs
   const imageVersionsScrollRef = useRef<HTMLDivElement>(null);
@@ -218,6 +220,18 @@ export default function StoryboardTab({
   // 可编辑提示词状态
   const [editedImagePrompt, setEditedImagePrompt] = useState<string>('');
   const [editedVideoPrompt, setEditedVideoPrompt] = useState<string>('');
+
+  // 单个分镜的本地模型设置（不影响全局设置，切换分镜时重置）
+  const [shotLocalModel, setShotLocalModel] = useState<string | null>(null);
+  const [shotLocalVideoModel, setShotLocalVideoModel] = useState<string | null>(null);
+
+  // 单个分镜的本地参数设置（不影响全局设置，切换分镜时重置为 null）
+  const [shotLocalDuration, setShotLocalDuration] = useState<string | null>(null);
+  const [shotLocalResolution, setShotLocalResolution] = useState<string | null>(null);
+  const [shotLocalQuality, setShotLocalQuality] = useState<string | null>(null);
+  const [shotLocalOrientation, setShotLocalOrientation] = useState<'portrait' | 'landscape' | null>(null);
+  const [shotLocalAspectRatio, setShotLocalAspectRatio] = useState<string | null>(null);
+  const [shotLocalSize, setShotLocalSize] = useState<string | null>(null);
 
   // 批量生成下拉菜单状态
   const [showBatchMenu, setShowBatchMenu] = useState(false);
@@ -412,33 +426,13 @@ export default function StoryboardTab({
             return next;
           });
 
-          // ⭐ 更新视频版本状态：优先按 asset_id 匹配，否则按最新 generating 版本匹配
+          // ⭐ 更新视频版本状态：优先按 asset_id 匹配，否则按最早创建的 generating 版本匹配
           setVideoVersions((prev) => {
-            // 先尝试按 asset_id 匹配
-            let matched = asset_id && prev.some(v => v.asset_id === asset_id);
-            // 如果没匹配到，查找该分镜最新的 generating 版本（临时 ID 情况）
-            if (!matched) {
-              const generatingVersion = prev.find(v => 
-                v.asset_id.startsWith('temp-') && (v.status === 'generating' || v.status === 'pending')
-              );
-              if (generatingVersion) {
-                matched = true;
-                return prev.map(v =>
-                  v.asset_id === generatingVersion.asset_id
-                    ? {
-                        ...v,
-                        asset_id: asset_id || v.asset_id, // 更新为真实 asset_id
-                        status: 'completed' as const,
-                        file_url: video_url || image_url || null,
-                        file_path: video_path || image_path || null,
-                        is_current: true,
-                      }
-                    : { ...v, is_current: false }
-                );
-              }
-            }
-            // 按 asset_id 精确匹配更新
-            if (asset_id) {
+            // 从 SSE data 中获取缩略图 URL
+            const thumbnailUrl = (data as any).thumbnail_url || (data as any).thumbnail_small || null;
+            
+            // 先尝试按 asset_id 精确匹配
+            if (asset_id && prev.some(v => v.asset_id === asset_id)) {
               return prev.map(v =>
                 v.asset_id === asset_id
                   ? {
@@ -446,11 +440,35 @@ export default function StoryboardTab({
                       status: 'completed' as const,
                       file_url: video_url || image_url || null,
                       file_path: video_path || image_path || null,
+                      thumbnail_url: thumbnailUrl || v.thumbnail_url,
                       is_current: true,
                     }
                   : { ...v, is_current: false }
               );
             }
+            
+            // 如果没匹配到，查找最早创建的 generating 版本（按创建时间排序，避免多任务冲突）
+            const generatingVersions = prev
+              .filter(v => v.asset_id.startsWith('temp-') && (v.status === 'generating' || v.status === 'pending'))
+              .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+            
+            if (generatingVersions.length > 0) {
+              const targetVersion = generatingVersions[0]; // 更新最早创建的那个
+              return prev.map(v =>
+                v.asset_id === targetVersion.asset_id
+                  ? {
+                      ...v,
+                      asset_id: asset_id || v.asset_id, // 更新为真实 asset_id
+                      status: 'completed' as const,
+                      file_url: video_url || image_url || null,
+                      file_path: video_path || image_path || null,
+                      thumbnail_url: thumbnailUrl,
+                      is_current: true,
+                    }
+                  : { ...v, is_current: false }
+              );
+            }
+            
             return prev;
           });
 
@@ -494,32 +512,13 @@ export default function StoryboardTab({
             return next;
           });
 
-          // ⭐ 更新图片版本状态：优先按 asset_id 匹配，否则按最新 generating 版本匹配
+          // ⭐ 更新图片版本状态：优先按 asset_id 匹配，否则按最早创建的 generating 版本匹配
           setImageVersions((prev) => {
-            // 先尝试按 asset_id 匹配
-            let matchedById = asset_id && prev.some(v => v.asset_id === asset_id);
-            // 如果没匹配到，查找最新的 generating 版本（临时 ID 情况）
-            if (!matchedById) {
-              const generatingVersion = prev.find(v => 
-                v.asset_id.startsWith('temp-') && (v.status === 'generating' || v.status === 'pending')
-              );
-              if (generatingVersion) {
-                return prev.map(v =>
-                  v.asset_id === generatingVersion.asset_id
-                    ? {
-                        ...v,
-                        asset_id: asset_id || v.asset_id, // 更新为真实 asset_id
-                        status: 'completed' as const,
-                        file_url: image_url || null,
-                        file_path: image_path || null,
-                        is_current: true,
-                      }
-                    : { ...v, is_current: false }
-                );
-              }
-            }
-            // 按 asset_id 精确匹配更新
-            if (asset_id) {
+            // 从 SSE data 中获取缩略图 URL
+            const thumbnailUrl = (data as any).thumbnail_url || (data as any).thumbnail_small || null;
+            
+            // 先尝试按 asset_id 精确匹配
+            if (asset_id && prev.some(v => v.asset_id === asset_id)) {
               return prev.map(v =>
                 v.asset_id === asset_id
                   ? {
@@ -527,11 +526,35 @@ export default function StoryboardTab({
                       status: 'completed' as const,
                       file_url: image_url || null,
                       file_path: image_path || null,
+                      thumbnail_url: thumbnailUrl || v.thumbnail_url,
                       is_current: true,
                     }
                   : { ...v, is_current: false }
               );
             }
+            
+            // 如果没匹配到，查找最早创建的 generating 版本（按创建时间排序，避免多任务冲突）
+            const generatingVersions = prev
+              .filter(v => v.asset_id.startsWith('temp-') && (v.status === 'generating' || v.status === 'pending'))
+              .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+            
+            if (generatingVersions.length > 0) {
+              const targetVersion = generatingVersions[0]; // 更新最早创建的那个
+              return prev.map(v =>
+                v.asset_id === targetVersion.asset_id
+                  ? {
+                      ...v,
+                      asset_id: asset_id || v.asset_id, // 更新为真实 asset_id
+                      status: 'completed' as const,
+                      file_url: image_url || null,
+                      file_path: image_path || null,
+                      thumbnail_url: thumbnailUrl,
+                      is_current: true,
+                    }
+                  : { ...v, is_current: false }
+              );
+            }
+            
             return prev;
           });
 
@@ -773,6 +796,16 @@ export default function StoryboardTab({
         // 重置版本选中状态
         setSelectedImageAssetId(null);
         setSelectedVideoAssetId(null);
+        // 重置本地模型设置（切换分镜时恢复使用全局设置）
+        setShotLocalModel(null);
+        setShotLocalVideoModel(null);
+        // 重置本地参数设置（切换分镜时恢复使用全局设置）
+        setShotLocalDuration(null);
+        setShotLocalResolution(null);
+        setShotLocalQuality(null);
+        setShotLocalOrientation(null);
+        setShotLocalAspectRatio(null);
+        setShotLocalSize(null);
       }
     } else {
       prevShotIdRef.current = null;
@@ -1049,7 +1082,8 @@ export default function StoryboardTab({
           is_current: item.is_current,
           file_url: item.file_url,
           file_path: item.file_path,
-          thumbnail_url: null,
+          // 优先使用缩略图，对于视频尤其重要（减少页面负载）
+          thumbnail_url: (item as any).thumbnail_url || (item as any).thumbnail_small || null,
           model_id: item.model_id,
           prompt_used: item.prompt_used,
           created_at: item.created_at,
@@ -1180,6 +1214,136 @@ export default function StoryboardTab({
       }
     } catch (err) {
       console.error('❌ handleSetCurrentVersion: 调用 API 失败', err);
+    }
+  };
+
+  // 处理添加本地文件（桌面应用专用）
+  const handleAddLocalFile = async (filePath: string) => {
+    if (!selectedShot || !analysisId) return;
+
+    const assetType = mediaTypeTab;
+    console.log(`📁 handleAddLocalFile: 添加本地 ${assetType} 文件, shotId=${selectedShot.shot.id}, filePath=${filePath}`);
+
+    setIsUploading(true);
+
+    try {
+      const response = await api.addLocalAsset(
+        analysisId,
+        'shot',
+        selectedShot.shot.id,
+        filePath,
+        assetType,
+        true // 设为当前版本
+      );
+
+      if (response.success && response.asset_id) {
+        console.log(`✅ handleAddLocalFile: 添加成功, assetId=${response.asset_id}`);
+
+        if (assetType === 'image') {
+          // 使用函数式更新来正确计算版本号
+          setImageVersions((prev) => {
+            const maxVersion = prev.length > 0 ? Math.max(...prev.map(v => v.version)) : 0;
+            const newVersion: MediaVersionItem = {
+              asset_id: response.asset_id!,
+              version: maxVersion + 1,
+              status: 'completed',
+              is_current: true,
+              file_url: response.file_url || null,
+              file_path: response.file_path || null,
+              thumbnail_url: null,
+              model_id: 'local',
+              prompt_used: null,
+              created_at: new Date().toISOString(),
+            };
+            return [newVersion, ...prev.map((v) => ({ ...v, is_current: false }))];
+          });
+          // 选中新版本
+          setSelectedImageAssetId(response.asset_id);
+
+          // 更新 scenes 中对应分镜的图片路径
+          setScenes((prevScenes) =>
+            prevScenes.map((scene) => ({
+              ...scene,
+              shots: scene.shots.map((shot) =>
+                shot.id === selectedShot.shot.id
+                  ? {
+                      ...shot,
+                      image_path: response.file_path || shot.image_path,
+                      image_url: response.file_url || shot.image_url,
+                    }
+                  : shot
+              ),
+            }))
+          );
+
+          // 更新 selectedShot
+          setSelectedShot((prev) => {
+            if (!prev || prev.shot.id !== selectedShot.shot.id) return prev;
+            return {
+              ...prev,
+              shot: {
+                ...prev.shot,
+                image_path: response.file_path || prev.shot.image_path,
+                image_url: response.file_url || prev.shot.image_url,
+              },
+            };
+          });
+        } else {
+          // 视频版本 - 使用函数式更新来正确计算版本号
+          setVideoVersions((prev) => {
+            const maxVersion = prev.length > 0 ? Math.max(...prev.map(v => v.version)) : 0;
+            const newVersion: MediaVersionItem = {
+              asset_id: response.asset_id!,
+              version: maxVersion + 1,
+              status: 'completed',
+              is_current: true,
+              file_url: response.file_url || null,
+              file_path: response.file_path || null,
+              thumbnail_url: null,
+              model_id: 'local',
+              prompt_used: null,
+              created_at: new Date().toISOString(),
+            };
+            return [newVersion, ...prev.map((v) => ({ ...v, is_current: false }))];
+          });
+          setSelectedVideoAssetId(response.asset_id);
+
+          // 更新 scenes 中对应分镜的视频路径
+          setScenes((prevScenes) =>
+            prevScenes.map((scene) => ({
+              ...scene,
+              shots: scene.shots.map((shot) =>
+                shot.id === selectedShot.shot.id
+                  ? {
+                      ...shot,
+                      video_path: response.file_path || shot.video_path,
+                      video_url: response.file_url || shot.video_url,
+                    }
+                  : shot
+              ),
+            }))
+          );
+
+          // 更新 selectedShot
+          setSelectedShot((prev) => {
+            if (!prev || prev.shot.id !== selectedShot.shot.id) return prev;
+            return {
+              ...prev,
+              shot: {
+                ...prev.shot,
+                video_path: response.file_path || prev.shot.video_path,
+                video_url: response.file_url || prev.shot.video_url,
+              },
+            };
+          });
+        }
+      } else {
+        console.error('❌ handleAddLocalFile: 添加失败', response.message);
+      }
+    } catch (err) {
+      console.error('❌ handleAddLocalFile: 调用 API 失败', err);
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -1659,9 +1823,11 @@ export default function StoryboardTab({
     if (!analysisId || !selectedShot) return;
     
     const shotId = selectedShot.shot.id;
+    const callId = Date.now() + Math.random(); // 用于区分多次调用
     
-    // 如果已经在生成中，直接返回
-    if (generatingShotIds.has(shotId)) return;
+    console.log(`🎨 handleGenerateSingle [${callId}]: 开始执行, shotId=${shotId}`);
+    
+    // 注意：移除了 generatingShotIds.has(shotId) 检查，允许同一镜头同时生成多个版本（支持 x2/x3 倍数生成）
 
     // 使用编辑后的提示词（优先）或原始提示词
     const shotPrompt = editedImagePrompt || selectedShot.shot.image_prompt || selectedShot.shot.composition || '';
@@ -1718,12 +1884,16 @@ export default function StoryboardTab({
 
       // 使用统一媒体生成接口（异步模式）
       // 如果有参考图，传递 input_images 参数
+      // 优先使用本地分镜设置，否则使用全局设置
+      const effectiveModel = shotLocalModel || selectedModel;
+      const effectiveAspectRatio = shotLocalAspectRatio || selectedAspectRatio;
+      const effectiveSize = shotLocalSize || selectedSize;
       const response = await api.generateMedia({
         prompt: shotPrompt || 'Cinematic shot, high quality, detailed composition',
-        model: selectedModel,
+        model: effectiveModel,
         mode: hasReferenceImages ? 'i2i' : 't2i',  // 有参考图时使用图生图模式
-        aspect_ratio: selectedAspectRatio,
-        size: selectedSize,
+        aspect_ratio: effectiveAspectRatio,
+        size: effectiveSize,
         project_id: analysisId,
         entity_type: 'shot',
         entity_id: shotId,
@@ -1738,21 +1908,25 @@ export default function StoryboardTab({
         
         // ⭐ 创建占位版本：优先使用 API 返回的 asset_id，否则使用 task_id 作为临时 ID
         const assetId = response.asset_id || `temp-${response.task_id}`;
-        const newVersion: MediaVersionItem = {
-          asset_id: assetId,
-          version: imageVersions.length + 1,
-          status: 'generating',
-          is_current: false,
-          file_url: null,
-          file_path: null,
-          thumbnail_url: null,
-          model_id: selectedModel,
-          prompt_used: shotPrompt,
-          created_at: new Date().toISOString(),
-        };
         
-        // 插入到列表开头（最新在左边）
-        setImageVersions(prev => [newVersion, ...prev]);
+        // 使用函数式更新来正确计算版本号（避免连续提交时版本号重复）
+        setImageVersions(prev => {
+          // 计算新版本号：当前最大版本号 + 1
+          const maxVersion = prev.length > 0 ? Math.max(...prev.map(v => v.version)) : 0;
+          const newVersion: MediaVersionItem = {
+            asset_id: assetId,
+            version: maxVersion + 1,
+            status: 'generating',
+            is_current: false,
+            file_url: null,
+            file_path: null,
+            thumbnail_url: null,
+            model_id: effectiveModel,
+            prompt_used: shotPrompt,
+            created_at: new Date().toISOString(),
+          };
+          return [newVersion, ...prev];
+        });
         
         // 自动选中新版本，用户可以看到生成进度
         setSelectedImageAssetId(assetId);
@@ -1784,9 +1958,11 @@ export default function StoryboardTab({
     if (!analysisId || !selectedShot) return;
 
     const shotId = selectedShot.shot.id;
+    const callId = Date.now() + Math.random(); // 用于区分多次调用
     
-    // 如果已经在生成中，直接返回
-    if (generatingVideoShotIds.has(shotId)) return;
+    console.log(`🎬 handleGenerateVideo [${callId}]: 开始执行, shotId=${shotId}`);
+    
+    // 注意：移除了 generatingVideoShotIds.has(shotId) 检查，允许同一镜头同时生成多个版本（支持 x2/x3 倍数生成）
 
     // 使用编辑后的提示词（优先）或原始提示词
     const videoPrompt = editedVideoPrompt || selectedShot.shot.video_prompt || selectedShot.shot.image_prompt || selectedShot.shot.composition || '';
@@ -1853,15 +2029,22 @@ export default function StoryboardTab({
       }
 
       // 使用统一媒体生成接口（异步模式）
+      // 优先使用本地分镜设置，否则使用全局设置
+      const effectiveVideoModel = shotLocalVideoModel || selectedVideoModel;
+      const effectiveAspectRatio = shotLocalAspectRatio || selectedAspectRatio;
+      const effectiveDuration = shotLocalDuration || videoDuration;
+      const effectiveResolution = shotLocalResolution || videoResolution;
+      const effectiveQuality = shotLocalQuality || videoQuality;
+      const effectiveOrientation = shotLocalOrientation || videoOrientation;
       // 检测是否是 Sora2 模型，传递专用参数
-      const isSora2 = selectedVideoModel.startsWith('sora2');
+      const isSora2 = effectiveVideoModel.startsWith('sora2');
       const response = await api.generateMedia({
         prompt: videoPrompt || 'Cinematic video, smooth camera movement, high quality',
-        model: selectedVideoModel,
+        model: effectiveVideoModel,
         mode: useI2V ? 'i2v' : 't2v',
-        aspect_ratio: selectedAspectRatio,
-        duration: videoDuration,
-        resolution: videoResolution,
+        aspect_ratio: effectiveAspectRatio,
+        duration: effectiveDuration,
+        resolution: effectiveResolution,
         input_image: useI2V ? inputImage : undefined,
         project_id: analysisId,
         entity_type: 'shot',
@@ -1872,9 +2055,9 @@ export default function StoryboardTab({
           generate_audio: generateAudio,
           // Sora2 专用参数
           ...(isSora2 && {
-            orientation: videoOrientation,
-            duration: videoDuration,
-            quality: videoQuality,
+            orientation: effectiveOrientation,
+            duration: effectiveDuration,
+            quality: effectiveQuality,
           }),
         },
       });
@@ -1884,21 +2067,25 @@ export default function StoryboardTab({
         
         // ⭐ 创建占位版本：优先使用 API 返回的 asset_id，否则使用 task_id 作为临时 ID
         const assetId = response.asset_id || `temp-${response.task_id}`;
-        const newVersion: MediaVersionItem = {
-          asset_id: assetId,
-          version: videoVersions.length + 1,
-          status: 'generating',
-          is_current: false,
-          file_url: null,
-          file_path: null,
-          thumbnail_url: null,
-          model_id: selectedVideoModel,
-          prompt_used: videoPrompt,
-          created_at: new Date().toISOString(),
-        };
         
-        // 插入到列表开头（最新在左边）
-        setVideoVersions(prev => [newVersion, ...prev]);
+        // 使用函数式更新来正确计算版本号（避免连续提交时版本号重复）
+        setVideoVersions(prev => {
+          // 计算新版本号：当前最大版本号 + 1
+          const maxVersion = prev.length > 0 ? Math.max(...prev.map(v => v.version)) : 0;
+          const newVersion: MediaVersionItem = {
+            asset_id: assetId,
+            version: maxVersion + 1,
+            status: 'generating',
+            is_current: false,
+            file_url: null,
+            file_path: null,
+            thumbnail_url: null,
+            model_id: effectiveVideoModel,
+            prompt_used: videoPrompt,
+            created_at: new Date().toISOString(),
+          };
+          return [newVersion, ...prev];
+        });
         
         // 自动选中新版本，用户可以看到生成进度
         setSelectedVideoAssetId(assetId);
@@ -2264,10 +2451,49 @@ export default function StoryboardTab({
                   videoModels.find(m => m.model_id === selectedVideoModel)?.model_name || 'Seedance'
                 )}
               </span>
-              <span className="text-white/20">|</span>
-              <span className="text-fuchsia-400/80 font-mono text-[10px]">{videoDuration}s</span>
-              <span className="text-white/20">|</span>
-              <span className="text-emerald-400/80 font-mono text-[10px]">{videoResolution}</span>
+              {/* 根据模型类型显示不同的参数 */}
+              {(() => {
+                const isSora2 = selectedVideoModel.startsWith('sora2');
+                const isVeo = selectedVideoModel.startsWith('veo');
+                
+                if (isSora2) {
+                  // Sora2: 显示方向和清晰度
+                  return (
+                    <>
+                      <span className="text-white/20">|</span>
+                      <span className="text-fuchsia-400/80 font-mono text-[10px]">
+                        {videoOrientation === 'portrait' ? '竖屏' : '横屏'}
+                      </span>
+                      <span className="text-white/20">|</span>
+                      <span className="text-emerald-400/80 font-mono text-[10px]">
+                        {videoQuality === 'sd' ? '标清' : '高清'}
+                      </span>
+                    </>
+                  );
+                } else if (isVeo) {
+                  // Veo: 显示质量和分辨率
+                  return (
+                    <>
+                      <span className="text-white/20">|</span>
+                      <span className="text-fuchsia-400/80 font-mono text-[10px]">
+                        {videoQuality === 'standard' ? '标准' : 'Pro'}
+                      </span>
+                      <span className="text-white/20">|</span>
+                      <span className="text-emerald-400/80 font-mono text-[10px]">{videoResolution}</span>
+                    </>
+                  );
+                } else {
+                  // 其他模型: 显示时长和分辨率
+                  return (
+                    <>
+                      <span className="text-white/20">|</span>
+                      <span className="text-fuchsia-400/80 font-mono text-[10px]">{videoDuration}s</span>
+                      <span className="text-white/20">|</span>
+                      <span className="text-emerald-400/80 font-mono text-[10px]">{videoResolution}</span>
+                    </>
+                  );
+                }
+              })()}
               <ChevronDown size={12} className={`ml-1 transition-transform ${showTopVideoSettings ? 'rotate-180' : ''}`} />
             </motion.button>
 
@@ -2373,18 +2599,27 @@ export default function StoryboardTab({
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] text-white/40">清晰度</span>
                             <div className="flex gap-1">
-                              {sora2Qualities.map((q: string) => (
-                                <button
-                                  key={q}
-                                  onClick={() => setVideoQuality(q)}
-                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoQuality === q
-                                    ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
-                                    : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                              {sora2Qualities.map((q: string) => {
+                                const isHd = q === 'hd';
+                                const isDisabled = isHd; // Sora2 暂不支持高清
+                                return (
+                                  <button
+                                    key={q}
+                                    onClick={() => !isDisabled && setVideoQuality(q)}
+                                    disabled={isDisabled}
+                                    title={isDisabled ? '暂不可用' : undefined}
+                                    className={`px-2 py-1 text-[10px] rounded transition-all ${
+                                      isDisabled
+                                        ? 'bg-white/[0.02] text-white/30 cursor-not-allowed'
+                                        : videoQuality === q
+                                          ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40 cursor-pointer'
+                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08] cursor-pointer'
                                     }`}
-                                >
-                                  {q === 'sd' ? '标清' : '高清'}
-                                </button>
-                              ))}
+                                  >
+                                    {q === 'sd' ? '标清' : '高清'}
+                                  </button>
+                                );
+                              })}
                             </div>
                           </div>
                         </div>
@@ -2991,16 +3226,16 @@ export default function StoryboardTab({
                       </div>
 
                       {/* 图片提示词卡片 - 可编辑 */}
-                      <div className="bg-white/[0.03] rounded-xl border border-white/[0.06] p-3 space-y-2">
-                        <div className="flex items-center gap-2 text-xs text-white/50">
-                          <ImageIcon size={12} className="text-violet-400" />
+                      <div className="bg-white/[0.03] rounded-xl border border-white/[0.06] p-2 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[10px] text-white/50">
+                          <ImageIcon size={10} className="text-violet-400" />
                           <span>图片提示词</span>
                         </div>
                         <textarea
                           value={editedImagePrompt}
                           onChange={(e) => setEditedImagePrompt(e.target.value)}
                           placeholder="输入图片提示词..."
-                          className="w-full text-[11px] text-white/70 leading-relaxed bg-transparent border-none outline-none resize-none min-h-[80px] max-h-[160px] storyboard-scrollbar placeholder:text-white/30"
+                          className="w-full text-[11px] text-white/70 leading-[1.6] bg-transparent border-none outline-none resize-none min-h-[100px] max-h-[200px] storyboard-scrollbar placeholder:text-white/30 p-0"
                         />
                       </div>
 
@@ -3018,7 +3253,7 @@ export default function StoryboardTab({
                               <Settings size={12} className="text-violet-400" />
                               <span className="truncate">
                                 {isLoadingModels ? '加载中...' : (
-                                  models.find(m => m.model_id === selectedModel)?.model_name || selectedModel
+                                  models.find(m => m.model_id === (shotLocalModel || selectedModel))?.model_name || (shotLocalModel || selectedModel)
                                 )}
                               </span>
                             </div>
@@ -3044,17 +3279,18 @@ export default function StoryboardTab({
                                       key={model.model_id}
                                       whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
                                       onClick={() => {
-                                        setSelectedModel(model.model_id);
+                                        // 单个分镜的模型选择只影响本地设置，不影响全局
+                                        setShotLocalModel(model.model_id);
                                         setShowModelDropdown(false);
                                       }}
-                                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${selectedModel === model.model_id
+                                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${(shotLocalModel || selectedModel) === model.model_id
                                         ? 'bg-violet-500/20 border border-violet-500/30'
                                         : 'hover:bg-white/[0.03]'
                                         }`}
                                     >
                                       <div className="flex-1 text-left">
                                         <div className="flex items-center gap-2">
-                                          <span className={`text-xs font-medium ${selectedModel === model.model_id ? 'text-violet-300' : 'text-white/80'
+                                          <span className={`text-xs font-medium ${(shotLocalModel || selectedModel) === model.model_id ? 'text-violet-300' : 'text-white/80'
                                             }`}>
                                             {model.model_name}
                                           </span>
@@ -3079,47 +3315,55 @@ export default function StoryboardTab({
                       </div>
 
                       {/* 图片参数设置 */}
-                      <div className="space-y-3">
-                        <div className="text-[10px] text-white/40 uppercase tracking-wider">生成参数</div>
+                      {(() => {
+                        // 本地参数：优先使用单个分镜设置，否则使用全局设置
+                        const effectiveAspectRatio = shotLocalAspectRatio || selectedAspectRatio;
+                        const effectiveSize = shotLocalSize || selectedSize;
+                        
+                        return (
+                          <div className="space-y-3">
+                            <div className="text-[10px] text-white/40 uppercase tracking-wider">生成参数</div>
 
-                        {/* 宽高比 */}
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-white/50">宽高比</span>
-                          <div className="flex gap-1">
-                            {aspectRatioOptions.map((option) => (
-                              <button
-                                key={option.value}
-                                onClick={() => setSelectedAspectRatio(option.value)}
-                                className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${selectedAspectRatio === option.value
-                                  ? 'bg-violet-500/30 text-violet-300 border border-violet-500/40'
-                                  : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                  }`}
-                              >
-                                {option.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                            {/* 宽高比 */}
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-white/50">宽高比</span>
+                              <div className="flex gap-1">
+                                {aspectRatioOptions.map((option) => (
+                                  <button
+                                    key={option.value}
+                                    onClick={() => setShotLocalAspectRatio(option.value)}
+                                    className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${effectiveAspectRatio === option.value
+                                      ? 'bg-violet-500/30 text-violet-300 border border-violet-500/40'
+                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                      }`}
+                                  >
+                                    {option.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
 
-                        {/* 分辨率 */}
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-white/50">分辨率</span>
-                          <div className="flex gap-1">
-                            {sizeOptions.map((option) => (
-                              <button
-                                key={option.value}
-                                onClick={() => setSelectedSize(option.value)}
-                                className={`px-3 py-1 text-[10px] rounded transition-all cursor-pointer ${selectedSize === option.value
-                                  ? 'bg-violet-500/30 text-violet-300 border border-violet-500/40'
-                                  : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                  }`}
-                              >
-                                {option.label}
-                              </button>
-                            ))}
+                            {/* 分辨率 */}
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-white/50">分辨率</span>
+                              <div className="flex gap-1">
+                                {sizeOptions.map((option) => (
+                                  <button
+                                    key={option.value}
+                                    onClick={() => setShotLocalSize(option.value as '2K' | '4K')}
+                                    className={`px-3 py-1 text-[10px] rounded transition-all cursor-pointer ${effectiveSize === option.value
+                                      ? 'bg-violet-500/30 text-violet-300 border border-violet-500/40'
+                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                      }`}
+                                  >
+                                    {option.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        );
+                      })()}
 
                     </>
                   )}
@@ -3127,75 +3371,141 @@ export default function StoryboardTab({
                   {/* ========== 视频生成模式 ========== */}
                   {mediaTypeTab === 'video' && (
                     <>
-                      {/* 首帧/尾帧预览区域 */}
-                      <div className="flex gap-3">
-                        {/* 首帧 */}
-                        <div className="flex-1 space-y-1.5">
-                          <div className="text-[10px] text-white/40">首帧</div>
-                          <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
-                            {getCurrentImage() ? (
-                              <img
-                                src={getCurrentImage()!}
-                                alt="首帧"
-                                className="w-full h-full object-cover"
-                                onClick={() => setZoomImageUrl(getCurrentImage())}
-                              />
-                            ) : (
-                              <div className="w-full h-full flex flex-col items-center justify-center">
-                                <ImageIcon size={16} className="text-white/20 mb-1" />
-                                <span className="text-[9px] text-white/30">无图片</span>
+                      {/* 参考图预览区域 - 根据模型属性动态渲染 */}
+                      {(() => {
+                        const effectiveVideoModel = shotLocalVideoModel || selectedVideoModel;
+                        const currentVideoModelInfo = videoModels.find(m => m.model_id === effectiveVideoModel);
+                        
+                        // 根据模型属性判断参考类型
+                        const supportsEndFrame = currentVideoModelInfo?.supports_end_frame ?? false;
+                        const maxRefImages = currentVideoModelInfo?.max_reference_images ?? 1;
+                        const supportedModes = currentVideoModelInfo?.supported_modes || currentVideoModelInfo?.supports_modes || [];
+                        const supportsI2V = supportedModes.includes('i2v');
+                        const supportsR2V = supportedModes.includes('r2v');
+                        
+                        // 判断是否支持首帧+尾帧模式（如 Seedance）
+                        if (supportsEndFrame) {
+                          return (
+                            <div className="flex gap-3">
+                              {/* 首帧 */}
+                              <div className="flex-1 space-y-1.5">
+                                <div className="text-[10px] text-white/40">首帧</div>
+                                <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
+                                  {getCurrentImage() ? (
+                                    <img
+                                      src={getCurrentImage()!}
+                                      alt="首帧"
+                                      className="w-full h-full object-cover"
+                                      onClick={() => setZoomImageUrl(getCurrentImage())}
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex flex-col items-center justify-center">
+                                      <ImageIcon size={16} className="text-white/20 mb-1" />
+                                      <span className="text-[9px] text-white/30">无图片</span>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        </div>
-                        {/* 尾帧 */}
-                        <div className="flex-1 space-y-1.5">
-                          <div className="text-[10px] text-white/40">尾帧 (可选)</div>
-                          <div className="aspect-video rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all">
-                            <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
-                              <span className="text-white/40 text-sm">+</span>
+                              {/* 尾帧 */}
+                              <div className="flex-1 space-y-1.5">
+                                <div className="text-[10px] text-white/40">尾帧 (可选)</div>
+                                <div className="aspect-video rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all">
+                                  <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
+                                    <span className="text-white/40 text-sm">+</span>
+                                  </div>
+                                  <span className="text-[9px] text-white/30">添加尾帧</span>
+                                </div>
+                              </div>
                             </div>
-                            <span className="text-[9px] text-white/30">添加尾帧</span>
+                          );
+                        }
+                        
+                        // 判断是否支持多图参考模式（R2V）
+                        if (supportsR2V && maxRefImages > 1) {
+                          return (
+                            <div className="space-y-1.5">
+                              <div className="text-[10px] text-white/40">
+                                参考图 ({maxRefImages > 1 ? `最多 ${maxRefImages} 张` : '单张'})
+                              </div>
+                              <div className="grid grid-cols-3 gap-2">
+                                {/* 当前图片 */}
+                                <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
+                                  {getCurrentImage() ? (
+                                    <img
+                                      src={getCurrentImage()!}
+                                      alt="参考图"
+                                      className="w-full h-full object-cover"
+                                      onClick={() => setZoomImageUrl(getCurrentImage())}
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex flex-col items-center justify-center">
+                                      <ImageIcon size={12} className="text-white/20 mb-0.5" />
+                                      <span className="text-[8px] text-white/30">无</span>
+                                    </div>
+                                  )}
+                                </div>
+                                {/* 添加更多参考图占位 */}
+                                {Array.from({ length: Math.min(2, maxRefImages - 1) }).map((_, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="aspect-video rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all"
+                                  >
+                                    <span className="text-white/40 text-xs">+</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        }
+                        
+                        // 单图参考模式（Sora2 等）或 I2V 模式
+                        if (supportsI2V) {
+                          return (
+                            <div className="flex gap-3">
+                              {/* 参考图 */}
+                              <div className="flex-1 space-y-1.5">
+                                <div className="text-[10px] text-white/40">参考图</div>
+                                <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
+                                  {getCurrentImage() ? (
+                                    <img
+                                      src={getCurrentImage()!}
+                                      alt="参考图"
+                                      className="w-full h-full object-cover"
+                                      onClick={() => setZoomImageUrl(getCurrentImage())}
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex flex-col items-center justify-center">
+                                      <ImageIcon size={16} className="text-white/20 mb-1" />
+                                      <span className="text-[9px] text-white/30">无图片</span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                              {/* 空占位保持布局 */}
+                              <div className="flex-1" />
+                            </div>
+                          );
+                        }
+                        
+                        // 纯文生视频模式（T2V）- 不显示参考图输入
+                        return (
+                          <div className="text-[10px] text-white/30 text-center py-4 bg-white/[0.02] rounded-lg border border-dashed border-white/[0.08]">
+                            此模型仅支持文字生成视频，无需参考图
                           </div>
-                        </div>
-                      </div>
-
-                      {/* 视频预览（如果有） */}
-                      {getCurrentVideo() && (
-                        <div className="rounded-xl overflow-hidden bg-black border border-white/[0.06]">
-                          <video
-                            src={getCurrentVideo()!}
-                            controls
-                            className="w-full"
-                            poster={getCurrentImage() || undefined}
-                          />
-                        </div>
-                      )}
-
-                      {/* 生成中状态 */}
-                      {(generatingVideoShotIds.has(selectedShot.shot.id) || selectedShot.shot.video_status === 'generating' || selectedShot.shot.video_status === 'pending') && !getCurrentVideo() && (
-                        <div className="rounded-xl bg-gradient-to-br from-fuchsia-900/20 to-violet-900/20 border border-fuchsia-500/20 p-8 flex flex-col items-center justify-center">
-                          <motion.div
-                            animate={{ rotate: 360 }}
-                            transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
-                            className="w-10 h-10 rounded-full border-2 border-fuchsia-500/30 border-t-fuchsia-400 mb-3"
-                          />
-                          <p className="text-fuchsia-300/80 text-sm">视频生成中...</p>
-                          <p className="text-white/30 text-[10px] mt-1">预计需要 1-2 分钟</p>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* 视频提示词卡片 - 可编辑 */}
-                      <div className="bg-white/[0.03] rounded-xl border border-white/[0.06] p-3 space-y-2">
-                        <div className="flex items-center gap-2 text-xs text-white/50">
-                          <Video size={12} className="text-fuchsia-400" />
+                      <div className="bg-white/[0.03] rounded-xl border border-white/[0.06] p-2 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[10px] text-white/50">
+                          <Video size={10} className="text-fuchsia-400" />
                           <span>视频提示词</span>
                         </div>
                         <textarea
                           value={editedVideoPrompt}
                           onChange={(e) => setEditedVideoPrompt(e.target.value)}
                           placeholder="输入视频提示词..."
-                          className="w-full text-[11px] text-white/70 leading-relaxed bg-transparent border-none outline-none resize-none min-h-[60px] max-h-[120px] storyboard-scrollbar placeholder:text-white/30"
+                          className="w-full text-[11px] text-white/70 leading-[1.6] bg-transparent border-none outline-none resize-none min-h-[80px] max-h-[160px] storyboard-scrollbar placeholder:text-white/30 p-0"
                         />
                       </div>
 
@@ -3213,7 +3523,7 @@ export default function StoryboardTab({
                               <Sparkles size={12} className="text-fuchsia-400" />
                               <span className="truncate">
                                 {isLoadingVideoModels ? '加载中...' : (
-                                  videoModels.find(m => m.model_id === selectedVideoModel)?.model_name || selectedVideoModel
+                                  videoModels.find(m => m.model_id === (shotLocalVideoModel || selectedVideoModel))?.model_name || (shotLocalVideoModel || selectedVideoModel)
                                 )}
                               </span>
                             </div>
@@ -3234,12 +3544,15 @@ export default function StoryboardTab({
                                   <p className="text-[10px] text-white/40 uppercase tracking-wider px-2">选择视频模型</p>
                                 </div>
                                 <div className="max-h-56 overflow-y-auto storyboard-scrollbar p-1">
-                                  {videoModels.map((model) => (
+                                  {videoModels.map((model) => {
+                                    const effectiveVideoModel = shotLocalVideoModel || selectedVideoModel;
+                                    return (
                                     <motion.button
                                       key={model.model_id}
                                       whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
                                       onClick={() => {
-                                        setSelectedVideoModel(model.model_id);
+                                        // 单个分镜的视频模型选择只影响本地设置，不影响全局
+                                        setShotLocalVideoModel(model.model_id);
                                         // 切换模型时重置参数为该模型默认值
                                         if (model.default_duration) setVideoDuration(model.default_duration);
                                         if (model.default_resolution) setVideoResolution(model.default_resolution);
@@ -3247,14 +3560,14 @@ export default function StoryboardTab({
                                         if (model.supports_audio !== undefined) setGenerateAudio(model.default_generate_audio ?? false);
                                         setShowVideoModelDropdown(false);
                                       }}
-                                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${selectedVideoModel === model.model_id
+                                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${effectiveVideoModel === model.model_id
                                         ? 'bg-fuchsia-500/20 border border-fuchsia-500/30'
                                         : 'hover:bg-white/[0.03]'
                                         }`}
                                     >
                                       <div className="flex-1 text-left">
                                         <div className="flex items-center gap-2">
-                                          <span className={`text-xs font-medium ${selectedVideoModel === model.model_id ? 'text-fuchsia-300' : 'text-white/80'
+                                          <span className={`text-xs font-medium ${effectiveVideoModel === model.model_id ? 'text-fuchsia-300' : 'text-white/80'
                                             }`}>
                                             {model.model_name}
                                           </span>
@@ -3271,11 +3584,12 @@ export default function StoryboardTab({
                                         </div>
                                         <p className="text-[10px] text-white/40 mt-0.5">{model.provider_name}</p>
                                       </div>
-                                      {selectedVideoModel === model.model_id && (
+                                      {effectiveVideoModel === model.model_id && (
                                         <Check size={14} className="text-fuchsia-400" />
                                       )}
                                     </motion.button>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
                               </motion.div>
                             )}
@@ -3285,8 +3599,14 @@ export default function StoryboardTab({
 
                       {/* 视频参数设置 - 根据选中模型动态显示 */}
                       {(() => {
-                        const currentVideoModel = videoModels.find(m => m.model_id === selectedVideoModel);
-                        const isSora2 = selectedVideoModel.startsWith('sora2');
+                        const effectiveVideoModel = shotLocalVideoModel || selectedVideoModel;
+                        const currentVideoModel = videoModels.find(m => m.model_id === effectiveVideoModel);
+                        const isSora2 = effectiveVideoModel.startsWith('sora2');
+                        
+                        // 本地参数：优先使用单个分镜设置，否则使用全局设置
+                        const effectiveDuration = shotLocalDuration || videoDuration;
+                        const effectiveQuality = shotLocalQuality || videoQuality;
+                        const effectiveOrientation = shotLocalOrientation || videoOrientation;
 
                         // Sora2 专用参数
                         if (isSora2) {
@@ -3308,8 +3628,8 @@ export default function StoryboardTab({
                                   {orientations.map((o: string) => (
                                     <button
                                       key={o}
-                                      onClick={() => setVideoOrientation(o as 'portrait' | 'landscape')}
-                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoOrientation === o
+                                      onClick={() => setShotLocalOrientation(o as 'portrait' | 'landscape')}
+                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${effectiveOrientation === o
                                         ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                         : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                         }`}
@@ -3328,25 +3648,28 @@ export default function StoryboardTab({
                                 </div>
                                 <div className="flex gap-1 flex-wrap justify-end">
                                   {durations.map((d: string) => {
-                                    // 根据当前清晰度判断时长是否可用
-                                    // 10s 只支持 sd，25s 只支持 hd
-                                    const isDisabled = (d === '25' && videoQuality === 'sd') || (d === '10' && videoQuality === 'hd');
+                                    // 25s 只支持 hd，但 hd 暂不可用，所以 25s 也禁用
+                                    const is25sDisabled = d === '25';
+                                    // 10s 只支持 sd
+                                    const isDisabled = is25sDisabled || (d === '10' && effectiveQuality === 'hd');
                                     return (
                                       <button
                                         key={d}
                                         onClick={() => {
-                                          setVideoDuration(d);
+                                          if (isDisabled) return;
+                                          setShotLocalDuration(d);
                                           // 自动调整清晰度
-                                          if (d === '10') setVideoQuality('sd');
-                                          if (d === '25') setVideoQuality('hd');
+                                          if (d === '10') setShotLocalQuality('sd');
                                         }}
                                         disabled={isDisabled}
-                                        className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoDuration === d
-                                          ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
-                                          : isDisabled
+                                        title={is25sDisabled ? '暂不可用（需要高清模式）' : undefined}
+                                        className={`px-2 py-1 text-[10px] rounded transition-all ${
+                                          isDisabled
                                             ? 'bg-white/[0.02] text-white/20 border border-transparent cursor-not-allowed'
-                                            : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                          }`}
+                                            : effectiveDuration === d
+                                              ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40 cursor-pointer'
+                                              : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08] cursor-pointer'
+                                        }`}
                                       >
                                         {d}s
                                       </button>
@@ -3363,25 +3686,29 @@ export default function StoryboardTab({
                                 </div>
                                 <div className="flex gap-1">
                                   {qualities.map((q: string) => {
-                                    // 根据当前时长判断清晰度是否可用
-                                    // 10s 只支持 sd，25s 只支持 hd
-                                    const isDisabled = (q === 'hd' && videoDuration === '10') || (q === 'sd' && videoDuration === '25');
+                                    // Sora2 暂不支持高清
+                                    const isHdDisabled = q === 'hd';
+                                    // 根据当前时长判断清晰度是否可用（sd 不支持 25s）
+                                    const isDisabled = isHdDisabled || (q === 'sd' && effectiveDuration === '25');
                                     return (
                                       <button
                                         key={q}
                                         onClick={() => {
-                                          setVideoQuality(q);
+                                          if (isDisabled) return;
+                                          setShotLocalQuality(q);
                                           // 自动调整时长
-                                          if (q === 'hd' && videoDuration === '10') setVideoDuration('15');
-                                          if (q === 'sd' && videoDuration === '25') setVideoDuration('15');
+                                          if (q === 'hd' && effectiveDuration === '10') setShotLocalDuration('15');
+                                          if (q === 'sd' && effectiveDuration === '25') setShotLocalDuration('15');
                                         }}
                                         disabled={isDisabled}
-                                        className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoQuality === q
-                                          ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
-                                          : isDisabled
+                                        title={isHdDisabled ? '暂不可用' : undefined}
+                                        className={`px-2 py-1 text-[10px] rounded transition-all ${
+                                          isDisabled
                                             ? 'bg-white/[0.02] text-white/20 border border-transparent cursor-not-allowed'
-                                            : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                          }`}
+                                            : videoQuality === q
+                                              ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40 cursor-pointer'
+                                              : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08] cursor-pointer'
+                                        }`}
                                       >
                                         {q === 'sd' ? '标清' : '高清'}
                                       </button>
@@ -3393,8 +3720,11 @@ export default function StoryboardTab({
                           );
                         }
 
+                        // 本地参数：优先使用单个分镜设置，否则使用全局设置
+                        const effectiveResolution = shotLocalResolution || videoResolution;
+
                         // Veo 模型专用参数
-                        const isVeo = selectedVideoModel.startsWith('veo');
+                        const isVeo = effectiveVideoModel.startsWith('veo');
                         if (isVeo) {
                           const veoQualities = currentVideoModel?.supported_qualities || ['standard', 'pro'];
                           const veoResolutions = currentVideoModel?.supported_resolutions || ['1600x900', '900x1600'];
@@ -3413,8 +3743,8 @@ export default function StoryboardTab({
                                   {veoQualities.map((q: string) => (
                                     <button
                                       key={q}
-                                      onClick={() => setVideoQuality(q)}
-                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoQuality === q
+                                      onClick={() => setShotLocalQuality(q)}
+                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${effectiveQuality === q
                                         ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                         : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                         }`}
@@ -3435,8 +3765,8 @@ export default function StoryboardTab({
                                   {veoResolutions.map((r) => (
                                     <button
                                       key={r}
-                                      onClick={() => setVideoResolution(r)}
-                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoResolution === r
+                                      onClick={() => setShotLocalResolution(r)}
+                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${effectiveResolution === r
                                         ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                         : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                         }`}
@@ -3470,8 +3800,8 @@ export default function StoryboardTab({
                                   {durations.slice(0, 5).map((d) => (
                                     <button
                                       key={d}
-                                      onClick={() => setVideoDuration(d)}
-                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoDuration === d
+                                      onClick={() => setShotLocalDuration(d)}
+                                      className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${effectiveDuration === d
                                         ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                         : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                         }`}
@@ -3493,8 +3823,8 @@ export default function StoryboardTab({
                                 {resolutions.map((r) => (
                                   <button
                                     key={r}
-                                    onClick={() => setVideoResolution(r)}
-                                    className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoResolution === r
+                                    onClick={() => setShotLocalResolution(r)}
+                                    className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${effectiveResolution === r
                                       ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                       : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                       }`}
@@ -3533,17 +3863,23 @@ export default function StoryboardTab({
                 </div>
 
                 {/* 悬浮生成按钮 */}
-                <div className="sticky bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-[#0c0c0e] via-[#0c0c0e]/95 to-transparent">
+                <div className="sticky bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-[#0c0c0e] via-[#0c0c0e]/95 to-transparent">
                   <div className="flex items-center gap-2">
-                    {/* 倍数选择器 */}
+                    {/* 倍数选择器 - 精简设计 */}
                     <div className="relative" ref={singleMultiplierDropdownRef}>
-                      <button
+                      <motion.button
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
                         onClick={() => setShowSingleMultiplierDropdown(!showSingleMultiplierDropdown)}
-                        className="flex items-center gap-1 px-3 py-3 bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] rounded-xl text-white/70 text-sm font-medium transition-colors cursor-pointer"
+                        className={`flex items-center gap-1 px-2.5 py-2.5 rounded-lg text-xs font-medium transition-all cursor-pointer border ${
+                          mediaTypeTab === 'image'
+                            ? 'bg-violet-500/10 border-violet-500/30 text-violet-400 hover:bg-violet-500/20'
+                            : 'bg-fuchsia-500/10 border-fuchsia-500/30 text-fuchsia-400 hover:bg-fuchsia-500/20'
+                        }`}
                       >
                         <span>x{singleMultiplier}</span>
-                        <ChevronDown size={12} className={`transition-transform ${showSingleMultiplierDropdown ? 'rotate-180' : ''}`} />
-                      </button>
+                        <ChevronDown size={10} className={`transition-transform ${showSingleMultiplierDropdown ? 'rotate-180' : ''}`} />
+                      </motion.button>
                       <AnimatePresence>
                         {showSingleMultiplierDropdown && (
                           <motion.div
@@ -3551,7 +3887,7 @@ export default function StoryboardTab({
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             exit={{ opacity: 0, y: 4, scale: 0.95 }}
                             transition={{ duration: 0.12 }}
-                            className="absolute bottom-full left-0 mb-1 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl overflow-hidden z-50"
+                            className="absolute bottom-full left-0 mb-1.5 bg-[#1a1a1f]/98 backdrop-blur-xl border border-white/[0.1] rounded-lg shadow-2xl overflow-hidden z-50 min-w-[48px]"
                           >
                             {[1, 2, 3, 4, 5].map((num) => (
                               <button
@@ -3560,8 +3896,13 @@ export default function StoryboardTab({
                                   setSingleMultiplier(num);
                                   setShowSingleMultiplierDropdown(false);
                                 }}
-                                className={`w-full px-4 py-2 text-sm text-left transition-colors cursor-pointer
-                                  ${singleMultiplier === num ? 'bg-violet-500/20 text-violet-400' : 'text-white/70 hover:bg-white/[0.06]'}`}
+                                className={`w-full px-3 py-1.5 text-xs text-center transition-colors cursor-pointer ${
+                                  singleMultiplier === num 
+                                    ? mediaTypeTab === 'image'
+                                      ? 'bg-violet-500/20 text-violet-400' 
+                                      : 'bg-fuchsia-500/20 text-fuchsia-400'
+                                    : 'text-white/70 hover:bg-white/[0.06]'
+                                }`}
                               >
                                 x{num}
                               </button>
@@ -3571,36 +3912,37 @@ export default function StoryboardTab({
                       </AnimatePresence>
                     </div>
 
-                    {/* 生成按钮 */}
+                    {/* 生成按钮 - 精致设计 */}
                     {mediaTypeTab === 'image' ? (
                       (() => {
                         const isImageGenerating = generatingShotIds.has(selectedShot.shot.id);
                         return (
                           <motion.button
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
+                            whileHover={{ scale: 1.01 }}
+                            whileTap={{ scale: 0.99 }}
                             onClick={() => {
-                              // 根据倍数提交多次
-                              for (let i = 0; i < singleMultiplier; i++) {
-                                handleGenerateSingle();
-                              }
+                              // 使用 Promise.all 并行提交多个任务
+                              const promises = Array.from({ length: singleMultiplier }, (_, i) => 
+                                handleGenerateSingle()
+                              );
+                              Promise.all(promises).catch(console.error);
                             }}
                             disabled={isImageGenerating}
-                            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
+                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-[13px] font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/25"
                           >
                             {isImageGenerating ? (
                               <>
-                                <Loader2 size={16} className="animate-spin" />
+                                <Loader2 size={14} className="animate-spin" />
                                 <span>生成中...</span>
                               </>
                             ) : getCurrentImage() ? (
                               <>
-                                <RefreshCcw size={16} />
+                                <RefreshCcw size={14} />
                                 <span>重新生成图片</span>
                               </>
                             ) : (
                               <>
-                                <Wand2 size={16} />
+                                <Wand2 size={14} />
                                 <span>生成图片</span>
                               </>
                             )}
@@ -3614,24 +3956,33 @@ export default function StoryboardTab({
                           selectedShot.shot.video_status === 'pending';
                         return (
                           <motion.button
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
+                            whileHover={{ scale: 1.01 }}
+                            whileTap={{ scale: 0.99 }}
                             onClick={() => {
-                              // 根据倍数提交多次
-                              for (let i = 0; i < singleMultiplier; i++) {
-                                handleGenerateVideo();
-                              }
+                              // 使用 Promise.all 并行提交多个任务
+                              const promises = Array.from({ length: singleMultiplier }, (_, i) => 
+                                handleGenerateVideo()
+                              );
+                              Promise.all(promises).catch(console.error);
                             }}
                             disabled={isVideoGenerating}
-                            className="flex-1 flex items-center justify-center px-4 py-3 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/20"
+                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-[13px] font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/25"
                           >
                             {isVideoGenerating ? (
                               <>
-                                <Loader2 size={16} className="animate-spin mr-2" />
+                                <Loader2 size={14} className="animate-spin" />
                                 <span>生成中...</span>
                               </>
+                            ) : getCurrentVideo() ? (
+                              <>
+                                <RefreshCcw size={14} />
+                                <span>重新生成视频</span>
+                              </>
                             ) : (
-                              <span>生成视频</span>
+                              <>
+                                <Video size={14} />
+                                <span>生成视频</span>
+                              </>
                             )}
                           </motion.button>
                         );
@@ -3874,8 +4225,10 @@ export default function StoryboardTab({
                 selectedAssetId={mediaTypeTab === 'image' ? selectedImageAssetId : selectedVideoAssetId}
                 onSelect={mediaTypeTab === 'image' ? setSelectedImageAssetId : setSelectedVideoAssetId}
                 onSetCurrent={handleSetCurrentVersion}
+                onAddLocal={handleAddLocalFile}
                 mediaType={mediaTypeTab}
                 isLoading={isLoadingVersions}
+                isAdding={isUploading}
                 disabled={false}
               />
             </div>
@@ -3925,7 +4278,9 @@ export default function StoryboardTab({
                       const imageUrl = getDisplayImageUrl(shot.image_path, shot.image_url);
                       const hasDialogues = shot.dialogues && shot.dialogues.length > 0;
                       // pending 表示任务在队列等待中，generating 表示正在生成中，都应该显示 loading
-                      const isGenerating = generatingShotIds.has(shot.id) || shot.image_status === 'generating' || shot.image_status === 'pending';
+                      const isImageGenerating = generatingShotIds.has(shot.id) || shot.image_status === 'generating' || shot.image_status === 'pending';
+                      const isVideoGenerating = generatingVideoShotIds.has(shot.id) || shot.video_status === 'generating' || shot.video_status === 'pending';
+                      const isGenerating = isImageGenerating || isVideoGenerating;
 
                       return (
                         <React.Fragment key={shot.id}>
@@ -3962,7 +4317,7 @@ export default function StoryboardTab({
                               )}
                             </div>
 
-                            {/* 生成中覆盖层 - 居中显示 */}
+                            {/* 生成中覆盖层 - 根据图片/视频状态显示 */}
                             <AnimatePresence>
                               {isGenerating && (
                                 <motion.div
@@ -3971,12 +4326,44 @@ export default function StoryboardTab({
                                   exit={{ opacity: 0 }}
                                   className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center"
                                 >
-                                  <motion.div
-                                    animate={{ rotate: 360 }}
-                                    transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
-                                    className="w-6 h-6 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-1"
-                                  />
-                                  <span className="text-white/70 text-[7px]">急速生成中</span>
+                                  {isImageGenerating && isVideoGenerating ? (
+                                    // 图片和视频都在生成中 - 并排显示两个指示器
+                                    <>
+                                      <div className="flex gap-1 mb-0.5">
+                                        <motion.div
+                                          animate={{ rotate: 360 }}
+                                          transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                                          className="w-4 h-4 rounded-full border-2 border-violet-500/30 border-t-violet-400"
+                                        />
+                                        <motion.div
+                                          animate={{ rotate: 360 }}
+                                          transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                                          className="w-4 h-4 rounded-full border-2 border-fuchsia-500/30 border-t-fuchsia-400"
+                                        />
+                                      </div>
+                                      <span className="text-white/70 text-[6px]">图片+视频生成中</span>
+                                    </>
+                                  ) : isVideoGenerating ? (
+                                    // 仅视频生成中
+                                    <>
+                                      <motion.div
+                                        animate={{ rotate: 360 }}
+                                        transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                                        className="w-6 h-6 rounded-full border-2 border-fuchsia-500/30 border-t-fuchsia-400 mb-1"
+                                      />
+                                      <span className="text-white/70 text-[7px]">视频生成中</span>
+                                    </>
+                                  ) : (
+                                    // 仅图片生成中
+                                    <>
+                                      <motion.div
+                                        animate={{ rotate: 360 }}
+                                        transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                                        className="w-6 h-6 rounded-full border-2 border-violet-500/30 border-t-violet-400 mb-1"
+                                      />
+                                      <span className="text-white/70 text-[7px]">图片生成中</span>
+                                    </>
+                                  )}
                                 </motion.div>
                               )}
                             </AnimatePresence>

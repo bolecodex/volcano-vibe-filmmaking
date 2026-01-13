@@ -31,11 +31,16 @@
 import json
 import uuid
 import asyncio
+import shutil
+import logging
 from datetime import datetime
+from pathlib import Path as FilePath
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, Query, Path
+from fastapi import APIRouter, HTTPException, Query, Path, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 from backend.db_tools.queue_tools import (
     get_task,
@@ -163,13 +168,16 @@ class BatchTaskResponse(BaseModel):
 
 
 class ImageHistoryItem(BaseModel):
-    """图片历史记录项"""
+    """图片/视频历史记录项"""
     asset_id: str = Field(..., description="素材 ID")
+    asset_type: Optional[str] = Field(None, description="素材类型: image/video")
     view_type: Optional[str] = Field(None, description="视角类型")
     status: str = Field(..., description="状态: pending/generating/completed/failed")
     is_current: bool = Field(False, description="是否为当前版本")
     file_path: Optional[str] = Field(None, description="本地文件路径")
     file_url: Optional[str] = Field(None, description="远程文件 URL")
+    thumbnail_url: Optional[str] = Field(None, description="缩略图 URL（视频第一帧）")
+    thumbnail_small: Optional[str] = Field(None, description="小缩略图路径")
     prompt_used: Optional[str] = Field(None, description="使用的提示词")
     model_id: Optional[str] = Field(None, description="使用的模型")
     generation_mode: Optional[str] = Field(None, description="生成模式")
@@ -798,13 +806,13 @@ def _get_entity_image_history(
     limit: int = 50,
 ) -> ImageHistoryResponse:
     """
-    获取实体的历史图片列表（通用函数）
+    获取实体的历史图片/视频列表（通用函数）
     
     Args:
         entity_type: 实体类型 character/scene/shot/prop
         entity_id: 实体 ID
         project_id: 项目 ID
-        view_type: 视角筛选（可选）
+        view_type: 视角筛选（可选）- 当 view_type='video' 时查询视频类型
         status: 状态筛选（可选）
         limit: 返回数量限制
     """
@@ -832,14 +840,20 @@ def _get_entity_image_history(
             if entity:
                 entity_name = getattr(entity, 'name', None) or f"{entity_type}#{entity_id}"
         
+        # 根据 view_type 判断素材类型
+        # 当 view_type='video' 时，查询视频类型；否则查询图片类型
+        asset_type_filter = "video" if view_type == "video" else "image"
+        
         # 构建查询
         query = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == entity_type,
             ProjectAsset.owner_id == entity_id,
-            ProjectAsset.asset_type == "image",
+            ProjectAsset.asset_type == asset_type_filter,
         )
         
-        if view_type:
+        # 对于视频类型，不需要再按 view_type 过滤（因为已经用它来判断类型了）
+        # 对于图片类型，如果指定了 view_type，则按 view_type 过滤
+        if view_type and view_type != "video":
             query = query.filter(ProjectAsset.view_type == view_type)
         if status:
             query = query.filter(ProjectAsset.status == status)
@@ -855,13 +869,23 @@ def _get_entity_image_history(
         # 构建响应
         images = []
         for asset in assets:
+            # 处理缩略图 URL（优先使用 small，其次使用 thumbnail_path）
+            thumbnail_url = None
+            if asset.thumbnail_small:
+                thumbnail_url = asset.thumbnail_small
+            elif asset.thumbnail_path:
+                thumbnail_url = asset.thumbnail_path
+            
             images.append(ImageHistoryItem(
                 asset_id=asset.id,
+                asset_type=asset.asset_type,
                 view_type=asset.view_type,
                 status=asset.status,
                 is_current=asset.is_current or False,
                 file_path=asset.file_path,
                 file_url=asset.file_url,
+                thumbnail_url=thumbnail_url,
+                thumbnail_small=asset.thumbnail_small,
                 prompt_used=asset.prompt_used,
                 model_id=asset.model_id,
                 generation_mode=asset.generation_mode,
@@ -989,6 +1013,322 @@ async def get_shot_image_history(
 class SetCurrentAssetRequest(BaseModel):
     """设置当前版本请求"""
     asset_id: str = Field(..., description="要设为当前版本的素材 ID")
+
+
+class UploadAssetResponse(BaseModel):
+    """上传素材响应"""
+    success: bool
+    asset_id: str = ""
+    file_path: Optional[str] = None
+    file_url: Optional[str] = None
+    is_current: bool = False
+    message: str = ""
+
+
+class AddLocalAssetRequest(BaseModel):
+    """添加本地文件请求"""
+    file_path: str = Field(..., description="本地文件的绝对路径")
+    entity_type: str = Field(..., description="实体类型: character/scene/shot/prop")
+    entity_id: int = Field(..., description="实体 ID")
+    asset_type: str = Field(..., description="素材类型: image/video")
+    set_as_current: bool = Field(False, description="是否设为当前版本")
+
+
+# ============================================================================
+#                              文件上传
+# ============================================================================
+
+# 允许上传的文件类型
+ALLOWED_IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'}
+ALLOWED_VIDEO_EXTENSIONS = {'.mp4', '.mov', '.webm', '.avi', '.mkv'}
+MAX_IMAGE_SIZE = 20 * 1024 * 1024  # 20MB
+MAX_VIDEO_SIZE = 500 * 1024 * 1024  # 500MB
+
+
+@router.post("/upload", response_model=UploadAssetResponse, summary="上传本地文件到版本列表")
+async def upload_asset(
+    file: UploadFile = File(..., description="要上传的文件"),
+    analysis_id: str = Form(..., description="分析任务 ID（项目 ID）"),
+    entity_type: str = Form(..., description="实体类型: character/scene/shot/prop"),
+    entity_id: int = Form(..., description="实体 ID"),
+    asset_type: str = Form(..., description="素材类型: image/video"),
+    set_as_current: bool = Form(False, description="是否设为当前版本"),
+):
+    """
+    上传本地图片或视频到素材版本列表
+    
+    - 支持图片格式: png, jpg, jpeg, webp, gif, bmp
+    - 支持视频格式: mp4, mov, webm, avi, mkv
+    - 文件会被复制到项目的 output 目录
+    - 自动创建 ProjectAsset 记录
+    
+    文件大小限制:
+    - 图片: 20MB
+    - 视频: 500MB
+    """
+    from backend.db_tools.base_tools import get_db_session
+    from backend.services.path_service import get_project_output_dir
+    from backend.models.project_db import ProjectAsset
+    
+    # 验证实体类型
+    if entity_type not in ("character", "scene", "shot", "prop"):
+        raise HTTPException(status_code=400, detail=f"不支持的实体类型: {entity_type}")
+    
+    # 验证素材类型
+    if asset_type not in ("image", "video"):
+        raise HTTPException(status_code=400, detail=f"不支持的素材类型: {asset_type}")
+    
+    # 设置项目上下文
+    if not set_project_context(analysis_id):
+        raise HTTPException(status_code=404, detail=f"项目不存在: {analysis_id}")
+    
+    # 获取文件扩展名
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="文件名不能为空")
+    
+    file_ext = FilePath(file.filename).suffix.lower()
+    
+    # 验证文件扩展名
+    if asset_type == "image":
+        if file_ext not in ALLOWED_IMAGE_EXTENSIONS:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"不支持的图片格式: {file_ext}，支持: {', '.join(ALLOWED_IMAGE_EXTENSIONS)}"
+            )
+    else:
+        if file_ext not in ALLOWED_VIDEO_EXTENSIONS:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"不支持的视频格式: {file_ext}，支持: {', '.join(ALLOWED_VIDEO_EXTENSIONS)}"
+            )
+    
+    # 读取文件内容（用于检查大小和保存）
+    file_content = await file.read()
+    file_size = len(file_content)
+    
+    # 检查文件大小
+    max_size = MAX_IMAGE_SIZE if asset_type == "image" else MAX_VIDEO_SIZE
+    if file_size > max_size:
+        max_mb = max_size / (1024 * 1024)
+        raise HTTPException(
+            status_code=400, 
+            detail=f"文件过大: {file_size / (1024 * 1024):.1f}MB，最大允许: {max_mb:.0f}MB"
+        )
+    
+    session = get_db_session()
+    
+    try:
+        # 获取输出目录
+        output_dir = get_project_output_dir(analysis_id)
+        if not output_dir:
+            raise HTTPException(status_code=500, detail="无法获取项目输出目录")
+        
+        # 创建子目录
+        if asset_type == "image":
+            sub_dir = f"{entity_type}_images"
+        else:
+            sub_dir = f"{entity_type}_videos"
+        
+        target_dir = FilePath(output_dir) / sub_dir
+        target_dir.mkdir(parents=True, exist_ok=True)
+        
+        # 生成唯一文件名
+        timestamp = int(datetime.now().timestamp())
+        new_filename = f"{entity_type}_{entity_id}_{timestamp}{file_ext}"
+        target_path = target_dir / new_filename
+        
+        # 保存文件
+        with open(target_path, 'wb') as f:
+            f.write(file_content)
+        
+        logger.info(f"📁 文件已保存: {target_path}")
+        
+        # 创建 ProjectAsset 记录
+        asset_id = str(uuid.uuid4())
+        
+        # 如果设为当前版本，先将其他同类型素材设为非当前
+        if set_as_current:
+            session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == entity_type,
+                ProjectAsset.owner_id == entity_id,
+                ProjectAsset.asset_type == asset_type,
+            ).update({"is_current": False})
+        
+        new_asset = ProjectAsset(
+            id=asset_id,
+            owner_type=entity_type,
+            owner_id=entity_id,
+            asset_type=asset_type,
+            asset_category="uploaded",  # 标记为上传的素材
+            view_type="main" if asset_type == "image" else "video",
+            status="completed",
+            is_current=set_as_current,
+            file_path=str(target_path),
+            file_url=None,  # 本地上传不需要远程 URL
+            prompt_used=None,
+            model_id="uploaded",  # 标记为上传而非生成
+            generation_mode="upload",
+        )
+        
+        session.add(new_asset)
+        session.commit()
+        
+        logger.info(f"✅ 素材记录已创建: {asset_id}")
+        
+        return UploadAssetResponse(
+            success=True,
+            asset_id=asset_id,
+            file_path=str(target_path),
+            file_url=None,
+            is_current=set_as_current,
+            message="上传成功",
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        logger.error(f"❌ 上传失败: {e}")
+        raise HTTPException(status_code=500, detail=f"上传失败: {str(e)}")
+    finally:
+        session.close()
+
+
+@router.post("/add-local", response_model=UploadAssetResponse, summary="添加本地文件到版本列表")
+async def add_local_asset(
+    request: AddLocalAssetRequest,
+    analysis_id: str = Query(..., description="分析任务 ID（项目 ID）"),
+):
+    """
+    添加本地图片或视频到素材版本列表（桌面应用专用）
+    
+    - 直接使用本地文件路径，无需上传
+    - 文件会被复制到项目的 output 目录备份
+    - 自动创建 ProjectAsset 记录
+    
+    支持格式：
+    - 图片: png, jpg, jpeg, webp, gif, bmp
+    - 视频: mp4, mov, webm, avi, mkv
+    """
+    from backend.db_tools.base_tools import get_db_session
+    from backend.services.path_service import get_project_output_dir
+    from backend.models.project_db import ProjectAsset
+    
+    entity_type = request.entity_type
+    entity_id = request.entity_id
+    asset_type = request.asset_type
+    source_path = FilePath(request.file_path)
+    
+    # 验证实体类型
+    if entity_type not in ("character", "scene", "shot", "prop"):
+        raise HTTPException(status_code=400, detail=f"不支持的实体类型: {entity_type}")
+    
+    # 验证素材类型
+    if asset_type not in ("image", "video"):
+        raise HTTPException(status_code=400, detail=f"不支持的素材类型: {asset_type}")
+    
+    # 检查源文件是否存在
+    if not source_path.exists():
+        raise HTTPException(status_code=404, detail=f"文件不存在: {request.file_path}")
+    
+    if not source_path.is_file():
+        raise HTTPException(status_code=400, detail=f"路径不是文件: {request.file_path}")
+    
+    # 验证文件扩展名
+    file_ext = source_path.suffix.lower()
+    if asset_type == "image":
+        if file_ext not in ALLOWED_IMAGE_EXTENSIONS:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"不支持的图片格式: {file_ext}，支持: {', '.join(ALLOWED_IMAGE_EXTENSIONS)}"
+            )
+    else:
+        if file_ext not in ALLOWED_VIDEO_EXTENSIONS:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"不支持的视频格式: {file_ext}，支持: {', '.join(ALLOWED_VIDEO_EXTENSIONS)}"
+            )
+    
+    # 设置项目上下文
+    if not set_project_context(analysis_id):
+        raise HTTPException(status_code=404, detail=f"项目不存在: {analysis_id}")
+    
+    session = get_db_session()
+    
+    try:
+        # 获取输出目录
+        output_dir = get_project_output_dir(analysis_id)
+        if not output_dir:
+            raise HTTPException(status_code=500, detail="无法获取项目输出目录")
+        
+        # 创建子目录
+        if asset_type == "image":
+            sub_dir = f"{entity_type}_images"
+        else:
+            sub_dir = f"{entity_type}_videos"
+        
+        target_dir = FilePath(output_dir) / sub_dir
+        target_dir.mkdir(parents=True, exist_ok=True)
+        
+        # 生成唯一文件名
+        timestamp = int(datetime.now().timestamp())
+        new_filename = f"{entity_type}_{entity_id}_{timestamp}{file_ext}"
+        target_path = target_dir / new_filename
+        
+        # 复制文件到目标目录
+        shutil.copy2(str(source_path), str(target_path))
+        
+        logger.info(f"📁 文件已复制: {source_path} -> {target_path}")
+        
+        # 创建 ProjectAsset 记录
+        asset_id = str(uuid.uuid4())
+        
+        # 如果设为当前版本，先将其他同类型素材设为非当前
+        if request.set_as_current:
+            session.query(ProjectAsset).filter(
+                ProjectAsset.owner_type == entity_type,
+                ProjectAsset.owner_id == entity_id,
+                ProjectAsset.asset_type == asset_type,
+            ).update({"is_current": False})
+        
+        new_asset = ProjectAsset(
+            id=asset_id,
+            owner_type=entity_type,
+            owner_id=entity_id,
+            asset_type=asset_type,
+            asset_category="uploaded",
+            view_type="main" if asset_type == "image" else "video",
+            status="completed",
+            is_current=request.set_as_current,
+            file_path=str(target_path),
+            file_url=None,
+            prompt_used=None,
+            model_id="local",  # 标记为本地添加
+            generation_mode="local",
+        )
+        
+        session.add(new_asset)
+        session.commit()
+        
+        logger.info(f"✅ 素材记录已创建: {asset_id}")
+        
+        return UploadAssetResponse(
+            success=True,
+            asset_id=asset_id,
+            file_path=str(target_path),
+            file_url=None,
+            is_current=request.set_as_current,
+            message="添加成功",
+        )
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        logger.error(f"❌ 添加本地文件失败: {e}")
+        raise HTTPException(status_code=500, detail=f"添加失败: {str(e)}")
+    finally:
+        session.close()
 
 
 @router.post("/images/{entity_type}/{entity_id}/set-current", summary="设置当前版本图片")
