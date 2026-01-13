@@ -3912,10 +3912,9 @@ export default function StoryboardTab({
                       </AnimatePresence>
                     </div>
 
-                    {/* 生成按钮 - 精致设计 */}
+                    {/* 生成按钮 - 始终可点击（任务可排队） */}
                     {mediaTypeTab === 'image' ? (
                       (() => {
-                        const isImageGenerating = generatingShotIds.has(selectedShot.shot.id);
                         return (
                           <motion.button
                             whileHover={{ scale: 1.01 }}
@@ -3927,15 +3926,9 @@ export default function StoryboardTab({
                               );
                               Promise.all(promises).catch(console.error);
                             }}
-                            disabled={isImageGenerating}
-                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-[13px] font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/25"
+                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-[13px] font-medium rounded-lg transition-all cursor-pointer shadow-lg shadow-violet-500/25"
                           >
-                            {isImageGenerating ? (
-                              <>
-                                <Loader2 size={14} className="animate-spin" />
-                                <span>生成中...</span>
-                              </>
-                            ) : getCurrentImage() ? (
+                            {getCurrentImage() ? (
                               <>
                                 <RefreshCcw size={14} />
                                 <span>重新生成图片</span>
@@ -3951,9 +3944,6 @@ export default function StoryboardTab({
                       })()
                     ) : (
                       (() => {
-                        const isVideoGenerating = generatingVideoShotIds.has(selectedShot.shot.id) || 
-                          selectedShot.shot.video_status === 'generating' || 
-                          selectedShot.shot.video_status === 'pending';
                         return (
                           <motion.button
                             whileHover={{ scale: 1.01 }}
@@ -3965,15 +3955,9 @@ export default function StoryboardTab({
                               );
                               Promise.all(promises).catch(console.error);
                             }}
-                            disabled={isVideoGenerating}
-                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-[13px] font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/25"
+                            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-[13px] font-medium rounded-lg transition-all cursor-pointer shadow-lg shadow-fuchsia-500/25"
                           >
-                            {isVideoGenerating ? (
-                              <>
-                                <Loader2 size={14} className="animate-spin" />
-                                <span>生成中...</span>
-                              </>
-                            ) : getCurrentVideo() ? (
+                            {getCurrentVideo() ? (
                               <>
                                 <RefreshCcw size={14} />
                                 <span>重新生成视频</span>
@@ -4023,13 +4007,14 @@ export default function StoryboardTab({
                         key={getCurrentVideo()}
                         initial={{ opacity: 0, scale: 0.95 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        className="relative group"
+                        className="relative group flex items-center justify-center"
                       >
                         <video
                           src={getCurrentVideo()!}
                           controls
-                          className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40"
+                          className="max-h-[calc(100vh-480px)] max-w-full rounded-xl shadow-2xl shadow-black/40"
                           poster={getCurrentImage() || undefined}
+                          style={{ objectFit: 'contain' }}
                         />
                         <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
                       </motion.div>
