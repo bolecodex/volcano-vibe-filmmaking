@@ -124,25 +124,20 @@ export default function CharactersTab({
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
 
-  // ========== 初始化时根据 image_status 设置生成状态 ==========
+  // ========== 初始化时根据 image_status 同步生成状态 ==========
   useEffect(() => {
-    // 遍历角色列表，将进行中状态的角色添加到生成中集合
+    // 根据后端状态重新计算集合（同步模式，确保与后端状态一致）
     // pending: 队列等待中，generating: 正在生成，downloading: 正在下载
-    const generatingCharacterIds: number[] = [];
+    const newGeneratingIds = new Set<number>();
     characters.forEach((char) => {
       const imageStatus = (char as any).image_status;
       if (imageStatus === 'generating' || imageStatus === 'pending' || imageStatus === 'downloading') {
-        generatingCharacterIds.push(char.id);
+        newGeneratingIds.add(char.id);
       }
     });
 
-    if (generatingCharacterIds.length > 0) {
-      setGeneratingIds((prev) => {
-        const next = new Set(prev);
-        generatingCharacterIds.forEach((id) => next.add(id));
-        return next;
-      });
-    }
+    // 直接替换集合，确保与后端状态同步（移除已完成的 ID）
+    setGeneratingIds(newGeneratingIds);
   }, [characters]);
 
   // 处理添加角色成功

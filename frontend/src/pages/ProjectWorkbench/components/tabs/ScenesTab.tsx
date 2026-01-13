@@ -377,44 +377,32 @@ export default function ScenesTab({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // ========== 初始化时根据 image_status 设置生成状态 ==========
+  // ========== 初始化时根据 image_status 同步生成状态 ==========
   useEffect(() => {
-    // 遍历场景列表，将进行中状态的场景添加到生成中集合
+    // 根据后端状态重新计算集合（同步模式，确保与后端状态一致）
     // pending: 队列等待中，generating: 正在生成，downloading: 正在下载
-    const generatingSceneIds: number[] = [];
-    const generatingAngleIdsList: number[] = [];
+    const newGeneratingIds = new Set<number>();
+    const newGeneratingAngleIds = new Set<number>();
 
     scenes.forEach((scene) => {
       const imageStatus = (scene as any).image_status;
       // generating, pending, downloading 都视为进行中
       if (imageStatus === 'generating' || imageStatus === 'pending' || imageStatus === 'downloading') {
-        generatingSceneIds.push(scene.id);
+        newGeneratingIds.add(scene.id);
       }
 
       // 遍历角度图，检查是否有进行中的角度
       const cameraAngles = (scene as any).camera_angles || [];
       cameraAngles.forEach((angle: any) => {
         if (angle.status === 'generating' || angle.status === 'pending' || angle.status === 'downloading') {
-          generatingAngleIdsList.push(angle.id);
+          newGeneratingAngleIds.add(angle.id);
         }
       });
     });
 
-    if (generatingSceneIds.length > 0) {
-      setGeneratingIds((prev) => {
-        const next = new Set(prev);
-        generatingSceneIds.forEach((id) => next.add(id));
-        return next;
-      });
-    }
-
-    if (generatingAngleIdsList.length > 0) {
-      setGeneratingAngleIds((prev) => {
-        const next = new Set(prev);
-        generatingAngleIdsList.forEach((id) => next.add(id));
-        return next;
-      });
-    }
+    // 直接替换集合，确保与后端状态同步（移除已完成的 ID）
+    setGeneratingIds(newGeneratingIds);
+    setGeneratingAngleIds(newGeneratingAngleIds);
   }, [scenes]);
 
   // 过滤场景（兼容两种数据格式）

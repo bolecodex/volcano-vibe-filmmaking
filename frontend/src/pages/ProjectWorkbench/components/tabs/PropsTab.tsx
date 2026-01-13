@@ -429,25 +429,20 @@ export default function PropsTab({
     loadProps();
   }, [loadProps]);
 
-  // ========== 初始化时根据 image_status 设置生成状态 ==========
+  // ========== 初始化时根据 image_status 同步生成状态 ==========
   useEffect(() => {
-    // 遍历道具列表，将进行中状态的道具添加到生成中集合
+    // 根据后端状态重新计算集合（同步模式，确保与后端状态一致）
     // pending: 队列等待中，generating: 正在生成，downloading: 正在下载
-    const generatingPropIds: number[] = [];
+    const newGeneratingIds = new Set<number>();
     props.forEach((prop) => {
       const imageStatus = (prop as any).image_status;
       if (imageStatus === 'generating' || imageStatus === 'pending' || imageStatus === 'downloading') {
-        generatingPropIds.push(prop.id);
+        newGeneratingIds.add(prop.id);
       }
     });
 
-    if (generatingPropIds.length > 0) {
-      setGeneratingIds((prev) => {
-        const next = new Set(prev);
-        generatingPropIds.forEach((id) => next.add(id));
-        return next;
-      });
-    }
+    // 直接替换集合，确保与后端状态同步（移除已完成的 ID）
+    setGeneratingIds(newGeneratingIds);
   }, [props]);
 
   // 加载中状态
