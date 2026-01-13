@@ -1152,6 +1152,149 @@ QUEUE_TOOLS = [
     fetch_next_task,
 ]
 
+
+# ============================================================================
+#                      Worker 专用纯函数（不被 Phoenix 追踪）
+# ============================================================================
+# 这些函数供后台 Worker 直接调用，不带 @tool 装饰器，
+# 避免被 Phoenix/OpenTelemetry 追踪，减少噪音日志
+
+def fetch_next_task_raw(task_type: str = "", limit: int = 1) -> dict:
+    """
+    获取下一个待执行的任务（纯函数版本，不被追踪）
+    
+    返回 dict 而不是 JSON 字符串，供 Worker 直接使用
+    """
+    with _fetch_lock:
+        session = _get_session()
+        try:
+            query = session.query(TaskQueue).filter(
+                TaskQueue.status == "pending"
+            )
+            
+            if task_type:
+                query = query.filter(TaskQueue.task_type == task_type)
+            
+            tasks = query.order_by(
+                TaskQueue.priority.asc(),
+                TaskQueue.created_at.asc()
+            ).limit(limit).all()
+            
+            if not tasks:
+                return {"success": True, "tasks": [], "message": "没有待执行的任务"}
+            
+            result_tasks = []
+            for task in tasks:
+                task.status = "queued"
+                task.queued_at = datetime.utcnow()
+                result_tasks.append(task.to_dict())
+            
+            session.commit()
+            return {"success": True, "count": len(result_tasks), "tasks": result_tasks}
+            
+        except Exception as e:
+            session.rollback()
+            return {"success": False, "error": str(e)}
+        finally:
+            session.close()
+
+
+def list_tasks_raw(
+    status: str = "",
+    task_type: str = "",
+    project_id: str = "",
+    batch_id: str = "",
+    limit: int = 50,
+    offset: int = 0,
+) -> dict:
+    """
+    查询任务列表（纯函数版本，不被追踪）
+    
+    返回 dict 而不是 JSON 字符串，供 Worker 直接使用
+    """
+    session = _get_session()
+    try:
+        query = session.query(TaskQueue)
+        
+        if status:
+            query = query.filter(TaskQueue.status == status)
+        if task_type:
+            query = query.filter(TaskQueue.task_type == task_type)
+        if project_id:
+            query = query.filter(TaskQueue.project_id == project_id)
+        if batch_id:
+            query = query.filter(TaskQueue.batch_id == batch_id)
+        
+        query = query.order_by(TaskQueue.created_at.desc())
+        
+        total = query.count()
+        tasks = query.offset(offset).limit(limit).all()
+        
+        return {
+            "success": True,
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "tasks": [t.to_dict() for t in tasks]
+        }
+        
+    finally:
+        session.close()
+
+
+def update_task_status_raw(
+    task_id: str,
+    status: str,
+    error_message: str = "",
+    output_result: str = "",
+) -> dict:
+    """
+    更新任务状态（纯函数版本，不被追踪）
+    
+    参数与 @tool 版本相同，返回 dict 而不是 JSON 字符串
+    """
+    session = _get_session()
+    try:
+        task = session.query(TaskQueue).filter(TaskQueue.id == task_id).first()
+        
+        if not task:
+            return {"success": False, "error": f"任务不存在: {task_id}"}
+        
+        old_status = task.status
+        task.status = status
+        
+        # 更新时间戳
+        if status == "running" and old_status != "running":
+            task.started_at = datetime.utcnow()
+        elif status in ["completed", "failed", "cancelled"]:
+            task.completed_at = datetime.utcnow()
+        
+        # 更新错误信息
+        if error_message:
+            task.error_message = error_message
+        
+        # 更新输出结果
+        if output_result:
+            try:
+                task.output_result = json.loads(output_result) if isinstance(output_result, str) else output_result
+            except:
+                task.output_result = output_result
+        
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": f"任务状态已更新: {old_status} -> {status}",
+            "task": task.to_dict()
+        }
+        
+    except Exception as e:
+        session.rollback()
+        return {"success": False, "error": str(e)}
+    finally:
+        session.close()
+
+
 __all__ = [
     # 创建
     "create_task",
@@ -1171,9 +1314,13 @@ __all__ = [
     "cancel_batch",
     "delete_task",
     "delete_batch",
-    # Worker 专用
+    # Worker 专用（带 @tool）
     "recover_stale_tasks",
     "fetch_next_task",
+    # Worker 专用（纯函数，不被追踪）
+    "fetch_next_task_raw",
+    "list_tasks_raw",
+    "update_task_status_raw",
     # 工具列表
     "QUEUE_TOOLS",
 ]
