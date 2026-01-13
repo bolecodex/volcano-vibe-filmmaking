@@ -661,7 +661,7 @@ def _save_shot(shot: ExtractedShot) -> Dict[str, Any]:
 
 
 def _save_shot_characters(shot: ExtractedShot):
-    """保存分镜-角色关联"""
+    """保存分镜-角色关联（去重处理，避免唯一约束冲突）"""
     if not shot.db_shot_id or not shot.appearing_characters:
         return
     
@@ -672,16 +672,37 @@ def _save_shot_characters(shot: ExtractedShot):
         session = db.get_session()
         
         try:
+            # 去重：同一分镜内相同角色只保存一次
+            seen_char_ids = set()
             for char_info in shot.appearing_characters:
-                sc = ShotCharacter(
-                    shot_id=shot.db_shot_id,
-                    character_id=char_info.character_id,
-                    position_hint=char_info.position_hint,
-                    action=char_info.action,
-                    expression=char_info.expression,
-                    is_main_focus=char_info.is_main_focus,
-                )
-                session.add(sc)
+                char_id = char_info.character_id
+                if not char_id or char_id in seen_char_ids:
+                    continue
+                seen_char_ids.add(char_id)
+                
+                # 检查是否已存在（防止重复运行时的冲突）
+                existing = session.query(ShotCharacter).filter(
+                    ShotCharacter.shot_id == shot.db_shot_id,
+                    ShotCharacter.character_id == char_id
+                ).first()
+                
+                if existing:
+                    # 更新已存在的记录
+                    existing.position_hint = char_info.position_hint
+                    existing.action = char_info.action
+                    existing.expression = char_info.expression
+                    existing.is_main_focus = char_info.is_main_focus
+                else:
+                    # 创建新记录
+                    sc = ShotCharacter(
+                        shot_id=shot.db_shot_id,
+                        character_id=char_id,
+                        position_hint=char_info.position_hint,
+                        action=char_info.action,
+                        expression=char_info.expression,
+                        is_main_focus=char_info.is_main_focus,
+                    )
+                    session.add(sc)
             session.commit()
         except Exception:
             session.rollback()
@@ -692,7 +713,7 @@ def _save_shot_characters(shot: ExtractedShot):
 
 
 def _save_shot_props(shot: ExtractedShot):
-    """保存分镜-道具关联"""
+    """保存分镜-道具关联（去重处理，避免唯一约束冲突）"""
     if not shot.db_shot_id or not shot.appearing_props:
         return
     
@@ -703,15 +724,35 @@ def _save_shot_props(shot: ExtractedShot):
         session = db.get_session()
         
         try:
+            # 去重：同一分镜内相同道具只保存一次
+            seen_prop_ids = set()
             for prop_info in shot.appearing_props:
-                sp = ShotProp(
-                    shot_id=shot.db_shot_id,
-                    prop_id=prop_info.prop_id,
-                    position_hint=prop_info.position_hint,
-                    state=prop_info.state,
-                    is_main_focus=prop_info.is_main_focus,
-                )
-                session.add(sp)
+                prop_id = prop_info.prop_id
+                if not prop_id or prop_id in seen_prop_ids:
+                    continue
+                seen_prop_ids.add(prop_id)
+                
+                # 检查是否已存在（防止重复运行时的冲突）
+                existing = session.query(ShotProp).filter(
+                    ShotProp.shot_id == shot.db_shot_id,
+                    ShotProp.prop_id == prop_id
+                ).first()
+                
+                if existing:
+                    # 更新已存在的记录
+                    existing.position_hint = prop_info.position_hint
+                    existing.state = prop_info.state
+                    existing.is_main_focus = prop_info.is_main_focus
+                else:
+                    # 创建新记录
+                    sp = ShotProp(
+                        shot_id=shot.db_shot_id,
+                        prop_id=prop_id,
+                        position_hint=prop_info.position_hint,
+                        state=prop_info.state,
+                        is_main_focus=prop_info.is_main_focus,
+                    )
+                    session.add(sp)
             session.commit()
         except Exception:
             session.rollback()

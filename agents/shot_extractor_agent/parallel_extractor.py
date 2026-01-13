@@ -1132,7 +1132,8 @@ def save_to_db_node(state: ParallelShotState) -> Dict:
                         session.flush()  # 刷新以获取 shot.id
                         saved_count += 1
                         
-                        # 保存分镜-角色关联
+                        # 保存分镜-角色关联（先去重，避免唯一约束冲突）
+                        seen_char_ids_for_shot = set()  # 用于去重同一分镜内的重复角色
                         for char_info in shot_data.appearing_characters:
                             if not isinstance(char_info, dict):
                                 continue
@@ -1151,22 +1152,27 @@ def save_to_db_node(state: ParallelShotState) -> Dict:
                                 # 没有 ID，用名字匹配
                                 char_id = name_to_char_id.get(char_name)
                             
-                            if char_id:
-                                try:
-                                    shot_char = ShotCharacter(
-                                        shot_id=shot.id,
-                                        character_id=char_id,
-                                        position_hint=char_info.get("position_hint"),
-                                        action=char_info.get("action"),
-                                        expression=char_info.get("expression"),
-                                        is_main_focus=char_info.get("is_main_focus", False),
-                                    )
-                                    session.add(shot_char)
-                                    saved_char_relations += 1
-                                except Exception:
-                                    pass  # 忽略重复或无效的关联
+                            # 跳过重复角色和无效 ID
+                            if not char_id or char_id in seen_char_ids_for_shot:
+                                continue
+                            seen_char_ids_for_shot.add(char_id)
+                            
+                            try:
+                                shot_char = ShotCharacter(
+                                    shot_id=shot.id,
+                                    character_id=char_id,
+                                    position_hint=char_info.get("position_hint"),
+                                    action=char_info.get("action"),
+                                    expression=char_info.get("expression"),
+                                    is_main_focus=char_info.get("is_main_focus", False),
+                                )
+                                session.add(shot_char)
+                                saved_char_relations += 1
+                            except Exception:
+                                pass  # 忽略重复或无效的关联
                         
-                        # 保存分镜-道具关联
+                        # 保存分镜-道具关联（先去重，避免唯一约束冲突）
+                        seen_prop_ids_for_shot = set()  # 用于去重同一分镜内的重复道具
                         for prop_info in shot_data.appearing_props:
                             if not isinstance(prop_info, dict):
                                 continue
@@ -1183,19 +1189,23 @@ def save_to_db_node(state: ParallelShotState) -> Dict:
                             elif prop_name:
                                 prop_id = name_to_prop_id.get(prop_name)
                             
-                            if prop_id:
-                                try:
-                                    shot_prop = ShotProp(
-                                        shot_id=shot.id,
-                                        prop_id=prop_id,
-                                        position_hint=prop_info.get("position_hint"),
-                                        state=prop_info.get("state"),
-                                        is_main_focus=prop_info.get("is_main_focus", False),
-                                    )
-                                    session.add(shot_prop)
-                                    saved_prop_relations += 1
-                                except Exception:
-                                    pass  # 忽略重复或无效的关联
+                            # 跳过重复道具和无效 ID
+                            if not prop_id or prop_id in seen_prop_ids_for_shot:
+                                continue
+                            seen_prop_ids_for_shot.add(prop_id)
+                            
+                            try:
+                                shot_prop = ShotProp(
+                                    shot_id=shot.id,
+                                    prop_id=prop_id,
+                                    position_hint=prop_info.get("position_hint"),
+                                    state=prop_info.get("state"),
+                                    is_main_focus=prop_info.get("is_main_focus", False),
+                                )
+                                session.add(shot_prop)
+                                saved_prop_relations += 1
+                            except Exception:
+                                pass  # 忽略重复或无效的关联
                         
                     except Exception as e:
                         save_errors.append({
