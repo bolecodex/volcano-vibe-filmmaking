@@ -2,6 +2,18 @@
  * 小说分析器类型定义
  */
 
+// ========== 通用类型 ==========
+
+/**
+ * 多尺寸缩略图
+ */
+export interface Thumbnails {
+  blur?: string | null;    // 8x8 base64 模糊占位图
+  small?: string | null;   // 100px 小缩略图
+  medium?: string | null;  // 300px 中缩略图
+  large?: string | null;   // 600px 大缩略图
+}
+
 // ========== 请求类型 ==========
 
 /**
@@ -2022,6 +2034,7 @@ export interface ProjectCharacterItem {
   image_url?: string;
   image_path?: string;
   image_status?: 'none' | 'pending' | 'generating' | 'downloading' | 'completed' | 'failed';
+  thumbnails?: Thumbnails | null;  // 多尺寸缩略图
   created_at?: string;
 }
 
@@ -2053,6 +2066,7 @@ export interface ProjectPropItem {
   image_url?: string;
   image_path?: string;
   image_status?: 'none' | 'pending' | 'generating' | 'downloading' | 'completed' | 'failed';
+  thumbnails?: Thumbnails | null;  // 多尺寸缩略图
   created_at?: string;
 }
 
@@ -2083,6 +2097,7 @@ export interface ProjectSceneItem {
   image_url?: string;
   image_path?: string;
   image_status?: 'none' | 'pending' | 'generating' | 'downloading' | 'completed' | 'failed';
+  thumbnails?: Thumbnails | null;  // 多尺寸缩略图
   shot_count?: number;
   created_at?: string;
   // 多角度镜头

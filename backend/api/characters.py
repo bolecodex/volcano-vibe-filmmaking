@@ -10,7 +10,7 @@ import json
 import uuid
 import shutil
 from pathlib import Path as FilePath
-from typing import Optional, List
+from typing import Optional, List, Dict
 from fastapi import APIRouter, HTTPException, Query, Path, UploadFile, File, Form
 from pydantic import BaseModel, Field
 
@@ -89,6 +89,7 @@ class CharacterResponse(BaseModel):
     front_image_path: Optional[str] = None
     front_image_url: Optional[str] = None
     image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
+    thumbnails: Optional[Dict[str, Optional[str]]] = None  # 多尺寸缩略图 { blur, small, medium, large }
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -121,6 +122,7 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
     front_image_path = None
     front_image_url = None
     image_status = "none"  # 默认为 none（从未生成过）
+    thumbnails: Dict[str, Optional[str]] = {}
     
     # 从 ProjectAsset 查找角色的正面图片
     if session:
@@ -141,6 +143,16 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
             # 如果没有远程 URL 但有本地路径，生成静态文件 URL
             if not front_image_url and front_image_path:
                 front_image_url = path_service.path_to_static_url(front_image_path)
+            
+            # 多尺寸缩略图
+            if hasattr(asset, 'thumbnail_blur') and asset.thumbnail_blur:
+                thumbnails['blur'] = asset.thumbnail_blur
+            if hasattr(asset, 'thumbnail_small') and asset.thumbnail_small:
+                thumbnails['small'] = path_service.path_to_static_url(asset.thumbnail_small)
+            if hasattr(asset, 'thumbnail_medium') and asset.thumbnail_medium:
+                thumbnails['medium'] = path_service.path_to_static_url(asset.thumbnail_medium)
+            if hasattr(asset, 'thumbnail_large') and asset.thumbnail_large:
+                thumbnails['large'] = path_service.path_to_static_url(asset.thumbnail_large)
         
         # 检查是否有正在生成或等待中的图片（优先显示生成状态）
         pending_or_generating = session.query(ProjectAsset).filter(
@@ -172,6 +184,7 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
         front_image_path=front_image_path,
         front_image_url=front_image_url,
         image_status=image_status,
+        thumbnails=thumbnails if thumbnails else None,
         sort_order=char.sort_order or 0,
         is_visible=char.is_visible if char.is_visible is not None else True,
         created_at=char.created_at.isoformat() if char.created_at else None,

@@ -8,7 +8,7 @@
 
 import json
 from pathlib import Path as FilePath
-from typing import Optional, List
+from typing import Optional, List, Dict
 from fastapi import APIRouter, HTTPException, Query, Path, UploadFile, File, Form
 from pydantic import BaseModel, Field
 
@@ -104,7 +104,8 @@ class SceneResponse(BaseModel):
     image_path: Optional[str] = None
     image_url: Optional[str] = None
     image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
-    thumbnail_url: Optional[str] = None
+    thumbnail_url: Optional[str] = None  # 兼容旧版
+    thumbnails: Optional[Dict[str, Optional[str]]] = None  # 多尺寸缩略图 { blur, small, medium, large }
     shot_count: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -162,6 +163,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     image_url: Optional[str] = None
     image_status: str = "none"  # 默认为 none（从未生成过）
     thumbnail_url: Optional[str] = None
+    thumbnails: Dict[str, Optional[str]] = {}  # 多尺寸缩略图
     camera_angles_list: List[CameraAngleItem] = []
     main_angle_image_url: Optional[str] = None  # 主视角角度图 URL
     
@@ -186,10 +188,20 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                 if not image_url and image_path:
                     image_url = path_service.path_to_static_url(image_path)
                 
-                # 处理缩略图 URL
+                # 处理缩略图 URL (兼容旧版)
                 if asset.thumbnail_path:
-                    # 将本地路径转换为静态资源 URL
                     thumbnail_url = path_service.path_to_static_url(asset.thumbnail_path)
+                
+                # 多尺寸缩略图 (新版)
+                thumbnails = {}
+                if hasattr(asset, 'thumbnail_blur') and asset.thumbnail_blur:
+                    thumbnails['blur'] = asset.thumbnail_blur  # base64 直接使用
+                if hasattr(asset, 'thumbnail_small') and asset.thumbnail_small:
+                    thumbnails['small'] = path_service.path_to_static_url(asset.thumbnail_small)
+                if hasattr(asset, 'thumbnail_medium') and asset.thumbnail_medium:
+                    thumbnails['medium'] = path_service.path_to_static_url(asset.thumbnail_medium)
+                if hasattr(asset, 'thumbnail_large') and asset.thumbnail_large:
+                    thumbnails['large'] = path_service.path_to_static_url(asset.thumbnail_large)
             
             # 查询多角度镜头数据
             angles = session.query(SceneCameraAngle).filter(
@@ -247,6 +259,7 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
         image_url=image_url,
         image_status=image_status,
         thumbnail_url=thumbnail_url,
+        thumbnails=thumbnails if thumbnails else None,
         shot_count=len(scene.shots) if scene.shots else 0,
         is_visible=scene.is_visible if scene.is_visible is not None else True,
         created_at=scene.created_at.isoformat() if scene.created_at else None,

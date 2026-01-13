@@ -131,7 +131,12 @@ class DownloadTask:
     
     # 结果
     local_path: Optional[str] = None
-    thumbnail_path: Optional[str] = None
+    thumbnail_path: Optional[str] = None  # 兼容旧版
+    # 多尺寸缩略图 (新版)
+    thumbnail_blur: Optional[str] = None   # base64 模糊占位图
+    thumbnail_small: Optional[str] = None  # 100px 小图路径
+    thumbnail_medium: Optional[str] = None # 300px 中图路径
+    thumbnail_large: Optional[str] = None  # 600px 大图路径
     error_message: Optional[str] = None
     
     # 时间戳
@@ -354,10 +359,10 @@ class DownloadWorker:
             self._emit_progress(task)
             await self._validate_file(task, local_path)
             
-            # 生成缩略图（如果需要）
+            # 生成多尺寸缩略图（如果需要）
             if self.config.generate_thumbnails:
-                task.thumbnail_path = await self._generate_thumbnail(
-                    local_path, task.media_type
+                await self._generate_multi_thumbnails(
+                    local_path, task.media_type, task
                 )
             
             # 完成
@@ -506,7 +511,7 @@ class DownloadWorker:
         file_path: Path,
         media_type: MediaDownloadType
     ) -> Optional[str]:
-        """生成缩略图"""
+        """生成缩略图 (兼容旧版，返回单个路径)"""
         try:
             if media_type == MediaDownloadType.IMAGE:
                 return await self._generate_image_thumbnail(file_path)
@@ -517,8 +522,60 @@ class DownloadWorker:
             logger.warning(f"⚠️ 生成缩略图失败: {e}")
             return None
     
+    async def _generate_multi_thumbnails(
+        self,
+        file_path: Path,
+        media_type: MediaDownloadType,
+        task: DownloadTask
+    ) -> None:
+        """
+        生成多尺寸缩略图 (新版)
+        
+        结果直接设置到 task 的 thumbnail_* 字段
+        """
+        try:
+            if media_type == MediaDownloadType.IMAGE:
+                await self._generate_image_thumbnails(file_path, task)
+            elif media_type == MediaDownloadType.VIDEO:
+                # 视频仍使用旧方式，只生成一个缩略图
+                task.thumbnail_path = await self._generate_video_thumbnail(file_path)
+        except Exception as e:
+            logger.warning(f"⚠️ 生成多尺寸缩略图失败: {e}")
+    
+    async def _generate_image_thumbnails(self, file_path: Path, task: DownloadTask) -> None:
+        """生成多尺寸图片缩略图"""
+        try:
+            from backend.services.thumbnail_service import ThumbnailService
+            
+            def create_thumbnails():
+                return ThumbnailService.generate_all(file_path)
+            
+            # 在线程池中执行
+            loop = asyncio.get_event_loop()
+            result = await loop.run_in_executor(None, create_thumbnails)
+            
+            # 设置结果到 task
+            task.thumbnail_blur = result.blur
+            task.thumbnail_small = result.small
+            task.thumbnail_medium = result.medium
+            task.thumbnail_large = result.large
+            # 兼容旧版：使用 medium 作为默认缩略图
+            task.thumbnail_path = result.medium or result.small or result.large
+            
+            logger.debug(f"✅ 多尺寸缩略图已生成: {file_path.stem}")
+            
+        except ImportError as e:
+            logger.warning(f"⚠️ ThumbnailService 导入失败: {e}，回退到旧版")
+            task.thumbnail_path = await self._generate_image_thumbnail_legacy(file_path)
+        except Exception as e:
+            logger.warning(f"⚠️ 生成多尺寸缩略图失败: {e}")
+    
     async def _generate_image_thumbnail(self, file_path: Path) -> Optional[str]:
-        """生成图片缩略图"""
+        """生成图片缩略图 (兼容旧版调用)"""
+        return await self._generate_image_thumbnail_legacy(file_path)
+    
+    async def _generate_image_thumbnail_legacy(self, file_path: Path) -> Optional[str]:
+        """生成图片缩略图 (旧版实现)"""
         try:
             from PIL import Image
             
@@ -711,6 +768,11 @@ class DownloadWorker:
                     "status": "completed",
                     "file_path": task.local_path or "",
                     "file_format": file_format,
+                    "thumbnail_path": task.thumbnail_path or "",
+                    "thumbnail_blur": task.thumbnail_blur or "",
+                    "thumbnail_small": task.thumbnail_small or "",
+                    "thumbnail_medium": task.thumbnail_medium or "",
+                    "thumbnail_large": task.thumbnail_large or "",
                 })
                 logger.info(f"✅ Asset 状态已更新为 completed: {task.asset_id[:8]}")
             except Exception as e:
@@ -723,6 +785,12 @@ class DownloadWorker:
                 "asset_id": task.asset_id,
                 "local_path": task.local_path,
                 "thumbnail_path": task.thumbnail_path,
+                "thumbnails": {
+                    "blur": task.thumbnail_blur,
+                    "small": task.thumbnail_small,
+                    "medium": task.thumbnail_medium,
+                    "large": task.thumbnail_large,
+                },
             })
         except Exception:
             pass

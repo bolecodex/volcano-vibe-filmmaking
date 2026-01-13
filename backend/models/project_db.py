@@ -1152,7 +1152,12 @@ class ProjectAsset(ProjectBase):
     file_url = Column(Text, nullable=True, comment='远程URL')
     file_format = Column(String(20), nullable=True, comment='png/jpg/mp4/mp3')
     file_size = Column(Integer, nullable=True, comment='文件大小(bytes)')
-    thumbnail_path = Column(Text, nullable=True, comment='缩略图路径')
+    thumbnail_path = Column(Text, nullable=True, comment='缩略图路径 (兼容旧版)')
+    # 多尺寸缩略图 (新版优化)
+    thumbnail_blur = Column(Text, nullable=True, comment='8x8 blur base64 占位图')
+    thumbnail_small = Column(Text, nullable=True, comment='100px 小缩略图路径')
+    thumbnail_medium = Column(Text, nullable=True, comment='300px 中缩略图路径')
+    thumbnail_large = Column(Text, nullable=True, comment='600px 大缩略图路径')
     width = Column(Integer, nullable=True, comment='宽度')
     height = Column(Integer, nullable=True, comment='高度')
     duration_ms = Column(Integer, nullable=True, comment='时长(毫秒)')
@@ -1240,6 +1245,12 @@ class ProjectAsset(ProjectBase):
             "file_format": self.file_format,
             "file_size": self.file_size,
             "thumbnail_path": self.thumbnail_path,
+            "thumbnails": {
+                "blur": self.thumbnail_blur,
+                "small": self.thumbnail_small,
+                "medium": self.thumbnail_medium,
+                "large": self.thumbnail_large,
+            },
             "width": self.width,
             "height": self.height,
             "duration_ms": self.duration_ms,

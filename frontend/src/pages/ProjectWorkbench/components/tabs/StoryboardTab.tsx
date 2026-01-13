@@ -2390,9 +2390,6 @@ export default function StoryboardTab({
                                     {isEnabled && <Check size={10} className="text-white" />}
                                   </button>
                                   
-                                  {/* 类型图标 */}
-                                  <span className="text-xs flex-shrink-0">👤</span>
-                                  
                                   {/* 名称 */}
                                   <span className="text-[10px] text-white/70 flex-1 truncate">{char.name}</span>
                                   
@@ -2454,9 +2451,6 @@ export default function StoryboardTab({
                                     {isEnabled && <Check size={10} className="text-white" />}
                                   </button>
                                   
-                                  {/* 类型图标 */}
-                                  <span className="text-xs flex-shrink-0">🏠</span>
-                                  
                                   {/* 名称 */}
                                   <span className="text-[10px] text-white/70 flex-1 truncate">
                                     {scene.scene_name}
@@ -2509,9 +2503,6 @@ export default function StoryboardTab({
                                   >
                                     {isEnabled && <Check size={10} className="text-white" />}
                                   </button>
-                                  
-                                  {/* 类型图标 */}
-                                  <span className="text-xs flex-shrink-0">📦</span>
                                   
                                   {/* 名称 */}
                                   <span className="text-[10px] text-white/70 flex-1 truncate">{prop.name}</span>

@@ -463,6 +463,11 @@ def set_asset_status(
     duration_ms: int = 0,
     generation_time_ms: int = 0,
     thumbnail_path: str = "",
+    # 多尺寸缩略图 (新版)
+    thumbnail_blur: str = "",
+    thumbnail_small: str = "",
+    thumbnail_medium: str = "",
+    thumbnail_large: str = "",
     error_message: str = ""
 ) -> str:
     """
@@ -479,7 +484,11 @@ def set_asset_status(
         height: 高度（图片/视频）
         duration_ms: 时长毫秒（视频/音频）
         generation_time_ms: 生成耗时
-        thumbnail_path: 缩略图本地路径
+        thumbnail_path: 缩略图本地路径 (兼容旧版)
+        thumbnail_blur: 8x8 blur base64 占位图
+        thumbnail_small: 100px 小缩略图路径
+        thumbnail_medium: 300px 中缩略图路径
+        thumbnail_large: 600px 大缩略图路径
         error_message: 错误信息（failed时填写）
         
     Returns:
@@ -518,6 +527,15 @@ def set_asset_status(
             asset.generation_time_ms = generation_time_ms
         if thumbnail_path:
             asset.thumbnail_path = thumbnail_path
+        # 多尺寸缩略图
+        if thumbnail_blur:
+            asset.thumbnail_blur = thumbnail_blur
+        if thumbnail_small:
+            asset.thumbnail_small = thumbnail_small
+        if thumbnail_medium:
+            asset.thumbnail_medium = thumbnail_medium
+        if thumbnail_large:
+            asset.thumbnail_large = thumbnail_large
         if error_message:
             asset.error_message = error_message
         

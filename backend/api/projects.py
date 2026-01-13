@@ -5,7 +5,7 @@
 基于 db_tools.project_tools 提供 RESTful API 接口
 """
 import json
-from typing import Optional, List, Any
+from typing import Optional, List, Any, Dict
 from datetime import datetime
 from pathlib import Path as FilePath
 
@@ -731,6 +731,7 @@ class PropItem(BaseModel):
     image_path: Optional[str] = None  # 道具图片路径
     image_url: Optional[str] = None   # 道具图片URL
     image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
+    thumbnails: Optional[Dict[str, Optional[str]]] = None  # 多尺寸缩略图 { blur, small, medium, large }
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -1175,6 +1176,18 @@ async def get_project_props(
             if not prop_image_url and prop_image_path:
                 prop_image_url = path_service.path_to_static_url(prop_image_path)
             
+            # 多尺寸缩略图
+            thumbnails: Dict[str, Optional[str]] = {}
+            if asset:
+                if hasattr(asset, 'thumbnail_blur') and asset.thumbnail_blur:
+                    thumbnails['blur'] = asset.thumbnail_blur
+                if hasattr(asset, 'thumbnail_small') and asset.thumbnail_small:
+                    thumbnails['small'] = path_service.path_to_static_url(asset.thumbnail_small)
+                if hasattr(asset, 'thumbnail_medium') and asset.thumbnail_medium:
+                    thumbnails['medium'] = path_service.path_to_static_url(asset.thumbnail_medium)
+                if hasattr(asset, 'thumbnail_large') and asset.thumbnail_large:
+                    thumbnails['large'] = path_service.path_to_static_url(asset.thumbnail_large)
+            
             items.append(PropItem(
                 id=prop.id,
                 name=prop.name,
@@ -1187,6 +1200,7 @@ async def get_project_props(
                 image_path=prop_image_path,
                 image_url=prop_image_url,
                 image_status=image_status,
+                thumbnails=thumbnails if thumbnails else None,
                 sort_order=prop.sort_order or 0,
                 is_visible=prop.is_visible if prop.is_visible is not None else True,
                 created_at=prop.created_at.isoformat() if prop.created_at else None,
