@@ -238,14 +238,19 @@ export interface StoryboardUpdatedPayload {
 export interface AssetGeneratedPayload {
   entity_type: 'character' | 'scene' | 'shot' | 'prop';
   entity_id: number;
+  asset_id?: string;           // 素材 ID，用于精确更新版本
+  view_type?: string;          // 视图类型：image/video/main/angle_x
   image_url?: string;
   image_path?: string;
+  generation_mode?: string;    // 生成模式：txt2img/img2img/txt2video
 }
 
 /** 素材生成失败 payload */
 export interface AssetFailedPayload {
   entity_type: string;
   entity_id: number;
+  asset_id?: string;           // 素材 ID，用于精确更新版本
+  asset_type?: string;         // 素材类型：image/video
   error: string;
 }
 

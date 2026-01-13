@@ -43,13 +43,13 @@ import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from 
 import type {
   StoryboardSceneDetail,
   StoryboardShotDetail,
-  ShotImageVersion,
   CharacterWithImages,
   SceneWithImages,
   ShotReferencesData,
 } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
 import ConfirmModal from '@/components/ConfirmModal';
+import ShotMediaVersionThumbnails, { type MediaVersionItem } from '@/components/ShotMediaVersionThumbnails';
 
 // 模型信息类型（扩展支持动态参数）
 interface ModelInfo {
@@ -146,9 +146,6 @@ export default function StoryboardTab({
   // 批量生成状态
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
 
-  // 单个镜头生成状态
-  const [isGeneratingSingle, setIsGeneratingSingle] = useState(false);
-
   // 正在生成的镜头 ID 集合
   const [generatingShotIds, setGeneratingShotIds] = useState<Set<number>>(new Set());
 
@@ -157,13 +154,27 @@ export default function StoryboardTab({
   const [modalStatus, setModalStatus] = useState<BatchGenerateStatus>('submitting');
   const [modalMessage, setModalMessage] = useState('');
 
-  // 图片历史
-  const [imageHistory, setImageHistory] = useState<ShotImageVersion[]>([]);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
+  // ========== 图片/视频版本列表状态 ==========
+  // 图片版本列表
+  const [imageVersions, setImageVersions] = useState<MediaVersionItem[]>([]);
+  // 视频版本列表
+  const [videoVersions, setVideoVersions] = useState<MediaVersionItem[]>([]);
+  // 当前选中查看的图片版本 asset_id（null = 当前版本）
+  const [selectedImageAssetId, setSelectedImageAssetId] = useState<string | null>(null);
+  // 当前选中查看的视频版本 asset_id
+  const [selectedVideoAssetId, setSelectedVideoAssetId] = useState<string | null>(null);
+  // 版本列表加载状态
+  const [isLoadingVersions, setIsLoadingVersions] = useState(false);
+
+  // 版本缩略图滚动容器 refs
+  const imageVersionsScrollRef = useRef<HTMLDivElement>(null);
+  const videoVersionsScrollRef = useRef<HTMLDivElement>(null);
 
   // 底部镜头列表滚动容器引用
   const shotsScrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // 记录上一次的 shot id，用于判断是否需要重新加载数据
+  const prevShotIdRef = useRef<number | null>(null);
 
   // 简单图片放大弹窗状态
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
@@ -195,7 +206,6 @@ export default function StoryboardTab({
   const [videoQuality, setVideoQuality] = useState<string>('sd');
 
   // 视频生成状态
-  const [isGeneratingVideo, setIsGeneratingVideo] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -385,15 +395,15 @@ export default function StoryboardTab({
         video_path?: string;
         asset_type?: string;
       };
-      const { entity_type, entity_id, image_url, image_path, video_url, video_path, asset_type } = data;
+      const { entity_type, entity_id, asset_id, view_type, image_url, image_path, video_url, video_path, asset_type } = data;
 
       // 只处理分镜类型的事件
       if (entity_type === 'shot') {
         // 判断是视频还是图片
-        const isVideo = asset_type === 'video' || video_url || video_path;
+        const isVideo = asset_type === 'video' || view_type === 'video' || video_url || video_path;
 
         if (isVideo) {
-          console.log('🎬 StoryboardTab: 收到分镜视频生成完成', entity_id);
+          console.log('🎬 StoryboardTab: 收到分镜视频生成完成', entity_id, 'asset_id:', asset_id);
 
           // 从视频生成中集合移除
           setGeneratingVideoShotIds((prev) => {
@@ -402,10 +412,47 @@ export default function StoryboardTab({
             return next;
           });
 
-          // 如果正在生成单个视频且是当前选中的镜头
-          if (selectedShot?.shot.id === entity_id) {
-            setIsGeneratingVideo(false);
-          }
+          // ⭐ 更新视频版本状态：优先按 asset_id 匹配，否则按最新 generating 版本匹配
+          setVideoVersions((prev) => {
+            // 先尝试按 asset_id 匹配
+            let matched = asset_id && prev.some(v => v.asset_id === asset_id);
+            // 如果没匹配到，查找该分镜最新的 generating 版本（临时 ID 情况）
+            if (!matched) {
+              const generatingVersion = prev.find(v => 
+                v.asset_id.startsWith('temp-') && (v.status === 'generating' || v.status === 'pending')
+              );
+              if (generatingVersion) {
+                matched = true;
+                return prev.map(v =>
+                  v.asset_id === generatingVersion.asset_id
+                    ? {
+                        ...v,
+                        asset_id: asset_id || v.asset_id, // 更新为真实 asset_id
+                        status: 'completed' as const,
+                        file_url: video_url || image_url || null,
+                        file_path: video_path || image_path || null,
+                        is_current: true,
+                      }
+                    : { ...v, is_current: false }
+                );
+              }
+            }
+            // 按 asset_id 精确匹配更新
+            if (asset_id) {
+              return prev.map(v =>
+                v.asset_id === asset_id
+                  ? {
+                      ...v,
+                      status: 'completed' as const,
+                      file_url: video_url || image_url || null,
+                      file_path: video_path || image_path || null,
+                      is_current: true,
+                    }
+                  : { ...v, is_current: false }
+              );
+            }
+            return prev;
+          });
 
           // 更新本地状态
           setScenes((prev) => prev.map(scene => ({
@@ -421,8 +468,24 @@ export default function StoryboardTab({
                 : shot
             ),
           })));
+
+          // 同步更新 selectedShot（如果是当前选中的分镜）
+          setSelectedShot((prev) => {
+            if (prev && prev.shot.id === entity_id) {
+              return {
+                ...prev,
+                shot: {
+                  ...prev.shot,
+                  video_path: video_path || prev.shot.video_path,
+                  video_url: video_url || prev.shot.video_url,
+                  video_status: 'completed' as const,
+                },
+              };
+            }
+            return prev;
+          });
         } else {
-          console.log('📸 StoryboardTab: 收到分镜图片生成完成', entity_id);
+          console.log('📸 StoryboardTab: 收到分镜图片生成完成', entity_id, 'asset_id:', asset_id);
 
           // 从生成中集合移除
           setGeneratingShotIds((prev) => {
@@ -431,10 +494,46 @@ export default function StoryboardTab({
             return next;
           });
 
-          // 如果正在生成单个镜头且是当前选中的镜头
-          if (selectedShot?.shot.id === entity_id) {
-            setIsGeneratingSingle(false);
-          }
+          // ⭐ 更新图片版本状态：优先按 asset_id 匹配，否则按最新 generating 版本匹配
+          setImageVersions((prev) => {
+            // 先尝试按 asset_id 匹配
+            let matchedById = asset_id && prev.some(v => v.asset_id === asset_id);
+            // 如果没匹配到，查找最新的 generating 版本（临时 ID 情况）
+            if (!matchedById) {
+              const generatingVersion = prev.find(v => 
+                v.asset_id.startsWith('temp-') && (v.status === 'generating' || v.status === 'pending')
+              );
+              if (generatingVersion) {
+                return prev.map(v =>
+                  v.asset_id === generatingVersion.asset_id
+                    ? {
+                        ...v,
+                        asset_id: asset_id || v.asset_id, // 更新为真实 asset_id
+                        status: 'completed' as const,
+                        file_url: image_url || null,
+                        file_path: image_path || null,
+                        is_current: true,
+                      }
+                    : { ...v, is_current: false }
+                );
+              }
+            }
+            // 按 asset_id 精确匹配更新
+            if (asset_id) {
+              return prev.map(v =>
+                v.asset_id === asset_id
+                  ? {
+                      ...v,
+                      status: 'completed' as const,
+                      file_url: image_url || null,
+                      file_path: image_path || null,
+                      is_current: true,
+                    }
+                  : { ...v, is_current: false }
+              );
+            }
+            return prev;
+          });
 
           // 直接更新本地状态，不调用 onRefresh 避免刷新其他 Tab 数据
           setScenes((prev) => prev.map(scene => ({
@@ -450,20 +549,36 @@ export default function StoryboardTab({
                 : shot
             ),
           })));
+
+          // 同步更新 selectedShot（如果是当前选中的分镜）
+          setSelectedShot((prev) => {
+            if (prev && prev.shot.id === entity_id) {
+              return {
+                ...prev,
+                shot: {
+                  ...prev.shot,
+                  image_path: image_path || prev.shot.image_path,
+                  image_url: image_url || prev.shot.image_url,
+                  image_status: 'completed' as const,
+                },
+              };
+            }
+            return prev;
+          });
         }
       }
     });
 
     // 订阅素材生成失败事件
     const unsubFailed = subscribe(SSE_EVENTS.ASSET.FAILED, (payload) => {
-      const data = payload as AssetFailedPayload & { asset_type?: string };
-      const { entity_type, entity_id, error, asset_type } = data;
+      const data = payload as AssetFailedPayload;
+      const { entity_type, entity_id, asset_id, asset_type, error } = data;
 
       if (entity_type === 'shot') {
         const isVideo = asset_type === 'video';
 
         if (isVideo) {
-          console.warn('❌ StoryboardTab: 分镜视频生成失败', entity_id, error);
+          console.warn('❌ StoryboardTab: 分镜视频生成失败', entity_id, 'asset_id:', asset_id, error);
 
           // 从视频生成中集合移除
           setGeneratingVideoShotIds((prev) => {
@@ -472,9 +587,33 @@ export default function StoryboardTab({
             return next;
           });
 
-          if (selectedShot?.shot.id === entity_id) {
-            setIsGeneratingVideo(false);
-          }
+          // ⭐ 更新视频版本状态为失败：优先按 asset_id 匹配，否则按最新 generating 版本匹配
+          setVideoVersions((prev) => {
+            // 先尝试按 asset_id 匹配
+            let matchedById = asset_id && prev.some(v => v.asset_id === asset_id);
+            // 如果没匹配到，查找最新的 generating 版本（临时 ID 情况）
+            if (!matchedById) {
+              const generatingVersion = prev.find(v => 
+                v.asset_id.startsWith('temp-') && (v.status === 'generating' || v.status === 'pending')
+              );
+              if (generatingVersion) {
+                return prev.map(v =>
+                  v.asset_id === generatingVersion.asset_id
+                    ? { ...v, status: 'failed' as const }
+                    : v
+                );
+              }
+            }
+            // 按 asset_id 精确匹配更新
+            if (asset_id) {
+              return prev.map(v =>
+                v.asset_id === asset_id
+                  ? { ...v, status: 'failed' as const }
+                  : v
+              );
+            }
+            return prev;
+          });
 
           // 更新视频状态为失败
           setScenes((prev) => prev.map(scene => ({
@@ -485,8 +624,19 @@ export default function StoryboardTab({
                 : shot
             ),
           })));
+
+          // 同步更新 selectedShot
+          setSelectedShot((prev) => {
+            if (prev && prev.shot.id === entity_id) {
+              return {
+                ...prev,
+                shot: { ...prev.shot, video_status: 'failed' as const },
+              };
+            }
+            return prev;
+          });
         } else {
-          console.warn('❌ StoryboardTab: 分镜图片生成失败', entity_id, error);
+          console.warn('❌ StoryboardTab: 分镜图片生成失败', entity_id, 'asset_id:', asset_id, error);
 
           // 从状态集合中移除
           setGeneratingShotIds((prev) => {
@@ -495,10 +645,33 @@ export default function StoryboardTab({
             return next;
           });
 
-          // 如果正在生成单个镜头
-          if (selectedShot?.shot.id === entity_id) {
-            setIsGeneratingSingle(false);
-          }
+          // ⭐ 更新图片版本状态为失败：优先按 asset_id 匹配，否则按最新 generating 版本匹配
+          setImageVersions((prev) => {
+            // 先尝试按 asset_id 匹配
+            let matchedById = asset_id && prev.some(v => v.asset_id === asset_id);
+            // 如果没匹配到，查找最新的 generating 版本（临时 ID 情况）
+            if (!matchedById) {
+              const generatingVersion = prev.find(v => 
+                v.asset_id.startsWith('temp-') && (v.status === 'generating' || v.status === 'pending')
+              );
+              if (generatingVersion) {
+                return prev.map(v =>
+                  v.asset_id === generatingVersion.asset_id
+                    ? { ...v, status: 'failed' as const }
+                    : v
+                );
+              }
+            }
+            // 按 asset_id 精确匹配更新
+            if (asset_id) {
+              return prev.map(v =>
+                v.asset_id === asset_id
+                  ? { ...v, status: 'failed' as const }
+                  : v
+              );
+            }
+            return prev;
+          });
 
           // 更新状态为失败
           setScenes((prev) => prev.map(scene => ({
@@ -509,6 +682,17 @@ export default function StoryboardTab({
                 : shot
             ),
           })));
+
+          // 同步更新 selectedShot
+          setSelectedShot((prev) => {
+            if (prev && prev.shot.id === entity_id) {
+              return {
+                ...prev,
+                shot: { ...prev.shot, image_status: 'failed' as const },
+              };
+            }
+            return prev;
+          });
         }
       }
     });
@@ -517,7 +701,7 @@ export default function StoryboardTab({
       unsubGenerated();
       unsubFailed();
     };
-  }, [subscribe, selectedShot, setScenes]);
+  }, [subscribe, setScenes]);
 
   // 获取所有镜头扁平列表
   const allShots = scenes.flatMap((scene) =>
@@ -567,21 +751,50 @@ export default function StoryboardTab({
     }
   }, [scenes, selectedShot]);
 
-  // 当选中镜头变化时，加载历史并自动滚动，同步提示词到可编辑状态
+  // 当选中镜头变化时，加载版本列表并自动滚动，同步提示词到可编辑状态
+  // 注意：只在 shot id 真正变化时才重新加载数据，避免仅更新 image_path/image_url 时触发刷新
   useEffect(() => {
+    const currentShotId = selectedShot?.shot.id ?? null;
+    const prevShotId = prevShotIdRef.current;
+    
+    // 判断是否切换了不同的镜头
+    const isShotChanged = currentShotId !== prevShotId;
+    
     if (selectedShot && analysisId) {
-      loadShotHistory();
-      loadShotReferences();  // 加载关联元素参考图
-      scrollToSelectedShot();
-      // 同步提示词到可编辑状态
-      setEditedImagePrompt(selectedShot.shot.image_prompt || '');
-      setEditedVideoPrompt(selectedShot.shot.video_prompt || selectedShot.shot.image_prompt || '');
+      // 只在切换镜头时才重新加载数据
+      if (isShotChanged) {
+        prevShotIdRef.current = currentShotId;
+        loadShotVersions(mediaTypeTab);
+        loadShotReferences();  // 加载关联元素参考图
+        scrollToSelectedShot();
+        // 同步提示词到可编辑状态
+        setEditedImagePrompt(selectedShot.shot.image_prompt || '');
+        setEditedVideoPrompt(selectedShot.shot.video_prompt || selectedShot.shot.image_prompt || '');
+        // 重置版本选中状态
+        setSelectedImageAssetId(null);
+        setSelectedVideoAssetId(null);
+      }
     } else {
-      // 清空关联元素数据
+      prevShotIdRef.current = null;
+      // 清空关联元素数据和版本列表
       setShotReferences(null);
       setEnabledReferenceIds({ characters: new Set(), scenes: new Set(), props: new Set() });
+      setImageVersions([]);
+      setVideoVersions([]);
     }
   }, [selectedShot, analysisId]);
+
+  // 切换 Tab 时加载对应的版本列表
+  useEffect(() => {
+    if (selectedShot && analysisId) {
+      // 如果当前类型的版本列表为空，则加载
+      if (mediaTypeTab === 'image' && imageVersions.length === 0) {
+        loadShotVersions('image');
+      } else if (mediaTypeTab === 'video' && videoVersions.length === 0) {
+        loadShotVersions('video');
+      }
+    }
+  }, [mediaTypeTab, selectedShot, analysisId]);
 
   // 加载分镜关联元素参考图
   const loadShotReferences = async () => {
@@ -805,28 +1018,169 @@ export default function StoryboardTab({
     return paths;
   };
 
-  // 加载镜头图片历史
-  // 注意：后端暂未实现 shot image history 接口，此功能暂时禁用
-  const loadShotHistory = async () => {
+  // 加载分镜的图片/视频版本列表
+  const loadShotVersions = async (mediaType: 'image' | 'video') => {
+    if (!selectedShot || !analysisId) {
+      console.log('📋 loadShotVersions: 跳过加载，selectedShot 或 analysisId 为空');
+      return;
+    }
+
+    console.log(`📋 loadShotVersions: 开始加载 ${mediaType} 版本列表, shotId=${selectedShot.shot.id}`);
+    setIsLoadingVersions(true);
+
+    try {
+      // 注意：后端 view_type 参数是视角类型（如 main/front/side），不是资源类型
+      // 对于图片版本，不传 view_type，让后端返回所有 asset_type='image' 的记录
+      // 对于视频版本，使用 view_type='video' 作为约定（后端需按 asset_type 过滤）
+      const response = await api.getEntityImageHistory(
+        analysisId,
+        'shot',
+        selectedShot.shot.id,
+        mediaType === 'video' ? { view_type: 'video' } : {}  // 图片不传 view_type
+      );
+
+      console.log(`📋 loadShotVersions: API 响应`, response);
+
+      if (response.success && response.images) {
+        const versions: MediaVersionItem[] = response.images.map((item, index) => ({
+          asset_id: item.asset_id,
+          version: response.images.length - index,  // 倒序编号，最新的版本号最大
+          status: item.status,
+          is_current: item.is_current,
+          file_url: item.file_url,
+          file_path: item.file_path,
+          thumbnail_url: null,
+          model_id: item.model_id,
+          prompt_used: item.prompt_used,
+          created_at: item.created_at,
+        }));
+
+        console.log(`📋 loadShotVersions: 解析后的版本列表`, versions);
+
+        if (mediaType === 'image') {
+          setImageVersions(versions);
+        } else {
+          setVideoVersions(versions);
+        }
+      } else {
+        console.log(`📋 loadShotVersions: 响应无数据或失败`, response);
+        // 清空对应列表
+        if (mediaType === 'image') {
+          setImageVersions([]);
+        } else {
+          setVideoVersions([]);
+        }
+      }
+    } catch (err) {
+      console.error(`加载${mediaType === 'image' ? '图片' : '视频'}版本列表失败:`, err);
+      // 出错时也清空列表
+      if (mediaType === 'image') {
+        setImageVersions([]);
+      } else {
+        setVideoVersions([]);
+      }
+    } finally {
+      setIsLoadingVersions(false);
+    }
+  };
+
+  // 设置版本为当前版本
+  const handleSetCurrentVersion = async (assetId: string, version: MediaVersionItem) => {
     if (!selectedShot || !analysisId) return;
+    
+    const mediaType = mediaTypeTab;
+    console.log(`🔄 handleSetCurrentVersion: 设置 ${mediaType} 版本为当前, assetId=${assetId}`);
+    
+    try {
+      // 调用 API 设置当前版本
+      const response = await api.setEntityImageCurrent(
+        analysisId,
+        'shot',
+        selectedShot.shot.id,
+        assetId
+      );
 
-    // TODO: 后端实现后启用
-    // setIsLoadingHistory(true);
-    // try {
-    //   const response = await api.getShotImageHistory(analysisId, selectedShot.shot.id);
-    //   if (response.success) {
-    //     setImageHistory(response.history || []);
-    //     setSelectedVersion(response.current_version);
-    //   }
-    // } catch (err) {
-    //   console.error('Failed to load shot history:', err);
-    // } finally {
-    //   setIsLoadingHistory(false);
-    // }
-
-    // 暂时返回空数据
-    setImageHistory([]);
-    setSelectedVersion(null);
+      if (response.success) {
+        console.log(`✅ handleSetCurrentVersion: 设置成功`);
+        
+        // 更新本地版本列表：更新 is_current 标记
+        if (mediaType === 'image') {
+          setImageVersions((prev) =>
+            prev.map((v) => ({
+              ...v,
+              is_current: v.asset_id === assetId,
+            }))
+          );
+          
+          // 更新 scenes 中对应分镜的 image_path 和 image_url
+          const newImagePath = version.file_path;
+          const newImageUrl = version.file_url;
+          
+          setScenes((prevScenes) =>
+            prevScenes.map((scene) => ({
+              ...scene,
+              shots: scene.shots.map((shot) =>
+                shot.id === selectedShot.shot.id
+                  ? { ...shot, image_path: newImagePath || shot.image_path, image_url: newImageUrl || shot.image_url }
+                  : shot
+              ),
+            }))
+          );
+          
+          // 更新 selectedShot
+          setSelectedShot((prev) => {
+            if (!prev || prev.shot.id !== selectedShot.shot.id) return prev;
+            return {
+              ...prev,
+              shot: {
+                ...prev.shot,
+                image_path: newImagePath || prev.shot.image_path,
+                image_url: newImageUrl || prev.shot.image_url,
+              },
+            };
+          });
+        } else {
+          setVideoVersions((prev) =>
+            prev.map((v) => ({
+              ...v,
+              is_current: v.asset_id === assetId,
+            }))
+          );
+          
+          // 更新 scenes 中对应分镜的 video_path 和 video_url
+          const newVideoPath = version.file_path;
+          const newVideoUrl = version.file_url;
+          
+          setScenes((prevScenes) =>
+            prevScenes.map((scene) => ({
+              ...scene,
+              shots: scene.shots.map((shot) =>
+                shot.id === selectedShot.shot.id
+                  ? { ...shot, video_path: newVideoPath || shot.video_path, video_url: newVideoUrl || shot.video_url }
+                  : shot
+              ),
+            }))
+          );
+          
+          // 更新 selectedShot
+          setSelectedShot((prev) => {
+            if (!prev || prev.shot.id !== selectedShot.shot.id) return prev;
+            return {
+              ...prev,
+              shot: {
+                ...prev.shot,
+                video_path: newVideoPath || prev.shot.video_path,
+                video_url: newVideoUrl || prev.shot.video_url,
+              },
+            };
+          });
+        }
+      } else {
+        console.error('❌ handleSetCurrentVersion: 设置失败', response.message);
+      }
+    } catch (err) {
+      console.error('❌ handleSetCurrentVersion: 调用 API 失败', err);
+    }
   };
 
   // 滚动到选中的镜头，使其保持在中间位置
@@ -1014,25 +1368,6 @@ export default function StoryboardTab({
       setIsBatchGenerating(false);
     }
   }, [analysisId, isBatchGenerating, allShots, onRefresh, selectedModel, selectedSize, selectedAspectRatio, selectedVideoModel, videoDuration, videoResolution, generateAudio]);
-
-  // 设置当前版本
-  // 注意：后端暂未实现此接口，功能暂时禁用
-  const handleSetCurrentVersion = async (version: number) => {
-    if (!analysisId || !selectedShot) return;
-
-    // TODO: 后端实现后启用
-    console.log('handleSetCurrentVersion: 功能暂未实现', version);
-    // try {
-    //   const response = await api.setCurrentVersion(analysisId, selectedShot.shot.id, version);
-    //   if (response.success) {
-    //     setSelectedVersion(version);
-    //     loadShotHistory();
-    //     onRefresh();
-    //   }
-    // } catch (err) {
-    //   console.error('Failed to set current version:', err);
-    // }
-  };
 
   // 删除版本
   // 注意：后端暂未实现此接口，功能暂时禁用
@@ -1321,17 +1656,20 @@ export default function StoryboardTab({
 
   // 生成单个镜头图片（使用统一媒体生成接口）
   const handleGenerateSingle = async () => {
-    if (!analysisId || !selectedShot || isGeneratingSingle) return;
+    if (!analysisId || !selectedShot) return;
+    
+    const shotId = selectedShot.shot.id;
+    
+    // 如果已经在生成中，直接返回
+    if (generatingShotIds.has(shotId)) return;
 
     // 使用编辑后的提示词（优先）或原始提示词
     const shotPrompt = editedImagePrompt || selectedShot.shot.image_prompt || selectedShot.shot.composition || '';
-    const shotId = selectedShot.shot.id;
 
     // 获取启用的参考图路径（优先使用 image_path 本地路径）
     const referenceImagePaths = getEnabledReferenceImagePaths();
     const hasReferenceImages = referenceImagePaths.length > 0;
 
-    setIsGeneratingSingle(true);
     // 添加到生成中集合
     setGeneratingShotIds((prev) => new Set(prev).add(shotId));
 
@@ -1397,8 +1735,29 @@ export default function StoryboardTab({
 
       if (response.success && response.task_id) {
         console.log('📸 分镜图片生成任务已提交:', response.task_id, hasReferenceImages ? `(含 ${referenceImagePaths.length} 张参考图)` : '');
-        // 任务提交成功，通过 SSE 事件监听结果
-        // 不需要在这里等待，SSE 会推送完成事件
+        
+        // ⭐ 创建占位版本：优先使用 API 返回的 asset_id，否则使用 task_id 作为临时 ID
+        const assetId = response.asset_id || `temp-${response.task_id}`;
+        const newVersion: MediaVersionItem = {
+          asset_id: assetId,
+          version: imageVersions.length + 1,
+          status: 'generating',
+          is_current: false,
+          file_url: null,
+          file_path: null,
+          thumbnail_url: null,
+          model_id: selectedModel,
+          prompt_used: shotPrompt,
+          created_at: new Date().toISOString(),
+        };
+        
+        // 插入到列表开头（最新在左边）
+        setImageVersions(prev => [newVersion, ...prev]);
+        
+        // 自动选中新版本，用户可以看到生成进度
+        setSelectedImageAssetId(assetId);
+        
+        console.log('📋 已添加占位版本:', assetId);
       } else {
         console.error('生成任务提交失败:', response.error_message);
         // 任务提交失败，从生成中集合移除
@@ -1407,7 +1766,6 @@ export default function StoryboardTab({
           next.delete(shotId);
           return next;
         });
-        setIsGeneratingSingle(false);
       }
     } catch (err) {
       console.error('生成失败:', err);
@@ -1417,19 +1775,21 @@ export default function StoryboardTab({
         next.delete(shotId);
         return next;
       });
-      setIsGeneratingSingle(false);
     }
-    // 注意：不在这里 setIsGeneratingSingle(false)
-    // 而是在 SSE 事件回调中处理完成/失败状态
+    // 注意：成功时不在这里清除状态，而是在 SSE 事件回调中处理完成/失败状态
   };
 
   // 生成单个镜头视频（使用统一媒体生成接口）
   const handleGenerateVideo = async () => {
-    if (!analysisId || !selectedShot || isGeneratingVideo) return;
+    if (!analysisId || !selectedShot) return;
+
+    const shotId = selectedShot.shot.id;
+    
+    // 如果已经在生成中，直接返回
+    if (generatingVideoShotIds.has(shotId)) return;
 
     // 使用编辑后的提示词（优先）或原始提示词
     const videoPrompt = editedVideoPrompt || selectedShot.shot.video_prompt || selectedShot.shot.image_prompt || selectedShot.shot.composition || '';
-    const shotId = selectedShot.shot.id;
 
     // 获取当前镜头的图片路径作为 i2v 的输入
     // 优先使用绝对路径 (image_path)，后端可直接读取文件
@@ -1437,16 +1797,15 @@ export default function StoryboardTab({
     const imagePath = getCurrentImagePath();
     // 获取对应的 image_url 作为备选（处理历史版本的情况）
     let imageUrl: string | null = null;
-    if (selectedVersion !== null && imageHistory.length > 0) {
-      const version = imageHistory.find((v) => v.version === selectedVersion);
-      imageUrl = version?.image_url || null;
+    if (selectedImageAssetId && imageVersions.length > 0) {
+      const version = imageVersions.find((v) => v.asset_id === selectedImageAssetId);
+      imageUrl = version?.file_url || null;
     } else {
       imageUrl = selectedShot.shot.image_url || null;
     }
     const inputImage = imagePath || imageUrl || null;
     const useI2V = inputImage != null;
 
-    setIsGeneratingVideo(true);
     // 添加到视频生成中集合
     setGeneratingVideoShotIds((prev) => new Set(prev).add(shotId));
 
@@ -1522,7 +1881,29 @@ export default function StoryboardTab({
 
       if (response.success && response.task_id) {
         console.log('🎬 分镜视频生成任务已提交:', response.task_id);
-        // 任务提交成功，通过 SSE 事件监听结果
+        
+        // ⭐ 创建占位版本：优先使用 API 返回的 asset_id，否则使用 task_id 作为临时 ID
+        const assetId = response.asset_id || `temp-${response.task_id}`;
+        const newVersion: MediaVersionItem = {
+          asset_id: assetId,
+          version: videoVersions.length + 1,
+          status: 'generating',
+          is_current: false,
+          file_url: null,
+          file_path: null,
+          thumbnail_url: null,
+          model_id: selectedVideoModel,
+          prompt_used: videoPrompt,
+          created_at: new Date().toISOString(),
+        };
+        
+        // 插入到列表开头（最新在左边）
+        setVideoVersions(prev => [newVersion, ...prev]);
+        
+        // 自动选中新版本，用户可以看到生成进度
+        setSelectedVideoAssetId(assetId);
+        
+        console.log('📋 已添加视频占位版本:', assetId);
       } else {
         console.error('视频生成任务提交失败:', response.error_message);
         // 任务提交失败，从生成中集合移除
@@ -1531,7 +1912,6 @@ export default function StoryboardTab({
           next.delete(shotId);
           return next;
         });
-        setIsGeneratingVideo(false);
       }
     } catch (err) {
       console.error('视频生成失败:', err);
@@ -1541,13 +1921,26 @@ export default function StoryboardTab({
         next.delete(shotId);
         return next;
       });
-      setIsGeneratingVideo(false);
     }
+    // 注意：成功时不在这里清除状态，而是在 SSE 事件回调中处理完成/失败状态
   };
 
   // 获取当前视频的显示 URL
   const getCurrentVideo = () => {
     if (!selectedShot) return null;
+
+    // 如果选中了特定版本，显示该版本的视频
+    if (selectedVideoAssetId && videoVersions.length > 0) {
+      const version = videoVersions.find((v) => v.asset_id === selectedVideoAssetId);
+      if (version) {
+        // 生成中或待处理的版本返回 null，触发加载状态显示
+        if (version.status === 'generating' || version.status === 'pending') {
+          return null;
+        }
+        return getDisplayImageUrl(version.file_path, version.file_url);
+      }
+    }
+
     return getDisplayImageUrl(selectedShot.shot.video_path, selectedShot.shot.video_url);
   };
 
@@ -1556,9 +1949,9 @@ export default function StoryboardTab({
     if (!selectedShot) return null;
 
     // 如果选中了特定版本，返回该版本的路径
-    if (selectedVersion !== null && imageHistory.length > 0) {
-      const version = imageHistory.find((v) => v.version === selectedVersion);
-      if (version?.image_path) return version.image_path;
+    if (selectedImageAssetId && imageVersions.length > 0) {
+      const version = imageVersions.find((v) => v.asset_id === selectedImageAssetId);
+      if (version?.file_path) return version.file_path;
     }
 
     return selectedShot.shot.image_path || null;
@@ -1615,14 +2008,57 @@ export default function StoryboardTab({
     if (!selectedShot) return null;
 
     // 如果选中了特定版本，显示该版本的图片
-    if (selectedVersion !== null && imageHistory.length > 0) {
-      const version = imageHistory.find((v) => v.version === selectedVersion);
+    if (selectedImageAssetId && imageVersions.length > 0) {
+      const version = imageVersions.find((v) => v.asset_id === selectedImageAssetId);
       if (version) {
-        return getDisplayImageUrl(version.image_path, version.image_url);
+        // 生成中或待处理的版本返回 null，触发加载状态显示
+        if (version.status === 'generating' || version.status === 'pending') {
+          return null;
+        }
+        return getDisplayImageUrl(version.file_path, version.file_url);
       }
     }
 
     return getDisplayImageUrl(selectedShot.shot.image_path, selectedShot.shot.image_url);
+  };
+
+  // 判断当前选中的版本是否正在生成
+  const isSelectedVersionGenerating = (): boolean => {
+    if (!selectedShot) return false;
+    
+    if (mediaTypeTab === 'image') {
+      // 如果选中了特定版本，只检查该版本的状态
+      if (selectedImageAssetId && imageVersions.length > 0) {
+        const version = imageVersions.find((v) => v.asset_id === selectedImageAssetId);
+        if (version) {
+          // 如果选中的版本已完成，即使有其他版本在生成，也不显示加载状态
+          return version.status === 'generating' || version.status === 'pending';
+        }
+        // 如果找不到该版本（可能已被删除），返回 false
+        return false;
+      }
+      // 没有选中特定版本时，检查是否有正在生成的版本
+      const hasGeneratingVersion = imageVersions.some(v => v.status === 'generating' || v.status === 'pending');
+      if (hasGeneratingVersion) {
+        return true;
+      }
+      // 检查全局生成状态（用于没有 asset_id 的情况）
+      return generatingShotIds.has(selectedShot.shot.id);
+    } else {
+      // 视频版本：相同逻辑
+      if (selectedVideoAssetId && videoVersions.length > 0) {
+        const version = videoVersions.find((v) => v.asset_id === selectedVideoAssetId);
+        if (version) {
+          return version.status === 'generating' || version.status === 'pending';
+        }
+        return false;
+      }
+      const hasGeneratingVersion = videoVersions.some(v => v.status === 'generating' || v.status === 'pending');
+      if (hasGeneratingVersion) {
+        return true;
+      }
+      return generatingVideoShotIds.has(selectedShot.shot.id);
+    }
   };
 
   // 加载中状态
@@ -2402,11 +2838,13 @@ export default function StoryboardTab({
                                         e.stopPropagation();
                                         setZoomImageUrl(displayUrl);
                                       }}
+                                      onError={(e) => {
+                                        // 图片加载失败时隐藏
+                                        (e.target as HTMLImageElement).style.display = 'none';
+                                      }}
                                       className="w-6 h-6 rounded object-cover flex-shrink-0 cursor-zoom-in hover:ring-1 hover:ring-violet-400/50"
                                     />
-                                  ) : (
-                                    <span className="text-[9px] text-white/30 flex-shrink-0">无图</span>
-                                  )}
+                                  ) : null}
                                   
                                   {/* 移除按钮 */}
                                   <button
@@ -2468,11 +2906,13 @@ export default function StoryboardTab({
                                         e.stopPropagation();
                                         setZoomImageUrl(displayUrl);
                                       }}
+                                      onError={(e) => {
+                                        // 图片加载失败时隐藏
+                                        (e.target as HTMLImageElement).style.display = 'none';
+                                      }}
                                       className="w-6 h-6 rounded object-cover flex-shrink-0 cursor-zoom-in hover:ring-1 hover:ring-emerald-400/50"
                                     />
-                                  ) : (
-                                    <span className="text-[9px] text-white/30 flex-shrink-0">无图</span>
-                                  )}
+                                  ) : null}
                                 </div>
                               );
                             })}
@@ -2521,11 +2961,13 @@ export default function StoryboardTab({
                                         e.stopPropagation();
                                         setZoomImageUrl(displayUrl);
                                       }}
+                                      onError={(e) => {
+                                        // 图片加载失败时隐藏
+                                        (e.target as HTMLImageElement).style.display = 'none';
+                                      }}
                                       className="w-6 h-6 rounded object-cover flex-shrink-0 cursor-zoom-in hover:ring-1 hover:ring-amber-400/50"
                                     />
-                                  ) : (
-                                    <span className="text-[9px] text-white/30 flex-shrink-0">无图</span>
-                                  )}
+                                  ) : null}
                                   
                                   {/* 移除按钮 */}
                                   <button
@@ -3131,57 +3573,69 @@ export default function StoryboardTab({
 
                     {/* 生成按钮 */}
                     {mediaTypeTab === 'image' ? (
-                      <motion.button
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => {
-                          // 根据倍数提交多次
-                          for (let i = 0; i < singleMultiplier; i++) {
-                            handleGenerateSingle();
-                          }
-                        }}
-                        disabled={isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id)}
-                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
-                      >
-                        {isGeneratingSingle || generatingShotIds.has(selectedShot.shot.id) ? (
-                          <>
-                            <Loader2 size={16} className="animate-spin" />
-                            <span>生成中...</span>
-                          </>
-                        ) : getCurrentImage() ? (
-                          <>
-                            <RefreshCcw size={16} />
-                            <span>重新生成图片</span>
-                          </>
-                        ) : (
-                          <>
-                            <Wand2 size={16} />
-                            <span>生成图片</span>
-                          </>
-                        )}
-                      </motion.button>
+                      (() => {
+                        const isImageGenerating = generatingShotIds.has(selectedShot.shot.id);
+                        return (
+                          <motion.button
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
+                            onClick={() => {
+                              // 根据倍数提交多次
+                              for (let i = 0; i < singleMultiplier; i++) {
+                                handleGenerateSingle();
+                              }
+                            }}
+                            disabled={isImageGenerating}
+                            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20"
+                          >
+                            {isImageGenerating ? (
+                              <>
+                                <Loader2 size={16} className="animate-spin" />
+                                <span>生成中...</span>
+                              </>
+                            ) : getCurrentImage() ? (
+                              <>
+                                <RefreshCcw size={16} />
+                                <span>重新生成图片</span>
+                              </>
+                            ) : (
+                              <>
+                                <Wand2 size={16} />
+                                <span>生成图片</span>
+                              </>
+                            )}
+                          </motion.button>
+                        );
+                      })()
                     ) : (
-                      <motion.button
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => {
-                          // 根据倍数提交多次
-                          for (let i = 0; i < singleMultiplier; i++) {
-                            handleGenerateVideo();
-                          }
-                        }}
-                        disabled={isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id)}
-                        className="flex-1 flex items-center justify-center px-4 py-3 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/20"
-                      >
-                        {isGeneratingVideo || generatingVideoShotIds.has(selectedShot.shot.id) ? (
-                          <>
-                            <Loader2 size={16} className="animate-spin mr-2" />
-                            <span>生成中...</span>
-                          </>
-                        ) : (
-                          <span>生成视频</span>
-                        )}
-                      </motion.button>
+                      (() => {
+                        const isVideoGenerating = generatingVideoShotIds.has(selectedShot.shot.id) || 
+                          selectedShot.shot.video_status === 'generating' || 
+                          selectedShot.shot.video_status === 'pending';
+                        return (
+                          <motion.button
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.98 }}
+                            onClick={() => {
+                              // 根据倍数提交多次
+                              for (let i = 0; i < singleMultiplier; i++) {
+                                handleGenerateVideo();
+                              }
+                            }}
+                            disabled={isVideoGenerating}
+                            className="flex-1 flex items-center justify-center px-4 py-3 bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-500 hover:to-violet-500 text-white text-sm font-medium rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-fuchsia-500/20"
+                          >
+                            {isVideoGenerating ? (
+                              <>
+                                <Loader2 size={16} className="animate-spin mr-2" />
+                                <span>生成中...</span>
+                              </>
+                            ) : (
+                              <span>生成视频</span>
+                            )}
+                          </motion.button>
+                        );
+                      })()
                     )}
                   </div>
                 </div>
@@ -3211,97 +3665,149 @@ export default function StoryboardTab({
               <>
                 {/* 内容区域 */}
                 <div className="relative max-h-full flex flex-col items-center z-10">
-                  {/* 视频模式下显示视频，否则显示图片 */}
-                  {mediaTypeTab === 'video' && getCurrentVideo() ? (
-                    <motion.div
-                      key={getCurrentVideo()}
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="relative group"
-                    >
-                      <video
-                        src={getCurrentVideo()!}
-                        controls
-                        className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40"
-                        poster={getCurrentImage() || undefined}
-                      />
-                      <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
-                    </motion.div>
-                  ) : getCurrentImage() ? (
-                    <motion.div
-                      key={getCurrentImage()}
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="relative group"
-                    >
-                      <img
-                        src={getCurrentImage()!}
-                        alt={`镜头 ${selectedShot.shot.shot_number}`}
-                        className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40 cursor-pointer"
-                        onClick={() => setZoomImageUrl(getCurrentImage())}
-                      />
-                      <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
-
-                      {/* 生成中状态覆盖层 */}
-                      {isGeneratingSingle && (
+                  {/* 视频模式 */}
+                  {mediaTypeTab === 'video' ? (
+                    getCurrentVideo() ? (
+                      <motion.div
+                        key={getCurrentVideo()}
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="relative group"
+                      >
+                        <video
+                          src={getCurrentVideo()!}
+                          controls
+                          className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40"
+                          poster={getCurrentImage() || undefined}
+                        />
+                        <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
+                      </motion.div>
+                    ) : isSelectedVersionGenerating() ? (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex flex-col items-center justify-center p-10"
+                      >
                         <motion.div
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          className="absolute inset-0 bg-black/60 backdrop-blur-sm rounded-xl flex flex-col items-center justify-center"
-                        >
-                          <Loader2 size={32} className="text-violet-400 animate-spin mb-3" />
-                          <span className="text-white/90 text-sm font-medium">正在急速生成...</span>
-                        </motion.div>
-                      )}
-
-                      {/* 图片操作按钮 - 悬浮显示 */}
-                      <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 via-black/60 to-transparent rounded-b-xl opacity-0 group-hover:opacity-100 transition-all duration-300">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5 text-xs text-white/60">
-                            <span>{selectedShot.shot.shot_type}</span>
-                            {selectedVersion !== null && (
-                              <>
-                                <span className="text-white/30">·</span>
-                                <span className="text-violet-300/80">v{selectedVersion}</span>
-                              </>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <motion.button
-                              whileHover={{ scale: 1.1 }}
-                              whileTap={{ scale: 0.95 }}
-                              onClick={handleGenerateSingle}
-                              disabled={isGeneratingSingle}
-                              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-500/90 hover:bg-violet-500 text-white text-xs font-medium rounded-lg cursor-pointer disabled:opacity-50 transition-colors"
-                            >
-                              {isGeneratingSingle ? (
-                                <Loader2 size={12} className="animate-spin" />
-                              ) : (
-                                <RefreshCcw size={12} />
-                              )}
-                              <span>重新生成</span>
-                            </motion.button>
-                            <motion.button
-                              whileHover={{ scale: 1.1 }}
-                              whileTap={{ scale: 0.95 }}
-                              onClick={isLocalImage() ? handleOpenFolder : handleDownloadImage}
-                              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg cursor-pointer backdrop-blur-sm transition-colors"
-                            >
-                              {isLocalImage() ? (
-                                <>
-                                  <FolderOpen size={12} />
-                                  <span>打开所在位置</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Download size={12} />
-                                  <span>下载</span>
-                                </>
-                              )}
-                            </motion.button>
-                          </div>
+                          animate={{ rotate: 360 }}
+                          transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+                          className="w-16 h-16 rounded-full border-4 border-fuchsia-500/30 border-t-fuchsia-400 mb-5"
+                        />
+                        <p className="text-white/70 text-sm font-medium mb-1">视频生成中...</p>
+                        <p className="text-white/30 text-xs">预计需要 1-2 分钟</p>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex flex-col items-center justify-center p-10"
+                      >
+                        <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-fuchsia-500/10 to-violet-500/10 border border-fuchsia-500/20 flex items-center justify-center mb-5">
+                          <Video size={36} className="text-fuchsia-400/30" />
                         </div>
-                      </div>
+                        <p className="text-white/50 text-sm mb-1">暂无视频</p>
+                        <p className="text-white/25 text-xs mb-5">点击左侧按钮生成视频</p>
+                      </motion.div>
+                    )
+                  ) : getCurrentImage() ? (
+                    (() => {
+                      const isCurrentShotGenerating = isSelectedVersionGenerating();
+                      return (
+                        <motion.div
+                          key={getCurrentImage()}
+                          initial={{ opacity: 0, scale: 0.95 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="relative group"
+                        >
+                          <img
+                            src={getCurrentImage()!}
+                            alt={`镜头 ${selectedShot.shot.shot_number}`}
+                            className="max-h-[calc(100vh-380px)] w-auto rounded-xl shadow-2xl shadow-black/40 cursor-pointer"
+                            onClick={() => setZoomImageUrl(getCurrentImage())}
+                          />
+                          <div className="absolute inset-0 rounded-xl border border-white/10 pointer-events-none" />
+
+                          {/* 生成中状态覆盖层 */}
+                          {isCurrentShotGenerating && (
+                            <motion.div
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              className="absolute inset-0 bg-black/60 backdrop-blur-sm rounded-xl flex flex-col items-center justify-center"
+                            >
+                              <Loader2 size={32} className="text-violet-400 animate-spin mb-3" />
+                              <span className="text-white/90 text-sm font-medium">正在急速生成...</span>
+                            </motion.div>
+                          )}
+
+                          {/* 图片操作按钮 - 悬浮显示 */}
+                          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 via-black/60 to-transparent rounded-b-xl opacity-0 group-hover:opacity-100 transition-all duration-300">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-1.5 text-xs text-white/60">
+                                <span>{selectedShot.shot.shot_type}</span>
+                                {selectedImageAssetId && imageVersions.length > 0 && (
+                                  (() => {
+                                    const version = imageVersions.find(v => v.asset_id === selectedImageAssetId);
+                                    return version ? (
+                                      <>
+                                        <span className="text-white/30">·</span>
+                                        <span className="text-violet-300/80">v{version.version}</span>
+                                      </>
+                                    ) : null;
+                                  })()
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <motion.button
+                                  whileHover={{ scale: 1.1 }}
+                                  whileTap={{ scale: 0.95 }}
+                                  onClick={handleGenerateSingle}
+                                  disabled={isCurrentShotGenerating}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-500/90 hover:bg-violet-500 text-white text-xs font-medium rounded-lg cursor-pointer disabled:opacity-50 transition-colors"
+                                >
+                                  {isCurrentShotGenerating ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <RefreshCcw size={12} />
+                                  )}
+                                  <span>重新生成</span>
+                                </motion.button>
+                                <motion.button
+                                  whileHover={{ scale: 1.1 }}
+                                  whileTap={{ scale: 0.95 }}
+                                  onClick={isLocalImage() ? handleOpenFolder : handleDownloadImage}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg cursor-pointer backdrop-blur-sm transition-colors"
+                                >
+                                  {isLocalImage() ? (
+                                    <>
+                                      <FolderOpen size={12} />
+                                      <span>打开所在位置</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Download size={12} />
+                                      <span>下载</span>
+                                    </>
+                                  )}
+                                </motion.button>
+                              </div>
+                            </div>
+                          </div>
+                        </motion.div>
+                      );
+                    })()
+                  ) : isSelectedVersionGenerating() ? (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="flex flex-col items-center justify-center p-10"
+                    >
+                      <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+                        className="w-16 h-16 rounded-full border-4 border-violet-500/30 border-t-violet-400 mb-5"
+                      />
+                      <p className="text-white/70 text-sm font-medium mb-1">正在急速生成...</p>
+                      <p className="text-white/30 text-xs">预计需要 10-30 秒</p>
                     </motion.div>
                   ) : (
                     <motion.div
@@ -3346,6 +3852,34 @@ export default function StoryboardTab({
               </div>
             )}
           </div>
+
+          {/* 版本缩略图列表区域 */}
+          {selectedShot && (
+            <div className="px-6 py-3 border-t border-white/[0.04] bg-[#08080a]">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] text-white/40 uppercase tracking-wider">
+                  {mediaTypeTab === 'image' ? '图片版本' : '视频版本'}
+                </span>
+                <span className="text-[9px] text-white/30">
+                  {isLoadingVersions ? '加载中...' : (
+                    mediaTypeTab === 'image' 
+                      ? `${imageVersions.length} 个版本` 
+                      : `${videoVersions.length} 个版本`
+                  )}
+                </span>
+              </div>
+              
+              <ShotMediaVersionThumbnails
+                versions={mediaTypeTab === 'image' ? imageVersions : videoVersions}
+                selectedAssetId={mediaTypeTab === 'image' ? selectedImageAssetId : selectedVideoAssetId}
+                onSelect={mediaTypeTab === 'image' ? setSelectedImageAssetId : setSelectedVideoAssetId}
+                onSetCurrent={handleSetCurrentVersion}
+                mediaType={mediaTypeTab}
+                isLoading={isLoadingVersions}
+                disabled={false}
+              />
+            </div>
+          )}
         </div>
       </div>
 

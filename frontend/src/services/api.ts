@@ -2993,6 +2993,7 @@ class ApiService {
   }): Promise<{
     success: boolean;
     task_id: string;
+    asset_id?: string;  // 预创建的素材 ID，用于版本追踪
     request_id?: string;
     status: string;
     progress?: number;
