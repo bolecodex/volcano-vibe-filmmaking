@@ -54,10 +54,18 @@ interface TimelinePanelProps {
   clips: TimelineClip[];
   currentTime: number;        // 微秒
   isPlaying: boolean;
-  onClipSelect?: (clip: TimelineClip | null) => void;
+  selectedClipId: string | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  onClipSelect?: (clipId: string | null) => void;
   onSeek: (time: number) => void;  // 微秒
   onPlay: () => void;
   onPause: () => void;
+  onDeleteClip?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onDropAsset?: (data: any, insertIndex: number) => void;
+  onDropLocalFiles?: (files: File[], insertIndex: number) => void;
 }
 
 // ========== 工具函数 ==========
@@ -479,8 +487,12 @@ const Toolbar: React.FC<{
   minZoom: number;
   maxZoom: number;
   hasSelection: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   onSplit: () => void;
   onDelete: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onZoomChange: (zoom: number) => void;
 }> = ({
   currentTime,
@@ -488,8 +500,12 @@ const Toolbar: React.FC<{
   minZoom,
   maxZoom,
   hasSelection,
+  canUndo,
+  canRedo,
   onSplit,
   onDelete,
+  onUndo,
+  onRedo,
   onZoomChange,
 }) => {
   const sliderValue = Math.log(zoom / minZoom) / Math.log(maxZoom / minZoom) * 100;
@@ -505,18 +521,20 @@ const Toolbar: React.FC<{
       {/* 左侧：操作按钮 */}
       <div className="flex items-center gap-1">
         <button
-          disabled
+          onClick={onUndo}
+          disabled={!canUndo}
           className="p-1.5 rounded hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          title="撤销"
+          title="撤销 (Ctrl+Z)"
         >
-          <Undo2 size={14} className="text-white/60" />
+          <Undo2 size={14} className={canUndo ? "text-white/60" : "text-white/30"} />
         </button>
         <button
-          disabled
+          onClick={onRedo}
+          disabled={!canRedo}
           className="p-1.5 rounded hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          title="重做"
+          title="重做 (Ctrl+Shift+Z)"
         >
-          <Redo2 size={14} className="text-white/60" />
+          <Redo2 size={14} className={canRedo ? "text-white/60" : "text-white/30"} />
         </button>
         
         <div className="w-px h-4 bg-white/10 mx-1" />
@@ -533,7 +551,7 @@ const Toolbar: React.FC<{
           onClick={onDelete}
           disabled={!hasSelection}
           className="p-1.5 rounded hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          title="删除"
+          title="删除 (Delete)"
         >
           <Trash2 size={14} className="text-white/60" />
         </button>
@@ -650,19 +668,29 @@ export default function TimelinePanel({
   clips,
   currentTime,
   isPlaying,
+  selectedClipId,
+  canUndo,
+  canRedo,
   onClipSelect,
   onSeek,
   onPlay,
   onPause,
+  onDeleteClip,
+  onUndo,
+  onRedo,
+  onDropAsset,
+  onDropLocalFiles,
 }: TimelinePanelProps) {
   // 本地状态
   const [zoom, setZoom] = useState(1);
   const [scrollX, setScrollX] = useState(0);
-  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
-  const [hasInitialized, setHasInitialized] = useState(false); // 防止重复初始化
+  const [hasInitialized, setHasInitialized] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [dropInsertIndex, setDropInsertIndex] = useState<number>(-1);
   
   // 容器引用
   const containerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(800);
   
   // 计算总时长
@@ -674,13 +702,11 @@ export default function TimelinePanel({
     return Math.max(maxEndTime, MIN_TIMELINE_DURATION);
   }, [clips]);
   
-  // 动态计算最小缩放值：确保内容宽度 >= 容器宽度（滚动条可见）
+  // 动态计算最小缩放值
   const minZoom = useMemo(() => {
     if (containerWidth <= 0) return MIN_ZOOM_BASE;
     const totalSeconds = totalDuration / MICROSECONDS_PER_SECOND;
-    // 计算刚好填满容器所需的缩放值（内容宽度 = 容器宽度）
     const fitZoom = containerWidth / (totalSeconds * BASE_PIXELS_PER_SECOND);
-    // 最小缩放不能小于 fitZoom（否则内容会小于容器），也不能小于基础值
     return Math.max(MIN_ZOOM_BASE, fitZoom);
   }, [containerWidth, totalDuration]);
   
@@ -712,19 +738,18 @@ export default function TimelinePanel({
     return () => observer.disconnect();
   }, []);
   
-  // 首次加载时自动计算缩放（只执行一次）
+  // 首次加载时自动计算缩放
   useEffect(() => {
     if (hasInitialized) return;
     if (clips.length === 0) return;
     if (containerWidth <= 0) return;
     
-    // 初始缩放设为刚好展示所有内容
     setZoom(minZoom);
     setScrollX(0);
     setHasInitialized(true);
   }, [clips.length, containerWidth, minZoom, hasInitialized]);
   
-  // 缩放控制（使用动态 minZoom）
+  // 缩放控制
   const handleZoomChange = useCallback((newZoom: number) => {
     setZoom(Math.max(minZoom, Math.min(newZoom, MAX_ZOOM)));
   }, [minZoom]);
@@ -736,16 +761,8 @@ export default function TimelinePanel({
   
   // 片段选择
   const selectClip = useCallback((clipId: string | null) => {
-    setSelectedClipId(clipId);
-    if (clipId) {
-      const clip = clips.find(c => c.id === clipId);
-      if (clip) {
-        onClipSelect?.(clip);
-      }
-    } else {
-      onClipSelect?.(null);
-    }
-  }, [clips, onClipSelect]);
+    onClipSelect?.(clipId);
+  }, [onClipSelect]);
   
   // 点击轨道
   const handleTrackClick = useCallback((e: React.MouseEvent) => {
@@ -768,35 +785,148 @@ export default function TimelinePanel({
     }
   }, [zoom, scrollX, handleZoomChange, scrollTo]);
   
-  // 键盘快捷键
+  // 计算插入位置（基于鼠标X坐标）
+  const calculateInsertIndex = useCallback((clientX: number): number => {
+    if (!trackRef.current) return clips.length;
+    
+    const rect = trackRef.current.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const time = pixelsToTime(x, pixelsPerSecond, scrollX);
+    
+    // 找到应该插入的位置
+    for (let i = 0; i < clips.length; i++) {
+      const clipMidTime = clips[i].startTime + clips[i].duration / 2;
+      if (time < clipMidTime) {
+        return i;
+      }
+    }
+    return clips.length;
+  }, [clips, pixelsPerSecond, scrollX]);
+  
+  // ========== 拖拽处理 ==========
+  
+  const handleDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(true);
+  }, []);
+  
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+    
+    // 计算插入位置
+    const insertIndex = calculateInsertIndex(e.clientX);
+    setDropInsertIndex(insertIndex);
+  }, [calculateInsertIndex]);
+  
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    // 检查是否真的离开了轨道区域
+    const rect = trackRef.current?.getBoundingClientRect();
+    if (rect) {
+      const { clientX, clientY } = e;
+      if (clientX < rect.left || clientX > rect.right || 
+          clientY < rect.top || clientY > rect.bottom) {
+        setIsDragOver(false);
+        setDropInsertIndex(-1);
+      }
+    }
+  }, []);
+  
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    
+    const insertIndex = calculateInsertIndex(e.clientX);
+    setDropInsertIndex(-1);
+    
+    // 检查是否是本地文件
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const files: File[] = [];
+      for (let i = 0; i < e.dataTransfer.files.length; i++) {
+        const file = e.dataTransfer.files[i];
+        if (file.type.startsWith('image/') || file.type.startsWith('video/')) {
+          files.push(file);
+        }
+      }
+      if (files.length > 0) {
+        onDropLocalFiles?.(files, insertIndex);
+        return;
+      }
+    }
+    
+    // 检查是否是素材库素材
+    try {
+      const jsonData = e.dataTransfer.getData('application/json');
+      if (jsonData) {
+        const data = JSON.parse(jsonData);
+        onDropAsset?.(data, insertIndex);
+      }
+    } catch (err) {
+      console.error('Failed to parse drop data:', err);
+    }
+  }, [calculateInsertIndex, onDropAsset, onDropLocalFiles]);
+  
+  // ========== 键盘快捷键 ==========
+  
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       
-      switch (e.key) {
-        case ' ':
-          e.preventDefault();
-          if (isPlaying) {
-            onPause();
-          } else {
-            onPlay();
-          }
-          break;
-        case 'Delete':
-        case 'Backspace':
-          if (selectedClipId) {
-            e.preventDefault();
-            // 通知父组件删除（暂未实现）
-          }
-          break;
+      // 空格：播放/暂停
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (isPlaying) {
+          onPause();
+        } else {
+          onPlay();
+        }
+        return;
+      }
+      
+      // Delete/Backspace：删除选中素材
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
+        e.preventDefault();
+        onDeleteClip?.();
+        return;
+      }
+      
+      // Ctrl+Z：撤回
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        onUndo?.();
+        return;
+      }
+      
+      // Ctrl+Shift+Z 或 Ctrl+Y：重做
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+        e.preventDefault();
+        onRedo?.();
+        return;
       }
     };
     
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedClipId, isPlaying, onPlay, onPause]);
+  }, [selectedClipId, isPlaying, onPlay, onPause, onDeleteClip, onUndo, onRedo]);
   
   const isEmpty = clips.length === 0;
+  
+  // 计算插入指示器位置
+  const dropIndicatorX = useMemo(() => {
+    if (dropInsertIndex < 0) return -1;
+    if (dropInsertIndex === 0) return 0;
+    if (dropInsertIndex >= clips.length) {
+      const lastClip = clips[clips.length - 1];
+      return timeToPixels(lastClip.startTime + lastClip.duration, pixelsPerSecond, scrollX);
+    }
+    return timeToPixels(clips[dropInsertIndex].startTime, pixelsPerSecond, scrollX);
+  }, [dropInsertIndex, clips, pixelsPerSecond, scrollX]);
   
   return (
     <div className="h-full flex flex-col bg-[#0a0a10]">
@@ -807,79 +937,119 @@ export default function TimelinePanel({
         minZoom={minZoom}
         maxZoom={MAX_ZOOM}
         hasSelection={selectedClipId !== null}
+        canUndo={canUndo}
+        canRedo={canRedo}
         onSplit={() => {}}
-        onDelete={() => {}}
+        onDelete={() => onDeleteClip?.()}
+        onUndo={() => onUndo?.()}
+        onRedo={() => onRedo?.()}
         onZoomChange={handleZoomChange}
       />
       
-      {isEmpty ? (
-        <EmptyState />
-      ) : (
-        <div className="flex-1 flex flex-col min-h-0">
-          {/* 刻度尺 + 轨道容器 */}
-          <div 
-            ref={containerRef}
-            data-timeline-container
-            className="flex-1 relative overflow-hidden cursor-pointer"
-            onWheel={handleWheel}
-            onClick={handleTrackClick}
-          >
-            {/* 时间刻度尺 */}
+      {/* 拖拽区域（空状态和有内容状态共用） */}
+      <div 
+        className={`flex-1 flex flex-col min-h-0 relative ${
+          isDragOver ? 'ring-2 ring-inset ring-cyan-400/50' : ''
+        }`}
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {isEmpty && !isDragOver ? (
+          <EmptyState />
+        ) : (
+          <>
+            {/* 刻度尺 + 轨道容器 */}
             <div 
-              className="h-5 bg-[#0a0a10] border-b border-white/[0.06] cursor-pointer select-none relative"
+              ref={containerRef}
+              data-timeline-container
+              className="flex-1 relative overflow-hidden cursor-pointer"
+              onWheel={handleWheel}
               onClick={handleTrackClick}
             >
-              <TimeRuler
+              {/* 时间刻度尺 */}
+              <div 
+                className="h-5 bg-[#0a0a10] border-b border-white/[0.06] cursor-pointer select-none relative"
+                onClick={handleTrackClick}
+              >
+                <TimeRuler
+                  totalDuration={totalDuration}
+                  pixelsPerSecond={pixelsPerSecond}
+                  scrollX={scrollX}
+                  containerWidth={containerWidth}
+                />
+              </div>
+              
+              {/* 轨道区域 */}
+              <div 
+                ref={trackRef}
+                data-timeline-track
+                className={`absolute left-0 right-0 cursor-crosshair transition-colors ${
+                  isDragOver ? 'bg-[#1a2a3a]' : 'bg-[#12121a]'
+                }`}
+                style={{ top: RULER_HEIGHT, height: TRACK_HEIGHT }}
+                onClick={handleTrackClick}
+              >
+                {/* 片段 */}
+                {clips.map((clip, index) => (
+                  <ClipItem
+                    key={clip.id}
+                    clip={clip}
+                    pixelsPerSecond={pixelsPerSecond}
+                    scrollX={scrollX}
+                    isSelected={clip.id === selectedClipId}
+                    isFirst={index === 0}
+                    onClick={() => selectClip(clip.id)}
+                    onDoubleClick={() => onSeek(clip.startTime)}
+                  />
+                ))}
+                
+                {/* 拖拽插入指示器 */}
+                {isDragOver && dropIndicatorX >= 0 && (
+                  <div 
+                    className="absolute top-0 bottom-0 w-0.5 bg-cyan-400 z-30 pointer-events-none"
+                    style={{ left: dropIndicatorX }}
+                  >
+                    <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-cyan-400 rounded-full" />
+                  </div>
+                )}
+              </div>
+              
+              {/* 播放头 */}
+              <Playhead
+                currentTime={currentTime}
                 totalDuration={totalDuration}
                 pixelsPerSecond={pixelsPerSecond}
                 scrollX={scrollX}
-                containerWidth={containerWidth}
+                containerRef={containerRef as React.RefObject<HTMLDivElement>}
+                onSeek={onSeek}
               />
             </div>
             
-            {/* 轨道区域 */}
-            <div 
-              data-timeline-track
-              className="absolute left-0 right-0 bg-[#12121a] cursor-crosshair"
-              style={{ top: RULER_HEIGHT, height: TRACK_HEIGHT }}
-              onClick={handleTrackClick}
-            >
-              {/* 片段 */}
-              {clips.map((clip, index) => (
-                <ClipItem
-                  key={clip.id}
-                  clip={clip}
-                  pixelsPerSecond={pixelsPerSecond}
-                  scrollX={scrollX}
-                  isSelected={clip.id === selectedClipId}
-                  isFirst={index === 0}
-                  onClick={() => selectClip(clip.id)}
-                  onDoubleClick={() => onSeek(clip.startTime)}
-                />
-              ))}
-            </div>
-            
-            {/* 播放头 */}
-            <Playhead
-              currentTime={currentTime}
-              totalDuration={totalDuration}
-              pixelsPerSecond={pixelsPerSecond}
+            {/* 水平滚动条 */}
+            <HorizontalScrollbar
               scrollX={scrollX}
-              containerRef={containerRef as React.RefObject<HTMLDivElement>}
-              onSeek={onSeek}
+              maxScrollX={maxScrollX}
+              containerWidth={containerWidth}
+              contentWidth={contentWidth}
+              onScroll={scrollTo}
             />
+          </>
+        )}
+        
+        {/* 拖拽时的遮罩提示 */}
+        {isDragOver && isEmpty && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#0a0a10]/80 pointer-events-none">
+            <div className="text-center">
+              <div className="w-16 h-16 rounded-2xl bg-cyan-500/20 flex items-center justify-center mx-auto mb-3">
+                <FolderOpen size={28} className="text-cyan-400" />
+              </div>
+              <span className="text-cyan-400 text-sm font-medium">释放以添加到轨道</span>
+            </div>
           </div>
-          
-          {/* 水平滚动条 */}
-          <HorizontalScrollbar
-            scrollX={scrollX}
-            maxScrollX={maxScrollX}
-            containerWidth={containerWidth}
-            contentWidth={contentWidth}
-            onScroll={scrollTo}
-          />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

@@ -7,14 +7,16 @@
  * - 显示视频真实时长
  * - 点击资源在预览区展示
  * - 支持拖拽到时间轴
+ * - 支持本地文件拖入
  */
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
   FolderOpen,
   Image as ImageIcon,
   Video,
   Loader2,
+  Upload,
 } from 'lucide-react';
 import type { AssetPanelProps } from '../types';
 
@@ -197,13 +199,59 @@ export default function AssetPanel({
   onSelectAsset,
   shotAssets = [],
   isLoadingAssets = false,
+  onLocalFilesImport,
 }: AssetPanelProps & {
   selectedAsset?: MediaItem | null;
   onSelectAsset?: (asset: MediaItem | null) => void;
   shotAssets?: ShotAssetData[];
   isLoadingAssets?: boolean;
+  onLocalFilesImport?: (files: File[]) => void;
 }) {
   const [filterType, setFilterType] = useState<FilterType>('all');
+  const [isDragOver, setIsDragOver] = useState(false);
+  
+  // 本地文件拖入处理
+  const handleDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // 检查是否是文件
+    if (e.dataTransfer.types.includes('Files')) {
+      setIsDragOver(true);
+    }
+  }, []);
+  
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer.types.includes('Files')) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  }, []);
+  
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+  }, []);
+  
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const files: File[] = [];
+      for (let i = 0; i < e.dataTransfer.files.length; i++) {
+        const file = e.dataTransfer.files[i];
+        if (file.type.startsWith('image/') || file.type.startsWith('video/')) {
+          files.push(file);
+        }
+      }
+      if (files.length > 0 && onLocalFilesImport) {
+        onLocalFilesImport(files);
+      }
+    }
+  }, [onLocalFilesImport]);
 
   // 按分镜头分组资源（使用新的 shotAssets 数据）
   const shotGroups = useMemo(() => {
@@ -282,7 +330,15 @@ export default function AssetPanel({
   };
 
   return (
-    <div className="w-[340px] flex-shrink-0 border-r border-white/[0.06] bg-[#0d0d14] flex flex-col">
+    <div 
+      className={`w-[340px] flex-shrink-0 border-r border-white/[0.06] bg-[#0d0d14] flex flex-col relative ${
+        isDragOver ? 'ring-2 ring-inset ring-cyan-400/50' : ''
+      }`}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       {/* 头部 */}
       <div className="flex-shrink-0 h-9 flex items-center justify-between px-3 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
@@ -333,6 +389,7 @@ export default function AssetPanel({
           <div className="flex flex-col items-center justify-center h-32 text-white/30">
             <FolderOpen size={24} className="mb-2 opacity-50" />
             <span className="text-xs">暂无可用素材</span>
+            <span className="text-[10px] mt-1">拖入本地图片/视频</span>
           </div>
         ) : (
           filteredGroups.map(group => (
@@ -349,8 +406,19 @@ export default function AssetPanel({
 
       {/* 底部提示 */}
       <div className="flex-shrink-0 px-3 py-1.5 border-t border-white/[0.04] text-[9px] text-white/25 text-center">
-        点击预览 · 拖拽添加
+        点击预览 · 拖拽添加 · 支持本地文件
       </div>
+      
+      {/* 拖拽遮罩 */}
+      {isDragOver && (
+        <div className="absolute inset-0 bg-[#0d0d14]/90 flex flex-col items-center justify-center pointer-events-none z-10">
+          <div className="w-16 h-16 rounded-2xl bg-cyan-500/20 flex items-center justify-center mb-3">
+            <Upload size={28} className="text-cyan-400" />
+          </div>
+          <span className="text-cyan-400 text-sm font-medium">释放以导入素材</span>
+          <span className="text-white/40 text-[10px] mt-1">支持图片和视频文件</span>
+        </div>
+      )}
     </div>
   );
 }

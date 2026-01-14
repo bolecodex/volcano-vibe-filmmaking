@@ -9,8 +9,8 @@
  * 
  * 核心：
  * - currentTime 统一在此管理（毫秒）
- * - clips 在此计算并传递给子组件
- * - currentClip 根据 currentTime 实时计算
+ * - clips 通过 useEditorState hook 管理
+ * - 支持素材拖拽、删除、撤回/重做
  */
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
@@ -29,12 +29,16 @@ import AssetPanel from './components/AssetPanel';
 import PreviewPanel from './components/PreviewPanel';
 import TimelinePanel from './components/TimelinePanel';
 
+// Hooks 和工具
+import { useEditorState, type ImportAssetData } from './hooks/useEditorState';
+import { processLocalFiles, type ProcessedFile } from './utils/fileUtils';
+
 // 时间常量
 const MICROSECONDS_PER_SECOND = 1_000_000;
 const DEFAULT_IMAGE_DURATION_MS = 5000; // 5秒
 const DEFAULT_VIDEO_DURATION_MS = 5000; // 5秒（无法获取真实时长时）
 
-// 轨道片段类型
+// 轨道片段类型（保留用于类型兼容）
 interface TimelineClip {
   id: string;
   assetId: string;
@@ -47,11 +51,6 @@ interface TimelineClip {
   sceneId: number;
   shotNumber: number;
   hasAudio?: boolean;       // 视频是否有音频轨道
-}
-
-// 生成唯一 ID
-function generateClipId(): string {
-  return `clip-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 }
 
 // 秒转微秒
@@ -105,6 +104,22 @@ export default function EditorTab({
   onRefresh,
   projectName: propProjectName,
 }: EditorTabProps) {
+  // ========== 编辑器状态（核心：clips 管理和历史记录） ==========
+  const editorState = useEditorState();
+  const {
+    clips,
+    selectedClipId,
+    canUndo,
+    canRedo,
+    selectClip,
+    addClip,
+    addLocalFile,
+    removeSelectedClip,
+    undo,
+    redo,
+    initializeFromAssets,
+  } = editorState;
+  
   // ========== 预览状态 ==========
   const [previewMode, setPreviewMode] = useState<PreviewMode>('asset');
   const [selectedAsset, setSelectedAsset] = useState<SelectedAsset | null>(null);
@@ -170,6 +185,8 @@ export default function EditorTab({
   
   // ========== 资源预加载和音频检测 ==========
   // 预加载所有资源，获取视频时长和音频信息
+  const [preloadProgress, setPreloadProgress] = useState(0);
+  
   useEffect(() => {
     if (shotAssets.length === 0) return;
     if (resourcesPreloaded) return;
@@ -184,6 +201,7 @@ export default function EditorTab({
     }
     
     setIsPreloadingResources(true);
+    setPreloadProgress(0);
     
     const preloadResources = async () => {
       const updates: { 
@@ -192,55 +210,114 @@ export default function EditorTab({
         hasAudio?: boolean;
       }[] = [];
       
+      let completed = 0;
+      const total = currentAssets.length;
+      
       await Promise.all(
         currentAssets.map(asset => 
           new Promise<void>((resolve) => {
+            const markComplete = () => {
+              completed++;
+              setPreloadProgress(Math.round((completed / total) * 100));
+              resolve();
+            };
+            
             if (asset.asset_type === 'video' && asset.file_url) {
-              // 预加载视频并检测时长和音频
+              // 预加载视频：使用 canplaythrough 确保足够数据被加载
               const video = document.createElement('video');
-              video.preload = 'metadata';
+              video.preload = 'auto'; // 改为 auto 以加载更多数据
               video.muted = true;
               video.crossOrigin = 'anonymous';
               
-              video.onloadedmetadata = () => {
+              let resolved = false;
+              
+              const handleReady = () => {
+                if (resolved) return;
+                resolved = true;
+                
                 const update: typeof updates[0] = { asset_id: asset.asset_id };
                 
-                // 获取时长
                 if (video.duration && video.duration > 0 && isFinite(video.duration)) {
                   update.duration = video.duration;
                 }
                 
-                // 检测音频轨道（通过 webkitAudioDecodedByteCount 或 audioTracks）
-                // 注意：audioTracks API 并非所有浏览器都支持，这里用简化方法
-                // 默认假设视频有音频，后续可以通过其他方式精确检测
-                const hasAudioTracks = (video as any).audioTracks?.length > 0;
-                update.hasAudio = hasAudioTracks !== undefined ? hasAudioTracks : true;
+                // 检测音频：尝试多种方法
+                // 1. 标准 audioTracks API（Safari 支持）
+                // 2. mozHasAudio（Firefox）
+                // 3. webkitAudioDecodedByteCount（Chrome，需要播放后检测）
+                // 由于检测不可靠，对于视频文件默认假设有音频
+                const audioTracks = (video as any).audioTracks;
+                const mozHasAudio = (video as any).mozHasAudio;
+                
+                if (audioTracks !== undefined && audioTracks !== null) {
+                  // Safari 等支持 audioTracks API
+                  update.hasAudio = audioTracks.length > 0;
+                } else if (mozHasAudio !== undefined) {
+                  // Firefox
+                  update.hasAudio = mozHasAudio;
+                } else {
+                  // 无法检测，默认假设视频有音频
+                  update.hasAudio = true;
+                }
                 
                 updates.push(update);
                 video.remove();
-                resolve();
+                markComplete();
+              };
+              
+              // 使用 canplaythrough 确保数据充足
+              video.oncanplaythrough = handleReady;
+              // 备选：loadeddata 也可以接受
+              video.onloadeddata = () => {
+                if (!resolved) {
+                  handleReady();
+                }
               };
               
               video.onerror = () => {
-                video.remove();
-                resolve();
+                if (!resolved) {
+                  resolved = true;
+                  video.remove();
+                  markComplete();
+                }
               };
               
+              // 超时处理
               setTimeout(() => {
-                video.remove();
-                resolve();
-              }, 8000);
+                if (!resolved) {
+                  resolved = true;
+                  // 即使超时也尝试获取时长
+                  if (video.duration && video.duration > 0 && isFinite(video.duration)) {
+                    updates.push({ 
+                      asset_id: asset.asset_id, 
+                      duration: video.duration,
+                      hasAudio: true 
+                    });
+                  }
+                  video.remove();
+                  markComplete();
+                }
+              }, 10000);
               
               video.src = asset.file_url;
+              video.load();
             } else if (asset.asset_type === 'image' && (asset.file_url || asset.thumbnail_url)) {
               // 预加载图片
               const img = new Image();
-              img.onload = () => resolve();
-              img.onerror = () => resolve();
-              setTimeout(() => resolve(), 5000);
+              let resolved = false;
+              
+              const handleComplete = () => {
+                if (resolved) return;
+                resolved = true;
+                markComplete();
+              };
+              
+              img.onload = handleComplete;
+              img.onerror = handleComplete;
+              setTimeout(handleComplete, 5000);
               img.src = asset.file_url || asset.thumbnail_url || '';
             } else {
-              resolve();
+              markComplete();
             }
           })
         )
@@ -268,12 +345,15 @@ export default function EditorTab({
     preloadResources();
   }, [shotAssets.length, resourcesPreloaded]);
   
-  // ========== 计算 clips（核心：在此统一管理） ==========
+  // ========== 初始化 clips（从 shotAssets 加载初始数据） ==========
+  const [hasInitializedClips, setHasInitializedClips] = useState(false);
   
-  const clips = useMemo<TimelineClip[]>(() => {
-    if (shotAssets.length === 0) return [];
+  useEffect(() => {
+    if (hasInitializedClips) return;
+    if (!resourcesPreloaded) return;
+    if (shotAssets.length === 0) return;
     
-    // 按镜头分组，收集每个镜头的所有 is_current 素材
+    // 按镜头分组，选择最佳素材
     const shotAssetsMap = new Map<number, { 
       videos: typeof shotAssets; 
       images: typeof shotAssets; 
@@ -301,7 +381,7 @@ export default function EditorTab({
       }
     });
     
-    // 每个镜头选择最佳素材：优先视频，其次图片
+    // 每个镜头选择最佳素材
     const selectedAssets: typeof shotAssets = [];
     
     shotAssetsMap.forEach((group) => {
@@ -319,48 +399,28 @@ export default function EditorTab({
       }
     });
     
-    // 排序：按场景ID和镜头号
+    // 排序
     selectedAssets.sort((a, b) => {
       if (a.scene_id !== b.scene_id) return a.scene_id - b.scene_id;
       return a.shot_number - b.shot_number;
     });
     
-    // 生成片段
-    let currentStartTime = 0;
-    const newClips: TimelineClip[] = [];
+    // 转换为 ImportAssetData 格式
+    const importAssets: ImportAssetData[] = selectedAssets.map(asset => ({
+      assetId: asset.asset_id,
+      assetType: asset.asset_type,
+      thumbnailUrl: asset.thumbnail_url || asset.file_url || '',
+      sourceUrl: asset.file_url || asset.file_path || '',
+      shotId: asset.shot_id,
+      sceneId: asset.scene_id,
+      shotNumber: asset.shot_number,
+      duration: asset.duration_seconds || (asset.asset_type === 'video' ? DEFAULT_VIDEO_DURATION_MS / 1000 : DEFAULT_IMAGE_DURATION_MS / 1000),
+      hasAudio: asset.hasAudio,
+    }));
     
-    selectedAssets.forEach(asset => {
-      let durationMicros: number;
-      
-      if (asset.asset_type === 'video') {
-        if (asset.duration_seconds && asset.duration_seconds > 0) {
-          durationMicros = secondsToMicroseconds(asset.duration_seconds);
-        } else {
-          durationMicros = secondsToMicroseconds(DEFAULT_VIDEO_DURATION_MS / 1000);
-        }
-      } else {
-        durationMicros = secondsToMicroseconds(DEFAULT_IMAGE_DURATION_MS / 1000);
-      }
-      
-      newClips.push({
-        id: generateClipId(),
-        assetId: asset.asset_id,
-        assetType: asset.asset_type,
-        startTime: currentStartTime,
-        duration: durationMicros,
-        thumbnailUrl: asset.thumbnail_url || asset.file_url || '',
-        sourceUrl: asset.file_url || asset.file_path || '',
-        shotId: asset.shot_id,
-        sceneId: asset.scene_id,
-        shotNumber: asset.shot_number,
-        hasAudio: asset.hasAudio,
-      });
-      
-      currentStartTime += durationMicros;
-    });
-    
-    return newClips;
-  }, [shotAssets]);
+    initializeFromAssets(importAssets);
+    setHasInitializedClips(true);
+  }, [shotAssets, resourcesPreloaded, hasInitializedClips, initializeFromAssets]);
   
   // 计算总时长（毫秒）
   const duration = useMemo(() => {
@@ -416,9 +476,27 @@ export default function EditorTab({
     setPlaybackState(prev => ({ ...prev, playbackRate: rate }));
   }, []);
   
-  // 播放循环
-  useEffect(() => {
+  // 视频时间更新回调（视频主导时间）
+  const handleVideoTimeUpdate = useCallback((time: number) => {
+    // 只在播放时接收视频的时间更新
     if (playbackState.isPlaying) {
+      setPlaybackState(prev => {
+        // 检查是否超过总时长
+        if (time >= duration) {
+          return { ...prev, isPlaying: false, currentTime: 0 };
+        }
+        return { ...prev, currentTime: time };
+      });
+    }
+  }, [playbackState.isPlaying, duration]);
+  
+  // 播放循环（仅用于图片素材，视频由 timeupdate 驱动）
+  useEffect(() => {
+    // 判断当前是否在视频片段上
+    const isOnVideoClip = currentClip?.assetType === 'video';
+    
+    if (playbackState.isPlaying && !isOnVideoClip) {
+      // 只有在非视频片段时才使用 setInterval
       const interval = 1000 / 30;
       playbackTimerRef.current = window.setInterval(() => {
         setPlaybackState(prev => {
@@ -441,7 +519,7 @@ export default function EditorTab({
         clearInterval(playbackTimerRef.current);
       }
     };
-  }, [playbackState.isPlaying, playbackState.playbackRate, duration]);
+  }, [playbackState.isPlaying, playbackState.playbackRate, duration, currentClip?.assetType]);
   
   // ========== 资源选择 ==========
   
@@ -470,6 +548,80 @@ export default function EditorTab({
     console.log('导出视频');
   }, []);
   
+  // ========== 拖拽处理 ==========
+  
+  // 处理素材库素材拖入轨道
+  const handleDropAsset = useCallback((data: any, insertIndex: number) => {
+    if (!data || !data.shot) return;
+    
+    const shot = data.shot;
+    const assetData: ImportAssetData = {
+      assetId: `asset-${Date.now()}`,
+      assetType: data.type || (shot.videoUrl ? 'video' : 'image'),
+      thumbnailUrl: shot.imageUrl || '',
+      sourceUrl: data.type === 'video' ? shot.videoUrl : shot.imageUrl,
+      shotId: shot.shotId,
+      sceneId: shot.sceneId,
+      shotNumber: shot.shotNumber,
+      duration: shot.defaultDuration || (data.type === 'video' ? 5 : 5),
+      hasAudio: data.type === 'video',
+    };
+    
+    addClip(assetData, insertIndex);
+  }, [addClip]);
+  
+  // 处理本地文件拖入轨道
+  const handleDropLocalFiles = useCallback(async (files: File[], insertIndex: number) => {
+    try {
+      const processedFiles = await processLocalFiles(files);
+      
+      // 按顺序添加文件
+      for (let i = 0; i < processedFiles.length; i++) {
+        const pf = processedFiles[i];
+        addLocalFile({
+          file: pf.file,
+          type: pf.type,
+          objectUrl: pf.objectUrl,
+          thumbnailUrl: pf.thumbnailUrl,
+          duration: pf.duration,
+          hasAudio: pf.hasAudio,
+        }, insertIndex + i);
+      }
+    } catch (error) {
+      console.error('处理本地文件失败:', error);
+    }
+  }, [addLocalFile]);
+  
+  // ========== 轨道选择处理 ==========
+  
+  const handleClipSelect = useCallback((clipId: string | null) => {
+    selectClip(clipId);
+    // 无论是否选中具体素材，点击轨道区域都应该切换回轨道模式
+    setSelectedAsset(null);
+    setPreviewMode('timeline');
+  }, [selectClip]);
+  
+  // ========== 本地文件导入素材库（添加到轨道末尾） ==========
+  
+  const handleLocalFilesImport = useCallback(async (files: File[]) => {
+    try {
+      const processedFiles = await processLocalFiles(files);
+      
+      for (const pf of processedFiles) {
+        addLocalFile({
+          file: pf.file,
+          type: pf.type,
+          objectUrl: pf.objectUrl,
+          thumbnailUrl: pf.thumbnailUrl,
+          duration: pf.duration,
+          hasAudio: pf.hasAudio,
+        });
+      }
+    } catch (error) {
+      console.error('导入本地文件失败:', error);
+    }
+  }, [addLocalFile]);
+  
   // ========== 加载状态 ==========
   
   if (isLoading || isLoadingAssets) {
@@ -489,9 +641,12 @@ export default function EditorTab({
       <div className="h-full flex items-center justify-center bg-[#08080c]">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
-          <span className="text-white/40 text-sm">预加载资源中...</span>
-          <div className="w-48 h-1 bg-white/10 rounded-full overflow-hidden">
-            <div className="h-full bg-cyan-400/60 animate-pulse" style={{ width: '60%' }} />
+          <span className="text-white/40 text-sm">预加载资源中 {preloadProgress}%</span>
+          <div className="w-48 h-1.5 bg-white/10 rounded-full overflow-hidden">
+            <div 
+              className="h-full bg-cyan-400 transition-all duration-300 ease-out" 
+              style={{ width: `${preloadProgress}%` }} 
+            />
           </div>
         </div>
       </div>
@@ -529,6 +684,7 @@ export default function EditorTab({
           onSelectAsset={handleAssetSelect}
           shotAssets={shotAssets}
           isLoadingAssets={isLoadingAssets}
+          onLocalFilesImport={handleLocalFilesImport}
         />
         
         {/* 中间：预览区 */}
@@ -539,11 +695,13 @@ export default function EditorTab({
             playbackRate={playbackState.playbackRate}
             duration={duration}
             currentClip={currentClip}
+            clips={clips}
             subtitles={[]}
             aspectRatio="16:9"
             onPlay={handlePlay}
             onPause={handlePause}
             onSeek={handleSeek}
+            onTimeUpdate={handleVideoTimeUpdate}
             onRateChange={handleRateChange}
             selectedAsset={selectedAsset}
           />
@@ -631,20 +789,21 @@ export default function EditorTab({
           clips={clips}
           currentTime={millisecondsToMicroseconds(playbackState.currentTime)}
           isPlaying={playbackState.isPlaying}
-          onClipSelect={(clip) => {
-            if (clip) {
-              // 选中轨道上的 clip 时，清除素材选择，进入轨道模式
-              setSelectedAsset(null);
-              setPreviewMode('timeline');
-            }
-          }}
+          selectedClipId={selectedClipId}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onClipSelect={handleClipSelect}
           onSeek={(timeMicros) => {
-            // 微秒转毫秒
             const timeMs = microsecondsToMilliseconds(timeMicros);
             setPlaybackState(prev => ({ ...prev, currentTime: timeMs }));
           }}
           onPlay={handlePlay}
           onPause={handlePause}
+          onDeleteClip={removeSelectedClip}
+          onUndo={undo}
+          onRedo={redo}
+          onDropAsset={handleDropAsset}
+          onDropLocalFiles={handleDropLocalFiles}
         />
       </div>
     </div>
