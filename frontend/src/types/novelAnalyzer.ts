@@ -1906,6 +1906,7 @@ export interface CreateProjectRequest {
   source_type?: string;
   source_file?: string;
   source_content?: string;
+  skip_analysis?: boolean;  // 是否跳过自动分析，直接创建项目
 }
 
 /**
@@ -1916,6 +1917,7 @@ export interface CreateProjectResponse {
   message: string;
   project_id?: string;
   db_id?: number;
+  skip_analysis?: boolean;  // 是否跳过了自动分析
 }
 
 /**
