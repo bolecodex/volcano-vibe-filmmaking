@@ -2516,3 +2516,110 @@ async def publish_prop_to_public(
         raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
     finally:
         session.close()
+
+
+# ============ 镜头资源批量接口 ============
+
+class ShotMediaAssetItem(BaseModel):
+    """镜头媒体资源项"""
+    asset_id: str
+    shot_id: int
+    scene_id: int
+    shot_number: int
+    asset_type: str  # image / video
+    file_url: Optional[str] = None
+    file_path: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+    duration_seconds: Optional[float] = None  # 视频真实时长（秒）
+    is_current: bool = False
+    created_at: Optional[str] = None
+
+
+class ShotMediaAssetsResponse(BaseModel):
+    """镜头资源批量响应"""
+    success: bool
+    message: str = ""
+    total: int = 0
+    assets: List[ShotMediaAssetItem] = []
+
+
+@router.get("/{project_id}/shot-assets", response_model=ShotMediaAssetsResponse, summary="获取所有镜头资源")
+async def get_all_shot_assets(
+    project_id: str = Path(..., description="项目 UUID"),
+    asset_type: Optional[str] = Query(None, description="资源类型过滤: image/video，不传返回全部"),
+):
+    """
+    批量获取项目所有镜头的媒体资源（包括历史版本）
+    
+    - 返回所有已完成的图片和视频资源
+    - 包含真实视频时长
+    - 按镜头分组，每个镜头可有多个资源
+    """
+    session = get_db_session()
+    
+    try:
+        # 验证项目
+        result = resolve_project_id(project_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+        
+        db_id, _ = result
+        
+        # 构建查询 - 获取所有镜头的资源
+        query = session.query(ProjectAsset, Shot).join(
+            Shot,
+            (ProjectAsset.owner_type == 'shot') & (ProjectAsset.owner_id == Shot.id)
+        ).filter(
+            ProjectAsset.project_id == db_id,
+            ProjectAsset.owner_type == 'shot',
+            ProjectAsset.status == 'completed',
+        )
+        
+        # 类型过滤
+        if asset_type:
+            query = query.filter(ProjectAsset.asset_type == asset_type)
+        else:
+            # 只返回图片和视频
+            query = query.filter(ProjectAsset.asset_type.in_(['image', 'video']))
+        
+        # 按创建时间倒序
+        query = query.order_by(Shot.scene_id, Shot.shot_number, ProjectAsset.created_at.desc())
+        
+        results = query.all()
+        
+        assets = []
+        for asset, shot in results:
+            # 获取缩略图 URL
+            thumbnail_url = asset.thumbnail_small or asset.thumbnail_path or asset.file_url
+            
+            # 视频时长（毫秒转秒）
+            duration_seconds = None
+            if asset.asset_type == 'video' and asset.duration_ms:
+                duration_seconds = asset.duration_ms / 1000.0
+            
+            assets.append(ShotMediaAssetItem(
+                asset_id=asset.id,
+                shot_id=shot.id,
+                scene_id=shot.scene_id,
+                shot_number=shot.shot_number,
+                asset_type=asset.asset_type,
+                file_url=asset.file_url,
+                file_path=asset.file_path,
+                thumbnail_url=thumbnail_url,
+                duration_seconds=duration_seconds,
+                is_current=asset.is_current or False,
+                created_at=asset.created_at.isoformat() if asset.created_at else None,
+            ))
+        
+        return ShotMediaAssetsResponse(
+            success=True,
+            message="获取成功",
+            total=len(assets),
+            assets=assets,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取失败: {str(e)}")
+    finally:
+        session.close()

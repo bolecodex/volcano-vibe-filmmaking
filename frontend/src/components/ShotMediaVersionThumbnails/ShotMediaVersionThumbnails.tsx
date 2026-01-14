@@ -114,11 +114,19 @@ export default function ShotMediaVersionThumbnails({
   };
 
   // 获取显示 URL
+  // 优先使用本地路径（通过文件服务 API 访问），避免远程 URL 超时
   const getDisplayUrl = (version: MediaVersionItem) => {
     if (mediaType === 'video') {
-      return version.thumbnail_url || getImageUrl(version.file_url, version.file_path);
+      // 视频缩略图：优先使用本地缩略图路径，其次使用视频文件本地路径
+      // thumbnail_url 实际上是本地路径，需要通过 getImageUrl 转换为可访问的文件服务 URL
+      if (version.thumbnail_url) {
+        return getImageUrl(null, version.thumbnail_url);
+      }
+      // 回退：使用视频文件路径（优先本地路径）
+      return getImageUrl(null, version.file_path) || getImageUrl(version.file_url, null);
     }
-    return getImageUrl(version.file_url, version.file_path);
+    // 图片：优先使用本地路径
+    return getImageUrl(null, version.file_path) || getImageUrl(version.file_url, null);
   };
 
   // 按版本号倒序排列（最新的在最左边）

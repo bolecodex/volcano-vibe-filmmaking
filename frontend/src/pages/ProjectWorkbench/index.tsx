@@ -36,6 +36,7 @@ import {
   Wrench,
   CheckCircle2,
   XCircle,
+  Scissors,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
@@ -59,12 +60,14 @@ import ScenesTab from './components/tabs/ScenesTab';
 import StoryboardTab from './components/tabs/StoryboardTab';
 import PropsTab from './components/tabs/PropsTab';
 import ScreenplayTab from './components/tabs/ScreenplayTab';
+import EditorTab from './components/tabs/EditorTab';
 import FloatingSourcePanel from '@/components/FloatingSourcePanel';
+import type { SceneAssetGroup, ShotAsset } from './components/tabs/EditorTab/types';
 
 // ========== 类型定义 ==========
 
 // Tab 类型
-type TabType = 'screenplay' | 'style' | 'characters' | 'props' | 'scenes' | 'storyboard';
+type TabType = 'screenplay' | 'style' | 'characters' | 'props' | 'scenes' | 'storyboard' | 'editor';
 
 // Tab 状态
 type TabStatus = 'pending' | 'running' | 'completed' | 'error';
@@ -114,6 +117,7 @@ const TAB_CONFIG: TabConfig[] = [
   { id: 'props', label: '道具列表', icon: <Package size={16} />, phase: 'phase2' },
   { id: 'scenes', label: '场景列表', icon: <MapPin size={16} />, phase: 'phase2' },
   { id: 'storyboard', label: '分镜头列表', icon: <Film size={16} />, phase: 'phase4' },
+  { id: 'editor', label: '剪辑', icon: <Scissors size={16} />, phase: 'phase5' },
 ];
 
 // ========== 工具函数 ==========
@@ -157,7 +161,7 @@ export default function ProjectWorkbenchPage() {
 
   // ========== Tab 状态 ==========
   // 从 URL 参数初始化 tab，如果无效则默认为 'screenplay'
-  const validTabs: TabType[] = ['screenplay', 'style', 'characters', 'props', 'scenes', 'storyboard'];
+  const validTabs: TabType[] = ['screenplay', 'style', 'characters', 'props', 'scenes', 'storyboard', 'editor'];
   const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'screenplay';
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
 
@@ -177,6 +181,7 @@ export default function ProjectWorkbenchPage() {
     props: 'pending',
     scenes: 'pending',
     storyboard: 'pending',
+    editor: 'pending',
   });
 
   // ========== 数据状态 ==========
@@ -418,6 +423,7 @@ export default function ProjectWorkbenchPage() {
         setStoryboardScenes(storyboardResponse.data.scenes || []);
         if (updateStatus && storyboardResponse.data.scenes?.length > 0) {
           updateTabStatus('storyboard', 'completed');
+          updateTabStatus('editor', 'completed');  // 剪辑 Tab 依赖分镜头数据
         }
       }
     } catch (err) {
@@ -628,6 +634,7 @@ export default function ProjectWorkbenchPage() {
               setStoryboardScenes(response.data.scenes);
               // 分镜头刷新事件表示 phase5 完成，设置 Tab 状态为完成
               updateTabStatus('storyboard', 'completed');
+              updateTabStatus('editor', 'completed');  // 剪辑 Tab 依赖分镜头数据
             }
           }).catch(() => {});
         }
@@ -674,6 +681,7 @@ export default function ProjectWorkbenchPage() {
         updateTabStatus('props', 'completed');
         updateTabStatus('scenes', 'completed');
         updateTabStatus('storyboard', 'completed');
+        updateTabStatus('editor', 'completed');
 
         // 加载所有最终数据
         if (pid) {
@@ -1129,7 +1137,7 @@ export default function ProjectWorkbenchPage() {
 
       {/* 左侧主内容区 */}
       <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
-        isChatCollapsed ? 'mr-0' : 'mr-[400px]'
+        activeTab === 'editor' ? 'mr-0' : (isChatCollapsed ? 'mr-0' : 'mr-[400px]')
       }`}>
       {/* 顶部导航栏 - 精简版，顶部留出空间避开 macOS 窗口控制按钮，支持拖动 */}
       <header className="flex-shrink-0 relative z-10 pt-8 pb-1 px-4 window-drag-region">
@@ -1186,6 +1194,8 @@ export default function ProjectWorkbenchPage() {
             {TAB_CONFIG.map((tab) => {
               const status = tabStatus[tab.id];
               const isActive = activeTab === tab.id;
+              // 剪辑 Tab 不显示状态
+              const isEditorTab = tab.id === 'editor';
 
               return (
                 <motion.button
@@ -1196,19 +1206,21 @@ export default function ProjectWorkbenchPage() {
                   className={`
                     relative flex items-center gap-2 px-4 py-3 text-sm font-medium transition-all cursor-pointer
                     ${isActive ? 'text-white' : 'text-white/50 hover:text-white/70'}
-                    ${status === 'running' ? 'bg-amber-500/5' : ''}
+                    ${!isEditorTab && status === 'running' ? 'bg-amber-500/5' : ''}
                   `}
                 >
                   {/* Tab 图标 */}
-                  <span className={getTabStatusStyle(status)}>{tab.icon}</span>
+                  <span className={isEditorTab ? '' : getTabStatusStyle(status)}>{tab.icon}</span>
 
                   {/* Tab 标签 */}
                   <span>{tab.label}</span>
 
-                  {/* 状态图标 */}
-                  <span className={`ml-1 ${getTabStatusStyle(status)}`}>
-                    {renderTabStatusIcon(status)}
-                  </span>
+                  {/* 状态图标 - 剪辑 Tab 不显示 */}
+                  {!isEditorTab && (
+                    <span className={`ml-1 ${getTabStatusStyle(status)}`}>
+                      {renderTabStatusIcon(status)}
+                    </span>
+                  )}
 
                   {/* 激活指示器 */}
                   {isActive && (
@@ -1373,6 +1385,48 @@ export default function ProjectWorkbenchPage() {
               />
             </motion.div>
           )}
+
+          {activeTab === 'editor' && (
+            <motion.div
+              key="editor"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              transition={{ duration: 0.2 }}
+              className="h-full"
+            >
+              <EditorTab
+                analysisId={analysisId}
+                projectName={storyTitle}
+                scenes={storyboardScenes.map((scene): SceneAssetGroup => ({
+                  sceneId: scene.scene_id,
+                  sceneName: scene.scene_name,
+                  shots: scene.shots.map((shot): ShotAsset => ({
+                    shotId: shot.id,
+                    sceneId: scene.scene_id,
+                    sceneName: scene.scene_name,
+                    shotNumber: shot.shot_number,
+                    imageUrl: shot.image_url,
+                    imagePath: shot.image_path,
+                    imageStatus: shot.image_status || 'none',
+                    videoUrl: shot.video_url,
+                    videoPath: shot.video_path,
+                    videoStatus: shot.video_status || 'none',
+                    defaultDuration: 3,
+                    dialogues: shot.dialogues?.map(d => ({
+                      type: d.type,
+                      speaker: d.speaker,
+                      text: d.text,
+                    })) || [],
+                    characters: shot.characters || [],
+                    imagePrompt: shot.image_prompt,
+                  })),
+                }))}
+                isLoading={tabStatus.editor === 'running'}
+                onRefresh={() => handleRefresh('storyboard')}
+              />
+            </motion.div>
+          )}
         </AnimatePresence>
       </main>
 
@@ -1390,9 +1444,9 @@ export default function ProjectWorkbenchPage() {
       </AnimatePresence>
       </div>
 
-      {/* 右侧项目助手面板 - 固定常驻 */}
+      {/* 右侧项目助手面板 - 固定常驻，剪辑 Tab 时隐藏 */}
       <AnimatePresence>
-        {!isChatCollapsed && analysisId && (
+        {!isChatCollapsed && analysisId && activeTab !== 'editor' && (
           <NovelProjectChatPanel
             analysisId={analysisId}
             projectTitle={storyTitle}
@@ -1407,9 +1461,9 @@ export default function ProjectWorkbenchPage() {
         )}
       </AnimatePresence>
 
-      {/* 折叠时的迷你助手入口 */}
+      {/* 折叠时的迷你助手入口 - 剪辑 Tab 时隐藏 */}
       <AnimatePresence>
-        {isChatCollapsed && analysisId && (
+        {isChatCollapsed && analysisId && activeTab !== 'editor' && (
           <motion.div
             initial={{ x: 100, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}

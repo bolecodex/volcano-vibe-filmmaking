@@ -360,6 +360,35 @@ class ApiService {
   }
 
   /**
+   * 获取项目所有镜头的媒体资源（包括历史版本）
+   * @param projectId 项目 UUID
+   * @param assetType 资源类型过滤: image/video，不传返回全部
+   */
+  async getProjectShotAssets(projectId: string, assetType?: 'image' | 'video'): Promise<{
+    success: boolean;
+    message: string;
+    total: number;
+    assets: Array<{
+      asset_id: string;
+      shot_id: number;
+      scene_id: number;
+      shot_number: number;
+      asset_type: 'image' | 'video';
+      file_url: string | null;
+      file_path: string | null;
+      thumbnail_url: string | null;
+      duration_seconds: number | null;
+      is_current: boolean;
+      created_at: string | null;
+    }>;
+  }> {
+    const params: Record<string, any> = {};
+    if (assetType) params.asset_type = assetType;
+    const { data } = await this.client.get(`/projects/${projectId}/shot-assets`, { params });
+    return data;
+  }
+
+  /**
    * 获取分镜关联元素参考图信息
    * @param shotId 分镜 ID
    * @returns 分镜关联的角色、场景、道具及其图片信息
