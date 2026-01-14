@@ -616,6 +616,91 @@ class ImageTaskHandler(BaseTaskHandler):
             logger.info(f"🖼️ 已创建图片下载任务: {asset_id[:8]}")
         except Exception as e:
             logger.error(f"🖼️ 创建图片下载任务失败: {e}")
+    
+    def on_failure(
+        self,
+        task: Dict[str, Any],
+        input_params: Dict[str, Any],
+        error: str
+    ):
+        """图片生成失败后的处理"""
+        task_id_short = task.get("id", "")[:8]
+        asset_id = input_params.get("asset_id")
+        camera_angle_id = input_params.get("camera_angle_id")
+        entity_type = task.get("entity_type")
+        project_id = task.get("project_id", "")
+        
+        # 更新 Asset 状态为 failed
+        if asset_id:
+            try:
+                set_asset_status.invoke({
+                    "asset_id": asset_id,
+                    "status": "failed",
+                    "error_message": error,
+                })
+                logger.info(f"🖼️ [{task_id_short}] Asset 状态已更新为 failed")
+            except Exception as e:
+                logger.error(f"🖼️ [{task_id_short}] 更新 Asset 状态失败: {e}")
+        
+        # ⭐ 如果是场景角度图，更新角度图状态为 failed
+        if camera_angle_id and entity_type == "scene":
+            self._update_camera_angle_failed(
+                camera_angle_id=camera_angle_id,
+                error=error,
+                project_id=project_id,
+                task_id_short=task_id_short,
+            )
+    
+    def _update_camera_angle_failed(
+        self,
+        camera_angle_id: int,
+        error: str,
+        project_id: str,
+        task_id_short: str,
+    ):
+        """
+        更新场景角度图的状态为失败
+        
+        Args:
+            camera_angle_id: 角度 ID
+            error: 错误信息
+            project_id: 项目 ID（用于 SSE 广播）
+            task_id_short: 任务 ID 短码（用于日志）
+        """
+        try:
+            from backend.db_tools.base_tools import get_db_session
+            from backend.models.project_db import SceneCameraAngle
+            from backend.services.notification_service import broadcast_sync
+            
+            session = get_db_session()
+            try:
+                angle = session.query(SceneCameraAngle).filter(
+                    SceneCameraAngle.id == camera_angle_id
+                ).first()
+                
+                if angle:
+                    angle.status = 'failed'
+                    session.commit()
+                    logger.info(f"📸 [{task_id_short}] 更新角度图状态: {angle.angle_name} -> failed")
+                    
+                    # 发送 SSE 通知前端
+                    broadcast_sync(
+                        "scene:angle_failed",
+                        {
+                            "scene_id": angle.scene_id,
+                            "angle_id": angle.id,
+                            "angle_index": angle.angle_index,
+                            "angle_name": angle.angle_name,
+                            "error": error,
+                        },
+                        project_id=project_id
+                    )
+                else:
+                    logger.warning(f"📸 [{task_id_short}] 未找到角度 ID: {camera_angle_id}")
+            finally:
+                session.close()
+        except Exception as e:
+            logger.error(f"📸 [{task_id_short}] 更新角度图失败状态失败: {e}")
 
 
 # ============================================================================
