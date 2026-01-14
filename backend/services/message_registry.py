@@ -32,6 +32,7 @@ class EventCategory(str, Enum):
     ASSET = "asset"
     ANALYSIS = "analysis"
     STYLE = "style"
+    PUBLIC_LIBRARY = "public_library"  # 公共资源库
 
 
 class EventAction(str, Enum):
@@ -47,6 +48,7 @@ class EventAction(str, Enum):
     COMPLETED = "completed"
     FAILED = "failed"
     GENERATED = "generated"
+    GENERATING = "generating"  # 生成中
 
 
 # ============ 消息定义 ============
@@ -152,6 +154,14 @@ class SSEEvents:
     
     # ===== Style =====
     STYLE_UPDATED = "style:updated"
+    
+    # ===== Public Library (公共资源库) =====
+    PUBLIC_CHARACTER_CREATED = "public_character:created"
+    PUBLIC_CHARACTER_UPDATED = "public_character:updated"
+    PUBLIC_CHARACTER_DELETED = "public_character:deleted"
+    PUBLIC_CHARACTER_IMAGE_GENERATING = "public_character:image_generating"
+    PUBLIC_CHARACTER_IMAGE_COMPLETED = "public_character:image_completed"
+    PUBLIC_CHARACTER_IMAGE_FAILED = "public_character:image_failed"
     
     # ===== Refresh (通用刷新) =====
     REFRESH = "refresh"
@@ -546,6 +556,91 @@ class MessageRegistry:
             triggers=["PUT /api/projects/{id}/style", "Agent 修改风格"],
             frontend_actions=["刷新风格预览", "更新素材生成提示词"],
             example={"project_id": "uuid-xxx", "style_name": "赛博朋克"},
+        ))
+        
+        # ===== Public Library Events =====
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_CHARACTER_CREATED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.CREATED,
+            description="公共角色创建成功",
+            payload={
+                "id": PayloadField("integer", "角色 ID", example=1),
+                "name": PayloadField("string", "角色名称", example="白衣剑客"),
+                "category": PayloadField("string", "角色分类", example="原创"),
+            },
+            triggers=["Agent 创建公共角色", "POST /api/public-library/characters"],
+            frontend_actions=["刷新公共角色列表", "显示 Toast 提示"],
+            example={"id": 1, "name": "白衣剑客", "category": "原创"},
+        ))
+        
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_CHARACTER_UPDATED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.UPDATED,
+            description="公共角色信息更新",
+            payload={
+                "id": PayloadField("integer", "角色 ID", example=1),
+                "fields": PayloadField("array", "更新的字段列表", required=False, example=["name", "prompt"]),
+            },
+            triggers=["Agent 修改公共角色", "PUT /api/public-library/characters/{id}"],
+            frontend_actions=["刷新角色详情"],
+            example={"id": 1, "fields": ["name", "prompt"]},
+        ))
+        
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_CHARACTER_DELETED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.DELETED,
+            description="公共角色被删除",
+            payload={
+                "id": PayloadField("integer", "角色 ID", example=1),
+            },
+            triggers=["DELETE /api/public-library/characters/{id}"],
+            frontend_actions=["从列表移除角色"],
+            example={"id": 1},
+        ))
+        
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_CHARACTER_IMAGE_GENERATING,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.GENERATING,
+            description="公共角色预览图生成中",
+            payload={
+                "id": PayloadField("integer", "角色 ID", example=1),
+                "message": PayloadField("string", "状态消息", example="正在生成预览图..."),
+            },
+            triggers=["Agent 调用图片生成工具"],
+            frontend_actions=["显示加载状态"],
+            example={"id": 1, "message": "正在生成预览图..."},
+        ))
+        
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_CHARACTER_IMAGE_COMPLETED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.COMPLETED,
+            description="公共角色预览图生成完成",
+            payload={
+                "id": PayloadField("integer", "角色 ID", example=1),
+                "image_url": PayloadField("string", "图片 URL", example="http://..."),
+            },
+            triggers=["图片生成成功"],
+            frontend_actions=["更新角色图片", "隐藏加载状态"],
+            example={"id": 1, "image_url": "http://..."},
+        ))
+        
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_CHARACTER_IMAGE_FAILED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.FAILED,
+            description="公共角色预览图生成失败",
+            payload={
+                "id": PayloadField("integer", "角色 ID", example=1),
+                "error": PayloadField("string", "错误信息", example="API 调用失败"),
+            },
+            triggers=["图片生成失败"],
+            frontend_actions=["显示错误提示", "隐藏加载状态"],
+            example={"id": 1, "error": "API 调用失败"},
         ))
         
         # ===== Refresh Event =====

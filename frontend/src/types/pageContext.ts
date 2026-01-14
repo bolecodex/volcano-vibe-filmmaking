@@ -6,10 +6,10 @@
  */
 
 // 实体类型
-export type EntityType = 'character' | 'scene' | 'shot' | 'prop' | 'style' | 'screenplay';
+export type EntityType = 'character' | 'scene' | 'shot' | 'prop' | 'style' | 'screenplay' | 'public_character';
 
 // Tab 类型
-export type TabType = 'screenplay' | 'style' | 'characters' | 'props' | 'scenes' | 'storyboard';
+export type TabType = 'screenplay' | 'style' | 'characters' | 'props' | 'scenes' | 'storyboard' | 'public-characters';
 
 // 页面类型
 export type PageType = 'home' | 'workbench' | 'character-library' | 'scene-library' | 'prop-library';

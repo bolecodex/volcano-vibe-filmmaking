@@ -21,6 +21,7 @@ from .settings import router as settings_router
 from .character_library import router as character_library_router
 from .files import router as files_router
 from .drafts import router as drafts_router
+from .public_character_agent import router as public_character_agent_router
 
 # 创建主路由
 api_router = APIRouter()
@@ -39,6 +40,7 @@ api_router.include_router(settings_router, tags=["系统配置"])
 api_router.include_router(character_library_router, prefix="/character-library", tags=["角色库"])
 api_router.include_router(files_router, tags=["文件服务"])
 api_router.include_router(drafts_router, prefix="/drafts", tags=["剪辑草稿"])
+api_router.include_router(public_character_agent_router, prefix="/public-character-agent", tags=["公共角色库助手"])
 
 # 角色、场景、分镜管理
 # 注意：这些路由包含 /projects/{project_id}/... 和独立路由 /characters/..., /scenes/..., /shots/...

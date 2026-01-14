@@ -9,6 +9,7 @@ import os
 import uuid
 import httpx
 import asyncio
+from datetime import datetime
 from typing import Optional, List, Dict, Any
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File
@@ -21,7 +22,6 @@ from backend.db_tools.base_tools import (
     PublicScene,
     StyleTemplate,
 )
-
 router = APIRouter()
 
 
@@ -357,6 +357,67 @@ async def get_public_character(character_id: int):
         session.close()
 
 
+class UpdateCharacterRequest(BaseModel):
+    """更新角色请求"""
+    name: Optional[str] = None
+    gender: Optional[str] = None
+    age: Optional[str] = None
+    personality: Optional[str] = None
+    appearance: Optional[str] = None
+    background: Optional[str] = None
+    abilities: Optional[str] = None
+    prompt: Optional[str] = None
+    voice_description: Optional[str] = None
+    category: Optional[str] = None
+    tags: Optional[List[str]] = None
+
+
+@router.put("/characters/{character_id}", summary="更新公共角色信息")
+async def update_public_character(character_id: int, request: UpdateCharacterRequest):
+    """
+    更新公共角色信息
+    
+    只能更新用户创建的角色（is_builtin=False）
+    """
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            raise HTTPException(status_code=404, detail="角色不存在")
+        
+        # 检查是否为内置角色
+        if character.is_builtin:
+            raise HTTPException(status_code=403, detail="内置角色不可编辑")
+        
+        # 更新非空字段
+        update_data = request.model_dump(exclude_unset=True)
+        
+        for field, value in update_data.items():
+            if field == "tags" and value is not None:
+                character.tags_json = json.dumps(value, ensure_ascii=False)
+            elif hasattr(character, field) and value is not None:
+                setattr(character, field, value)
+        
+        character.updated_at = datetime.utcnow()
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": "角色信息已更新",
+            "character_id": character_id,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
 @router.delete("/characters/{character_id}", summary="删除公共角色")
 async def delete_public_character(character_id: int):
     """
@@ -398,6 +459,335 @@ async def delete_public_character(character_id: int):
         session.commit()
         
         return {"success": True, "message": "删除成功"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 角色图片管理 API ============
+
+class CharacterImageItem(BaseModel):
+    """角色图片项"""
+    id: str
+    file_path: Optional[str] = None
+    thumbnail_path: Optional[str] = None
+    prompt_used: Optional[str] = None
+    model: Optional[str] = None
+    is_primary: bool = False
+    created_at: Optional[str] = None
+
+
+class CharacterImagesResponse(BaseModel):
+    """角色图片列表响应"""
+    success: bool
+    character_id: int
+    character_name: str
+    images: List[CharacterImageItem]
+    total: int
+
+
+class SetPrimaryImageRequest(BaseModel):
+    """设置主图请求"""
+    image_id: str
+
+
+class GenerateCharacterImageRequest(BaseModel):
+    """生成角色图片请求"""
+    custom_prompt: Optional[str] = None
+    model: str = "seedream-4.5"
+    size: str = "2K"
+    aspect_ratio: str = "3:4"
+
+
+@router.get("/characters/{character_id}/images", response_model=CharacterImagesResponse, summary="获取角色图片列表")
+async def get_character_images(character_id: int):
+    """
+    获取角色的所有图片（多版本）
+    
+    返回该角色的全部图片历史，包括主图标记
+    """
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            raise HTTPException(status_code=404, detail="角色不存在")
+        
+        images = character.images or []
+        
+        return CharacterImagesResponse(
+            success=True,
+            character_id=character_id,
+            character_name=character.name,
+            images=[CharacterImageItem(**img) for img in images],
+            total=len(images),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.post("/characters/{character_id}/images/set-primary", summary="设置主图")
+async def set_primary_image(character_id: int, request: SetPrimaryImageRequest):
+    """
+    设置某张图片为主图
+    
+    同时更新 preview_image_path 字段
+    """
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            raise HTTPException(status_code=404, detail="角色不存在")
+        
+        images = character.images or []
+        target_image = None
+        
+        for img in images:
+            if img.get("id") == request.image_id:
+                img["is_primary"] = True
+                target_image = img
+            else:
+                img["is_primary"] = False
+        
+        if not target_image:
+            raise HTTPException(status_code=404, detail="图片不存在")
+        
+        character.images = images
+        character.preview_image_path = target_image.get("file_path")
+        character.updated_at = datetime.utcnow()
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": "已设置为主图",
+            "image_id": request.image_id,
+            "preview_image_path": character.preview_image_path,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.delete("/characters/{character_id}/images/{image_id}", summary="删除角色图片")
+async def delete_character_image(character_id: int, image_id: str):
+    """
+    删除角色的某张图片
+    
+    如果删除的是主图，会自动将最新的一张设为主图
+    """
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            raise HTTPException(status_code=404, detail="角色不存在")
+        
+        images = character.images or []
+        target_image = None
+        new_images = []
+        
+        for img in images:
+            if img.get("id") == image_id:
+                target_image = img
+            else:
+                new_images.append(img)
+        
+        if not target_image:
+            raise HTTPException(status_code=404, detail="图片不存在")
+        
+        # 删除本地文件
+        file_path = target_image.get("file_path")
+        if file_path and os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+            except Exception:
+                pass
+        
+        # 删除缩略图
+        thumbnail_path = target_image.get("thumbnail_path")
+        if thumbnail_path and os.path.exists(thumbnail_path):
+            try:
+                os.remove(thumbnail_path)
+            except Exception:
+                pass
+        
+        # 如果删除的是主图，设置新的主图
+        was_primary = target_image.get("is_primary", False)
+        if was_primary and new_images:
+            new_images[0]["is_primary"] = True
+            character.preview_image_path = new_images[0].get("file_path")
+        elif not new_images:
+            character.preview_image_path = None
+        
+        character.images = new_images
+        character.updated_at = datetime.utcnow()
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": "图片已删除",
+            "remaining_images": len(new_images),
+            "new_primary_id": new_images[0].get("id") if was_primary and new_images else None,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.post("/characters/{character_id}/generate-image", summary="直接生成角色预览图")
+async def generate_character_image(character_id: int, request: GenerateCharacterImageRequest):
+    """
+    直接为角色生成预览图（不通过 Agent）
+    
+    可用于列表页面直接点击生成按钮
+    """
+    from backend.services.image_worker import generate_image_sync, download_image_to_local
+    from backend.services.notification_service import broadcast_sync
+    from backend.services.message_registry import SSEEvents
+    from backend.services.path_service import get_output_root
+    from datetime import datetime
+    from pathlib import Path
+    
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            raise HTTPException(status_code=404, detail="角色不存在")
+        
+        # 构建提示词
+        if request.custom_prompt:
+            prompt = request.custom_prompt
+        elif character.prompt:
+            prompt = character.prompt
+        elif character.appearance:
+            prompt = f"character portrait, {character.appearance}, high quality, detailed"
+        else:
+            raise HTTPException(status_code=400, detail="角色没有 prompt 或外貌描述，无法生成图片")
+        
+        # 发送"生成中"通知
+        broadcast_sync(
+            SSEEvents.PUBLIC_CHARACTER_IMAGE_GENERATING,
+            {
+                "id": character_id,
+                "message": f"正在为「{character.name}」生成预览图...",
+            }
+        )
+        
+        # 调用图片生成
+        result = generate_image_sync(
+            prompt=prompt,
+            model=request.model,
+            size=request.size,
+            aspect_ratio=request.aspect_ratio,
+        )
+        
+        if not result.get("success") or not result.get("urls"):
+            error_msg = result.get("error", "图片生成失败")
+            broadcast_sync(
+                SSEEvents.PUBLIC_CHARACTER_IMAGE_FAILED,
+                {
+                    "id": character_id,
+                    "error": error_msg,
+                    "message": f"「{character.name}」预览图生成失败",
+                }
+            )
+            raise HTTPException(status_code=500, detail=error_msg)
+        
+        image_url = result["urls"][0]
+        
+        # 下载图片到本地
+        output_root = get_output_root()
+        storage_path = output_root / "public_library" / "characters" / str(character_id)
+        filename = f"preview_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        
+        local_path = download_image_to_local(
+            url=image_url,
+            save_dir=storage_path,
+            filename=filename,
+            generate_thumbnail=True,
+        )
+        
+        if local_path:
+            absolute_path = str(local_path)
+            
+            # 获取缩略图路径
+            thumbnail_path = None
+            thumb_dir = storage_path / "thumbnails"
+            if thumb_dir.exists():
+                for thumb_file in thumb_dir.glob(f"{filename}*"):
+                    thumbnail_path = str(thumb_file)
+                    break
+            
+            # 创建新图片记录
+            new_image = {
+                "id": f"img_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{character_id}",
+                "file_path": absolute_path,
+                "thumbnail_path": thumbnail_path,
+                "prompt_used": prompt[:200] if len(prompt) > 200 else prompt,
+                "model": request.model,
+                "is_primary": True,
+                "created_at": datetime.now().isoformat(),
+            }
+            
+            # 更新 images_json
+            current_images = character.images or []
+            for img in current_images:
+                img["is_primary"] = False
+            current_images.insert(0, new_image)
+            character.images = current_images
+            
+            character.preview_image_path = absolute_path
+            character.updated_at = datetime.now()
+            session.commit()
+            
+            # 发送"生成完成"通知
+            broadcast_sync(
+                SSEEvents.PUBLIC_CHARACTER_IMAGE_COMPLETED,
+                {
+                    "id": character_id,
+                    "image_path": absolute_path,
+                    "image_id": new_image["id"],
+                    "total_images": len(current_images),
+                    "message": f"「{character.name}」的预览图已生成",
+                }
+            )
+            
+            return {
+                "success": True,
+                "message": f"已为角色「{character.name}」生成预览图",
+                "character_id": character_id,
+                "image_id": new_image["id"],
+                "image_path": absolute_path,
+                "total_images": len(current_images),
+            }
+        else:
+            raise HTTPException(status_code=500, detail="图片下载到本地失败")
     except HTTPException:
         raise
     except Exception as e:

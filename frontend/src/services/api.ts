@@ -2341,6 +2341,102 @@ class ApiService {
     return data;
   }
 
+  /**
+   * 获取角色图片列表（多版本）
+   */
+  async getPublicCharacterImages(characterId: number): Promise<{
+    success: boolean;
+    character_id: number;
+    character_name: string;
+    images: Array<{
+      id: string;
+      file_path: string | null;
+      thumbnail_path: string | null;
+      prompt_used: string | null;
+      model: string | null;
+      is_primary: boolean;
+      created_at: string | null;
+    }>;
+    total: number;
+  }> {
+    const { data } = await this.client.get(`/public-library/characters/${characterId}/images`);
+    return data;
+  }
+
+  /**
+   * 设置角色主图
+   */
+  async setPublicCharacterPrimaryImage(characterId: number, imageId: string): Promise<{
+    success: boolean;
+    message: string;
+    image_id: string;
+    preview_image_path: string | null;
+  }> {
+    const { data } = await this.client.post(`/public-library/characters/${characterId}/images/set-primary`, {
+      image_id: imageId,
+    });
+    return data;
+  }
+
+  /**
+   * 删除角色图片
+   */
+  async deletePublicCharacterImage(characterId: number, imageId: string): Promise<{
+    success: boolean;
+    message: string;
+    remaining_images: number;
+    new_primary_id: string | null;
+  }> {
+    const { data } = await this.client.delete(`/public-library/characters/${characterId}/images/${imageId}`);
+    return data;
+  }
+
+  /**
+   * 直接生成角色预览图
+   */
+  async generatePublicCharacterImage(
+    characterId: number,
+    params?: {
+      custom_prompt?: string;
+      model?: string;
+      size?: string;
+      aspect_ratio?: string;
+    }
+  ): Promise<{
+    success: boolean;
+    message: string;
+    character_id: number;
+    image_id: string;
+    image_path: string;
+    total_images: number;
+  }> {
+    const { data } = await this.client.post(`/public-library/characters/${characterId}/generate-image`, params || {});
+    return data;
+  }
+
+  /**
+   * 更新公共角色信息
+   */
+  async updatePublicCharacter(
+    characterId: number,
+    updates: {
+      name?: string;
+      gender?: string;
+      age?: string;
+      personality?: string;
+      appearance?: string;
+      background?: string;
+      abilities?: string;
+      prompt?: string;
+      voice_description?: string;
+      category?: string;
+      tags?: string[];
+    }
+  ): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.put(`/public-library/characters/${characterId}`, updates);
+    return data;
+  }
+
   // ========== 公共资源库（场景） ==========
 
   /**
@@ -3389,7 +3485,7 @@ class ApiService {
     return data;
   }
 
-  // ========== 剪辑草稿管理 ==========
+// ========== 剪辑草稿管理 ==========
 
   /**
    * 创建或获取草稿
@@ -3511,6 +3607,201 @@ class ApiService {
     error?: string;
   }> {
     const { data } = await this.client.post(`/drafts/${draftId}/duplicate`, { name });
+    return data;
+  }
+
+  // ========== 公共角色库 Agent 接口 ==========
+
+  /**
+   * 创建公共角色库 Agent 会话
+   * 
+   * @returns 会话信息，包含 session_id
+   */
+  async createPublicCharacterAgentSession(): Promise<{ success: boolean; session_id: string; message?: string }> {
+    const { data } = await this.client.post<{ success: boolean; session_id: string; message?: string }>(
+      '/public-character-agent/sessions'
+    );
+    return data;
+  }
+
+  /**
+   * 与公共角色库 Agent 对话（结构化流式）
+   * 
+   * @param sessionId 会话 ID
+   * @param message 用户消息
+   * @param callbacks 回调函数
+   * @returns 用于取消请求的 AbortController
+   */
+  streamChatWithPublicCharacterAgent(
+    sessionId: string,
+    message: string,
+    callbacks: {
+      onText: (content: string) => void;
+      onToolCall: (event: { id: string; name: string; args: Record<string, unknown> }) => void;
+      onToolResult: (event: { id: string; name: string; success: boolean; result: string }) => void;
+      onDone: () => void;
+      onError: (error: string) => void;
+    },
+    pageContext?: {
+      page: string;
+      tab?: string;
+      focus?: {
+        type: string;
+        id: number;
+        name?: string;
+        context?: Record<string, unknown>;
+      };
+      selected?: Array<{
+        type: string;
+        id: number;
+        name?: string;
+      }>;
+      state?: {
+        editing?: boolean;
+        modal?: string;
+      };
+    }
+  ): AbortController {
+    const abortController = new AbortController();
+
+    const requestBody: Record<string, unknown> = {
+      session_id: sessionId,
+      message,
+    };
+    
+    // 如果有页面上下文，添加到请求体
+    if (pageContext) {
+      requestBody.page_context = pageContext;
+    }
+
+    fetch(`${API_BASE}/api/public-character-agent/chat/stream/structured`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+      signal: abortController.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const reader = response.body?.getReader();
+        if (!reader) {
+          throw new Error('No response body');
+        }
+
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let receivedDone = false;
+
+        const parseEvent = (eventText: string) => {
+          const lines = eventText.split('\n');
+          let eventType = '';
+          let eventData = '';
+
+          for (const line of lines) {
+            if (line.startsWith('event:')) {
+              eventType = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              eventData = line.slice(5).trim();
+            }
+          }
+
+          if (!eventType || !eventData) return;
+
+          try {
+            const data = JSON.parse(eventData);
+
+            switch (eventType) {
+              case 'text':
+                if (data.content) {
+                  callbacks.onText(data.content);
+                }
+                break;
+              case 'tool_call':
+                callbacks.onToolCall({
+                  id: data.id || `tool-${Date.now()}`,
+                  name: data.name || 'unknown',
+                  args: data.args || {},
+                });
+                break;
+              case 'tool_result':
+                callbacks.onToolResult({
+                  id: data.id || '',
+                  name: data.name || 'unknown',
+                  success: data.success !== false,
+                  result: data.result || '',
+                });
+                break;
+              case 'done':
+                receivedDone = true;
+                callbacks.onDone();
+                break;
+              case 'error':
+                callbacks.onError(data.message || '未知错误');
+                break;
+            }
+          } catch {
+            // 忽略解析错误
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+
+          if (value) {
+            buffer += decoder.decode(value, { stream: true });
+          }
+
+          let eventEnd = buffer.indexOf('\n\n');
+          while (eventEnd !== -1) {
+            const eventText = buffer.slice(0, eventEnd);
+            buffer = buffer.slice(eventEnd + 2);
+
+            if (eventText.trim()) {
+              parseEvent(eventText);
+            }
+
+            eventEnd = buffer.indexOf('\n\n');
+          }
+
+          if (done) {
+            if (buffer.trim()) {
+              parseEvent(buffer);
+            }
+            if (!receivedDone) {
+              callbacks.onDone();
+            }
+            break;
+          }
+        }
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          callbacks.onError(error.message || '请求失败');
+        }
+      });
+
+    return abortController;
+  }
+
+  /**
+   * 结束公共角色库 Agent 会话
+   * 
+   * @param sessionId 会话 ID
+   */
+  async deletePublicCharacterAgentSession(sessionId: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/public-character-agent/sessions/${sessionId}`);
+    return data;
+  }
+
+  /**
+   * 开启新的公共角色库 Agent 对话
+   * 
+   * @param sessionId 会话 ID
+   */
+  async newPublicCharacterAgentConversation(sessionId: string): Promise<{ success: boolean; message: string; session_id: string }> {
+    const { data } = await this.client.post(`/public-character-agent/sessions/${sessionId}/new`);
     return data;
   }
 }
