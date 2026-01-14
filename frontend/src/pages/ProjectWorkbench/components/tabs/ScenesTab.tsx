@@ -85,8 +85,10 @@ export default function ScenesTab({
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
   const [focusedSceneId, setFocusedSceneId] = useState<number | null>(null);
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
-  const [showBatchMenu, setShowBatchMenu] = useState(false);
-  const batchMenuRef = useRef<HTMLDivElement>(null);
+  const [showMainBatchMenu, setShowMainBatchMenu] = useState(false);
+  const [showAngleBatchMenu, setShowAngleBatchMenu] = useState(false);
+  const mainBatchMenuRef = useRef<HTMLDivElement>(null);
+  const angleBatchMenuRef = useRef<HTMLDivElement>(null);
 
 
   // 图片放大弹窗状态
@@ -369,8 +371,11 @@ export default function ScenesTab({
   // 点击外部关闭下拉菜单
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (batchMenuRef.current && !batchMenuRef.current.contains(event.target as Node)) {
-        setShowBatchMenu(false);
+      if (mainBatchMenuRef.current && !mainBatchMenuRef.current.contains(event.target as Node)) {
+        setShowMainBatchMenu(false);
+      }
+      if (angleBatchMenuRef.current && !angleBatchMenuRef.current.contains(event.target as Node)) {
+        setShowAngleBatchMenu(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -621,7 +626,8 @@ export default function ScenesTab({
     if (!analysisId || isBatchGenerating) return;
 
     // 关闭下拉菜单
-    setShowBatchMenu(false);
+    setShowMainBatchMenu(false);
+    setShowAngleBatchMenu(false);
     setIsBatchGenerating(true);
 
     try {
@@ -693,85 +699,125 @@ export default function ScenesTab({
           共 <span className="text-white/70">{scenes.length}</span> 个场景
         </span>
 
-        <div className="relative" ref={batchMenuRef}>
-          <motion.button
-            whileHover={{ scale: 1.02, y: -1 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => setShowBatchMenu(!showBatchMenu)}
-            disabled={isBatchGenerating || scenes.length === 0}
-            className="px-4 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20 flex items-center gap-1.5"
-          >
-            {isBatchGenerating ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 size={12} className="animate-spin" />
-                生成中...
-              </span>
-            ) : (
-              <>
-                <span>批量生成</span>
-                <ChevronDown size={12} className={`transition-transform ${showBatchMenu ? 'rotate-180' : ''}`} />
-              </>
-            )}
-          </motion.button>
+        <div className="flex items-center gap-2">
+          {/* 主图批量操作 */}
+          <div className="relative" ref={mainBatchMenuRef}>
+            <motion.button
+              whileHover={{ scale: 1.02, y: -1 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => {
+                setShowMainBatchMenu(!showMainBatchMenu);
+                setShowAngleBatchMenu(false);
+              }}
+              disabled={isBatchGenerating || scenes.length === 0}
+              className="px-3 py-1.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-violet-500/20 flex items-center gap-1.5"
+            >
+              {isBatchGenerating ? (
+                <span className="flex items-center gap-1.5">
+                  <Loader2 size={12} className="animate-spin" />
+                  生成中...
+                </span>
+              ) : (
+                <>
+                  <span>主图</span>
+                  <ChevronDown size={12} className={`transition-transform ${showMainBatchMenu ? 'rotate-180' : ''}`} />
+                </>
+              )}
+            </motion.button>
 
-          {/* 下拉菜单 */}
-          <AnimatePresence>
-            {showBatchMenu && !isBatchGenerating && (
-              <motion.div
-                initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                transition={{ duration: 0.15 }}
-                className="absolute right-0 mt-2 w-52 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
-              >
-                {/* 主图部分 */}
-                <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">主图</div>
-                <button
-                  onClick={() => handleBatchGenerate('main_pending')}
-                  disabled={batchStats.pendingMainCount === 0}
-                  className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+            {/* 主图下拉菜单 */}
+            <AnimatePresence>
+              {showMainBatchMenu && !isBatchGenerating && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute right-0 mt-2 w-44 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
                 >
-                  <span>批量生成主图</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingMainCount > 0 ? 'text-violet-400 bg-violet-500/20' : 'text-white/30 bg-white/5'}`}>
-                    {batchStats.pendingMainCount}
-                  </span>
-                </button>
-                <button
-                  onClick={() => handleBatchGenerate('main_all')}
-                  className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between"
-                >
-                  <span>批量重绘主图</span>
-                  <span className="text-xs text-fuchsia-400 bg-fuchsia-500/20 px-2 py-0.5 rounded-full">
-                    {batchStats.totalSceneCount}
-                  </span>
-                </button>
+                  <button
+                    onClick={() => handleBatchGenerate('main_pending')}
+                    disabled={batchStats.pendingMainCount === 0}
+                    className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                  >
+                    <span>批量生成</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingMainCount > 0 ? 'text-violet-400 bg-violet-500/20' : 'text-white/30 bg-white/5'}`}>
+                      {batchStats.pendingMainCount}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => handleBatchGenerate('main_all')}
+                    className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 transition-colors flex items-center justify-between"
+                  >
+                    <span>批量重绘</span>
+                    <span className="text-xs text-fuchsia-400 bg-fuchsia-500/20 px-2 py-0.5 rounded-full">
+                      {batchStats.totalSceneCount}
+                    </span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
-                {/* 分隔线 + 角度图部分 */}
-                <div className="border-t border-white/10 my-1" />
-                <div className="px-3 py-1.5 text-[10px] text-white/40 uppercase tracking-wider">角度图</div>
-                <button
-                  onClick={() => handleBatchGenerate('angle_pending')}
-                  disabled={batchStats.pendingAngleCount === 0}
-                  className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+          {/* 角度图批量操作 */}
+          <div className="relative" ref={angleBatchMenuRef}>
+            <motion.button
+              whileHover={{ scale: 1.02, y: -1 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => {
+                setShowAngleBatchMenu(!showAngleBatchMenu);
+                setShowMainBatchMenu(false);
+              }}
+              disabled={isBatchGenerating || scenes.length === 0}
+              className="px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-medium rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-lg shadow-emerald-500/20 flex items-center gap-1.5"
+            >
+              {isBatchGenerating ? (
+                <span className="flex items-center gap-1.5">
+                  <Loader2 size={12} className="animate-spin" />
+                  生成中...
+                </span>
+              ) : (
+                <>
+                  <span>角度图</span>
+                  <ChevronDown size={12} className={`transition-transform ${showAngleBatchMenu ? 'rotate-180' : ''}`} />
+                </>
+              )}
+            </motion.button>
+
+            {/* 角度图下拉菜单 */}
+            <AnimatePresence>
+              {showAngleBatchMenu && !isBatchGenerating && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute right-0 mt-2 w-44 bg-gray-800/95 backdrop-blur-sm border border-white/10 rounded-lg shadow-xl overflow-hidden z-50"
                 >
-                  <span>批量生成角度图</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingAngleCount > 0 ? 'text-emerald-400 bg-emerald-500/20' : 'text-white/30 bg-white/5'}`}>
-                    {batchStats.pendingAngleCount}
-                  </span>
-                </button>
-                <button
-                  onClick={() => handleBatchGenerate('angle_all')}
-                  disabled={batchStats.totalAngleCount === 0}
-                  className="w-full px-4 py-2 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
-                >
-                  <span>批量重绘角度图</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.totalAngleCount > 0 ? 'text-amber-400 bg-amber-500/20' : 'text-white/30 bg-white/5'}`}>
-                    {batchStats.totalAngleCount}
-                  </span>
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                  <button
+                    onClick={() => handleBatchGenerate('angle_pending')}
+                    disabled={batchStats.pendingAngleCount === 0}
+                    className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                  >
+                    <span>批量生成</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.pendingAngleCount > 0 ? 'text-emerald-400 bg-emerald-500/20' : 'text-white/30 bg-white/5'}`}>
+                      {batchStats.pendingAngleCount}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => handleBatchGenerate('angle_all')}
+                    disabled={batchStats.totalAngleCount === 0}
+                    className="w-full px-4 py-2.5 text-left text-sm text-white/90 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-between"
+                  >
+                    <span>批量重绘</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${batchStats.totalAngleCount > 0 ? 'text-amber-400 bg-amber-500/20' : 'text-white/30 bg-white/5'}`}>
+                      {batchStats.totalAngleCount}
+                    </span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
 

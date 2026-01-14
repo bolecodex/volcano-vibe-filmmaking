@@ -114,6 +114,7 @@ class DownloadTask:
     entity_type: Optional[str] = None           # 实体类型
     entity_id: Optional[int] = None             # 实体 ID
     asset_id: Optional[str] = None              # 素材 ID
+    camera_angle_id: Optional[int] = None       # 场景角度图 ID（用于下载完成后更新角度图）
     
     # 媒体信息
     media_type: MediaDownloadType = MediaDownloadType.OTHER
@@ -331,6 +332,7 @@ class DownloadWorker:
                 entity_type=task_data.get("entity_type"),
                 entity_id=task_data.get("entity_id"),
                 asset_id=input_params.get("asset_id"),
+                camera_angle_id=input_params.get("camera_angle_id"),
                 filename=input_params.get("filename"),
                 expected_size=input_params.get("expected_size"),
                 checksum=input_params.get("checksum"),
@@ -777,6 +779,44 @@ class DownloadWorker:
                 logger.info(f"✅ Asset 状态已更新为 completed: {task.asset_id[:8]}")
             except Exception as e:
                 logger.error(f"❌ 更新 Asset 状态失败: {e}")
+        
+        # ⭐ 如果是场景角度图，更新 scene_camera_angles 表的 image_url 为本地路径
+        if task.camera_angle_id and task.local_path:
+            try:
+                from backend.db_tools.base_tools import get_db_session
+                from backend.models.project_db import SceneCameraAngle
+                from backend.services.path_service import path_service
+                
+                session = get_db_session()
+                try:
+                    angle = session.query(SceneCameraAngle).filter(
+                        SceneCameraAngle.id == task.camera_angle_id
+                    ).first()
+                    
+                    if angle:
+                        # 更新为本地路径
+                        angle.image_url = task.local_path
+                        session.commit()
+                        logger.info(f"✅ 角度图本地路径已更新: {angle.angle_name}")
+                        
+                        # 发送 SSE 通知前端（使用转换后的静态 URL）
+                        static_url = path_service.path_to_static_url(task.local_path)
+                        broadcast_sync(
+                            "scene:angle_completed",
+                            {
+                                "scene_id": angle.scene_id,
+                                "angle_id": angle.id,
+                                "angle_index": angle.angle_index,
+                                "angle_name": angle.angle_name,
+                                "image_url": static_url,
+                                "image_path": task.local_path,
+                            },
+                            project_id=task.project_id or ""
+                        )
+                finally:
+                    session.close()
+            except Exception as e:
+                logger.error(f"❌ 更新角度图本地路径失败: {e}")
         
         # 广播 SSE 事件
         try:

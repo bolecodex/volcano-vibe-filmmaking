@@ -524,11 +524,11 @@ class ImageTaskHandler(BaseTaskHandler):
             })
             
             # 创建下载任务
-            if urls:
-                self._create_download_task(task, input_params, urls[0], asset_id)
-            
-            # ⭐ 如果是场景角度图，同步更新 scene_camera_angles 表
             camera_angle_id = input_params.get("camera_angle_id")
+            if urls:
+                self._create_download_task(task, input_params, urls[0], asset_id, camera_angle_id)
+            
+            # ⭐ 如果是场景角度图，同步更新 scene_camera_angles 表的状态为 generating（等待下载）
             entity_type = task.get("entity_type")
             if camera_angle_id and entity_type == "scene" and urls:
                 self._update_camera_angle_status(
@@ -597,7 +597,8 @@ class ImageTaskHandler(BaseTaskHandler):
         task: Dict[str, Any],
         input_params: Dict[str, Any],
         url: str,
-        asset_id: str
+        asset_id: str,
+        camera_angle_id: Optional[int] = None
     ):
         """创建下载任务"""
         try:
@@ -610,6 +611,7 @@ class ImageTaskHandler(BaseTaskHandler):
                 "entity_type": task.get("entity_type") or "",
                 "entity_id": task.get("entity_id") or 0,
                 "asset_id": asset_id,
+                "camera_angle_id": camera_angle_id,  # 传递角度图 ID
             })
             logger.info(f"🖼️ 已创建图片下载任务: {asset_id[:8]}")
         except Exception as e:

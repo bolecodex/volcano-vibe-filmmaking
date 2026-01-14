@@ -754,6 +754,11 @@ class ImageWorker:
                     logger.info(f"📸 更新角度图 {angle.angle_name} 的 image_url，状态: completed")
                     
                     # ⭐ 发送 SSE 通知前端角度图生成完成
+                    # 如果是本地路径，转换为静态 URL
+                    sse_image_url = final_url
+                    if final_url and not final_url.startswith(('http://', 'https://')):
+                        sse_image_url = path_service.path_to_static_url(final_url)
+                    
                     broadcast_sync(
                         "scene:angle_completed",
                         {
@@ -761,7 +766,7 @@ class ImageWorker:
                             "angle_id": angle.id,
                             "angle_index": angle.angle_index,
                             "angle_name": angle.angle_name,
-                            "image_url": final_url,
+                            "image_url": sse_image_url,
                         },
                         project_id=project_id
                     )

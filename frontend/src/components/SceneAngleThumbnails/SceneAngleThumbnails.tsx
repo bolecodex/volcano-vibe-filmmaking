@@ -14,7 +14,8 @@ export interface CameraAngleItem {
   angle_name: string;
   shot_type?: string;
   prompt?: string;
-  image_url?: string | null;
+  image_path?: string | null;  // 本地文件路径
+  image_url?: string | null;   // 可访问的 URL（静态文件或远程）
   status?: 'pending' | 'generating' | 'completed' | 'failed';
 }
 
