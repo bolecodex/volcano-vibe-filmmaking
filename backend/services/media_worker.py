@@ -611,7 +611,7 @@ class ImageTaskHandler(BaseTaskHandler):
                 "entity_type": task.get("entity_type") or "",
                 "entity_id": task.get("entity_id") or 0,
                 "asset_id": asset_id,
-                "camera_angle_id": camera_angle_id,  # 传递角度图 ID
+                "camera_angle_id": camera_angle_id or 0,  # None 时传 0
             })
             logger.info(f"🖼️ 已创建图片下载任务: {asset_id[:8]}")
         except Exception as e:
