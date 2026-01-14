@@ -662,7 +662,7 @@ export default function CharacterDetailPage() {
                     <motion.div
                       key={img.id}
                       whileHover={{ scale: 1.02 }}
-                      className={`relative flex-shrink-0 w-20 h-24 rounded-lg overflow-hidden border-2 cursor-pointer group ${
+                      className={`relative flex-shrink-0 w-20 h-24 rounded-lg overflow-hidden border-2 cursor-pointer ${
                         index === currentImageIndex 
                           ? 'border-indigo-500 ring-2 ring-indigo-500/30' 
                           : img.is_primary 
@@ -693,45 +693,59 @@ export default function CharacterDetailPage() {
                           <Star size={10} className="text-white fill-white" />
                         </div>
                       )}
-                      
-                      {/* 悬浮操作 */}
-                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
-                        {!img.is_primary && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSetPrimary(img.id);
-                            }}
-                            disabled={settingPrimaryId === img.id}
-                            className="p-1.5 bg-indigo-500 hover:bg-indigo-400 rounded text-white cursor-pointer"
-                            title="设为主图"
-                          >
-                            {settingPrimaryId === img.id ? (
-                              <Loader2 size={12} className="animate-spin" />
-                            ) : (
-                              <Star size={12} />
-                            )}
-                          </button>
-                        )}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            requestDeleteImage(img);
-                          }}
-                          disabled={deletingImageId === img.id}
-                          className="p-1.5 bg-red-500 hover:bg-red-400 rounded text-white cursor-pointer"
-                          title="删除"
-                        >
-                          {deletingImageId === img.id ? (
-                            <Loader2 size={12} className="animate-spin" />
-                          ) : (
-                            <Trash2 size={12} />
-                          )}
-                        </button>
-                      </div>
                     </motion.div>
                   ))}
                 </div>
+                
+                {/* 选中图片的操作工具栏 */}
+                {currentImage && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-3 flex items-center justify-between bg-white/[0.03] rounded-lg p-2 border border-white/5"
+                  >
+                    <span className="text-xs text-gray-500 pl-2">
+                      已选择第 {currentImageIndex + 1} 张
+                      {currentImage.is_primary && (
+                        <span className="ml-2 text-indigo-400">（主图）</span>
+                      )}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {!currentImage.is_primary && (
+                        <button
+                          onClick={() => handleSetPrimary(currentImage.id)}
+                          disabled={settingPrimaryId === currentImage.id}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 
+                                   text-indigo-300 text-xs rounded-md cursor-pointer transition-colors
+                                   disabled:opacity-50 disabled:cursor-not-allowed"
+                          title="设为主图"
+                        >
+                          {settingPrimaryId === currentImage.id ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <Star size={12} />
+                          )}
+                          设为主图
+                        </button>
+                      )}
+                      <button
+                        onClick={() => requestDeleteImage(currentImage)}
+                        disabled={deletingImageId === currentImage.id}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 
+                                 text-red-300 text-xs rounded-md cursor-pointer transition-colors
+                                 disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="删除图片"
+                      >
+                        {deletingImageId === currentImage.id ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={12} />
+                        )}
+                        删除
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
               </div>
             )}
           </div>
