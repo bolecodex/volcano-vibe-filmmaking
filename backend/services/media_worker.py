@@ -232,6 +232,14 @@ class ImageTaskHandler(BaseTaskHandler):
         # 处理图生图的输入图片
         input_image = None
         input_images = []  # 使用空列表而非 None，避免 Pydantic 验证错误
+        
+        # 📝 调试日志：打印完整的 input_params 中的图片相关参数
+        logger.info(f"🖼️ [{task_id}] input_params 中的图片参数:")
+        logger.info(f"   ├─ task_subtype: {task_subtype}")
+        logger.info(f"   ├─ input_images: {input_params.get('input_images', 'NOT_FOUND')}")
+        logger.info(f"   ├─ image_urls: {input_params.get('image_urls', 'NOT_FOUND')}")
+        logger.info(f"   └─ input_image: {input_params.get('input_image', 'NOT_FOUND')}")
+        
         if task_subtype == "img2img":
             # 兼容多种参数名: input_images (列表) / image_urls (列表) / input_image (单个)
             image_urls = input_params.get("input_images", [])
@@ -249,6 +257,12 @@ class ImageTaskHandler(BaseTaskHandler):
                 input_image = image_urls[0]
                 input_images = image_urls
                 logger.info(f"   📎 输入图片数: {len(image_urls)}")
+                for i, url in enumerate(image_urls[:3]):
+                    logger.info(f"   📎 图片[{i}]: {url[:80]}...")
+            else:
+                logger.warning(f"   ⚠️ img2img 模式但没有找到输入图片！")
+        else:
+            logger.info(f"   ℹ️ 非 img2img 模式，跳过图片提取")
         
         # 合并 extra_params
         # 1. 先获取显式的 extra_params
@@ -604,15 +618,20 @@ class ImageTaskHandler(BaseTaskHandler):
         try:
             from backend.db_tools.download_tools import create_download_task
             
-            create_download_task.invoke({
+            # 构建参数，camera_angle_id 只有在有效值时才传递
+            params = {
                 "url": url,
                 "media_type": "image",
                 "project_id": task.get("project_id") or "",
                 "entity_type": task.get("entity_type") or "",
                 "entity_id": task.get("entity_id") or 0,
                 "asset_id": asset_id,
-                "camera_angle_id": camera_angle_id or 0,  # None 时传 0
-            })
+            }
+            # camera_angle_id 只有在有效值时才传递（避免 None 导致 Pydantic 验证失败）
+            if camera_angle_id is not None and camera_angle_id > 0:
+                params["camera_angle_id"] = camera_angle_id
+            
+            create_download_task.invoke(params)
             logger.info(f"🖼️ 已创建图片下载任务: {asset_id[:8]}")
         except Exception as e:
             logger.error(f"🖼️ 创建图片下载任务失败: {e}")
