@@ -1463,10 +1463,33 @@ export default function StoryboardTab({
             // 图片生成
             const shotPrompt = shot.image_prompt || shot.composition || '';
 
+            // 获取当前镜头的关联元素参考图（与单个生成保持一致）
+            let referenceImagePaths: string[] = [];
+            try {
+              const refsResponse = await api.getShotReferences(shot.id);
+              if (refsResponse.success && refsResponse.references) {
+                const refs = refsResponse.references;
+                // 收集所有有图片的关联元素（默认启用所有）
+                refs.characters
+                  .filter(c => c.has_image && (c.image_path || c.image_url))
+                  .forEach(c => referenceImagePaths.push(c.image_path || c.image_url!));
+                refs.scenes
+                  .filter(s => s.has_image && (s.image_path || s.image_url))
+                  .forEach(s => referenceImagePaths.push(s.image_path || s.image_url!));
+                refs.props
+                  .filter(p => p.has_image && (p.image_path || p.image_url))
+                  .forEach(p => referenceImagePaths.push(p.image_path || p.image_url!));
+              }
+            } catch (refErr) {
+              console.warn(`⚠️ 获取分镜 S${scene.scene_id}-${shot.shot_number} 参考图失败:`, refErr);
+            }
+
+            const hasReferenceImages = referenceImagePaths.length > 0;
+
             const response = await api.generateMedia({
               prompt: shotPrompt || 'Cinematic shot, high quality, detailed composition',
               model: selectedModel,
-              mode: 't2i',
+              mode: hasReferenceImages ? 'i2i' : 't2i',  // 有参考图时使用图生图模式
               aspect_ratio: selectedAspectRatio,
               size: selectedSize,
               project_id: analysisId,
@@ -1474,6 +1497,8 @@ export default function StoryboardTab({
               entity_id: shot.id,
               sync: false,
               priority: 5,
+              // 传递参考图（与单个生成保持一致）
+              input_images: hasReferenceImages ? referenceImagePaths : undefined,
             });
 
             if (response.success && response.task_id) {
