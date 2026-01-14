@@ -2008,7 +2008,7 @@ async def generate_single_angle_image(
                 "view_type": f"angle_{angle.angle_index}",
                 "priority": 5,
                 "strength": request.strength,
-                "angle_id": angle_id,  # 传递角度ID，用于回写
+                "camera_angle_id": angle_id,  # 传递角度ID，用于下载完成后更新本地路径
             },
         )
         result = service.generate(media_request)

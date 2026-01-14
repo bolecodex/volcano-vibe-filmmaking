@@ -56,6 +56,7 @@ def create_download_task(
     expected_size: int = 0,
     checksum: str = "",
     priority: int = 5,
+    camera_angle_id: int = 0,
 ) -> str:
     """
     创建下载任务
@@ -71,6 +72,7 @@ def create_download_task(
         expected_size: 预期文件大小（字节）
         checksum: 校验和 (sha256:xxx)
         priority: 优先级 1-10，越小越优先
+        camera_angle_id: 场景角度图 ID（用于下载完成后更新角度图）
 
     Returns:
         JSON 字符串，包含任务 ID
@@ -87,6 +89,7 @@ def create_download_task(
             "expected_size": expected_size if expected_size > 0 else None,
             "checksum": checksum if checksum else None,
             "asset_id": asset_id if asset_id else None,
+            "camera_angle_id": camera_angle_id if camera_angle_id else None,
         }
 
         task = TaskQueue(

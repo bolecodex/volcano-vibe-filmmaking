@@ -753,7 +753,8 @@ class SceneCameraAngleItem(BaseModel):
     angle_name: str
     shot_type: Optional[str] = None
     prompt: Optional[str] = None
-    image_url: Optional[str] = None
+    image_path: Optional[str] = None  # 本地文件路径
+    image_url: Optional[str] = None   # 可访问的 URL（静态文件或远程）
     status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
 
 
@@ -1342,13 +1343,30 @@ async def get_project_scenes(
         for angle in all_camera_angles:
             if angle.scene_id not in camera_angles_map:
                 camera_angles_map[angle.scene_id] = []
+            
+            # 处理角度图的路径
+            # angle.image_url 可能存储的是本地路径或远程 URL
+            angle_image_path = None
+            angle_image_url = None
+            
+            if angle.image_url:
+                # 判断是本地路径还是远程 URL
+                if angle.image_url.startswith(('http://', 'https://')):
+                    # 远程 URL，直接使用
+                    angle_image_url = angle.image_url
+                else:
+                    # 本地路径，存储原始路径并转换为静态 URL
+                    angle_image_path = angle.image_url
+                    angle_image_url = path_service.path_to_static_url(angle.image_url)
+            
             camera_angles_map[angle.scene_id].append(SceneCameraAngleItem(
                 id=angle.id,
                 angle_index=angle.angle_index,
                 angle_name=angle.angle_name or "",
                 shot_type=angle.shot_type,
                 prompt=angle.prompt,
-                image_url=angle.image_url,
+                image_path=angle_image_path,
+                image_url=angle_image_url,
                 status=angle.status or "none",  # 默认为 none（从未生成过）
             ))
         
