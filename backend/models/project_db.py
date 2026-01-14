@@ -1635,6 +1635,76 @@ class SystemSettings(ProjectBase):
 
 
 # ============================================================================
+#                              剪辑草稿层 (1张表)
+# ============================================================================
+
+class EditorDraft(ProjectBase):
+    """
+    剪辑草稿索引表
+    
+    实际工程内容存储在 JSON 文件中，此表仅作索引和元数据存储。
+    文件路径: drafts/editor/{project_uuid}/{draft_id}.json
+    
+    类似剪映的工程文件机制：
+    - 首次进入草稿时初始化
+    - 后续操作实时保存到 JSON 文件
+    """
+    __tablename__ = 'editor_drafts'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    draft_id = Column(String(36), unique=True, nullable=False, default=generate_uuid, comment='草稿 UUID')
+    project_id = Column(Integer, ForeignKey('projects.id', ondelete='CASCADE'), nullable=False, comment='所属项目')
+    name = Column(String(255), nullable=True, comment='草稿名称')
+    file_path = Column(String(512), nullable=False, comment='JSON 工程文件相对路径')
+    
+    # 元数据（从 JSON 文件同步，用于列表展示）
+    version = Column(Integer, default=1, comment='工程版本号')
+    duration_ms = Column(Integer, default=0, comment='总时长(毫秒)')
+    clip_count = Column(Integer, default=0, comment='片段数量')
+    
+    # 画布设置（便于快速查询）
+    aspect_ratio = Column(String(16), default='16:9', comment='画面比例')
+    resolution_width = Column(Integer, default=1920, comment='分辨率宽')
+    resolution_height = Column(Integer, default=1080, comment='分辨率高')
+    frame_rate = Column(Integer, default=30, comment='帧率')
+    
+    # 状态
+    is_active = Column(Boolean, default=True, comment='是否激活（软删除标记）')
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 关联
+    project = relationship("Project", backref="editor_drafts")
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_editor_drafts_project', 'project_id'),
+        Index('idx_editor_drafts_active', 'is_active'),
+    )
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """转换为字典"""
+        return {
+            "id": self.id,
+            "draft_id": self.draft_id,
+            "project_id": self.project_id,
+            "name": self.name,
+            "file_path": self.file_path,
+            "version": self.version,
+            "duration_ms": self.duration_ms,
+            "clip_count": self.clip_count,
+            "aspect_ratio": self.aspect_ratio,
+            "resolution_width": self.resolution_width,
+            "resolution_height": self.resolution_height,
+            "frame_rate": self.frame_rate,
+            "is_active": self.is_active,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+# ============================================================================
 #                              数据库管理器
 # ============================================================================
 
@@ -2129,6 +2199,9 @@ __all__ = [
     
     # 系统配置层
     'SystemSettings',
+    
+    # 剪辑草稿层
+    'EditorDraft',
     
     # 数据库管理
     'ProjectDatabase',

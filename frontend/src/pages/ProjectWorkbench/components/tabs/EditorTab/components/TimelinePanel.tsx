@@ -1,12 +1,11 @@
 /**
- * TimelinePanel - 轨道面板组件（重构版）
+ * TimelinePanel - 轨道面板组件（剪映风格同步版）
  * 
  * 功能：
- * - 时间刻度尺
- * - 播放头（点击跳转+拖拽）
- * - 媒体轨道（片段展示）
- * - 滑动条缩放 + Ctrl+滚轮缩放
- * - 自动适配初始缩放
+ * - 接收外部 clips 和 currentTime（由父组件统一管理）
+ * - 帧缩略图渲染（正方形帧平铺）
+ * - 播放头实时跟随
+ * - 丝滑拖拽交互
  */
 import React, { useCallback, useRef, useEffect, useState, useMemo } from 'react';
 import {
@@ -19,66 +18,90 @@ import {
   FolderOpen,
   Minus,
   Plus,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import {
-  MICROSECONDS_PER_SECOND,
-  formatTime,
-  formatTimeSimple,
-  formatDuration,
-  timeToPixels,
-  pixelsToTime,
-  calculateTickInterval,
-  generateTicks,
-  DEFAULT_IMAGE_DURATION,
-  DEFAULT_VIDEO_DURATION,
-  secondsToMicroseconds,
-  MIN_TIMELINE_DURATION,
-} from '../utils/timeUtils';
+
+// ========== 常量 ==========
+const MICROSECONDS_PER_SECOND = 1_000_000;
+const BASE_PIXELS_PER_SECOND = 100;
+const MAX_ZOOM = 5;
+const MIN_ZOOM_BASE = 0.2;    // 基础最小缩放（确保滚动条可见）
+const MIN_TIMELINE_DURATION = 30 * MICROSECONDS_PER_SECOND;
+const TRACK_PADDING_TOP = 8;  // 轨道上方留白
+const TRACK_HEIGHT = 100;     // 轨道高度（包含上下留白和信息区域）
+const FRAME_HEIGHT = 52;      // 帧区域高度
+const INFO_HEIGHT = 16;       // 上下信息区域高度
+const CLIP_GAP = 2;           // 素材之间的间隙
+const RULER_HEIGHT = 20;      // 刻度尺高度
 
 // ========== 类型定义 ==========
-
-// 资源数据类型（从后端接口返回）
-interface ShotAssetData {
-  asset_id: string;
-  shot_id: number;
-  scene_id: number;
-  shot_number: number;
-  asset_type: 'image' | 'video';
-  file_url: string | null;
-  file_path: string | null;
-  thumbnail_url: string | null;
-  duration_seconds: number | null;
-  is_current: boolean;
-  created_at: string | null;
-}
-
 interface TimelineClip {
   id: string;
   assetId: string;
   assetType: 'image' | 'video';
-  startTime: number;
-  duration: number;
+  startTime: number;        // 微秒
+  duration: number;         // 微秒
   thumbnailUrl: string;
   sourceUrl: string;
   shotId: number;
   sceneId: number;
   shotNumber: number;
+  hasAudio?: boolean;       // 视频是否有音频轨道
 }
 
 interface TimelinePanelProps {
-  shotAssets: ShotAssetData[];
+  clips: TimelineClip[];
+  currentTime: number;        // 微秒
+  isPlaying: boolean;
   onClipSelect?: (clip: TimelineClip | null) => void;
-  onTimeChange?: (time: number) => void;
+  onSeek: (time: number) => void;  // 微秒
+  onPlay: () => void;
+  onPause: () => void;
 }
 
-// ========== 常量 ==========
-const BASE_PIXELS_PER_SECOND = 100;
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 5;
-
 // ========== 工具函数 ==========
-function generateClipId(): string {
-  return `clip-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+function formatTime(microseconds: number): string {
+  const totalSeconds = Math.floor(microseconds / MICROSECONDS_PER_SECOND);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  const ms = Math.floor((microseconds % MICROSECONDS_PER_SECOND) / 10000);
+  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
+}
+
+function formatDuration(microseconds: number): string {
+  const seconds = microseconds / MICROSECONDS_PER_SECOND;
+  if (seconds < 10) {
+    return `${seconds.toFixed(1)}s`;
+  }
+  return `${Math.round(seconds)}s`;
+}
+
+function timeToPixels(microseconds: number, pixelsPerSecond: number, scrollX: number = 0): number {
+  return (microseconds / MICROSECONDS_PER_SECOND) * pixelsPerSecond - scrollX;
+}
+
+function pixelsToTime(pixels: number, pixelsPerSecond: number, scrollX: number = 0): number {
+  return Math.round(((pixels + scrollX) / pixelsPerSecond) * MICROSECONDS_PER_SECOND);
+}
+
+function calculateTickInterval(pixelsPerSecond: number): number {
+  const targetPixelGap = 80;
+  const secondsPerTick = targetPixelGap / pixelsPerSecond;
+  const standardIntervals = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60];
+  
+  let bestInterval = 1;
+  let minDiff = Infinity;
+  
+  for (const interval of standardIntervals) {
+    const diff = Math.abs(interval - secondsPerTick);
+    if (diff < minDiff) {
+      minDiff = diff;
+      bestInterval = interval;
+    }
+  }
+  
+  return Math.round(bestInterval * MICROSECONDS_PER_SECOND);
 }
 
 // ========== 子组件 ==========
@@ -89,7 +112,6 @@ const TimeRuler: React.FC<{
   pixelsPerSecond: number;
   scrollX: number;
   containerWidth: number;
-  onTimeClick: (time: number) => void;
 }> = ({ totalDuration, pixelsPerSecond, scrollX, containerWidth }) => {
   const tickInterval = useMemo(() => calculateTickInterval(pixelsPerSecond), [pixelsPerSecond]);
   
@@ -97,8 +119,15 @@ const TimeRuler: React.FC<{
     const startTime = pixelsToTime(0, pixelsPerSecond, scrollX);
     const endTime = pixelsToTime(containerWidth, pixelsPerSecond, scrollX);
     
-    const allTicks = generateTicks(totalDuration, tickInterval);
-    return allTicks.filter(t => t >= startTime - tickInterval && t <= endTime + tickInterval);
+    const ticks: number[] = [];
+    let time = 0;
+    while (time <= totalDuration) {
+      if (time >= startTime - tickInterval && time <= endTime + tickInterval) {
+        ticks.push(time);
+      }
+      time += tickInterval;
+    }
+    return ticks;
   }, [totalDuration, tickInterval, pixelsPerSecond, scrollX, containerWidth]);
   
   return (
@@ -113,12 +142,11 @@ const TimeRuler: React.FC<{
             className="absolute top-0 flex flex-col items-center"
             style={{ left: x }}
           >
-            <div 
-              className={`w-px ${isMainTick ? 'h-2.5 bg-white/30' : 'h-1.5 bg-white/15'}`}
-            />
+            <div className={`w-px ${isMainTick ? 'h-2.5 bg-white/30' : 'h-1.5 bg-white/15'}`} />
             {isMainTick && (
               <span className="text-[8px] text-white/40 whitespace-nowrap">
-                {formatTimeSimple(time)}
+                {Math.floor(time / MICROSECONDS_PER_SECOND / 60).toString().padStart(2, '0')}:
+                {Math.floor((time / MICROSECONDS_PER_SECOND) % 60).toString().padStart(2, '0')}
               </span>
             )}
           </div>
@@ -128,7 +156,7 @@ const TimeRuler: React.FC<{
   );
 };
 
-// 播放头 - 贯穿刻度尺和轨道（实时拖拽版本）
+// 播放头组件 - 丝滑拖拽
 const Playhead: React.FC<{
   currentTime: number;
   totalDuration: number;
@@ -138,32 +166,23 @@ const Playhead: React.FC<{
   onSeek: (time: number) => void;
 }> = ({ currentTime, totalDuration, pixelsPerSecond, scrollX, containerRef, onSeek }) => {
   const [isDragging, setIsDragging] = useState(false);
-  const [dragTime, setDragTime] = useState(0); // 拖拽时的本地时间状态
-  
-  // 显示位置：拖拽时用本地状态，否则用 props
-  const displayTime = isDragging ? dragTime : currentTime;
-  const x = timeToPixels(displayTime, pixelsPerSecond, scrollX);
+  const x = timeToPixels(currentTime, pixelsPerSecond, scrollX);
   
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setDragTime(currentTime); // 初始化拖拽位置
     setIsDragging(true);
-  }, [currentTime]);
+  }, []);
   
-  // 拖拽逻辑 - 实时更新本地状态和全局状态
   useEffect(() => {
     if (!isDragging) return;
     
     const handleMouseMove = (e: MouseEvent) => {
       if (!containerRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
-      const relativeX = e.clientX - rect.left;
-      const time = pixelsToTime(relativeX, pixelsPerSecond, scrollX);
+      const x = e.clientX - rect.left;
+      const time = pixelsToTime(x, pixelsPerSecond, scrollX);
       const clampedTime = Math.max(0, Math.min(time, totalDuration));
-      
-      // 同时更新本地状态（确保视觉立即响应）和全局状态
-      setDragTime(clampedTime);
       onSeek(clampedTime);
     };
     
@@ -171,6 +190,7 @@ const Playhead: React.FC<{
       setIsDragging(false);
     };
     
+    // 直接绑定事件，无节流
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
     
@@ -178,65 +198,168 @@ const Playhead: React.FC<{
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isDragging, pixelsPerSecond, scrollX, totalDuration, onSeek, containerRef]);
+  }, [isDragging, containerRef, pixelsPerSecond, scrollX, totalDuration, onSeek]);
   
   if (x < -10 || x > 3000) return null;
   
   return (
-    <div
-      className="absolute top-0 bottom-0 z-30 pointer-events-none"
-      style={{ left: x }}
+    <div 
+      className="absolute top-0 bottom-0 pointer-events-none z-20"
+      style={{ left: x, transform: 'translateX(-50%)' }}
     >
       {/* 顶部手柄 */}
       <div 
         className={`
-          w-2.5 h-3 rounded-sm cursor-ew-resize pointer-events-auto
-          ${isDragging ? 'bg-cyan-300 shadow-lg shadow-cyan-400/50' : 'bg-cyan-400'}
+          w-3 h-3.5 rounded-sm mx-auto cursor-ew-resize pointer-events-auto
+          ${isDragging ? 'bg-cyan-300 scale-110' : 'bg-cyan-400 hover:bg-cyan-300'}
+          transition-all duration-75
         `}
-        style={{ marginLeft: '-5px' }}
+        style={{ marginTop: 2 }}
         onMouseDown={handleMouseDown}
       />
-      {/* 垂直线 - 贯穿全部 */}
+      {/* 垂直线 */}
       <div 
         className={`
-          w-px absolute top-0 bottom-0 pointer-events-auto cursor-ew-resize
+          w-px absolute left-1/2 -translate-x-1/2 pointer-events-auto cursor-ew-resize
           ${isDragging ? 'bg-cyan-300' : 'bg-cyan-400/70'}
         `}
-        style={{ left: '-0.5px' }}
+        style={{ top: 14, bottom: 0 }}
         onMouseDown={handleMouseDown}
       />
     </div>
   );
 };
 
-// 片段项 - 无动画版本，视频直接显示
+// 视频帧缓存（全局缓存避免重复提取）
+const videoFrameCache = new Map<string, string[]>();
+
+// 提取视频帧（异步，返回 dataURL 数组）
+function extractVideoFrames(
+  videoUrl: string,
+  frameCount: number,
+  onFramesReady: (frames: string[]) => void
+): void {
+  const cacheKey = `${videoUrl}_${frameCount}`;
+  
+  // 检查缓存
+  if (videoFrameCache.has(cacheKey)) {
+    onFramesReady(videoFrameCache.get(cacheKey)!);
+    return;
+  }
+  
+  const video = document.createElement('video');
+  video.crossOrigin = 'anonymous';
+  video.preload = 'metadata';
+  video.muted = true;
+  
+  const frames: string[] = [];
+  let currentFrame = 0;
+  
+  const canvas = document.createElement('canvas');
+  canvas.width = 80;
+  canvas.height = 52;
+  const ctx = canvas.getContext('2d');
+  
+  video.onloadedmetadata = () => {
+    if (!video.duration || !isFinite(video.duration)) {
+      video.remove();
+      return;
+    }
+    
+    const captureFrame = () => {
+      if (currentFrame >= frameCount) {
+        videoFrameCache.set(cacheKey, frames);
+        onFramesReady(frames);
+        video.remove();
+        return;
+      }
+      
+      const time = (currentFrame / Math.max(frameCount - 1, 1)) * video.duration;
+      video.currentTime = Math.min(time, video.duration - 0.1);
+    };
+    
+    video.onseeked = () => {
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        frames.push(canvas.toDataURL('image/jpeg', 0.6));
+      }
+      currentFrame++;
+      captureFrame();
+    };
+    
+    captureFrame();
+  };
+  
+  video.onerror = () => {
+    video.remove();
+  };
+  
+  // 超时处理
+  setTimeout(() => {
+    if (frames.length < frameCount) {
+      video.remove();
+    }
+  }, 10000);
+  
+  video.src = videoUrl;
+}
+
+// 片段项 - 帧缩略图渲染（参考剪映：上下留空间展示文字）
 const ClipItem: React.FC<{
   clip: TimelineClip;
   pixelsPerSecond: number;
   scrollX: number;
   isSelected: boolean;
+  isFirst: boolean;
   onClick: () => void;
   onDoubleClick: () => void;
-}> = ({ clip, pixelsPerSecond, scrollX, isSelected, onClick, onDoubleClick }) => {
+}> = ({ clip, pixelsPerSecond, scrollX, isSelected, isFirst, onClick, onDoubleClick }) => {
   const x = timeToPixels(clip.startTime, pixelsPerSecond, scrollX);
-  const width = (clip.duration / MICROSECONDS_PER_SECOND) * pixelsPerSecond;
+  const rawWidth = (clip.duration / MICROSECONDS_PER_SECOND) * pixelsPerSecond;
+  // 素材之间留出间隙
+  const width = rawWidth - (isFirst ? 0 : CLIP_GAP);
+  const actualX = x + (isFirst ? 0 : CLIP_GAP);
   
-  if (x + width < -100 || x > 3000) return null;
+  // 虚拟化：不在视口内则不渲染
+  if (actualX + width < -100 || actualX > 3000) return null;
   
+  // 计算需要显示的帧数（基于帧高度，因为是正方形）
+  const frameSize = FRAME_HEIGHT;
+  const frameCount = Math.max(1, Math.min(Math.ceil(width / frameSize), 10)); // 限制最大帧数
   const isVideo = clip.assetType === 'video';
+  
+  // 视频帧提取状态
+  const [videoFrames, setVideoFrames] = useState<string[]>([]);
+  const frameExtractionRef = useRef(false);
+  
+  // 提取视频帧（只在组件首次渲染时执行）
+  useEffect(() => {
+    if (!isVideo || !clip.sourceUrl || frameExtractionRef.current) return;
+    frameExtractionRef.current = true;
+    
+    extractVideoFrames(clip.sourceUrl, frameCount, (frames) => {
+      setVideoFrames(frames);
+    });
+  }, [isVideo, clip.sourceUrl, frameCount]);
+  
+  // 垂直位置：轨道上方留白 + 居中计算
+  const totalClipHeight = INFO_HEIGHT + FRAME_HEIGHT + INFO_HEIGHT;
+  const topOffset = TRACK_PADDING_TOP + (TRACK_HEIGHT - TRACK_PADDING_TOP * 2 - totalClipHeight) / 2;
   
   return (
     <div
       className={`
-        absolute top-3 bottom-3 rounded-md overflow-hidden cursor-pointer
+        absolute rounded-sm cursor-pointer flex flex-col overflow-hidden
         ${isSelected 
-          ? 'border-2 border-cyan-400' 
-          : 'border border-transparent hover:border-white/20'
+          ? 'ring-2 ring-cyan-400' 
+          : 'ring-1 ring-white/10 hover:ring-white/30'
         }
       `}
       style={{ 
-        left: x, 
-        width: Math.max(width, 20),
+        left: actualX, 
+        width: Math.max(width, 40),
+        top: topOffset,
+        height: totalClipHeight,
       }}
       onClick={(e) => {
         e.stopPropagation();
@@ -247,45 +370,94 @@ const ClipItem: React.FC<{
         onDoubleClick();
       }}
     >
-      {/* 媒体内容 */}
-      <div className="absolute inset-0 bg-[#1a1a28]">
-        {isVideo && clip.sourceUrl ? (
-          <video
-            src={clip.sourceUrl}
-            className="w-full h-full object-cover"
-            muted
-            preload="metadata"
-          />
-        ) : clip.thumbnailUrl ? (
-          <img
-            src={clip.thumbnailUrl}
-            alt=""
-            className="w-full h-full object-cover"
-            loading="lazy"
-          />
-        ) : null}
-      </div>
-      
-      {/* 渐变遮罩 */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-      
-      {/* 左上角类型图标 */}
-      <div className="absolute top-1 left-1">
-        {isVideo ? (
-          <Film size={10} className="text-cyan-400" />
-        ) : (
-          <ImageIcon size={10} className="text-amber-400" />
-        )}
-      </div>
-      
-      {/* 底部信息 */}
-      <div className="absolute bottom-0.5 left-1 right-1 flex items-center justify-between">
-        <span className="text-[8px] text-white/70 truncate">
+      {/* 顶部信息区域：左侧场景信息，右侧格式和时长 */}
+      <div 
+        className="flex-shrink-0 flex items-center justify-between px-1.5 bg-[#1e3a5f] rounded-t-sm"
+        style={{ height: INFO_HEIGHT }}
+      >
+        <span className="text-[9px] text-white/90 font-medium truncate">
           S{clip.sceneId}#{clip.shotNumber}
         </span>
-        <span className="text-[8px] text-white/50">
-          {formatDuration(clip.duration)}
-        </span>
+        <div className="flex items-center gap-1">
+          <span className="text-[8px] text-cyan-300 font-medium">
+            {isVideo ? 'mp4' : 'jpg'}
+          </span>
+          <span className="text-[8px] text-white/70">
+            {formatDuration(clip.duration)}
+          </span>
+        </div>
+      </div>
+      
+      {/* 帧缩略图序列 */}
+      <div 
+        className="flex-1 flex overflow-hidden bg-[#1a1a28]"
+        style={{ height: FRAME_HEIGHT }}
+      >
+        {Array.from({ length: frameCount }).map((_, index) => (
+          <div 
+            key={index}
+            className="flex-shrink-0"
+            style={{ width: frameSize, height: FRAME_HEIGHT }}
+          >
+            {isVideo ? (
+              // 视频：使用提取的帧或缩略图
+              videoFrames[index] ? (
+                <img
+                  src={videoFrames[index]}
+                  alt=""
+                  className="w-full h-full object-cover"
+                  draggable={false}
+                />
+              ) : clip.thumbnailUrl ? (
+                <img
+                  src={clip.thumbnailUrl}
+                  alt=""
+                  className="w-full h-full object-cover"
+                  draggable={false}
+                />
+              ) : (
+                <div className="w-full h-full bg-[#252530] flex items-center justify-center">
+                  <Film size={12} className="text-white/20" />
+                </div>
+              )
+            ) : clip.thumbnailUrl ? (
+              <img
+                src={clip.thumbnailUrl}
+                alt=""
+                className="w-full h-full object-cover"
+                loading="lazy"
+                draggable={false}
+              />
+            ) : (
+              <div className="w-full h-full bg-[#252530] flex items-center justify-center">
+                <ImageIcon size={12} className="text-white/20" />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      
+      {/* 底部音频信息区域 */}
+      <div 
+        className="flex-shrink-0 flex items-center px-1.5 bg-[#1e3a5f] rounded-b-sm overflow-hidden"
+        style={{ height: INFO_HEIGHT }}
+      >
+        {isVideo ? (
+          // 视频：显示音频图标
+          <div className="flex items-center gap-1">
+            {clip.hasAudio !== false ? (
+              <Volume2 size={10} className="text-cyan-400/80" />
+            ) : (
+              <VolumeX size={10} className="text-white/30" />
+            )}
+            <span className="text-[8px] text-white/40">
+              {clip.hasAudio !== false ? '有音频' : '无音频'}
+            </span>
+          </div>
+        ) : (
+          // 图片：显示静态标识
+          <span className="text-[8px] text-white/40">静态图片</span>
+        )}
       </div>
     </div>
   );
@@ -300,17 +472,13 @@ const EmptyState: React.FC = () => (
   </div>
 );
 
-// 工具栏（简化版 - 无播放按钮）
+// 工具栏
 const Toolbar: React.FC<{
   currentTime: number;
   zoom: number;
   minZoom: number;
   maxZoom: number;
-  canUndo: boolean;
-  canRedo: boolean;
   hasSelection: boolean;
-  onUndo: () => void;
-  onRedo: () => void;
   onSplit: () => void;
   onDelete: () => void;
   onZoomChange: (zoom: number) => void;
@@ -319,16 +487,11 @@ const Toolbar: React.FC<{
   zoom,
   minZoom,
   maxZoom,
-  canUndo,
-  canRedo,
   hasSelection,
-  onUndo,
-  onRedo,
   onSplit,
   onDelete,
   onZoomChange,
 }) => {
-  // 滑动条值转换（对数缩放更自然）
   const sliderValue = Math.log(zoom / minZoom) / Math.log(maxZoom / minZoom) * 100;
   
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -342,16 +505,14 @@ const Toolbar: React.FC<{
       {/* 左侧：操作按钮 */}
       <div className="flex items-center gap-1">
         <button
-          onClick={onUndo}
-          disabled={!canUndo}
+          disabled
           className="p-1.5 rounded hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           title="撤销"
         >
           <Undo2 size={14} className="text-white/60" />
         </button>
         <button
-          onClick={onRedo}
-          disabled={!canRedo}
+          disabled
           className="p-1.5 rounded hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           title="重做"
         >
@@ -406,7 +567,7 @@ const Toolbar: React.FC<{
   );
 };
 
-// 水平滚动条 - 精致版
+// 水平滚动条
 const HorizontalScrollbar: React.FC<{
   scrollX: number;
   maxScrollX: number;
@@ -415,22 +576,18 @@ const HorizontalScrollbar: React.FC<{
   onScroll: (x: number) => void;
 }> = ({ scrollX, maxScrollX, containerWidth, contentWidth, onScroll }) => {
   const [isDragging, setIsDragging] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ mouseX: number; scrollX: number } | null>(null);
   
-  // 计算滑块宽度和位置
-  const trackWidth = containerWidth - 8; // 左右各留4px边距
+  const trackWidth = containerWidth - 8;
   const thumbWidth = Math.max(30, (containerWidth / contentWidth) * trackWidth);
   const availableTrack = trackWidth - thumbWidth;
-  const thumbPosition = maxScrollX > 0 
-    ? (scrollX / maxScrollX) * availableTrack
-    : 0;
+  const thumbPosition = maxScrollX > 0 ? (scrollX / maxScrollX) * availableTrack : 0;
   
   const handleTrackClick = useCallback((e: React.MouseEvent) => {
     if (!trackRef.current) return;
     const rect = trackRef.current.getBoundingClientRect();
-    const clickX = e.clientX - rect.left - 4; // 减去左边距
+    const clickX = e.clientX - rect.left - 4;
     const targetCenter = clickX - thumbWidth / 2;
     const ratio = targetCenter / availableTrack;
     onScroll(Math.max(0, Math.min(ratio * maxScrollX, maxScrollX)));
@@ -440,10 +597,7 @@ const HorizontalScrollbar: React.FC<{
     e.stopPropagation();
     e.preventDefault();
     setIsDragging(true);
-    dragStartRef.current = {
-      mouseX: e.clientX,
-      scrollX: scrollX,
-    };
+    dragStartRef.current = { mouseX: e.clientX, scrollX: scrollX };
   }, [scrollX]);
   
   useEffect(() => {
@@ -471,35 +625,20 @@ const HorizontalScrollbar: React.FC<{
     };
   }, [isDragging, availableTrack, maxScrollX, onScroll]);
   
-  // 没有需要滚动的内容时隐藏
   if (maxScrollX <= 0) return null;
   
   return (
     <div 
       ref={trackRef}
-      className="h-2 bg-transparent cursor-pointer relative flex items-center px-1"
+      className="h-3 bg-[#0a0a10] cursor-pointer relative flex-shrink-0"
       onClick={handleTrackClick}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
     >
-      {/* 轨道背景 */}
-      <div className="absolute inset-x-1 top-1/2 -translate-y-1/2 h-[3px] rounded-full bg-white/[0.06]" />
-      
-      {/* 滑块 */}
+      <div className="absolute inset-x-1 top-1 h-1.5 bg-white/5 rounded-full" />
       <div
-        className={`
-          absolute top-1/2 -translate-y-1/2 rounded-full transition-all duration-150
-          ${isDragging 
-            ? 'h-[5px] bg-cyan-400/80' 
-            : isHovered 
-              ? 'h-[4px] bg-white/40' 
-              : 'h-[3px] bg-white/20'
-          }
-        `}
-        style={{
-          width: thumbWidth,
-          left: thumbPosition + 4, // 加上左边距
-        }}
+        className={`absolute top-1 h-1.5 rounded-full transition-colors ${
+          isDragging ? 'bg-cyan-400' : 'bg-white/20 hover:bg-white/30'
+        }`}
+        style={{ width: thumbWidth, left: thumbPosition + 4 }}
         onMouseDown={handleThumbMouseDown}
       />
     </div>
@@ -507,47 +646,50 @@ const HorizontalScrollbar: React.FC<{
 };
 
 // ========== 主组件 ==========
-
 export default function TimelinePanel({
-  shotAssets,
+  clips,
+  currentTime,
+  isPlaying,
   onClipSelect,
-  onTimeChange,
+  onSeek,
+  onPlay,
+  onPause,
 }: TimelinePanelProps) {
-  // 状态
-  const [clips, setClips] = useState<TimelineClip[]>([]);
-  const [currentTime, setCurrentTime] = useState(0);
+  // 本地状态
   const [zoom, setZoom] = useState(1);
   const [scrollX, setScrollX] = useState(0);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [hasInitialized, setHasInitialized] = useState(false); // 防止重复初始化
   
   // 容器引用
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(800);
   
-  // 计算每秒像素数
-  const pixelsPerSecond = useMemo(() => {
-    return BASE_PIXELS_PER_SECOND * zoom;
-  }, [zoom]);
-  
-  // 计算总时长 - 无缓冲，直接使用素材实际时长
+  // 计算总时长
   const totalDuration = useMemo(() => {
-    if (clips.length === 0) {
-      return MIN_TIMELINE_DURATION;
-    }
-    
+    if (clips.length === 0) return MIN_TIMELINE_DURATION;
     const maxEndTime = clips.reduce((max, clip) => {
-      const endTime = clip.startTime + clip.duration;
-      return Math.max(max, endTime);
+      return Math.max(max, clip.startTime + clip.duration);
     }, 0);
-    
-    // 只保留最小时长约束，去掉缓冲
     return Math.max(maxEndTime, MIN_TIMELINE_DURATION);
   }, [clips]);
   
+  // 动态计算最小缩放值：确保内容宽度 >= 容器宽度（滚动条可见）
+  const minZoom = useMemo(() => {
+    if (containerWidth <= 0) return MIN_ZOOM_BASE;
+    const totalSeconds = totalDuration / MICROSECONDS_PER_SECOND;
+    // 计算刚好填满容器所需的缩放值（内容宽度 = 容器宽度）
+    const fitZoom = containerWidth / (totalSeconds * BASE_PIXELS_PER_SECOND);
+    // 最小缩放不能小于 fitZoom（否则内容会小于容器），也不能小于基础值
+    return Math.max(MIN_ZOOM_BASE, fitZoom);
+  }, [containerWidth, totalDuration]);
+  
+  // 计算每秒像素数
+  const pixelsPerSecond = useMemo(() => BASE_PIXELS_PER_SECOND * zoom, [zoom]);
+  
   // 计算内容总宽度
   const contentWidth = useMemo(() => {
-    const seconds = totalDuration / MICROSECONDS_PER_SECOND;
-    return seconds * pixelsPerSecond;
+    return (totalDuration / MICROSECONDS_PER_SECOND) * pixelsPerSecond;
   }, [totalDuration, pixelsPerSecond]);
   
   // 最大滚动位置
@@ -555,106 +697,7 @@ export default function TimelinePanel({
     return Math.max(0, contentWidth - containerWidth);
   }, [contentWidth, containerWidth]);
   
-  // 初始化轨道
-  useEffect(() => {
-    if (shotAssets.length === 0) {
-      setClips([]);
-      return;
-    }
-    
-    // 按镜头分组，收集每个镜头的所有 is_current 素材
-    const shotAssetsMap = new Map<number, { videos: ShotAssetData[]; images: ShotAssetData[]; meta: { scene_id: number; shot_number: number } }>();
-    
-    shotAssets.forEach(asset => {
-      if (!asset.is_current) return;
-      if (!asset.file_url && !asset.file_path) return;
-      
-      let group = shotAssetsMap.get(asset.shot_id);
-      if (!group) {
-        group = {
-          videos: [],
-          images: [],
-          meta: { scene_id: asset.scene_id, shot_number: asset.shot_number }
-        };
-        shotAssetsMap.set(asset.shot_id, group);
-      }
-      
-      if (asset.asset_type === 'video') {
-        group.videos.push(asset);
-      } else {
-        group.images.push(asset);
-      }
-    });
-    
-    // 每个镜头选择最佳素材：优先视频，其次图片
-    const selectedAssets: ShotAssetData[] = [];
-    
-    shotAssetsMap.forEach((group, shotId) => {
-      let selected: ShotAssetData | null = null;
-      
-      if (group.videos.length > 0) {
-        // 优先选择有真实时长的视频
-        const videoWithDuration = group.videos.find(v => v.duration_seconds && v.duration_seconds > 0);
-        selected = videoWithDuration || group.videos[0];
-      } else if (group.images.length > 0) {
-        // 没有视频则选择图片
-        selected = group.images[0];
-      }
-      
-      if (selected) {
-        selectedAssets.push(selected);
-      }
-    });
-    
-    // 排序：按场景ID和镜头号
-    selectedAssets.sort((a, b) => {
-      if (a.scene_id !== b.scene_id) return a.scene_id - b.scene_id;
-      return a.shot_number - b.shot_number;
-    });
-    
-    // 生成片段
-    let currentStartTime = 0;
-    const newClips: TimelineClip[] = [];
-    
-    selectedAssets.forEach(asset => {
-      let duration: number;
-      
-      if (asset.asset_type === 'video') {
-        // 视频：使用真实时长，没有则默认5秒
-        if (asset.duration_seconds && asset.duration_seconds > 0) {
-          duration = secondsToMicroseconds(asset.duration_seconds);
-        } else {
-          duration = DEFAULT_VIDEO_DURATION;
-        }
-      } else {
-        // 图片：固定5秒
-        duration = DEFAULT_IMAGE_DURATION;
-      }
-      
-      const clip: TimelineClip = {
-        id: generateClipId(),
-        assetId: asset.asset_id,
-        assetType: asset.asset_type,
-        startTime: currentStartTime,
-        duration,
-        thumbnailUrl: asset.thumbnail_url || asset.file_url || '',
-        sourceUrl: asset.file_url || asset.file_path || '',
-        shotId: asset.shot_id,
-        sceneId: asset.scene_id,
-        shotNumber: asset.shot_number,
-      };
-      
-      newClips.push(clip);
-      currentStartTime += duration;
-    });
-    
-    setClips(newClips);
-    setCurrentTime(0);
-    setScrollX(0);
-    setSelectedClipId(null);
-  }, [shotAssets]);
-  
-  // 监听容器尺寸并自动计算初始缩放
+  // 监听容器尺寸
   useEffect(() => {
     if (!containerRef.current) return;
     
@@ -662,36 +705,29 @@ export default function TimelinePanel({
       for (const entry of entries) {
         const width = entry.contentRect.width;
         setContainerWidth(width);
-        
-        // 首次加载时自动计算缩放，让所有素材可见
-        if (clips.length > 0 && width > 0) {
-          const totalSeconds = totalDuration / MICROSECONDS_PER_SECOND;
-          const idealPixelsPerSecond = (width - 40) / totalSeconds; // 留一些边距
-          const idealZoom = idealPixelsPerSecond / BASE_PIXELS_PER_SECOND;
-          
-          // 限制缩放范围
-          const clampedZoom = Math.max(MIN_ZOOM, Math.min(idealZoom, 1));
-          setZoom(clampedZoom);
-          setScrollX(0);
-        }
       }
     });
     
     observer.observe(containerRef.current);
     return () => observer.disconnect();
-  }, [clips.length, totalDuration]);
-  
-  // 播放控制
-  const seekTo = useCallback((time: number) => {
-    const targetTime = Math.max(0, Math.min(time, totalDuration));
-    setCurrentTime(targetTime);
-    onTimeChange?.(targetTime);
-  }, [totalDuration, onTimeChange]);
-  
-  // 缩放控制
-  const handleZoomChange = useCallback((newZoom: number) => {
-    setZoom(Math.max(MIN_ZOOM, Math.min(newZoom, MAX_ZOOM)));
   }, []);
+  
+  // 首次加载时自动计算缩放（只执行一次）
+  useEffect(() => {
+    if (hasInitialized) return;
+    if (clips.length === 0) return;
+    if (containerWidth <= 0) return;
+    
+    // 初始缩放设为刚好展示所有内容
+    setZoom(minZoom);
+    setScrollX(0);
+    setHasInitialized(true);
+  }, [clips.length, containerWidth, minZoom, hasInitialized]);
+  
+  // 缩放控制（使用动态 minZoom）
+  const handleZoomChange = useCallback((newZoom: number) => {
+    setZoom(Math.max(minZoom, Math.min(newZoom, MAX_ZOOM)));
+  }, [minZoom]);
   
   // 滚动控制
   const scrollTo = useCallback((x: number) => {
@@ -711,53 +747,15 @@ export default function TimelinePanel({
     }
   }, [clips, onClipSelect]);
   
-  // 删除片段
-  const deleteSelectedClip = useCallback(() => {
-    if (selectedClipId) {
-      setClips(prev => prev.filter(c => c.id !== selectedClipId));
-      setSelectedClipId(null);
-      onClipSelect?.(null);
-    }
-  }, [selectedClipId, onClipSelect]);
-  
-  // 分割片段
-  const splitClipAtCurrentTime = useCallback(() => {
-    const clipToSplit = clips.find(clip => 
-      currentTime > clip.startTime && currentTime < clip.startTime + clip.duration
-    );
-    
-    if (!clipToSplit) return;
-    
-    const splitPoint = currentTime - clipToSplit.startTime;
-    
-    const firstHalf: TimelineClip = {
-      ...clipToSplit,
-      id: generateClipId(),
-      duration: splitPoint,
-    };
-    
-    const secondHalf: TimelineClip = {
-      ...clipToSplit,
-      id: generateClipId(),
-      startTime: currentTime,
-      duration: clipToSplit.duration - splitPoint,
-    };
-    
-    setClips(prev => {
-      const newClips = prev.filter(c => c.id !== clipToSplit.id);
-      newClips.push(firstHalf, secondHalf);
-      return newClips.sort((a, b) => a.startTime - b.startTime);
-    });
-  }, [clips, currentTime]);
-  
-  // 点击轨道/刻度尺
+  // 点击轨道
   const handleTrackClick = useCallback((e: React.MouseEvent) => {
     const rect = (containerRef.current || e.currentTarget).getBoundingClientRect();
     const x = e.clientX - rect.left;
     const time = pixelsToTime(x, pixelsPerSecond, scrollX);
-    seekTo(time);
+    const clampedTime = Math.max(0, Math.min(time, totalDuration));
+    onSeek(clampedTime);
     selectClip(null);
-  }, [pixelsPerSecond, scrollX, seekTo, selectClip]);
+  }, [pixelsPerSecond, scrollX, totalDuration, onSeek, selectClip]);
   
   // Ctrl + 滚轮缩放
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -766,7 +764,6 @@ export default function TimelinePanel({
       const delta = e.deltaY > 0 ? 0.9 : 1.1;
       handleZoomChange(zoom * delta);
     } else {
-      // 水平滚动
       scrollTo(scrollX + e.deltaX + e.deltaY);
     }
   }, [zoom, scrollX, handleZoomChange, scrollTo]);
@@ -777,11 +774,19 @@ export default function TimelinePanel({
       if (e.target instanceof HTMLInputElement) return;
       
       switch (e.key) {
+        case ' ':
+          e.preventDefault();
+          if (isPlaying) {
+            onPause();
+          } else {
+            onPlay();
+          }
+          break;
         case 'Delete':
         case 'Backspace':
           if (selectedClipId) {
             e.preventDefault();
-            deleteSelectedClip();
+            // 通知父组件删除（暂未实现）
           }
           break;
       }
@@ -789,7 +794,7 @@ export default function TimelinePanel({
     
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedClipId, deleteSelectedClip]);
+  }, [selectedClipId, isPlaying, onPlay, onPause]);
   
   const isEmpty = clips.length === 0;
   
@@ -799,15 +804,11 @@ export default function TimelinePanel({
       <Toolbar
         currentTime={currentTime}
         zoom={zoom}
-        minZoom={MIN_ZOOM}
+        minZoom={minZoom}
         maxZoom={MAX_ZOOM}
-        canUndo={false}
-        canRedo={false}
         hasSelection={selectedClipId !== null}
-        onUndo={() => {}}
-        onRedo={() => {}}
-        onSplit={splitClipAtCurrentTime}
-        onDelete={deleteSelectedClip}
+        onSplit={() => {}}
+        onDelete={() => {}}
         onZoomChange={handleZoomChange}
       />
       
@@ -815,12 +816,13 @@ export default function TimelinePanel({
         <EmptyState />
       ) : (
         <div className="flex-1 flex flex-col min-h-0">
-          {/* 刻度尺 + 轨道容器（播放头贯穿） */}
+          {/* 刻度尺 + 轨道容器 */}
           <div 
             ref={containerRef}
             data-timeline-container
-            className="flex-1 relative overflow-hidden"
+            className="flex-1 relative overflow-hidden cursor-pointer"
             onWheel={handleWheel}
+            onClick={handleTrackClick}
           >
             {/* 时间刻度尺 */}
             <div 
@@ -832,39 +834,39 @@ export default function TimelinePanel({
                 pixelsPerSecond={pixelsPerSecond}
                 scrollX={scrollX}
                 containerWidth={containerWidth}
-                onTimeClick={seekTo}
               />
             </div>
             
             {/* 轨道区域 */}
             <div 
               data-timeline-track
-              className="absolute left-0 right-0 bottom-0 bg-[#12121a] cursor-crosshair"
-              style={{ top: 20 }}
+              className="absolute left-0 right-0 bg-[#12121a] cursor-crosshair"
+              style={{ top: RULER_HEIGHT, height: TRACK_HEIGHT }}
               onClick={handleTrackClick}
             >
               {/* 片段 */}
-              {clips.map(clip => (
+              {clips.map((clip, index) => (
                 <ClipItem
                   key={clip.id}
                   clip={clip}
                   pixelsPerSecond={pixelsPerSecond}
                   scrollX={scrollX}
                   isSelected={clip.id === selectedClipId}
+                  isFirst={index === 0}
                   onClick={() => selectClip(clip.id)}
-                  onDoubleClick={() => seekTo(clip.startTime)}
+                  onDoubleClick={() => onSeek(clip.startTime)}
                 />
               ))}
             </div>
             
-            {/* 播放头 - 贯穿刻度尺和轨道 */}
+            {/* 播放头 */}
             <Playhead
               currentTime={currentTime}
               totalDuration={totalDuration}
               pixelsPerSecond={pixelsPerSecond}
               scrollX={scrollX}
               containerRef={containerRef as React.RefObject<HTMLDivElement>}
-              onSeek={seekTo}
+              onSeek={onSeek}
             />
           </div>
           

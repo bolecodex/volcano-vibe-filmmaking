@@ -3,15 +3,20 @@
  * 
  * 布局：
  * - 左侧：资源库（网格展示素材）
- * - 中间：预览区（支持素材预览/轨道预览切换）
+ * - 中间：预览区（轨道与预览完全同步）
  * - 右侧：草稿参数面板
  * - 底部：时间轴（单轨道）
+ * 
+ * 核心：
+ * - currentTime 统一在此管理（毫秒）
+ * - clips 在此计算并传递给子组件
+ * - currentClip 根据 currentTime 实时计算
  */
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings,
   Loader2,
+  Scissors,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -23,6 +28,46 @@ import type {
 import AssetPanel from './components/AssetPanel';
 import PreviewPanel from './components/PreviewPanel';
 import TimelinePanel from './components/TimelinePanel';
+
+// 时间常量
+const MICROSECONDS_PER_SECOND = 1_000_000;
+const DEFAULT_IMAGE_DURATION_MS = 5000; // 5秒
+const DEFAULT_VIDEO_DURATION_MS = 5000; // 5秒（无法获取真实时长时）
+
+// 轨道片段类型
+interface TimelineClip {
+  id: string;
+  assetId: string;
+  assetType: 'image' | 'video';
+  startTime: number;        // 微秒
+  duration: number;         // 微秒
+  thumbnailUrl: string;
+  sourceUrl: string;
+  shotId: number;
+  sceneId: number;
+  shotNumber: number;
+  hasAudio?: boolean;       // 视频是否有音频轨道
+}
+
+// 生成唯一 ID
+function generateClipId(): string {
+  return `clip-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+}
+
+// 秒转微秒
+function secondsToMicroseconds(seconds: number): number {
+  return Math.round(seconds * MICROSECONDS_PER_SECOND);
+}
+
+// 微秒转毫秒
+function microsecondsToMilliseconds(microseconds: number): number {
+  return microseconds / 1000;
+}
+
+// 毫秒转微秒
+function millisecondsToMicroseconds(milliseconds: number): number {
+  return milliseconds * 1000;
+}
 
 // ========== 工具函数 ==========
 
@@ -96,8 +141,11 @@ export default function EditorTab({
     duration_seconds: number | null;
     is_current: boolean;
     created_at: string | null;
+    hasAudio?: boolean;        // 视频是否有音频
   }>>([]);
   const [isLoadingAssets, setIsLoadingAssets] = useState(false);
+  const [isPreloadingResources, setIsPreloadingResources] = useState(false);
+  const [resourcesPreloaded, setResourcesPreloaded] = useState(false);
   
   // 加载镜头资源
   useEffect(() => {
@@ -120,31 +168,216 @@ export default function EditorTab({
     loadShotAssets();
   }, [analysisId]);
   
-  // ========== 计算属性 ==========
+  // ========== 资源预加载和音频检测 ==========
+  // 预加载所有资源，获取视频时长和音频信息
+  useEffect(() => {
+    if (shotAssets.length === 0) return;
+    if (resourcesPreloaded) return;
+    
+    const currentAssets = shotAssets.filter(
+      asset => asset.is_current && (asset.file_url || asset.file_path)
+    );
+    
+    if (currentAssets.length === 0) {
+      setResourcesPreloaded(true);
+      return;
+    }
+    
+    setIsPreloadingResources(true);
+    
+    const preloadResources = async () => {
+      const updates: { 
+        asset_id: string; 
+        duration?: number; 
+        hasAudio?: boolean;
+      }[] = [];
+      
+      await Promise.all(
+        currentAssets.map(asset => 
+          new Promise<void>((resolve) => {
+            if (asset.asset_type === 'video' && asset.file_url) {
+              // 预加载视频并检测时长和音频
+              const video = document.createElement('video');
+              video.preload = 'metadata';
+              video.muted = true;
+              video.crossOrigin = 'anonymous';
+              
+              video.onloadedmetadata = () => {
+                const update: typeof updates[0] = { asset_id: asset.asset_id };
+                
+                // 获取时长
+                if (video.duration && video.duration > 0 && isFinite(video.duration)) {
+                  update.duration = video.duration;
+                }
+                
+                // 检测音频轨道（通过 webkitAudioDecodedByteCount 或 audioTracks）
+                // 注意：audioTracks API 并非所有浏览器都支持，这里用简化方法
+                // 默认假设视频有音频，后续可以通过其他方式精确检测
+                const hasAudioTracks = (video as any).audioTracks?.length > 0;
+                update.hasAudio = hasAudioTracks !== undefined ? hasAudioTracks : true;
+                
+                updates.push(update);
+                video.remove();
+                resolve();
+              };
+              
+              video.onerror = () => {
+                video.remove();
+                resolve();
+              };
+              
+              setTimeout(() => {
+                video.remove();
+                resolve();
+              }, 8000);
+              
+              video.src = asset.file_url;
+            } else if (asset.asset_type === 'image' && (asset.file_url || asset.thumbnail_url)) {
+              // 预加载图片
+              const img = new Image();
+              img.onload = () => resolve();
+              img.onerror = () => resolve();
+              setTimeout(() => resolve(), 5000);
+              img.src = asset.file_url || asset.thumbnail_url || '';
+            } else {
+              resolve();
+            }
+          })
+        )
+      );
+      
+      // 更新状态
+      if (updates.length > 0) {
+        setShotAssets(prev => prev.map(asset => {
+          const update = updates.find(u => u.asset_id === asset.asset_id);
+          if (update) {
+            return { 
+              ...asset, 
+              duration_seconds: update.duration ?? asset.duration_seconds,
+              hasAudio: update.hasAudio
+            };
+          }
+          return asset;
+        }));
+      }
+      
+      setIsPreloadingResources(false);
+      setResourcesPreloaded(true);
+    };
+    
+    preloadResources();
+  }, [shotAssets.length, resourcesPreloaded]);
   
-  // 计算总时长（基于 shotAssets）
-  const duration = useMemo(() => {
-    // 简化计算：每个图片5秒，视频取真实时长或默认5秒
-    let totalMs = 0;
-    const shotMap = new Map<number, { type: string; duration: number }>();
+  // ========== 计算 clips（核心：在此统一管理） ==========
+  
+  const clips = useMemo<TimelineClip[]>(() => {
+    if (shotAssets.length === 0) return [];
+    
+    // 按镜头分组，收集每个镜头的所有 is_current 素材
+    const shotAssetsMap = new Map<number, { 
+      videos: typeof shotAssets; 
+      images: typeof shotAssets; 
+      meta: { scene_id: number; shot_number: number } 
+    }>();
     
     shotAssets.forEach(asset => {
       if (!asset.is_current) return;
-      const existing = shotMap.get(asset.shot_id);
-      if (!existing || asset.asset_type === 'video') {
-        const dur = asset.asset_type === 'video' && asset.duration_seconds
-          ? asset.duration_seconds * 1000
-          : 5000;
-        shotMap.set(asset.shot_id, { type: asset.asset_type, duration: dur });
+      if (!asset.file_url && !asset.file_path) return;
+      
+      let group = shotAssetsMap.get(asset.shot_id);
+      if (!group) {
+        group = {
+          videos: [],
+          images: [],
+          meta: { scene_id: asset.scene_id, shot_number: asset.shot_number }
+        };
+        shotAssetsMap.set(asset.shot_id, group);
+      }
+      
+      if (asset.asset_type === 'video') {
+        group.videos.push(asset);
+      } else {
+        group.images.push(asset);
       }
     });
     
-    shotMap.forEach(({ duration: dur }) => {
-      totalMs += dur;
+    // 每个镜头选择最佳素材：优先视频，其次图片
+    const selectedAssets: typeof shotAssets = [];
+    
+    shotAssetsMap.forEach((group) => {
+      let selected: typeof shotAssets[0] | null = null;
+      
+      if (group.videos.length > 0) {
+        const videoWithDuration = group.videos.find(v => v.duration_seconds && v.duration_seconds > 0);
+        selected = videoWithDuration || group.videos[0];
+      } else if (group.images.length > 0) {
+        selected = group.images[0];
+      }
+      
+      if (selected) {
+        selectedAssets.push(selected);
+      }
     });
     
-    return totalMs || 60000;
+    // 排序：按场景ID和镜头号
+    selectedAssets.sort((a, b) => {
+      if (a.scene_id !== b.scene_id) return a.scene_id - b.scene_id;
+      return a.shot_number - b.shot_number;
+    });
+    
+    // 生成片段
+    let currentStartTime = 0;
+    const newClips: TimelineClip[] = [];
+    
+    selectedAssets.forEach(asset => {
+      let durationMicros: number;
+      
+      if (asset.asset_type === 'video') {
+        if (asset.duration_seconds && asset.duration_seconds > 0) {
+          durationMicros = secondsToMicroseconds(asset.duration_seconds);
+        } else {
+          durationMicros = secondsToMicroseconds(DEFAULT_VIDEO_DURATION_MS / 1000);
+        }
+      } else {
+        durationMicros = secondsToMicroseconds(DEFAULT_IMAGE_DURATION_MS / 1000);
+      }
+      
+      newClips.push({
+        id: generateClipId(),
+        assetId: asset.asset_id,
+        assetType: asset.asset_type,
+        startTime: currentStartTime,
+        duration: durationMicros,
+        thumbnailUrl: asset.thumbnail_url || asset.file_url || '',
+        sourceUrl: asset.file_url || asset.file_path || '',
+        shotId: asset.shot_id,
+        sceneId: asset.scene_id,
+        shotNumber: asset.shot_number,
+        hasAudio: asset.hasAudio,
+      });
+      
+      currentStartTime += durationMicros;
+    });
+    
+    return newClips;
   }, [shotAssets]);
+  
+  // 计算总时长（毫秒）
+  const duration = useMemo(() => {
+    if (clips.length === 0) return 60000;
+    const totalMicros = clips.reduce((sum, clip) => sum + clip.duration, 0);
+    return microsecondsToMilliseconds(totalMicros);
+  }, [clips]);
+  
+  // 根据 currentTime 计算当前 clip（核心同步逻辑）
+  const currentClip = useMemo(() => {
+    const timeInMicros = millisecondsToMicroseconds(playbackState.currentTime);
+    
+    return clips.find(clip => 
+      timeInMicros >= clip.startTime && 
+      timeInMicros < clip.startTime + clip.duration
+    ) || (clips.length > 0 ? clips[0] : null);
+  }, [playbackState.currentTime, clips]);
   
   // 项目统计（基于 shotAssets）
   const projectStats = useMemo(() => {
@@ -239,12 +472,27 @@ export default function EditorTab({
   
   // ========== 加载状态 ==========
   
-  if (isLoading) {
+  if (isLoading || isLoadingAssets) {
     return (
       <div className="h-full flex items-center justify-center bg-[#08080c]">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
           <span className="text-white/40 text-sm">加载剪辑数据...</span>
+        </div>
+      </div>
+    );
+  }
+  
+  // 资源预加载中
+  if (isPreloadingResources && !resourcesPreloaded) {
+    return (
+      <div className="h-full flex items-center justify-center bg-[#08080c]">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
+          <span className="text-white/40 text-sm">预加载资源中...</span>
+          <div className="w-48 h-1 bg-white/10 rounded-full overflow-hidden">
+            <div className="h-full bg-cyan-400/60 animate-pulse" style={{ width: '60%' }} />
+          </div>
         </div>
       </div>
     );
@@ -290,7 +538,7 @@ export default function EditorTab({
             isPlaying={playbackState.isPlaying}
             playbackRate={playbackState.playbackRate}
             duration={duration}
-            currentClip={null}
+            currentClip={currentClip}
             subtitles={[]}
             aspectRatio="16:9"
             onPlay={handlePlay}
@@ -375,28 +623,28 @@ export default function EditorTab({
         </div>
       </div>
       
-      {/* 底部：时间轴（动态高度：无素材280px，有素材200px） */}
+      {/* 底部：时间轴（动态高度：无素材280px，有素材180px） */}
       <div className={`flex-shrink-0 border-t border-white/[0.06] ${
-        shotAssets.length === 0 ? 'h-[280px]' : 'h-[200px]'
+        clips.length === 0 ? 'h-[280px]' : 'h-[180px]'
       }`}>
         <TimelinePanel
-          shotAssets={shotAssets}
+          clips={clips}
+          currentTime={millisecondsToMicroseconds(playbackState.currentTime)}
+          isPlaying={playbackState.isPlaying}
           onClipSelect={(clip) => {
             if (clip) {
-              setSelectedAsset({
-                id: clip.assetId,
-                type: clip.assetType,
-                url: clip.sourceUrl,
-                thumbnailUrl: clip.thumbnailUrl,
-                sceneId: clip.sceneId,
-                shotNumber: clip.shotNumber,
-              });
+              // 选中轨道上的 clip 时，清除素材选择，进入轨道模式
+              setSelectedAsset(null);
               setPreviewMode('timeline');
             }
           }}
-          onTimeChange={(time) => {
-            setPlaybackState(prev => ({ ...prev, currentTime: time / 1000 })); // 微秒转毫秒
+          onSeek={(timeMicros) => {
+            // 微秒转毫秒
+            const timeMs = microsecondsToMilliseconds(timeMicros);
+            setPlaybackState(prev => ({ ...prev, currentTime: timeMs }));
           }}
+          onPlay={handlePlay}
+          onPause={handlePause}
         />
       </div>
     </div>

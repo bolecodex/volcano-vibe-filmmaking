@@ -3388,6 +3388,131 @@ class ApiService {
     const { data } = await this.client.post(`/media/tasks/${taskId}/cancel`);
     return data;
   }
+
+  // ========== 剪辑草稿管理 ==========
+
+  /**
+   * 创建或获取草稿
+   * 
+   * 首次进入剪辑页面时调用，自动初始化或加载现有草稿
+   * 
+   * @param params 请求参数
+   * @returns 草稿完整内容
+   */
+  async createOrGetDraft(params: {
+    projectId: string;
+    draftId?: string;
+    name?: string;
+  }): Promise<{
+    success: boolean;
+    message?: string;
+    data?: Record<string, unknown>;
+    error?: string;
+  }> {
+    const { data } = await this.client.post('/drafts', params);
+    return data;
+  }
+
+  /**
+   * 获取草稿详情
+   * 
+   * @param draftId 草稿 ID
+   * @returns 草稿完整内容
+   */
+  async getDraft(draftId: string): Promise<{
+    success: boolean;
+    message?: string;
+    data?: Record<string, unknown>;
+    error?: string;
+  }> {
+    const { data } = await this.client.get(`/drafts/${draftId}`);
+    return data;
+  }
+
+  /**
+   * 更新草稿（实时保存）
+   * 
+   * @param draftId 草稿 ID
+   * @param updateData 要更新的数据
+   * @returns 更新结果
+   */
+  async updateDraft(draftId: string, updateData: {
+    name?: string;
+    canvas?: Record<string, unknown>;
+    clips?: Array<Record<string, unknown>>;
+    subtitleTrack?: Array<Record<string, unknown>>;
+    audioTrack?: Array<Record<string, unknown>>;
+    timeline?: Record<string, unknown>;
+    exportConfig?: Record<string, unknown>;
+  }): Promise<{
+    success: boolean;
+    message?: string;
+    error?: string;
+    version?: number;
+    updatedAt?: string;
+  }> {
+    const { data } = await this.client.put(`/drafts/${draftId}`, updateData);
+    return data;
+  }
+
+  /**
+   * 列出项目草稿
+   * 
+   * @param projectId 项目 UUID
+   * @returns 草稿列表
+   */
+  async listProjectDrafts(projectId: string): Promise<{
+    success: boolean;
+    drafts: Array<{
+      draftId: string;
+      projectId: string;
+      name: string;
+      durationMs: number;
+      clipCount: number;
+      aspectRatio: string;
+      resolutionWidth: number;
+      resolutionHeight: number;
+      frameRate: number;
+      createdAt: string;
+      updatedAt: string;
+    }>;
+    total: number;
+  }> {
+    const { data } = await this.client.get(`/drafts/project/${projectId}`);
+    return data;
+  }
+
+  /**
+   * 删除草稿
+   * 
+   * @param draftId 草稿 ID
+   * @returns 删除结果
+   */
+  async deleteDraft(draftId: string): Promise<{
+    success: boolean;
+    message?: string;
+    error?: string;
+  }> {
+    const { data } = await this.client.delete(`/drafts/${draftId}`);
+    return data;
+  }
+
+  /**
+   * 复制草稿
+   * 
+   * @param draftId 原草稿 ID
+   * @param name 新草稿名称
+   * @returns 新草稿内容
+   */
+  async duplicateDraft(draftId: string, name?: string): Promise<{
+    success: boolean;
+    message?: string;
+    data?: Record<string, unknown>;
+    error?: string;
+  }> {
+    const { data } = await this.client.post(`/drafts/${draftId}/duplicate`, { name });
+    return data;
+  }
 }
 
 export const api = new ApiService();

@@ -1,47 +1,63 @@
 /**
- * PreviewPanel - 预览面板组件（剪映风格简化版）
+ * PreviewPanel - 预览面板组件（剪映风格同步版）
  * 
  * 功能：
- * - 自动模式切换：选中素材显示素材，否则显示轨道
+ * - 轨道与预览完全同步：播放头位置 = 预览画面
+ * - 选中素材时切换为素材预览
+ * - 视频实时 seek 到对应帧
  * - 极简播放控制
- * - 叠加字幕显示
  */
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import {
   Play,
   Pause,
-  Image as ImageIcon,
   Film,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import type { PreviewPanelProps, Clip } from '../types';
 
-// 字幕叠加组件
-const SubtitleOverlay = ({ subtitles }: { subtitles: Clip[] }) => {
-  if (subtitles.length === 0) return null;
-  
-  return (
-    <div className="absolute bottom-12 left-4 right-4 flex flex-col items-center gap-1 pointer-events-none">
-      {subtitles.map((subtitle) => (
-        <div
-          key={subtitle.id}
-          className={`
-            px-4 py-2 rounded-lg backdrop-blur-sm max-w-[85%]
-            ${subtitle.subtitleType === 'narration' ? 'bg-black/60 text-white/90 italic' : ''}
-            ${subtitle.subtitleType === 'dialogue' ? 'bg-black/70 text-white' : ''}
-            ${subtitle.subtitleType === 'inner' ? 'bg-violet-900/60 text-violet-100 italic' : ''}
-            ${subtitle.subtitleType === 'off_screen' ? 'bg-blue-900/60 text-blue-100' : ''}
-            ${!subtitle.subtitleType ? 'bg-black/70 text-white' : ''}
-          `}
-        >
-          {subtitle.speaker && (
-            <span className="text-xs text-white/60 mr-2">{subtitle.speaker}:</span>
-          )}
-          <span className="text-sm">{subtitle.text}</span>
-        </div>
-      ))}
-    </div>
-  );
-};
+// 时间常量
+const MICROSECONDS_PER_SECOND = 1_000_000;
+
+// 轨道片段类型（与 EditorTab 一致）
+interface TimelineClip {
+  id: string;
+  assetId: string;
+  assetType: 'image' | 'video';
+  startTime: number;
+  duration: number;
+  thumbnailUrl: string;
+  sourceUrl: string;
+  shotId: number;
+  sceneId: number;
+  shotNumber: number;
+}
+
+// 选中资源类型
+interface SelectedAsset {
+  id: string;
+  type: 'image' | 'video';
+  url: string;
+  thumbnailUrl?: string;
+  duration?: number;
+  sceneName?: string;
+  shotNumber?: number;
+}
+
+interface PreviewPanelProps {
+  currentTime: number;        // 毫秒
+  isPlaying: boolean;
+  playbackRate?: number;
+  duration: number;           // 毫秒
+  currentClip: TimelineClip | null;
+  subtitles: any[];
+  aspectRatio?: string;
+  onPlay: () => void;
+  onPause: () => void;
+  onSeek: (time: number) => void;
+  onRateChange?: (rate: number) => void;
+  selectedAsset?: SelectedAsset | null;
+}
 
 // 格式化时间 HH:MM:SS
 const formatTime = (ms: number): string => {
@@ -56,64 +72,88 @@ const formatTime = (ms: number): string => {
   return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 };
 
-// 选中资源类型
-interface SelectedAsset {
-  id: string;
-  type: 'image' | 'video';
-  url: string;
-  thumbnailUrl?: string;
-  duration?: number;
-  sceneName?: string;
-  shotNumber?: number;
-}
-
 export default function PreviewPanel({
   currentTime,
   isPlaying,
   duration,
   currentClip,
-  subtitles,
   onPlay,
   onPause,
-  onSeek,
-  // 新增 props
   selectedAsset,
-}: PreviewPanelProps & {
-  selectedAsset?: SelectedAsset | null;
-}) {
+}: PreviewPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const assetVideoRef = useRef<HTMLVideoElement>(null);
-  const [isMuted] = useState(false);
   const [assetVideoTime, setAssetVideoTime] = useState(0);
   const [assetVideoDuration, setAssetVideoDuration] = useState(0);
   const [assetIsPlaying, setAssetIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false); // 默认不静音
+  const lastSeekTimeRef = useRef<number>(0);
   
   // 判断当前模式：有选中素材则显示素材，否则显示轨道
   const isAssetMode = !!selectedAsset;
   
-  // 同步视频播放状态（轨道模式）
+  // 切换静音状态
+  const toggleMute = useCallback(() => {
+    setIsMuted(prev => !prev);
+  }, []);
+  
+  // 同步视频静音状态
   useEffect(() => {
-    if (!isAssetMode && videoRef.current && currentClip?.assetType === 'shot_video') {
-      if (isPlaying) {
-        videoRef.current.play().catch(() => {});
-      } else {
-        videoRef.current.pause();
+    if (videoRef.current) {
+      videoRef.current.muted = isMuted;
+    }
+    if (assetVideoRef.current) {
+      assetVideoRef.current.muted = isMuted;
+    }
+  }, [isMuted]);
+  
+  // ========== 轨道模式：视频实时 seek 同步 ==========
+  // 播放时让视频自然播放，仅在暂停时或跳转时 seek
+  useEffect(() => {
+    if (isAssetMode) return;
+    if (!currentClip) return;
+    if (currentClip.assetType !== 'video') return;
+    if (!videoRef.current) return;
+    
+    const video = videoRef.current;
+    
+    // 计算相对于 clip 开始的偏移时间
+    const currentTimeInMicros = currentTime * 1000; // 毫秒转微秒
+    const clipOffset = currentTimeInMicros - currentClip.startTime; // 微秒
+    const videoTimeSeconds = Math.max(0, clipOffset / MICROSECONDS_PER_SECOND);
+    
+    // 播放时：只在视频时间与期望时间差距过大时 seek（避免卡顿）
+    if (isPlaying) {
+      const timeDiff = Math.abs(video.currentTime - videoTimeSeconds);
+      // 只在差距超过 0.5 秒时才 seek（说明用户跳转了）
+      if (timeDiff > 0.5 && Date.now() - lastSeekTimeRef.current > 200) {
+        video.currentTime = videoTimeSeconds;
+        lastSeekTimeRef.current = Date.now();
       }
+    } else {
+      // 暂停时：实时同步（用户拖动播放头时）
+      const timeDiff = Math.abs(video.currentTime - videoTimeSeconds);
+      if (timeDiff > 0.03 && Date.now() - lastSeekTimeRef.current > 50) {
+        video.currentTime = videoTimeSeconds;
+        lastSeekTimeRef.current = Date.now();
+      }
+    }
+  }, [currentTime, currentClip, isAssetMode, isPlaying]);
+  
+  // 轨道模式：播放/暂停同步
+  useEffect(() => {
+    if (isAssetMode) return;
+    if (!currentClip || currentClip.assetType !== 'video') return;
+    if (!videoRef.current) return;
+    
+    if (isPlaying) {
+      videoRef.current.play().catch(() => {});
+    } else {
+      videoRef.current.pause();
     }
   }, [isPlaying, currentClip, isAssetMode]);
   
-  // 同步视频时间（轨道模式）
-  useEffect(() => {
-    if (!isAssetMode && videoRef.current && currentClip?.assetType === 'shot_video') {
-      const clipTime = currentTime - currentClip.startTime;
-      const videoTime = (currentClip.inPoint + clipTime) / 1000;
-      if (Math.abs(videoRef.current.currentTime - videoTime) > 0.1) {
-        videoRef.current.currentTime = videoTime;
-      }
-    }
-  }, [currentTime, currentClip, isAssetMode]);
-  
-  // 资源视频进度和时长更新
+  // ========== 素材模式：独立播放控制 ==========
   useEffect(() => {
     const video = assetVideoRef.current;
     if (!video) return;
@@ -149,7 +189,7 @@ export default function PreviewPanel({
   }, [selectedAsset?.id]);
 
   // 资源视频播放控制
-  const handleAssetPlayPause = () => {
+  const handleAssetPlayPause = useCallback(() => {
     if (!assetVideoRef.current) return;
     
     if (assetIsPlaying) {
@@ -159,10 +199,10 @@ export default function PreviewPanel({
       assetVideoRef.current.play();
       setAssetIsPlaying(true);
     }
-  };
+  }, [assetIsPlaying]);
 
   // 播放/暂停控制
-  const handlePlayPause = () => {
+  const handlePlayPause = useCallback(() => {
     if (isAssetMode && selectedAsset?.type === 'video') {
       handleAssetPlayPause();
     } else {
@@ -172,14 +212,87 @@ export default function PreviewPanel({
         onPlay();
       }
     }
-  };
+  }, [isAssetMode, selectedAsset, handleAssetPlayPause, isPlaying, onPause, onPlay]);
 
   // 计算显示的时间和时长
   const displayTime = isAssetMode ? assetVideoTime : currentTime;
   const displayDuration = isAssetMode 
-    ? (selectedAsset?.type === 'video' ? assetVideoDuration : 5000) // 图片默认5秒
+    ? (selectedAsset?.type === 'video' ? assetVideoDuration : 5000)
     : duration;
   const displayIsPlaying = isAssetMode ? assetIsPlaying : isPlaying;
+
+  // ========== 渲染预览内容 ==========
+  const renderPreviewContent = () => {
+    if (isAssetMode && selectedAsset) {
+      // 素材预览模式
+      return (
+        <div className="relative max-w-full max-h-full flex items-center justify-center">
+          {selectedAsset.type === 'video' ? (
+            <video
+              ref={assetVideoRef}
+              src={selectedAsset.url}
+              className="max-w-full max-h-[calc(100vh-380px)] rounded-lg"
+              muted={isMuted}
+              playsInline
+              preload="auto"
+            />
+          ) : (
+            <img
+              src={selectedAsset.url}
+              alt="预览"
+              className="max-w-full max-h-[calc(100vh-380px)] rounded-lg object-contain"
+            />
+          )}
+        </div>
+      );
+    }
+    
+    // 轨道预览模式
+    if (currentClip) {
+      return (
+        <div className="relative max-w-full max-h-full flex items-center justify-center">
+          {currentClip.assetType === 'video' && currentClip.sourceUrl ? (
+            <video
+              key={currentClip.id}
+              ref={videoRef}
+              src={currentClip.sourceUrl}
+              className="max-w-full max-h-[calc(100vh-380px)] rounded-lg"
+              muted={isMuted}
+              playsInline
+              preload="auto"
+              onCanPlayThrough={() => {
+                // 视频准备好播放时，如果正在播放状态则开始播放
+                if (isPlaying && videoRef.current) {
+                  videoRef.current.play().catch(() => {});
+                }
+              }}
+            />
+          ) : currentClip.thumbnailUrl || currentClip.sourceUrl ? (
+            <img
+              key={currentClip.id}
+              src={currentClip.sourceUrl || currentClip.thumbnailUrl}
+              alt="预览"
+              className="max-w-full max-h-[calc(100vh-380px)] rounded-lg object-contain"
+            />
+          ) : (
+            <div className="flex items-center justify-center">
+              <span className="text-white/20 text-sm">无预览</span>
+            </div>
+          )}
+        </div>
+      );
+    }
+    
+    // 空状态
+    return (
+      <div className="text-center">
+        <div className="w-16 h-16 rounded-2xl bg-white/[0.03] flex items-center justify-center mx-auto mb-3">
+          <Film size={28} className="text-white/15" />
+        </div>
+        <span className="text-white/30 text-sm">添加素材到轨道开始预览</span>
+      </div>
+    );
+  };
 
   return (
     <div className="flex-1 flex flex-col bg-[#0a0a10] min-h-0">
@@ -192,71 +305,7 @@ export default function PreviewPanel({
 
       {/* 预览区域 */}
       <div className="flex-1 flex items-center justify-center p-4 min-h-0 bg-black">
-        {isAssetMode ? (
-          // 资源预览模式
-          selectedAsset ? (
-            <div className="relative max-w-full max-h-full flex items-center justify-center">
-              {selectedAsset.type === 'video' ? (
-                <video
-                  ref={assetVideoRef}
-                  src={selectedAsset.url}
-                  className="max-w-full max-h-[calc(100vh-380px)] rounded-lg"
-                  muted={isMuted}
-                  playsInline
-                />
-              ) : (
-                <img
-                  src={selectedAsset.url}
-                  alt="预览"
-                  className="max-w-full max-h-[calc(100vh-380px)] rounded-lg object-contain"
-                />
-              )}
-              {/* 资源信息标签 */}
-              {selectedAsset.sceneName && (
-                <div className="absolute top-2 left-2 px-2 py-1 rounded bg-black/60 backdrop-blur-sm">
-                  <span className="text-[10px] text-white/70">
-                    {selectedAsset.sceneName} #{selectedAsset.shotNumber}
-                  </span>
-                </div>
-              )}
-            </div>
-          ) : null
-        ) : (
-          // 轨道预览模式
-          currentClip ? (
-            <div className="relative max-w-full max-h-full flex items-center justify-center">
-              {currentClip.assetType === 'shot_video' && currentClip.url ? (
-                <video
-                  ref={videoRef}
-                  src={currentClip.url}
-                  className="max-w-full max-h-[calc(100vh-380px)] rounded-lg"
-                  muted={isMuted}
-                  playsInline
-                />
-              ) : currentClip.url || currentClip.thumbnailUrl ? (
-                <img
-                  src={currentClip.url || currentClip.thumbnailUrl}
-                  alt="预览"
-                  className="max-w-full max-h-[calc(100vh-380px)] rounded-lg object-contain"
-                />
-              ) : (
-                <div className="flex items-center justify-center">
-                  <span className="text-white/20 text-sm">无预览</span>
-                </div>
-              )}
-              
-              {/* 字幕叠加 */}
-              <SubtitleOverlay subtitles={subtitles} />
-            </div>
-          ) : (
-            <div className="text-center">
-              <div className="w-16 h-16 rounded-2xl bg-white/[0.03] flex items-center justify-center mx-auto mb-3">
-                <Film size={28} className="text-white/15" />
-              </div>
-              <span className="text-white/30 text-sm">添加素材到轨道开始预览</span>
-            </div>
-          )
-        )}
+        {renderPreviewContent()}
       </div>
       
       {/* 底部控制栏 - 极简设计 */}
@@ -282,8 +331,20 @@ export default function PreviewPanel({
           )}
         </button>
 
-        {/* 右侧：占位保持对称 */}
-        <div className="min-w-[100px]" />
+        {/* 右侧：音量控制 */}
+        <div className="min-w-[100px] flex justify-end">
+          <button
+            onClick={toggleMute}
+            className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+            title={isMuted ? '取消静音' : '静音'}
+          >
+            {isMuted ? (
+              <VolumeX size={16} className="text-white/50" />
+            ) : (
+              <Volume2 size={16} className="text-cyan-400" />
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );
