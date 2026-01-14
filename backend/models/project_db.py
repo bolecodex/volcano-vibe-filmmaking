@@ -1826,13 +1826,13 @@ class ProjectDatabase:
         {
             'name': '都市动漫',
             'category': 'anime',
-            'description': '都市动漫风格（现代城市日常向二次元，干净线稿与清爽配色，柔和自然光与生活化场景细节，画面明快、节奏轻松，轻电影感构图，高清细节）',
+            'description': '都市动漫风格（现代日常二次元风格，干净线稿与清爽配色，柔和自然光，画面明快、节奏轻松，轻电影感构图，高清细节）',
             'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E9%83%BD%E5%B8%82%E5%8A%A8%E6%BC%AB.jpg',
         },
         {
             'name': '校园日漫',
             'category': 'anime',
-            'description': '校园日漫风格（日系动画风格，清新可爱的校园风格，简洁线条，青春活力与轻松幽默氛围，高清）',
+            'description': '校园日漫风格（日系动画风格，简洁线条，青春活力与轻松幽默氛围，高清）',
             'image': 'https://ts-web.oss-cn-hongkong.aliyuncs.com/styles/%E6%A0%A1%E5%9B%AD%E6%97%A5%E6%BC%AB.jpg',
         },
     ]

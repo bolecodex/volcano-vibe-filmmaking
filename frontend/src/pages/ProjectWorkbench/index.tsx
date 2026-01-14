@@ -40,7 +40,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useNotificationContext } from '@/contexts/NotificationContext';
-import { PageContextProvider, usePageContext } from '@/contexts/PageContext';
+import { usePageContext } from '@/contexts/PageContext';
 import { SSE_EVENTS, type AssetGeneratedPayload, type AssetFailedPayload } from '@/constants/sseEvents';
 import type {
   NovelAnalysisResult,
@@ -165,15 +165,24 @@ export default function ProjectWorkbenchPage() {
   const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'screenplay';
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
 
-  // Tab 切换时同步 URL
+  // 获取 PageContext 用于同步当前 tab
+  const { setTab: setPageContextTab } = usePageContext();
+
+  // Tab 切换时同步 URL 和 PageContext
   const handleTabChange = useCallback((tab: TabType) => {
     setActiveTab(tab);
+    setPageContextTab(tab); // 同步到 PageContext
     setSearchParams((prev) => {
       const newParams = new URLSearchParams(prev);
       newParams.set('tab', tab);
       return newParams;
     }, { replace: true });
-  }, [setSearchParams]);
+  }, [setSearchParams, setPageContextTab]);
+
+  // 初始化时也同步 PageContext
+  useEffect(() => {
+    setPageContextTab(activeTab);
+  }, []);
   const [tabStatus, setTabStatus] = useState<Record<TabType, TabStatus>>({
     screenplay: 'pending',
     style: 'pending',

@@ -2070,6 +2070,32 @@ class ApiService {
   }
 
   /**
+   * 设置实体的当前素材版本（通用，支持图片和视频）
+   * 
+   * @param analysisId 分析任务 ID（项目 ID）
+   * @param entityType 实体类型
+   * @param entityId 实体 ID
+   * @param assetId 素材 ID
+   * @param assetType 素材类型: image/video
+   */
+  async setEntityAssetCurrent(
+    analysisId: string,
+    entityType: 'character' | 'scene' | 'prop' | 'shot',
+    entityId: number,
+    assetId: string,
+    assetType: 'image' | 'video'
+  ): Promise<SetCurrentAssetResponse> {
+    const { data } = await this.client.post<SetCurrentAssetResponse>(
+      `/assets/${entityType}/${entityId}/set-current`,
+      { asset_id: assetId, asset_type: assetType },
+      {
+        params: { analysis_id: analysisId },
+      }
+    );
+    return data;
+  }
+
+  /**
    * 上传本地文件到版本列表（Web 环境，需要上传文件内容）
    * 
    * @deprecated 桌面应用请使用 addLocalAsset 方法

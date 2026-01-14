@@ -1400,6 +1400,92 @@ async def set_current_image(
 
 
 # ============================================================================
+#                              通用设置当前版本接口
+# ============================================================================
+
+class SetCurrentAssetRequestV2(BaseModel):
+    """设置当前版本请求（通用版）"""
+    asset_id: str = Field(..., description="素材 ID")
+    asset_type: str = Field(..., description="素材类型: image/video")
+
+
+@router.post("/{entity_type}/{entity_id}/set-current", summary="设置当前版本素材（通用）")
+async def set_current_asset(
+    entity_type: str = Path(..., description="实体类型: character/scene/shot/prop"),
+    entity_id: int = Path(..., description="实体 ID"),
+    request: SetCurrentAssetRequestV2 = ...,
+    analysis_id: str = Query(..., description="分析任务 ID（项目 ID）"),
+):
+    """
+    设置某个历史素材为当前版本（支持图片和视频）
+    
+    用于从历史版本中选择一个作为当前展示的版本。
+    会将同实体、同类型的其他素材的 is_current 设为 False。
+    
+    - **entity_type**: character/scene/shot/prop
+    - **entity_id**: 实体 ID
+    - **asset_id**: 要设为当前版本的素材 ID
+    - **asset_type**: image 或 video
+    """
+    from backend.db_tools.base_tools import get_db_session
+    from backend.models.project_db import ProjectAsset
+    
+    if entity_type not in ("character", "scene", "shot", "prop"):
+        raise HTTPException(status_code=400, detail=f"不支持的实体类型: {entity_type}")
+    
+    if request.asset_type not in ("image", "video"):
+        raise HTTPException(status_code=400, detail=f"不支持的素材类型: {request.asset_type}")
+    
+    if analysis_id:
+        set_project_context(analysis_id)
+    
+    session = get_db_session()
+    
+    try:
+        # 查找目标素材
+        target_asset = session.query(ProjectAsset).filter(
+            ProjectAsset.id == request.asset_id,
+            ProjectAsset.owner_type == entity_type,
+            ProjectAsset.owner_id == entity_id,
+            ProjectAsset.asset_type == request.asset_type,
+        ).first()
+        
+        if not target_asset:
+            raise HTTPException(status_code=404, detail=f"素材不存在: {request.asset_id}")
+        
+        if target_asset.status != "completed":
+            raise HTTPException(status_code=400, detail=f"只能将已完成的素材设为当前版本")
+        
+        # 将同实体、同类型的其他素材设为非当前
+        session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == entity_type,
+            ProjectAsset.owner_id == entity_id,
+            ProjectAsset.asset_type == request.asset_type,
+            ProjectAsset.id != request.asset_id,
+        ).update({"is_current": False})
+        
+        # 设置目标为当前版本
+        target_asset.is_current = True
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": f"已将素材 {request.asset_id} 设为当前版本",
+            "asset_id": request.asset_id,
+            "asset_type": request.asset_type,
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============================================================================
 #                              单实体图片生成（转发到统一 MediaService）
 # ============================================================================
 

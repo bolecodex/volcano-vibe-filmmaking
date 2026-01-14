@@ -147,27 +147,52 @@ export function useTimelineState(shotAssets: ShotAssetData[] = []) {
       return;
     }
     
-    // 按场景和镜头号排序，然后取每个镜头的 is_current 素材
-    const shotMap = new Map<number, ShotAssetData>();
+    // 按镜头分组，收集每个镜头的所有 is_current 素材
+    const shotAssetsMap = new Map<number, { videos: ShotAssetData[]; images: ShotAssetData[]; meta: { scene_id: number; shot_number: number } }>();
     
-    // 先按镜头分组，每个镜头只取一个 is_current 的素材（优先视频）
     shotAssets.forEach(asset => {
       if (!asset.is_current) return;
       if (!asset.file_url && !asset.file_path) return;
       
-      const existing = shotMap.get(asset.shot_id);
-      if (!existing) {
-        shotMap.set(asset.shot_id, asset);
+      let group = shotAssetsMap.get(asset.shot_id);
+      if (!group) {
+        group = {
+          videos: [],
+          images: [],
+          meta: { scene_id: asset.scene_id, shot_number: asset.shot_number }
+        };
+        shotAssetsMap.set(asset.shot_id, group);
+      }
+      
+      if (asset.asset_type === 'video') {
+        group.videos.push(asset);
       } else {
-        // 优先保留视频
-        if (asset.asset_type === 'video' && existing.asset_type === 'image') {
-          shotMap.set(asset.shot_id, asset);
-        }
+        group.images.push(asset);
       }
     });
     
-    // 转换为数组并排序
-    const sortedAssets = Array.from(shotMap.values()).sort((a, b) => {
+    // 每个镜头选择最佳素材：优先视频（且优先有真实时长的），其次图片
+    const selectedAssets: ShotAssetData[] = [];
+    
+    shotAssetsMap.forEach((group, shotId) => {
+      let selected: ShotAssetData | null = null;
+      
+      if (group.videos.length > 0) {
+        // 优先选择有真实时长的视频
+        const videoWithDuration = group.videos.find(v => v.duration_seconds && v.duration_seconds > 0);
+        selected = videoWithDuration || group.videos[0];
+      } else if (group.images.length > 0) {
+        // 没有视频则选择图片
+        selected = group.images[0];
+      }
+      
+      if (selected) {
+        selectedAssets.push(selected);
+      }
+    });
+    
+    // 排序：按场景ID和镜头号
+    selectedAssets.sort((a, b) => {
       if (a.scene_id !== b.scene_id) return a.scene_id - b.scene_id;
       return a.shot_number - b.shot_number;
     });
@@ -176,13 +201,16 @@ export function useTimelineState(shotAssets: ShotAssetData[] = []) {
     let currentStartTime = 0;
     const newClips: TimelineClip[] = [];
     
-    sortedAssets.forEach(asset => {
-      // 计算时长
+    selectedAssets.forEach(asset => {
+      // 计算时长：视频使用真实时长，图片固定5秒
       let duration: number;
-      if (asset.asset_type === 'video' && asset.duration_seconds) {
-        duration = secondsToMicroseconds(asset.duration_seconds);
-      } else if (asset.asset_type === 'video') {
-        duration = DEFAULT_VIDEO_DURATION;
+      
+      if (asset.asset_type === 'video') {
+        if (asset.duration_seconds && asset.duration_seconds > 0) {
+          duration = secondsToMicroseconds(asset.duration_seconds);
+        } else {
+          duration = DEFAULT_VIDEO_DURATION;
+        }
       } else {
         duration = DEFAULT_IMAGE_DURATION;
       }

@@ -297,9 +297,7 @@ export default function EditorTab({
             onPause={handlePause}
             onSeek={handleSeek}
             onRateChange={handleRateChange}
-            previewMode={previewMode}
             selectedAsset={selectedAsset}
-            onPreviewModeChange={setPreviewMode}
           />
         </div>
         
@@ -377,9 +375,9 @@ export default function EditorTab({
         </div>
       </div>
       
-      {/* 底部：时间轴（动态高度：无素材280px，有素材自适应） */}
+      {/* 底部：时间轴（动态高度：无素材280px，有素材200px） */}
       <div className={`flex-shrink-0 border-t border-white/[0.06] ${
-        shotAssets.length === 0 ? 'h-[280px]' : 'h-[180px]'
+        shotAssets.length === 0 ? 'h-[280px]' : 'h-[200px]'
       }`}>
         <TimelinePanel
           shotAssets={shotAssets}

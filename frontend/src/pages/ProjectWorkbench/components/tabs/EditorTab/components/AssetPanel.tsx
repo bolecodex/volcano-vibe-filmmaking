@@ -96,8 +96,15 @@ const AssetCard = ({
       draggable
       onDragStart={handleDragStart}
     >
-      {/* 缩略图 */}
-      {item.thumbnailUrl ? (
+      {/* 媒体内容 */}
+      {isVideo && item.url ? (
+        <video
+          src={item.url}
+          className="w-full h-full object-cover"
+          muted
+          preload="metadata"
+        />
+      ) : item.thumbnailUrl ? (
         <img
           src={item.thumbnailUrl}
           alt=""
