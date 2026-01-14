@@ -462,21 +462,82 @@ export default function PropsTab({
     );
   }
 
-  // 空状态
+  // 空状态 - 提供手动添加入口
   if (props.length === 0) {
     return (
-      <div className="h-full flex items-center justify-center">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center"
-        >
-          <div className="w-20 h-20 rounded-3xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-center mx-auto mb-6">
-            <Package size={32} className="text-white/15" />
-          </div>
-          <p className="text-white/30 text-sm">暂无道具数据</p>
-          <p className="text-white/20 text-xs mt-2">道具将在分析完成后显示</p>
-        </motion.div>
+      <div className="h-full flex flex-col">
+        {/* 空状态主体 */}
+        <div className="flex-1 flex items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-center"
+          >
+            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-white/[0.06] flex items-center justify-center mx-auto mb-6">
+              <Package size={32} className="text-amber-400/40" />
+            </div>
+            <p className="text-white/40 text-sm mb-6">暂无道具数据</p>
+            
+            {/* 操作按钮 */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setShowAddProp(true)}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl
+                         bg-gradient-to-r from-violet-600 to-fuchsia-600 
+                         hover:from-violet-500 hover:to-fuchsia-500
+                         text-white text-sm font-medium
+                         shadow-lg shadow-violet-500/20
+                         transition-all duration-200 cursor-pointer"
+              >
+                <Plus size={18} />
+                <span>手动添加道具</span>
+              </motion.button>
+              
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setShowImportModal(true)}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl
+                         bg-white/[0.04] hover:bg-white/[0.08]
+                         text-white/70 hover:text-white text-sm font-medium
+                         border border-white/[0.06] hover:border-amber-500/30
+                         transition-all duration-200 cursor-pointer"
+              >
+                <Download size={18} />
+                <span>从公共库导入</span>
+              </motion.button>
+            </div>
+            
+            <p className="text-white/20 text-xs mt-6">或点击"开始分析"自动提取道具</p>
+          </motion.div>
+        </div>
+        
+        {/* 添加道具弹窗 */}
+        {analysisId && (
+          <AddPropModal
+            isOpen={showAddProp}
+            onClose={() => setShowAddProp(false)}
+            projectId={analysisId}
+            hasStyleAnchor={hasStyleAnchor}
+            projectStyleName={projectStyleName}
+            onSuccess={handleAddPropSuccess}
+          />
+        )}
+
+        {/* 从公共库导入道具弹窗 */}
+        {analysisId && (
+          <ImportPublicPropsModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            projectId={analysisId}
+            onSuccess={() => {
+              loadProps();
+              onRefresh('props');
+            }}
+          />
+        )}
       </div>
     );
   }

@@ -77,9 +77,9 @@ class MediaDownloadType(str, Enum):
 class DownloadConfig:
     """下载配置"""
     # 超时设置
-    timeout: int = 300                  # 总超时时间（秒）
+    timeout: int = 600                  # 总超时时间（秒），10分钟，支持大文件下载
     connect_timeout: int = 30           # 连接超时
-    read_timeout: int = 120             # 读取超时（视频需要更长）
+    read_timeout: int = 300             # 读取超时（秒），5分钟，支持慢速网络
     
     # 重试设置
     max_retries: int = 3                # 最大重试次数
@@ -243,6 +243,9 @@ class DownloadWorker:
             logger.warning("⚠️ DownloadWorker 已经在运行")
             return
         
+        # ⭐ 恢复被中断的下载任务（必须在启动 worker 线程之前）
+        self._recover_interrupted_downloads()
+        
         self._running = True
         
         for i in range(worker_count):
@@ -255,6 +258,74 @@ class DownloadWorker:
             self._workers.append(worker)
         
         logger.info(f"🚀 DownloadWorker 已启动，{worker_count} 个工作线程")
+    
+    def _recover_interrupted_downloads(self) -> None:
+        """
+        恢复服务重启前被中断的下载任务
+        
+        流程：
+        1. 查找所有 running 状态的下载任务
+        2. 将它们重置为 pending 状态，以便重新下载
+        
+        注意：下载任务不像云端生成任务那样有 request_id 可以恢复查询，
+        所以只能简单地重新下载。
+        """
+        from datetime import timedelta
+        
+        logger.info("♻️ 检查被中断的下载任务...")
+        
+        try:
+            from backend.models.project_db import get_project_database, TaskQueue
+            
+            session = get_project_database().get_session()
+            try:
+                # 查找所有 running 状态的下载任务
+                # 这些任务在服务重启时被中断，需要重置为 pending
+                stale_tasks = session.query(TaskQueue).filter(
+                    TaskQueue.task_type == "download",
+                    TaskQueue.status == "running"
+                ).all()
+                
+                if not stale_tasks:
+                    logger.info("   ✅ 没有被中断的下载任务")
+                    return
+                
+                logger.info(f"   ⚠️ 发现 {len(stale_tasks)} 个被中断的下载任务，正在恢复...")
+                
+                recovered_count = 0
+                for task in stale_tasks:
+                    task_id_short = task.id[:8] if task.id else "unknown"
+                    
+                    # 重置任务状态
+                    task.status = "pending"
+                    task.started_at = None
+                    task.completed_at = None
+                    task.error_message = None
+                    
+                    # 清空进度（保留 URL 等输入参数）
+                    if task.output_result:
+                        try:
+                            import json
+                            output = json.loads(task.output_result)
+                            output["progress"] = 0.0
+                            output["downloaded_bytes"] = 0
+                            output["total_bytes"] = 0
+                            output["recovered"] = True
+                            task.output_result = json.dumps(output, ensure_ascii=False)
+                        except:
+                            pass
+                    
+                    recovered_count += 1
+                    logger.info(f"   📥 [{task_id_short}] 已重置为 pending")
+                
+                session.commit()
+                logger.info(f"♻️ 下载任务恢复完成: 共恢复 {recovered_count} 个任务")
+                
+            finally:
+                session.close()
+                
+        except Exception as e:
+            logger.error(f"❌ 恢复下载任务失败: {e}")
     
     def stop(self, wait: bool = True) -> None:
         """停止 Worker"""

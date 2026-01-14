@@ -553,6 +553,32 @@ class ApiService {
   }
 
   /**
+   * 更新项目剧本
+   * @param projectId 项目 UUID
+   * @param screenplay 剧本内容
+   */
+  async updateScreenplay(projectId: string, screenplay: string): Promise<{
+    success: boolean;
+    message: string;
+    data?: {
+      old_length: number;
+      new_length: number;
+      screenplay: string;
+    };
+  }> {
+    const { data } = await this.client.put<{
+      success: boolean;
+      message: string;
+      data?: {
+        old_length: number;
+        new_length: number;
+        screenplay: string;
+      };
+    }>(`/projects/${projectId}/screenplay`, { screenplay });
+    return data;
+  }
+
+  /**
    * 获取风格模版列表
    * @param options 筛选选项
    */

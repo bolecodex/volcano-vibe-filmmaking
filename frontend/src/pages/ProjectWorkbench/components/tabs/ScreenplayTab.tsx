@@ -1,7 +1,9 @@
 /**
  * ScreenplayTab - 剧本 Tab 组件
  * 
- * 展示由原文生成的剧本内容（仅剧本，原文在浮动面板中查看）
+ * 支持查看和编辑模式：
+ * - 查看模式：富文本渲染展示剧本内容
+ * - 编辑模式：Markdown 文本编辑器
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
@@ -11,6 +13,10 @@ import {
   Copy,
   Check,
   RefreshCw,
+  Edit3,
+  Save,
+  X,
+  PenLine,
 } from 'lucide-react';
 import { api } from '@/services/api';
 
@@ -24,6 +30,12 @@ export default function ScreenplayTab({ projectId, isLoading, refreshTrigger = 0
   const [screenplay, setScreenplay] = useState<string | null>(null);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [copied, setCopied] = useState(false);
+  
+  // 编辑模式相关状态
+  const [isEditing, setIsEditing] = useState(false);
+  const [editContent, setEditContent] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // 加载剧本数据
   const loadScreenplayData = useCallback(async () => {
@@ -51,15 +63,67 @@ export default function ScreenplayTab({ projectId, isLoading, refreshTrigger = 0
 
   // 复制到剪贴板
   const handleCopy = async () => {
-    if (screenplay) {
+    const contentToCopy = isEditing ? editContent : screenplay;
+    if (contentToCopy) {
       try {
-        await navigator.clipboard.writeText(screenplay);
+        await navigator.clipboard.writeText(contentToCopy);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       } catch (err) {
         console.error('复制失败:', err);
       }
     }
+  };
+
+  // 进入编辑模式
+  const handleStartEdit = () => {
+    setEditContent(screenplay || '');
+    setIsEditing(true);
+    setSaveError(null);
+  };
+
+  // 取消编辑
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+    setEditContent('');
+    setSaveError(null);
+  };
+
+  // 保存剧本
+  const handleSave = async () => {
+    if (!projectId) return;
+    
+    const trimmedContent = editContent.trim();
+    if (!trimmedContent) {
+      setSaveError('剧本内容不能为空');
+      return;
+    }
+    
+    setIsSaving(true);
+    setSaveError(null);
+    
+    try {
+      const response = await api.updateScreenplay(projectId, trimmedContent);
+      if (response.success) {
+        setScreenplay(trimmedContent);
+        setIsEditing(false);
+        setEditContent('');
+      } else {
+        setSaveError(response.message || '保存失败');
+      }
+    } catch (err) {
+      console.error('保存剧本失败:', err);
+      setSaveError('保存失败，请重试');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // 手动创建剧本（空项目）
+  const handleCreateNew = () => {
+    setEditContent('# 剧本标题\n\n## 场景 1\n\n> 场景描述...\n\n**角色名**：台词内容...\n');
+    setIsEditing(true);
+    setSaveError(null);
   };
 
   // 解析并渲染行内格式（加粗、VO/OS标记等）
@@ -116,20 +180,20 @@ export default function ScreenplayTab({ projectId, isLoading, refreshTrigger = 0
       
       // H2: ## 场景/概要/人物等
       if (trimmed.startsWith('## ')) {
-        const content = trimmed.slice(3);
+        const headingContent = trimmed.slice(3);
         // 场景标题特殊样式
-        if (/^场景\s*[\d-]+/.test(content) || /^[\d]+-[\d]+/.test(content)) {
+        if (/^场景\s*[\d-]+/.test(headingContent) || /^[\d]+-[\d]+/.test(headingContent)) {
           return (
             <h2 key={key} className="text-xl font-bold text-violet-400 mt-10 mb-4 first:mt-0 
                                      border-l-4 border-violet-500 pl-4 py-2 bg-violet-500/10 rounded-r-lg">
-              {content}
+              {headingContent}
             </h2>
           );
         }
         return (
           <h2 key={key} className="text-lg font-bold text-white/90 mt-8 mb-3 first:mt-0 
                                    border-b border-white/10 pb-2">
-            {content}
+            {headingContent}
           </h2>
         );
       }
@@ -291,22 +355,141 @@ export default function ScreenplayTab({ projectId, isLoading, refreshTrigger = 0
     );
   }
 
-  // 无数据状态
-  if (!screenplay) {
+  // 无数据状态（可进入编辑模式创建）
+  if (!screenplay && !isEditing) {
     return (
       <div className="h-full flex items-center justify-center">
         <div className="text-center">
           <FileText className="w-12 h-12 text-white/20 mx-auto mb-4" />
-          <p className="text-white/30 text-sm">暂无剧本数据</p>
-          <p className="text-white/20 text-xs mt-2">点击"开始分析"生成剧本</p>
+          <p className="text-white/30 text-sm mb-4">暂无剧本数据</p>
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={handleCreateNew}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg
+                     bg-violet-500/20 hover:bg-violet-500/30 
+                     text-violet-300 hover:text-violet-200
+                     border border-violet-500/30 hover:border-violet-500/50
+                     transition-all duration-200 cursor-pointer"
+          >
+            <PenLine size={16} />
+            <span className="text-sm font-medium">手动编写剧本</span>
+          </motion.button>
+          <p className="text-white/20 text-xs mt-3">或点击"开始分析"自动生成剧本</p>
         </div>
       </div>
     );
   }
 
+  // 编辑模式
+  if (isEditing) {
+    return (
+      <div className="h-full flex flex-col overflow-hidden">
+        {/* 编辑模式工具栏 */}
+        <div className="flex-shrink-0 flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-black/20">
+          <div className="flex items-center gap-2">
+            <Edit3 size={16} className="text-amber-400" />
+            <span className="text-sm font-medium text-white/70">编辑剧本</span>
+            <span className="text-xs text-white/30 ml-2">
+              {editContent.length.toLocaleString()} 字
+            </span>
+            {saveError && (
+              <span className="text-xs text-red-400 ml-4">{saveError}</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* 取消按钮 */}
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={handleCancelEdit}
+              disabled={isSaving}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg 
+                       text-white/60 hover:text-white 
+                       bg-white/[0.04] hover:bg-white/[0.08] 
+                       transition-colors duration-200 cursor-pointer
+                       disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <X size={14} />
+              <span className="text-xs">取消</span>
+            </motion.button>
+
+            {/* 复制按钮 */}
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={handleCopy}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg 
+                       text-white/60 hover:text-white 
+                       bg-white/[0.04] hover:bg-white/[0.08] 
+                       transition-colors duration-200 cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <Check size={14} className="text-emerald-400" />
+                  <span className="text-xs text-emerald-400">已复制</span>
+                </>
+              ) : (
+                <>
+                  <Copy size={14} />
+                  <span className="text-xs">复制</span>
+                </>
+              )}
+            </motion.button>
+
+            {/* 保存按钮 */}
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={handleSave}
+              disabled={isSaving || !editContent.trim()}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg 
+                       text-white bg-violet-500 hover:bg-violet-400 
+                       transition-colors duration-200 cursor-pointer
+                       disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span className="text-xs">保存中...</span>
+                </>
+              ) : (
+                <>
+                  <Save size={14} />
+                  <span className="text-xs">保存</span>
+                </>
+              )}
+            </motion.button>
+          </div>
+        </div>
+
+        {/* 编辑器区域 */}
+        <div className="flex-1 overflow-hidden p-6">
+          <div className="h-full max-w-4xl mx-auto">
+            <textarea
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value)}
+              placeholder="在此编写剧本内容...&#10;&#10;支持 Markdown 格式：&#10;# 标题&#10;## 场景&#10;> 场景描述&#10;**角色名**：台词"
+              className="w-full h-full p-6 rounded-2xl
+                       bg-white/[0.02] border border-white/[0.06]
+                       text-white/80 text-sm leading-relaxed
+                       placeholder-white/20
+                       focus:outline-none focus:border-violet-500/50 focus:bg-white/[0.03]
+                       resize-none font-mono
+                       transition-colors duration-200"
+              autoFocus
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 查看模式
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* 工具栏 */}
+      {/* 查看模式工具栏 */}
       <div className="flex-shrink-0 flex items-center justify-between px-6 py-3 border-b border-white/[0.06] bg-black/20">
         <div className="flex items-center gap-2">
           <FileText size={16} className="text-violet-400" />
@@ -328,6 +511,20 @@ export default function ScreenplayTab({ projectId, isLoading, refreshTrigger = 0
             title="刷新"
           >
             <RefreshCw size={15} className={isLoadingData ? 'animate-spin' : ''} />
+          </motion.button>
+
+          {/* 编辑按钮 */}
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={handleStartEdit}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg 
+                     text-white/60 hover:text-white 
+                     bg-white/[0.04] hover:bg-white/[0.08] 
+                     transition-colors duration-200 cursor-pointer"
+          >
+            <Edit3 size={14} />
+            <span className="text-xs">编辑</span>
           </motion.button>
 
           {/* 复制按钮 */}

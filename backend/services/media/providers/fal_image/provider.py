@@ -394,21 +394,31 @@ class FalImageProvider(BaseProvider):
         input_params = self._build_model_params(request, model_id, is_edit=is_i2i)
         
         # 图生图模式 - 添加图片 URLs
+        logger.info(f"🖼️ is_i2i={is_i2i}, input_image={request.input_image}, input_images={request.input_images}")
         if is_i2i:
             try:
                 if request.input_image:
                     input_urls = [request.input_image]
+                    logger.info(f"🖼️ 使用 input_image: {request.input_image[:60]}...")
                 else:
                     input_urls = list(request.input_images)
+                    logger.info(f"🖼️ 使用 input_images: {len(input_urls)} 个图片")
+                    for i, url in enumerate(input_urls[:3]):
+                        logger.info(f"   └─ 图片[{i}]: {url[:80]}...")
                 
                 # 处理本地路径转 base64
                 processed_urls = self._process_image_urls(input_urls)
                 input_params["image_urls"] = processed_urls
+                logger.info(f"🖼️ 已添加 image_urls 到 input_params，共 {len(processed_urls)} 个")
                 
             except FileNotFoundError as e:
+                logger.error(f"🖼️ 图片文件不存在: {e}")
                 return self._error_result(str(e), "FILE_NOT_FOUND")
             except Exception as e:
+                logger.error(f"🖼️ 处理图片失败: {e}")
                 return self._error_result(f"处理图片失败: {str(e)}", "IMAGE_PROCESS_ERROR")
+        else:
+            logger.info(f"🖼️ 非 i2i 模式，不添加图片")
         
         # 构建请求体
         payload = {
@@ -417,7 +427,17 @@ class FalImageProvider(BaseProvider):
         }
         
         logger.info(f"🖼️ 提交图片生成任务: model={model_id}, endpoint={model_endpoint}")
-        logger.debug(f"   请求参数: {payload}")
+        # 打印请求参数（隐藏 base64 数据以保持日志可读性）
+        payload_for_log = payload.copy()
+        if "input" in payload_for_log and "image_urls" in payload_for_log["input"]:
+            image_urls_log = []
+            for url in payload_for_log["input"]["image_urls"]:
+                if url.startswith("data:"):
+                    image_urls_log.append(f"data:...base64({len(url)} chars)")
+                else:
+                    image_urls_log.append(url[:100] + "..." if len(url) > 100 else url)
+            payload_for_log["input"]["image_urls"] = image_urls_log
+        logger.info(f"   请求参数: {payload_for_log}")
         
         try:
             response = requests.post(

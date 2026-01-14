@@ -65,6 +65,7 @@ class CreateProjectRequest(BaseModel):
     source_type: str = Field("original", description="来源类型: novel/original/import")
     source_file: str = Field("", description="源文件路径（仅 novel/import 类型需要）")
     source_content: str = Field("", description="原始内容（小说文本等）")
+    skip_analysis: bool = Field(False, description="是否跳过自动分析，直接创建项目")
 
 
 class UpdateProjectRequest(BaseModel):
@@ -95,6 +96,7 @@ class ProjectResponse(BaseModel):
     project_id: Optional[str] = None
     db_id: Optional[int] = None
     data: Optional[str] = None
+    skip_analysis: bool = False  # 是否跳过了自动分析
 
 
 class ApiResponse(BaseModel):
@@ -198,8 +200,10 @@ async def create_project(request: CreateProjectRequest):
     - **description**: 项目描述
     - **source_type**: 来源类型 (novel/original/import)
     - **source_file**: 源文件路径
+    - **skip_analysis**: 是否跳过自动分析（默认 False）
     
     创建成功后会自动设置为当前项目上下文。
+    如果 skip_analysis=True，则跳过 AI 分析流程，直接创建空项目。
     """
     try:
         # 自动生成项目名称（如果未提供）
@@ -221,7 +225,8 @@ async def create_project(request: CreateProjectRequest):
             success=result_data.get("success", False),
             message=result_data.get("message", result_data.get("error", "未知错误")),
             project_id=result_data.get("project_id"),
-            db_id=result_data.get("db_id")
+            db_id=result_data.get("db_id"),
+            skip_analysis=request.skip_analysis  # 返回是否跳过分析的标记
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -567,6 +572,77 @@ async def update_project_meta(project_id: str, request: UpdateProjectMetaRequest
             success=success,
             message=result
         )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============ 剧本管理 API ============
+
+class UpdateScreenplayRequest(BaseModel):
+    """更新剧本请求"""
+    screenplay: str = Field(..., description="剧本内容")
+
+
+class ScreenplayResponse(BaseModel):
+    """剧本响应"""
+    success: bool
+    message: str
+    data: Optional[Dict[str, Any]] = None
+
+
+@router.put("/{project_id}/screenplay", response_model=ScreenplayResponse, summary="更新剧本内容")
+async def update_screenplay(project_id: str, request: UpdateScreenplayRequest):
+    """
+    更新项目剧本内容
+    
+    - **project_id**: 项目 UUID
+    - **screenplay**: 剧本内容（Markdown 格式）
+    
+    适用于手动编辑剧本或空项目创建剧本。
+    """
+    try:
+        # 设置项目上下文
+        set_project_context(project_id)
+        
+        # 验证剧本内容
+        if not request.screenplay or not request.screenplay.strip():
+            return ScreenplayResponse(
+                success=False,
+                message="剧本内容不能为空"
+            )
+        
+        session = get_db_session()
+        try:
+            result = resolve_project_id(project_id)
+            if not result:
+                raise HTTPException(status_code=404, detail="项目不存在")
+            
+            db_id = result[0]  # resolve_project_id 返回 (db_id, name) 元组
+            project = session.query(Project).filter(Project.id == db_id).first()
+            if not project:
+                raise HTTPException(status_code=404, detail="项目不存在")
+            
+            old_length = len(project.screenplay) if project.screenplay else 0
+            project.screenplay = request.screenplay
+            project.updated_at = now_datetime()
+            session.commit()
+            
+            new_length = len(project.screenplay)
+            
+            return ScreenplayResponse(
+                success=True,
+                message=f"剧本更新成功！原字数: {old_length} → 新字数: {new_length}",
+                data={
+                    "old_length": old_length,
+                    "new_length": new_length,
+                    "screenplay": project.screenplay
+                }
+            )
+        finally:
+            session.close()
+            
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

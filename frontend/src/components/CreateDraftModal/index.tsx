@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Link2, Sparkles, FileText, Loader2 } from 'lucide-react';
+import { X, Link2, Sparkles, FileText, Loader2, Wand2, PenTool } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/services/api';
 
@@ -8,12 +8,15 @@ interface CreateDraftModalProps {
     onClose: () => void;
 }
 
+type CreateMode = 'auto' | 'manual';
+
 export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
     const navigate = useNavigate();
     const [novelContent, setNovelContent] = useState('');
     const [fileName, setFileName] = useState<string | null>(null);
     const [isCreating, setIsCreating] = useState(false);
     const [error, setError] = useState('');
+    const [createMode, setCreateMode] = useState<CreateMode>('auto');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // 处理文件上传
@@ -50,18 +53,26 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
         setIsCreating(true);
         setError('');
 
+        const skipAnalysis = createMode === 'manual';
+
         try {
             // 调用项目创建接口（name 由后端自动从小说内容生成）
             const response = await api.createProject({
                 description: `小说内容：${novelContent.slice(0, 100)}...`,
                 source_type: 'novel',
                 source_content: novelContent.trim(),
+                skip_analysis: skipAnalysis,
             });
 
             if (response.success && response.project_id) {
                 onClose();
-                // 跳转到项目工作台页面，带 autoAnalyze 参数自动启动分析
-                navigate(`/project/${response.project_id}?autoAnalyze=true`);
+                if (skipAnalysis) {
+                    // 跳过分析模式：直接进入项目工作台，不触发自动分析
+                    navigate(`/project/${response.project_id}`);
+                } else {
+                    // 自动分析模式：带 autoAnalyze 参数自动启动分析
+                    navigate(`/project/${response.project_id}?autoAnalyze=true`);
+                }
             } else {
                 throw new Error(response.message || '创建项目失败');
             }
@@ -123,6 +134,72 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
 
                     {/* 内容区 */}
                     <div className="px-6 pb-6 space-y-4">
+                        {/* 模式选择 */}
+                        <div className="mb-2">
+                            <div className="flex items-center gap-2 mb-3">
+                                <span className="text-sm text-gray-300">创建模式</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                {/* 自动分析模式 */}
+                                <button
+                                    type="button"
+                                    onClick={() => setCreateMode('auto')}
+                                    disabled={isCreating}
+                                    className={`relative p-4 rounded-xl border transition-all text-left
+                                        ${createMode === 'auto'
+                                            ? 'border-purple-500/50 bg-purple-500/10'
+                                            : 'border-white/[0.06] bg-[#242428] hover:border-white/20'
+                                        }
+                                        disabled:opacity-50 disabled:cursor-not-allowed`}
+                                >
+                                    <div className="flex items-center gap-3 mb-2">
+                                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center
+                                            ${createMode === 'auto' ? 'bg-purple-500/20' : 'bg-white/5'}`}>
+                                            <Wand2 size={16} className={createMode === 'auto' ? 'text-purple-400' : 'text-gray-500'} />
+                                        </div>
+                                        <span className={`text-sm font-medium ${createMode === 'auto' ? 'text-purple-300' : 'text-gray-300'}`}>
+                                            自动分析
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-gray-500 leading-relaxed">
+                                        AI 自动提取角色、场景、分镜
+                                    </p>
+                                    {createMode === 'auto' && (
+                                        <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-purple-400" />
+                                    )}
+                                </button>
+
+                                {/* 手动创建模式 */}
+                                <button
+                                    type="button"
+                                    onClick={() => setCreateMode('manual')}
+                                    disabled={isCreating}
+                                    className={`relative p-4 rounded-xl border transition-all text-left
+                                        ${createMode === 'manual'
+                                            ? 'border-cyan-500/50 bg-cyan-500/10'
+                                            : 'border-white/[0.06] bg-[#242428] hover:border-white/20'
+                                        }
+                                        disabled:opacity-50 disabled:cursor-not-allowed`}
+                                >
+                                    <div className="flex items-center gap-3 mb-2">
+                                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center
+                                            ${createMode === 'manual' ? 'bg-cyan-500/20' : 'bg-white/5'}`}>
+                                            <PenTool size={16} className={createMode === 'manual' ? 'text-cyan-400' : 'text-gray-500'} />
+                                        </div>
+                                        <span className={`text-sm font-medium ${createMode === 'manual' ? 'text-cyan-300' : 'text-gray-300'}`}>
+                                            跳过分析
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-gray-500 leading-relaxed">
+                                        仅保存小说，手动添加内容
+                                    </p>
+                                    {createMode === 'manual' && (
+                                        <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-cyan-400" />
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+
                         {/* 小说内容输入区域（必填） */}
                         <div className="relative group">
                             <div className="flex items-center gap-2 mb-2">
@@ -227,22 +304,24 @@ export default function CreateDraftModal({ onClose }: CreateDraftModalProps) {
                             whileTap={{ scale: canCreate ? 0.99 : 1 }}
                             onClick={handleCreate}
                             disabled={!canCreate}
-                            className="w-full mt-5 py-3.5 rounded-xl font-medium text-white
-                        bg-gradient-to-r from-purple-600 via-fuchsia-600 to-purple-600
+                            className={`w-full mt-5 py-3.5 rounded-xl font-medium text-white
+                        bg-gradient-to-r ${createMode === 'auto' 
+                            ? 'from-purple-600 via-fuchsia-600 to-purple-600 shadow-purple-500/20' 
+                            : 'from-cyan-600 via-teal-600 to-cyan-600 shadow-cyan-500/20'}
                         bg-[length:200%_100%] hover:bg-right
                         transition-all duration-500 ease-out
                         disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-left
-                        flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20"
+                        flex items-center justify-center gap-2 shadow-lg`}
                         >
                             {isCreating ? (
                                 <>
                                     <Loader2 size={18} className="animate-spin" />
-                                    <span>创建中...</span>
+                                    <span>{createMode === 'auto' ? '分析中...' : '创建中...'}</span>
                                 </>
                             ) : (
                                 <>
-                                    <Sparkles size={18} />
-                                    <span>开始创建</span>
+                                    {createMode === 'auto' ? <Sparkles size={18} /> : <PenTool size={18} />}
+                                    <span>{createMode === 'auto' ? '开始分析' : '直接创建'}</span>
                                 </>
                             )}
                         </motion.button>

@@ -2285,21 +2285,32 @@ export default function StoryboardTab({
     );
   }
 
-  // 空状态
+  // 空状态 - 提供手动添加入口
   if (scenes.length === 0) {
     return (
-      <div className="h-full flex items-center justify-center">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center"
-        >
-          <div className="w-20 h-20 rounded-3xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-center mx-auto mb-6">
-            <Film size={32} className="text-white/15" />
-          </div>
-          <p className="text-white/30 text-sm">暂无分镜头数据</p>
-          <p className="text-white/20 text-xs mt-2">分镜头将在分析完成后显示</p>
-        </motion.div>
+      <div className="h-full flex flex-col">
+        {/* 空状态主体 */}
+        <div className="flex-1 flex items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-center"
+          >
+            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-fuchsia-500/10 to-rose-500/10 border border-white/[0.06] flex items-center justify-center mx-auto mb-6">
+              <Film size={32} className="text-fuchsia-400/40" />
+            </div>
+            <p className="text-white/40 text-sm mb-4">暂无分镜头数据</p>
+            <p className="text-white/30 text-xs max-w-[280px] leading-relaxed mb-6">
+              分镜头需要先有场景数据才能创建。请先在「场景列表」中添加场景，或点击"开始分析"自动生成。
+            </p>
+            
+            {/* 提示信息 */}
+            <div className="flex items-center justify-center gap-2 text-white/20 text-xs">
+              <Film size={14} />
+              <span>分镜头将基于场景自动关联</span>
+            </div>
+          </motion.div>
+        </div>
       </div>
     );
   }
