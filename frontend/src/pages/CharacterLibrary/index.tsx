@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   Filter,
   Users,
-  Image as ImageIcon,
   User,
   X,
   ChevronDown,
@@ -15,6 +14,7 @@ import {
   ChevronRight,
   Sparkles,
   Trash2,
+  Bot,
   AlertTriangle,
 } from 'lucide-react';
 import { api } from '@/services/api';
@@ -23,6 +23,8 @@ import type {
   PublicLibraryStatsResponse,
 } from '@/types/novelAnalyzer';
 import { getImageUrl as getImageUrlUtil } from '@/utils/imageUrl';
+import PublicCharacterAgentPanel from './PublicCharacterAgentPanel';
+import { usePublicCharacterAgent } from '@/contexts/PublicCharacterAgentContext';
 
 // 将路径转换为完整 URL（使用统一的工具函数）
 const getImageUrl = (path: string | null | undefined): string | null => {
@@ -68,6 +70,9 @@ const itemVariants = {
 
 export default function CharacterLibraryPage() {
   const navigate = useNavigate();
+  
+  // 获取智能体上下文，用于设置页面上下文
+  const { setPageContext } = usePublicCharacterAgent();
 
   // 状态 - 使用公共角色库数据
   const [characters, setCharacters] = useState<PublicCharacterItem[]>([]);
@@ -93,6 +98,75 @@ export default function CharacterLibraryPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string; isBuiltin: boolean } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteResult, setDeleteResult] = useState<{ success: boolean; message: string } | null>(null);
+
+  // 图片生成状态
+  const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
+
+  // 智能体助手状态
+  const [isChatCollapsed, setIsChatCollapsed] = useState(false);
+  const [isChatMaximized, setIsChatMaximized] = useState(false);
+  
+  // 设置页面上下文 - 当页面加载时
+  useEffect(() => {
+    setPageContext({
+      page: 'character-library',
+      tab: 'public-characters',
+    });
+    
+    // 清理：离开页面时清空上下文
+    return () => {
+      setPageContext(null);
+    };
+  }, [setPageContext]);
+  
+  // 当选中角色变化时，更新聚焦实体
+  useEffect(() => {
+    if (selectedCharacter) {
+      setPageContext({
+        page: 'character-library',
+        tab: 'public-characters',
+        focus: {
+          type: 'public_character',
+          id: selectedCharacter.id,
+          name: selectedCharacter.name,
+          context: {
+            category: selectedCharacter.category,
+            gender: selectedCharacter.gender,
+          },
+        },
+      });
+    } else {
+      // 没有选中角色时，只保留页面信息
+      setPageContext({
+        page: 'character-library',
+        tab: 'public-characters',
+      });
+    }
+  }, [selectedCharacter, setPageContext]);
+
+  // 生成图片
+  const handleGenerateImage = async (characterId: number) => {
+    setGeneratingIds(prev => new Set(prev).add(characterId));
+    try {
+      const result = await api.generatePublicCharacterImage(characterId);
+      if (result.success) {
+        setDeleteResult({ success: true, message: '图片生成成功' });
+        loadData();
+      } else {
+        setDeleteResult({ success: false, message: result.message || '生成失败' });
+      }
+    } catch (error) {
+      console.error('生成图片失败:', error);
+      setDeleteResult({ success: false, message: '生成失败' });
+    } finally {
+      setGeneratingIds(prev => {
+        const next = new Set(prev);
+        next.delete(characterId);
+        return next;
+      });
+      setTimeout(() => setDeleteResult(null), 2000);
+    }
+  };
 
   // 加载数据 - 从公共角色库获取
   const loadData = useCallback(async () => {
@@ -147,7 +221,11 @@ export default function CharacterLibraryPage() {
   const hasFilters = searchQuery || selectedGender !== null || selectedCategory !== null;
 
   return (
-    <div className="h-full flex flex-col bg-[#0a0a0c] overflow-hidden relative">
+    <div className="h-full flex bg-[#0a0a0c] overflow-hidden relative">
+      {/* 左侧主内容区 */}
+      <div className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ${
+        isChatCollapsed ? 'mr-0' : 'mr-[400px]'
+      }`}>
       {/* 背景装饰 */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <div className="absolute -top-[300px] left-1/2 -translate-x-1/2 w-[800px] h-[600px] 
@@ -379,8 +457,10 @@ export default function CharacterLibraryPage() {
                 <PublicCharacterCard
                   key={char.id}
                   character={char}
-                  onClick={() => setSelectedCharacter(char)}
+                  onClick={() => navigate(`/character-library/${char.id}`)}
                   onDelete={() => setDeleteConfirm({ id: char.id, name: char.name, isBuiltin: char.is_builtin })}
+                  onGenerate={() => handleGenerateImage(char.id)}
+                  isGenerating={generatingIds.has(char.id)}
                 />
               ))}
             </motion.div>
@@ -551,6 +631,50 @@ export default function CharacterLibraryPage() {
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
+
+      {/* 右侧智能体助手面板 */}
+      <AnimatePresence>
+        {!isChatCollapsed && (
+          <div className={isChatMaximized 
+            ? 'fixed inset-4 z-50 rounded-2xl overflow-hidden' 
+            : 'fixed right-0 top-[52px] bottom-0 w-[400px] z-40'
+          }>
+            <PublicCharacterAgentPanel
+              isMaximized={isChatMaximized}
+              onMaximize={() => setIsChatMaximized(!isChatMaximized)}
+              onClose={() => setIsChatCollapsed(true)}
+              onDataUpdated={loadData}
+            />
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* 折叠时的迷你助手入口 */}
+      <AnimatePresence>
+        {isChatCollapsed && (
+          <motion.div
+            initial={{ x: 100, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 100, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed right-0 top-1/2 -translate-y-1/2 z-50"
+          >
+            <motion.button
+              whileHover={{ x: -4 }}
+              onClick={() => setIsChatCollapsed(false)}
+              className="flex items-center gap-2 px-3 py-4 bg-gradient-to-l from-indigo-600 to-purple-700 
+                       text-white rounded-l-xl shadow-lg cursor-pointer border-l border-t border-b border-indigo-500/30"
+            >
+              <Bot size={20} />
+              <div className="flex flex-col items-start">
+                <span className="text-xs font-medium">角色助手</span>
+                <span className="text-[10px] text-indigo-200/70">AI 创建</span>
+              </div>
+            </motion.button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -560,10 +684,14 @@ function PublicCharacterCard({
   character,
   onClick,
   onDelete,
+  onGenerate,
+  isGenerating,
 }: {
   character: PublicCharacterItem;
   onClick: () => void;
   onDelete: () => void;
+  onGenerate: () => void;
+  isGenerating: boolean;
 }) {
   const imageUrl = getImageUrl(character.preview_image_path);
   const catInfo = categoryConfig[character.category || ''] || categoryConfig.minor;
@@ -616,21 +744,41 @@ function PublicCharacterCard({
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent 
                        opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
-        {/* 删除按钮 - 内置角色不显示删除按钮 */}
-        {!character.is_builtin && (
+        {/* 操作按钮组 */}
+        <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-300">
+          {/* 生成图片按钮 */}
           <button
             onClick={(e) => {
               e.stopPropagation();
-              onDelete();
+              onGenerate();
             }}
-            className="absolute top-2 right-2 p-1.5 bg-red-500/80 hover:bg-red-500 text-white rounded-lg
-                     opacity-0 group-hover:opacity-100 transition-all duration-300 cursor-pointer
-                     shadow-lg hover:scale-110"
-            title="从公共库删除"
+            disabled={isGenerating}
+            className="p-1.5 bg-indigo-500/80 hover:bg-indigo-500 text-white rounded-lg cursor-pointer
+                     shadow-lg hover:scale-110 disabled:opacity-50"
+            title="生成预览图"
           >
-            <Trash2 size={14} />
+            {isGenerating ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Sparkles size={14} />
+            )}
           </button>
-        )}
+          
+          {/* 删除按钮 - 内置角色不显示 */}
+          {!character.is_builtin && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              className="p-1.5 bg-red-500/80 hover:bg-red-500 text-white rounded-lg cursor-pointer
+                       shadow-lg hover:scale-110"
+              title="从公共库删除"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 信息区域 */}
@@ -640,7 +788,7 @@ function PublicCharacterCard({
         </h3>
         <div className="flex items-center gap-2 mt-1">
           {genderInfo && (
-            <span className={`text-xs ${genderInfo.color}`}>{character.gender}</span>
+            <span className={`text-xs ${genderInfo.color}`}>{genderInfo.label}</span>
           )}
           {character.usage_count > 0 && (
             <span className="text-xs text-gray-600">已使用 {character.usage_count} 次</span>
@@ -723,7 +871,7 @@ function PublicCharacterDetailModal({
                 )}
               </div>
               <div className="flex items-center gap-3 text-sm text-gray-400">
-                {genderInfo && <span className={genderInfo.color}>{character.gender}</span>}
+                {genderInfo && <span className={genderInfo.color}>{genderInfo.label}</span>}
                 {character.age && <span>· {character.age}</span>}
                 {character.usage_count > 0 && (
                   <span className="text-gray-500">· 已使用 {character.usage_count} 次</span>
@@ -786,150 +934,3 @@ function PublicCharacterDetailModal({
     </motion.div>
   );
 }
-
-// 聊天消息类型
-interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: Date;
-}
-
-// Markdown 渲染组件 - 用于聊天消息的格式化展示
-function ChatMarkdownRenderer({ content, isStreaming = false }: { content: string; isStreaming?: boolean }) {
-  // 解析并渲染简单的 Markdown 格式
-  const renderContent = () => {
-    const lines = content.split('\n');
-    const elements: JSX.Element[] = [];
-    let currentList: string[] = [];
-    let listType: 'bullet' | 'number' | null = null;
-
-    const flushList = () => {
-      if (currentList.length > 0 && listType) {
-        elements.push(
-          <div key={`list-${elements.length}`} className="my-2 space-y-1">
-            {currentList.map((item, idx) => (
-              <div key={idx} className="flex items-start gap-2 text-sm">
-                <span className="text-indigo-400/70 flex-shrink-0 w-5 text-right">
-                  {listType === 'number' ? `${idx + 1}.` : '•'}
-                </span>
-                <span className="flex-1">{parseInlineFormatting(item)}</span>
-              </div>
-            ))}
-          </div>
-        );
-        currentList = [];
-        listType = null;
-      }
-    };
-
-    // 解析行内格式（粗体等）
-    const parseInlineFormatting = (text: string): (string | JSX.Element)[] => {
-      const result: (string | JSX.Element)[] = [];
-      let remaining = text;
-      let keyIndex = 0;
-
-      // 处理粗体 **text**
-      while (remaining.length > 0) {
-        const boldMatch = remaining.match(/\*\*(.+?)\*\*/);
-        if (boldMatch && boldMatch.index !== undefined) {
-          // 添加粗体之前的文本
-          if (boldMatch.index > 0) {
-            result.push(remaining.slice(0, boldMatch.index));
-          }
-          // 添加粗体文本
-          result.push(
-            <span key={`bold-${keyIndex++}`} className="font-semibold text-white">
-              {boldMatch[1]}
-            </span>
-          );
-          remaining = remaining.slice(boldMatch.index + boldMatch[0].length);
-        } else {
-          result.push(remaining);
-          break;
-        }
-      }
-
-      return result;
-    };
-
-    lines.forEach((line, idx) => {
-      const trimmedLine = line.trim();
-
-      // 空行
-      if (trimmedLine === '') {
-        flushList();
-        elements.push(<div key={`empty-${idx}`} className="h-2" />);
-        return;
-      }
-
-      // ### 标题（大分类）
-      if (trimmedLine.startsWith('### ')) {
-        flushList();
-        const title = trimmedLine.slice(4);
-        elements.push(
-          <div key={`h3-${idx}`} className="text-base font-semibold text-white mt-4 mb-2 pb-1 border-b border-white/10">
-            {parseInlineFormatting(title)}
-          </div>
-        );
-        return;
-      }
-
-      // #### 标题（小分类）
-      if (trimmedLine.startsWith('#### ')) {
-        flushList();
-        const title = trimmedLine.slice(5);
-        elements.push(
-          <div key={`h4-${idx}`} className="text-sm font-medium text-indigo-300 mt-3 mb-1.5">
-            {parseInlineFormatting(title)}
-          </div>
-        );
-        return;
-      }
-
-      // 数字列表项 (1. 2. 等)
-      const numberMatch = trimmedLine.match(/^(\d+)\.\s+(.+)$/);
-      if (numberMatch) {
-        if (listType !== 'number') {
-          flushList();
-          listType = 'number';
-        }
-        currentList.push(numberMatch[2]);
-        return;
-      }
-
-      // 无序列表项 (- 或 •)
-      if (trimmedLine.startsWith('- ') || trimmedLine.startsWith('• ')) {
-        if (listType !== 'bullet') {
-          flushList();
-          listType = 'bullet';
-        }
-        currentList.push(trimmedLine.slice(2));
-        return;
-      }
-
-      // 普通文本行
-      flushList();
-      elements.push(
-        <div key={`p-${idx}`} className="text-sm leading-relaxed">
-          {parseInlineFormatting(trimmedLine)}
-        </div>
-      );
-    });
-
-    // 最后刷新剩余列表
-    flushList();
-
-    return elements;
-  };
-
-  return (
-    <div className="chat-markdown space-y-0.5">
-      {renderContent()}
-      {isStreaming && (
-        <span className="inline-block w-2 h-4 bg-indigo-400 ml-1 animate-pulse align-middle" />
-      )}
-    </div>
-  );
-}
-
