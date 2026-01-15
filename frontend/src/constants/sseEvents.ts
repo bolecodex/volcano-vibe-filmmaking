@@ -85,6 +85,16 @@ export const SSE_EVENTS = {
     UPDATED: 'style:updated',
   },
   
+  // ===== Public Character (公共角色库) =====
+  PUBLIC_CHARACTER: {
+    CREATED: 'public_character:created',
+    UPDATED: 'public_character:updated',
+    DELETED: 'public_character:deleted',
+    IMAGE_GENERATING: 'public_character:image_generating',
+    IMAGE_COMPLETED: 'public_character:image_completed',
+    IMAGE_FAILED: 'public_character:image_failed',
+  },
+  
   // ===== Refresh =====
   REFRESH: 'refresh',
 } as const;
@@ -101,7 +111,8 @@ export type EventCategory =
   | 'storyboard'
   | 'asset'
   | 'analysis'
-  | 'style';
+  | 'style'
+  | 'public_character';
 
 /** 所有事件类型 */
 export type SSEEventType = 
@@ -114,6 +125,7 @@ export type SSEEventType =
   | typeof SSE_EVENTS.ASSET[keyof typeof SSE_EVENTS.ASSET]
   | typeof SSE_EVENTS.ANALYSIS[keyof typeof SSE_EVENTS.ANALYSIS]
   | typeof SSE_EVENTS.STYLE[keyof typeof SSE_EVENTS.STYLE]
+  | typeof SSE_EVENTS.PUBLIC_CHARACTER[keyof typeof SSE_EVENTS.PUBLIC_CHARACTER]
   | typeof SSE_EVENTS.REFRESH;
 
 // ============ Payload 类型定义 ============
@@ -314,6 +326,29 @@ export interface RefreshPayload {
   message?: string;
 }
 
+/** 公共角色图片生成中 payload */
+export interface PublicCharacterImageGeneratingPayload {
+  id: number;
+  task_id?: string;
+  message: string;
+}
+
+/** 公共角色图片生成完成 payload */
+export interface PublicCharacterImageCompletedPayload {
+  id: number;
+  image_path: string;
+  image_id: string;
+  total_images: number;
+  message: string;
+}
+
+/** 公共角色图片生成失败 payload */
+export interface PublicCharacterImageFailedPayload {
+  id: number;
+  error: string;
+  message: string;
+}
+
 // ============ 事件类型到 Payload 的映射 ============
 
 export interface SSEEventPayloadMap {
@@ -342,6 +377,9 @@ export interface SSEEventPayloadMap {
   [SSE_EVENTS.ANALYSIS.COMPLETED]: AnalysisCompletedPayload;
   [SSE_EVENTS.ANALYSIS.FAILED]: AnalysisFailedPayload;
   [SSE_EVENTS.STYLE.UPDATED]: StyleUpdatedPayload;
+  [SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_GENERATING]: PublicCharacterImageGeneratingPayload;
+  [SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_COMPLETED]: PublicCharacterImageCompletedPayload;
+  [SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_FAILED]: PublicCharacterImageFailedPayload;
   [SSE_EVENTS.REFRESH]: RefreshPayload;
 }
 
@@ -380,6 +418,7 @@ export function getAllEventTypes(): string[] {
   Object.values(SSE_EVENTS.ASSET).forEach(t => types.push(t));
   Object.values(SSE_EVENTS.ANALYSIS).forEach(t => types.push(t));
   Object.values(SSE_EVENTS.STYLE).forEach(t => types.push(t));
+  Object.values(SSE_EVENTS.PUBLIC_CHARACTER).forEach(t => types.push(t));
   types.push(SSE_EVENTS.REFRESH);
   
   return types;
@@ -414,6 +453,12 @@ export const EVENT_DESCRIPTIONS: Record<string, string> = {
   [SSE_EVENTS.ANALYSIS.COMPLETED]: '小说分析完成',
   [SSE_EVENTS.ANALYSIS.FAILED]: '小说分析失败',
   [SSE_EVENTS.STYLE.UPDATED]: '项目风格更新',
+  [SSE_EVENTS.PUBLIC_CHARACTER.CREATED]: '公共角色创建',
+  [SSE_EVENTS.PUBLIC_CHARACTER.UPDATED]: '公共角色更新',
+  [SSE_EVENTS.PUBLIC_CHARACTER.DELETED]: '公共角色删除',
+  [SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_GENERATING]: '公共角色图片生成中',
+  [SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_COMPLETED]: '公共角色图片生成完成',
+  [SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_FAILED]: '公共角色图片生成失败',
   [SSE_EVENTS.REFRESH]: '数据刷新通知',
 };
 

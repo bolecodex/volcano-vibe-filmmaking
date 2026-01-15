@@ -2,22 +2,23 @@
 """
 🔧 剪映草稿工具
 
-基于 pyJianYingDraft 的 Agent 工具定义
+基于 backend.services.jianying_draft 的 Agent 工具定义
 
 ⚠️ 功能说明：
 - 创建模式：create_draft 后可以添加各种素材
 - 模板模式：load_draft 后只能替换素材和文本（pyJianYingDraft 的限制）
 """
 
-import os
 import json
 from typing import Optional, List, Dict, Any
 
 from langchain_core.tools import tool
 
-from .draft_service import (
-    PyJianYingDraftService,
-    create_draft_service,
+# 从 backend 导入服务和模型
+from backend.services.jianying_draft import (
+    JianyingDraftService,
+    get_jianying_draft_service,
+    set_jianying_draft_folder,
     ImageInfo,
     VideoInfo,
     AudioInfo,
@@ -27,31 +28,6 @@ from .draft_service import (
     KeyframeInfo,
     SEC,
 )
-
-
-# ============================================================================
-# 全局服务实例
-# ============================================================================
-
-_draft_service: Optional[PyJianYingDraftService] = None
-
-
-def get_draft_service() -> PyJianYingDraftService:
-    """获取草稿服务实例"""
-    global _draft_service
-    if _draft_service is None:
-        draft_folder = os.environ.get(
-            "JIANYING_DRAFT_FOLDER",
-            os.path.expanduser("~/Movies/JianyingPro Drafts"),
-        )
-        _draft_service = create_draft_service(draft_folder)
-    return _draft_service
-
-
-def set_draft_folder(folder_path: str):
-    """设置草稿文件夹路径"""
-    global _draft_service
-    _draft_service = create_draft_service(folder_path)
 
 
 # ============================================================================
@@ -77,7 +53,7 @@ def create_draft(
     Returns:
         创建结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
     draft_name = service.create_draft(name, width, height, fps)
     return json.dumps(
         {
@@ -104,7 +80,7 @@ def load_draft(name: str) -> str:
     Returns:
         加载结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
     success = service.load_draft(name)
     if success:
         return json.dumps(
@@ -126,7 +102,7 @@ def load_draft(name: str) -> str:
 @tool
 def save_draft() -> str:
     """保存当前草稿"""
-    service = get_draft_service()
+    service = get_jianying_draft_service()
     try:
         path = service.save_draft()
         return json.dumps(
@@ -140,7 +116,7 @@ def save_draft() -> str:
 @tool
 def list_drafts() -> str:
     """列出所有草稿"""
-    service = get_draft_service()
+    service = get_jianying_draft_service()
     drafts = service.list_drafts()
     return json.dumps(
         {"success": True, "drafts": drafts, "count": len(drafts)},
@@ -151,7 +127,7 @@ def list_drafts() -> str:
 @tool
 def get_draft_info() -> str:
     """获取当前草稿信息"""
-    service = get_draft_service()
+    service = get_jianying_draft_service()
     duration = service.get_duration()
     tracks = service.list_tracks()
     return json.dumps(
@@ -175,7 +151,7 @@ def get_draft_content() -> str:
     - 文本片段及其内容
     - 每个片段的时间信息和索引
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
     try:
         content = service.get_draft_content()
         return json.dumps({"success": True, **content}, ensure_ascii=False)
@@ -196,7 +172,7 @@ def read_draft_raw(draft_name: str) -> str:
     Returns:
         草稿内容，包括所有文本、视频、音频的名称和路径
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
     try:
         content = service.read_draft_json(draft_name)
         return json.dumps({"success": True, **content}, ensure_ascii=False)
@@ -240,7 +216,7 @@ def add_video(
     Returns:
         添加结果，包含片段ID
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     info = VideoInfo(
         path=path,
@@ -293,7 +269,7 @@ def add_image(
     Returns:
         添加结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     info = ImageInfo(
         path=path,
@@ -343,7 +319,7 @@ def add_images_batch(
     Returns:
         添加结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     results = []
     current_start = start_sec
@@ -410,7 +386,7 @@ def add_audio(
     Returns:
         添加结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     info = AudioInfo(
         path=path,
@@ -446,6 +422,8 @@ def add_text(
     align: int = 1,
     in_animation: Optional[str] = None,
     out_animation: Optional[str] = None,
+    in_animation_sec: float = 0.5,
+    out_animation_sec: float = 0.5,
     border_color: Optional[str] = None,
     shadow: bool = False,
     track_name: Optional[str] = None,
@@ -463,6 +441,8 @@ def add_text(
         align: 对齐方式 0左/1中/2右，默认 1
         in_animation: 入场动画（渐显/打字机/复古打字机/弹跳）
         out_animation: 出场动画（渐隐/弹簧/故障闪动）
+        in_animation_sec: 入场动画时长（秒），默认 0.5
+        out_animation_sec: 出场动画时长（秒），默认 0.5
         border_color: 描边颜色
         shadow: 是否添加阴影
         track_name: 轨道名称
@@ -470,7 +450,7 @@ def add_text(
     Returns:
         添加结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     def hex_to_rgb(hex_color: str) -> tuple:
         hex_color = hex_color.lstrip("#")
@@ -489,6 +469,8 @@ def add_text(
         align=align,
         in_animation=in_animation,
         out_animation=out_animation,
+        in_animation_duration=int(in_animation_sec * SEC),
+        out_animation_duration=int(out_animation_sec * SEC),
         border_color=border,
         shadow=shadow,
     )
@@ -528,7 +510,7 @@ def add_subtitles_batch(
     Returns:
         添加结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     def hex_to_rgb(hex_color: str) -> tuple:
         hex_color = hex_color.lstrip("#")
@@ -579,7 +561,7 @@ def import_srt_subtitles(
     Returns:
         导入结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     try:
         service.import_srt(srt_path, track_name, int(time_offset_sec * SEC))
@@ -610,7 +592,7 @@ def add_effect(
     Returns:
         添加结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     info = EffectInfo(
         name=name,
@@ -655,7 +637,7 @@ def add_filter(
     Returns:
         添加结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     info = FilterInfo(
         name=name,
@@ -692,7 +674,7 @@ def add_keyframes(segment_id: str, keyframes: List[Dict[str, Any]]) -> str:
     Returns:
         添加结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     results = []
     for kf in keyframes:
@@ -738,7 +720,7 @@ def replace_video_by_name(material_name: str, new_path: str) -> str:
     Returns:
         替换结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     try:
         success = service.replace_material_by_name(material_name, new_path, is_video=True)
@@ -771,7 +753,7 @@ def replace_audio_by_name(material_name: str, new_path: str) -> str:
     Returns:
         替换结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     try:
         success = service.replace_material_by_name(material_name, new_path, is_video=False)
@@ -815,7 +797,7 @@ def replace_video_by_index(
     Returns:
         替换结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     try:
         success = service.replace_material_by_segment(
@@ -864,7 +846,7 @@ def replace_audio_by_index(
     Returns:
         替换结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     try:
         success = service.replace_material_by_segment(
@@ -907,7 +889,7 @@ def replace_text(track_index: int, segment_index: int, new_text: str) -> str:
     Returns:
         替换结果
     """
-    service = get_draft_service()
+    service = get_jianying_draft_service()
 
     try:
         success = service.replace_text(track_index, segment_index, new_text)

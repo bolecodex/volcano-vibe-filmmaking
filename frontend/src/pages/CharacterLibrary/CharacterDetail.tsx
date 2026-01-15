@@ -30,6 +30,9 @@ import { api } from '@/services/api';
 import { getImageUrl as getImageUrlUtil } from '@/utils/imageUrl';
 import PublicCharacterAgentPanel from './PublicCharacterAgentPanel';
 import { usePublicCharacterAgent } from '@/contexts/PublicCharacterAgentContext';
+import ImageGenerationModal from './ImageGenerationModal';
+import { useNotification } from '@/hooks/useNotification';
+import { SSE_EVENTS, PublicCharacterImageCompletedPayload, PublicCharacterImageFailedPayload } from '@/constants/sseEvents';
 
 // 将路径转换为完整 URL
 const getImageUrl = (path: string | null | undefined): string | null => {
@@ -186,11 +189,40 @@ export default function CharacterDetailPage() {
   // 智能体助手状态
   const [isChatCollapsed, setIsChatCollapsed] = useState(false);
   const [isChatMaximized, setIsChatMaximized] = useState(false);
+  
+  // 图片生成弹窗状态
+  const [isGenerationModalOpen, setIsGenerationModalOpen] = useState(false);
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
     setTimeout(() => setToast(null), 3000);
   };
+  
+  // SSE 监听：图片生成完成
+  useNotification(
+    SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_COMPLETED,
+    useCallback((payload: PublicCharacterImageCompletedPayload) => {
+      // 只处理当前角色的事件
+      if (characterId && payload.id === parseInt(characterId)) {
+        showToast('success', payload.message || '图片生成成功');
+        setIsGenerating(false);
+        setIsGenerationModalOpen(false);
+        loadCharacter();
+      }
+    }, [characterId])
+  );
+  
+  // SSE 监听：图片生成失败
+  useNotification(
+    SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_FAILED,
+    useCallback((payload: PublicCharacterImageFailedPayload) => {
+      // 只处理当前角色的事件
+      if (characterId && payload.id === parseInt(characterId)) {
+        showToast('error', payload.message || payload.error || '图片生成失败');
+        setIsGenerating(false);
+      }
+    }, [characterId])
+  );
 
   // 加载角色数据
   const loadCharacter = useCallback(async () => {
@@ -302,25 +334,61 @@ export default function CharacterDetailPage() {
     }
   };
 
-  // 生成新图片
-  const handleGenerateImage = async () => {
+  // 打开图片生成弹窗
+  const handleGenerateImage = () => {
+    setIsGenerationModalOpen(true);
+  };
+  
+  // 生成/改图（带参数）- 异步模式，提交后等待 SSE 事件
+  const handleGenerateWithParams = async (params: {
+    mode: 'generate' | 'edit';
+    prompt: string;
+    model: string;
+    size: string;
+    aspect_ratio: string;
+    source_image_id?: string;
+    strength?: number;
+  }) => {
     if (!character) return;
     
     setIsGenerating(true);
     try {
-      const res = await api.generatePublicCharacterImage(character.id);
+      let res;
+      
+      if (params.mode === 'edit' && params.source_image_id) {
+        // 改图模式
+        res = await api.editPublicCharacterImage(character.id, {
+          source_image_id: params.source_image_id,
+          edit_prompt: params.prompt,
+          model: params.model,
+          size: params.size,
+          aspect_ratio: params.aspect_ratio,
+          strength: params.strength,
+        });
+      } else {
+        // 文生图模式
+        res = await api.generatePublicCharacterImage(character.id, {
+          custom_prompt: params.prompt,
+          model: params.model,
+          size: params.size,
+          aspect_ratio: params.aspect_ratio,
+        });
+      }
       
       if (res.success) {
-        showToast('success', '图片生成成功');
-        loadCharacter();
+        // 异步模式：任务已提交，显示提示，保持 isGenerating 状态等待 SSE 事件
+        showToast('success', res.message || '任务已提交，正在生成中...');
+        // 注意：不在这里关闭弹窗和设置 isGenerating=false
+        // 这些操作由 SSE 事件回调处理
       } else {
-        showToast('error', res.message || '生成失败');
+        showToast('error', res.message || '提交失败');
+        setIsGenerating(false);
       }
     } catch {
-      showToast('error', '生成失败');
-    } finally {
+      showToast('error', '提交失败');
       setIsGenerating(false);
     }
+    // 注意：成功时不在 finally 中设置 isGenerating=false，等待 SSE 事件
   };
 
   // 设置主图
@@ -1100,6 +1168,18 @@ export default function CharacterDetailPage() {
           </motion.div>
         )}
       </AnimatePresence>
+      
+      {/* 图片生成配置弹窗 */}
+      <ImageGenerationModal
+        isOpen={isGenerationModalOpen}
+        onClose={() => setIsGenerationModalOpen(false)}
+        onGenerate={handleGenerateWithParams}
+        isGenerating={isGenerating}
+        defaultPrompt={character?.prompt || character?.appearance || ''}
+        images={images}
+        currentImageId={images[currentImageIndex]?.id}
+        getImageUrl={getImageUrl}
+      />
     </div>
   );
 }

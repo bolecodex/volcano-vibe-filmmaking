@@ -155,9 +155,63 @@ class FalImageProvider(BaseProvider):
         base64_data = base64.b64encode(image_data).decode("utf-8")
         return f"data:{mime_type};base64,{base64_data}"
     
+    def _upload_to_catbox(self, file_path: str) -> Optional[str]:
+        """
+        上传文件到 catbox.moe 获取公开 URL
+        
+        catbox.moe 是一个免费的临时文件托管服务，无需注册。
+        
+        Args:
+            file_path: 本地文件路径
+        
+        Returns:
+            公开 URL 或 None（失败时）
+        """
+        try:
+            path = Path(file_path)
+            if not path.exists():
+                logger.error(f"🖼️ 上传失败：文件不存在 {file_path}")
+                return None
+            
+            # 读取文件
+            with open(path, "rb") as f:
+                file_data = f.read()
+            
+            # 获取 MIME 类型
+            mime_type, _ = mimetypes.guess_type(str(path))
+            if not mime_type:
+                mime_type = "application/octet-stream"
+            
+            # 上传到 catbox.moe
+            files = {
+                "reqtype": (None, "fileupload"),
+                "fileToUpload": (path.name, file_data, mime_type),
+            }
+            
+            response = requests.post(
+                "https://catbox.moe/user/api.php",
+                files=files,
+                timeout=60,
+            )
+            
+            if response.status_code == 200 and response.text.startswith("https://"):
+                url = response.text.strip()
+                logger.info(f"🖼️ 图片已上传到 catbox: {url}")
+                return url
+            else:
+                logger.error(f"🖼️ catbox 上传失败: status={response.status_code}, body={response.text[:100]}")
+                return None
+                
+        except Exception as e:
+            logger.error(f"🖼️ 上传图片到 catbox 失败: {e}")
+            return None
+    
     def _process_image_urls(self, image_urls: List[str]) -> List[str]:
         """
-        处理图片 URL 列表，将本地路径转换为 data URL
+        处理图片 URL 列表，将本地路径上传到公共图床获取 URL
+        
+        由于 Fal edit API 不支持 base64 data URL，需要将本地图片
+        上传到公共可访问的图床（catbox.moe）获取 HTTP URL。
         
         Args:
             image_urls: 图片 URL 或本地路径列表
@@ -168,7 +222,14 @@ class FalImageProvider(BaseProvider):
         processed = []
         for url in image_urls:
             if self._is_local_path(url):
-                processed.append(self._image_to_data_url(url))
+                # 上传到 catbox 获取公开 URL
+                public_url = self._upload_to_catbox(url)
+                if public_url:
+                    processed.append(public_url)
+                else:
+                    # 如果上传失败，回退到 base64（可能不工作，但作为后备）
+                    logger.warning(f"🖼️ 上传失败，回退到 base64: {url}")
+                    processed.append(self._image_to_data_url(url))
             else:
                 processed.append(url)
         return processed
@@ -553,12 +614,22 @@ class FalImageProvider(BaseProvider):
             
             elif status in ("FAILED", "FAILURE"):
                 logs = data.get("logs", [])
+                error = data.get("error", "")
                 error_msg = "图片生成失败"
-                if logs:
+                
+                # 尝试从多个位置获取错误信息
+                if error:
+                    if isinstance(error, dict):
+                        error_msg += f": {error.get('message', str(error))}"
+                    else:
+                        error_msg += f": {error}"
+                elif logs:
                     last_log = logs[-1] if isinstance(logs[-1], str) else logs[-1].get("message", "")
                     error_msg += f": {last_log}"
                 
+                # 打印完整数据以便调试
                 logger.error(f"🖼️ 图片生成失败: request_id={request_id[:16]}..., error={error_msg}")
+                logger.error(f"   └─ 完整返回数据: {data}")
                 
                 return MediaGenerationResult(
                     task_id=request_id,

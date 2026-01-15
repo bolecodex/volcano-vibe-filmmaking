@@ -2,7 +2,7 @@
 """
 🎬 DraftAgent - 剪映草稿编辑 Agent
 
-基于 pyJianYingDraft 实现，支持本地草稿编辑
+基于 backend.services.jianying_draft 实现，支持本地草稿编辑
 
 使用示例:
     from agents.draft_agent import DraftAgent
@@ -19,15 +19,15 @@ from .agent import (
     run_agent_stream,
 )
 
-from .tools import ALL_TOOLS, set_draft_folder
+from .tools import ALL_TOOLS
 from .prompts import SYSTEM_PROMPT
 
-# 草稿服务抽象层
-from .draft_service import (
-    BaseDraftService,
-    PyJianYingDraftService,
-    create_draft_service,
-    # 数据类
+# 从 backend 导入服务和模型
+from backend.services.jianying_draft import (
+    JianyingDraftService,
+    create_jianying_draft_service,
+    get_jianying_draft_service,
+    set_jianying_draft_folder,
     ImageInfo,
     VideoInfo,
     AudioInfo,
@@ -35,6 +35,7 @@ from .draft_service import (
     EffectInfo,
     FilterInfo,
     KeyframeInfo,
+    SEC,
 )
 
 __all__ = [
@@ -45,11 +46,11 @@ __all__ = [
     "run_agent_stream",
     "ALL_TOOLS",
     "SYSTEM_PROMPT",
-    "set_draft_folder",
     # 草稿服务
-    "BaseDraftService",
-    "PyJianYingDraftService",
-    "create_draft_service",
+    "JianyingDraftService",
+    "create_jianying_draft_service",
+    "get_jianying_draft_service",
+    "set_jianying_draft_folder",
     # 数据类
     "ImageInfo",
     "VideoInfo",
@@ -58,4 +59,5 @@ __all__ = [
     "EffectInfo",
     "FilterInfo",
     "KeyframeInfo",
+    "SEC",
 ]

@@ -22,6 +22,20 @@ from .message_registry import (
     get_event_types,
     is_valid_event,
 )
+from .jianying_draft import (
+    JianyingDraftService,
+    create_jianying_draft_service,
+    get_jianying_draft_service,
+    set_jianying_draft_folder,
+    ImageInfo,
+    VideoInfo,
+    AudioInfo,
+    TextInfo,
+    EffectInfo,
+    FilterInfo,
+    KeyframeInfo,
+    SEC,
+)
 
 __all__ = [
     # 图片生成 Worker
@@ -42,4 +56,17 @@ __all__ = [
     "get_event_schema",
     "get_event_types",
     "is_valid_event",
+    # 剪映草稿服务
+    "JianyingDraftService",
+    "create_jianying_draft_service",
+    "get_jianying_draft_service",
+    "set_jianying_draft_folder",
+    "ImageInfo",
+    "VideoInfo",
+    "AudioInfo",
+    "TextInfo",
+    "EffectInfo",
+    "FilterInfo",
+    "KeyframeInfo",
+    "SEC",
 ]
