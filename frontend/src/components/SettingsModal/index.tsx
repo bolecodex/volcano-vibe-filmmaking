@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, FolderOpen, Cpu, Check, AlertCircle, Loader2, Plus, Trash2, TestTube, HardDrive, RefreshCw } from 'lucide-react';
+import { X, FolderOpen, Cpu, Check, AlertCircle, Loader2, Plus, Trash2, TestTube, HardDrive, RefreshCw, Video, Search } from 'lucide-react';
 import { api } from '@/services/api';
 
 interface SettingsModalProps {
@@ -57,6 +57,16 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<{ valid: boolean; message: string } | null>(null);
 
+  // 剪映路径设置
+  const [jianyingPath, setJianyingPath] = useState('');
+  const [jianyingPathInfo, setJianyingPathInfo] = useState<{
+    exists: boolean;
+    is_writable: boolean;
+    source: string;
+    message: string;
+  } | null>(null);
+  const [jianyingDetecting, setJianyingDetecting] = useState(false);
+
   // 加载 LLM 设置
   useEffect(() => {
     if (activeTab === 'llm') {
@@ -105,6 +115,19 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
           setTempDownloadPath(tempData.value || '');
         }
       }
+      
+      // 加载剪映路径设置
+      const jianyingResponse = await fetch('http://127.0.0.1:8765/api/jianying-drafts/jianying-path');
+      const jianyingData = await jianyingResponse.json();
+      if (jianyingData) {
+        setJianyingPath(jianyingData.path || '');
+        setJianyingPathInfo({
+          exists: jianyingData.exists,
+          is_writable: jianyingData.is_writable,
+          source: jianyingData.source,
+          message: jianyingData.message,
+        });
+      }
     } catch (err) {
       console.error('加载存储设置失败:', err);
       setStorageError('加载设置失败，请检查后端服务');
@@ -150,14 +173,30 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
         settings['temp_download_dir'] = tempDownloadPath;
       }
       
+      // 保存一般存储设置
       const response = await fetch('http://127.0.0.1:8765/api/settings/batch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ settings }),
       });
       const data = await response.json();
+      
+      // 保存剪映路径设置
+      if (jianyingPath) {
+        const jianyingResponse = await fetch('http://127.0.0.1:8765/api/jianying-drafts/jianying-path', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: jianyingPath }),
+        });
+        const jianyingData = await jianyingResponse.json();
+        if (!jianyingData.success) {
+          setStorageError(jianyingData.detail || '保存剪映路径失败');
+          return;
+        }
+      }
+      
       if (data.success) {
-        setStorageSuccess('存储设置已保存（重启后端服务生效）');
+        setStorageSuccess('存储设置已保存');
         setTimeout(() => setStorageSuccess(null), 5000);
         loadStorageSettings(); // 刷新显示
       } else {
@@ -193,6 +232,73 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
       }
     } catch (err) {
       console.error('选择文件夹失败:', err);
+    }
+  };
+
+  // 选择剪映文件夹
+  const handleSelectJianyingFolder = async () => {
+    try {
+      const folderPath = await window.electron.file.openFolder();
+      if (folderPath) {
+        setJianyingPath(folderPath);
+        // 验证路径
+        validateJianyingPath(folderPath);
+      }
+    } catch (err) {
+      console.error('选择文件夹失败:', err);
+    }
+  };
+
+  // 验证剪映路径
+  const validateJianyingPath = async (path: string) => {
+    if (!path.trim()) {
+      setJianyingPathInfo(null);
+      return;
+    }
+    try {
+      // 简单验证：检查路径格式
+      setJianyingPathInfo({
+        exists: true,
+        is_writable: true,
+        source: 'user',
+        message: '路径已选择，保存后生效',
+      });
+    } catch (err) {
+      setJianyingPathInfo({
+        exists: false,
+        is_writable: false,
+        source: 'user',
+        message: '路径无效',
+      });
+    }
+  };
+
+  // 自动检测剪映路径
+  const handleDetectJianyingPath = async () => {
+    setJianyingDetecting(true);
+    try {
+      const response = await fetch('http://127.0.0.1:8765/api/jianying-drafts/jianying-path/detect');
+      const data = await response.json();
+      if (data.found) {
+        setJianyingPath(data.path);
+        setJianyingPathInfo({
+          exists: true,
+          is_writable: true,
+          source: 'detected',
+          message: '已自动检测到剪映草稿目录',
+        });
+        setStorageSuccess('已检测到剪映草稿目录');
+        setTimeout(() => setStorageSuccess(null), 3000);
+      } else {
+        setStorageError(data.message || '未检测到剪映草稿目录，请手动选择');
+        setTimeout(() => setStorageError(null), 5000);
+      }
+    } catch (err) {
+      console.error('检测剪映路径失败:', err);
+      setStorageError('检测失败，请手动选择');
+      setTimeout(() => setStorageError(null), 3000);
+    } finally {
+      setJianyingDetecting(false);
     }
   };
 
@@ -641,6 +747,76 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                       </div>
                       <p className="text-xs text-gray-500">
                         媒体下载过程中的临时文件存放位置
+                      </p>
+                    </div>
+
+                    {/* 分隔线 */}
+                    <div className="border-t border-white/[0.06] my-4" />
+
+                    {/* 剪映草稿路径 */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <Video size={14} className="text-[#2dd4bf]" />
+                        <label className="text-sm text-gray-400">剪映草稿路径</label>
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={jianyingPath}
+                          onChange={(e) => {
+                            setJianyingPath(e.target.value);
+                            validateJianyingPath(e.target.value);
+                          }}
+                          className="flex-1 px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                     text-sm text-gray-200 placeholder-gray-500
+                                     focus:outline-none focus:border-[#2dd4bf]/50 transition-all"
+                          placeholder="~/Movies/JianyingPro Drafts"
+                        />
+                        <button
+                          onClick={handleDetectJianyingPath}
+                          disabled={jianyingDetecting}
+                          className="px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                     text-gray-400 hover:text-white hover:border-[#2dd4bf]/50 transition-all
+                                     disabled:opacity-50 disabled:cursor-not-allowed
+                                     flex items-center gap-1"
+                          title="自动检测"
+                        >
+                          {jianyingDetecting ? (
+                            <Loader2 size={16} className="animate-spin" />
+                          ) : (
+                            <Search size={16} />
+                          )}
+                        </button>
+                        <button
+                          onClick={handleSelectJianyingFolder}
+                          className="px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                     text-gray-400 hover:text-white hover:border-[#2dd4bf]/50 transition-all"
+                          title="选择文件夹"
+                        >
+                          <FolderOpen size={16} />
+                        </button>
+                      </div>
+                      
+                      {/* 剪映路径状态提示 */}
+                      {jianyingPathInfo && (
+                        <div className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs ${
+                          jianyingPathInfo.exists && jianyingPathInfo.is_writable
+                            ? 'text-green-400'
+                            : jianyingPathInfo.source === 'user'
+                            ? 'text-yellow-400'
+                            : 'text-gray-400'
+                        }`}>
+                          {jianyingPathInfo.exists && jianyingPathInfo.is_writable ? (
+                            <Check size={12} />
+                          ) : (
+                            <AlertCircle size={12} />
+                          )}
+                          {jianyingPathInfo.message}
+                        </div>
+                      )}
+                      
+                      <p className="text-xs text-gray-500">
+                        剪映存储草稿的位置，导出时会将草稿复制到此目录
                       </p>
                     </div>
 

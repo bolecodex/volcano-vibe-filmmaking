@@ -67,8 +67,13 @@ interface VideoBuffer {
   ready: boolean;
 }
 
-// 格式化时间 HH:MM:SS
+// 格式化时间 HH:MM:SS（带边界检查）
 const formatTime = (ms: number): string => {
+  // 边界检查：处理 NaN、undefined、负数等情况
+  if (!Number.isFinite(ms) || ms < 0) {
+    return '00:00';
+  }
+  
   const totalSeconds = Math.floor(ms / 1000);
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);

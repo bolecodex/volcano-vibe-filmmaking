@@ -315,13 +315,14 @@ function extractVideoFrames(
 // 片段项 - 帧缩略图渲染（参考剪映：上下留空间展示文字）
 const ClipItem: React.FC<{
   clip: TimelineClip;
+  index: number;
   pixelsPerSecond: number;
   scrollX: number;
   isSelected: boolean;
   isFirst: boolean;
   onClick: () => void;
   onDoubleClick: () => void;
-}> = ({ clip, pixelsPerSecond, scrollX, isSelected, isFirst, onClick, onDoubleClick }) => {
+}> = ({ clip, index, pixelsPerSecond, scrollX, isSelected, isFirst, onClick, onDoubleClick }) => {
   const x = timeToPixels(clip.startTime, pixelsPerSecond, scrollX);
   const rawWidth = (clip.duration / MICROSECONDS_PER_SECOND) * pixelsPerSecond;
   // 素材之间留出间隙
@@ -384,7 +385,9 @@ const ClipItem: React.FC<{
         style={{ height: INFO_HEIGHT }}
       >
         <span className="text-[9px] text-white/90 font-medium truncate">
-          S{clip.sceneId}#{clip.shotNumber}
+          {clip.sceneId > 0 && clip.shotNumber > 0 
+            ? `S${clip.sceneId}#${clip.shotNumber}`
+            : `片段${index + 1}`}
         </span>
         <div className="flex items-center gap-1">
           <span className="text-[8px] text-cyan-300 font-medium">
@@ -996,6 +999,7 @@ export default function TimelinePanel({
                   <ClipItem
                     key={clip.id}
                     clip={clip}
+                    index={index}
                     pixelsPerSecond={pixelsPerSecond}
                     scrollX={scrollX}
                     isSelected={clip.id === selectedClipId}
