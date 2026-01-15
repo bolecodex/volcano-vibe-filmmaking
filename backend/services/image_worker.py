@@ -494,12 +494,14 @@ class ImageWorker:
                 })
                 
                 # ⭐ 广播到前端 SSE（通过 notification_service）
+                entity_id = task.get("entity_id")
                 broadcast_sync(
                     "asset:failed",
                     {
                         "entity_type": task.get("entity_type"),
-                        "entity_id": task.get("entity_id"),
+                        "entity_id": int(entity_id) if entity_id else None,
                         "asset_id": input_params.get("asset_id"),
+                        "asset_type": "image",  # image_worker 专用于图片
                         "error": error_msg,
                     },
                     project_id=task.get("project_id")
@@ -529,11 +531,14 @@ class ImageWorker:
             
             # ⭐ 广播到前端 SSE（通过 notification_service）
             try:
+                entity_id = task.get("entity_id")
                 broadcast_sync(
                     "asset:failed",
                     {
                         "entity_type": task.get("entity_type"),
-                        "entity_id": task.get("entity_id"),
+                        "entity_id": int(entity_id) if entity_id else None,
+                        "asset_id": input_params.get("asset_id") if isinstance(input_params, dict) else None,
+                        "asset_type": "image",  # image_worker 专用于图片
                         "error": error_msg,
                     },
                     project_id=task.get("project_id")

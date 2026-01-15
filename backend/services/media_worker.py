@@ -1710,8 +1710,9 @@ class MediaWorker:
                         "asset:generated",
                         {
                             "entity_type": entity_type,
-                            "entity_id": entity_id,
+                            "entity_id": int(entity_id) if entity_id else None,
                             "asset_id": asset_id,
+                            "asset_type": task_type,  # image 或 video
                             "image_url": result.get("urls", [None])[0] if result.get("urls") else None,
                             "image_path": result.get("files", [None])[0] if result.get("files") else None,
                             "view_type": input_params.get("view_type", "main"),
@@ -1765,8 +1766,9 @@ class MediaWorker:
                         "asset:failed",
                         {
                             "entity_type": entity_type,
-                            "entity_id": entity_id,
+                            "entity_id": int(entity_id) if entity_id else None,
                             "asset_id": input_params.get("asset_id"),
+                            "asset_type": task_type,  # image 或 video
                             "error": error,
                         },
                         project_id=task.get("project_id")
@@ -1801,6 +1803,22 @@ class MediaWorker:
                     "error": error_msg,
                     "timestamp": datetime.utcnow().isoformat()
                 })
+                
+                # ⭐ 广播 asset:failed 事件到前端（异常情况）
+                entity_type = task.get("entity_type")
+                entity_id = task.get("entity_id")
+                if entity_type and entity_id:
+                    broadcast_sync(
+                        "asset:failed",
+                        {
+                            "entity_type": entity_type,
+                            "entity_id": int(entity_id) if entity_id else None,
+                            "asset_id": asset_id,
+                            "asset_type": task_type,  # image 或 video
+                            "error": error_msg,
+                        },
+                        project_id=task.get("project_id")
+                    )
             except Exception:
                 pass
         

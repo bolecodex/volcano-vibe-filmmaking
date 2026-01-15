@@ -1378,10 +1378,6 @@ export default function StoryboardTab({
     const isVideo = batchType.startsWith('video');
     const isPendingOnly = batchType.endsWith('pending');
 
-    // 显示提交中弹窗
-    setShowModal(true);
-    setModalStatus('submitting');
-    setModalMessage(`正在提交${isVideo ? '视频' : '图片'}生成任务...`);
     setIsBatchGenerating(true);
 
     // 获取目标镜头
@@ -1428,8 +1424,6 @@ export default function StoryboardTab({
       for (let i = 0; i < targetShots.length; i++) {
         const { scene, shot } = targetShots[i];
 
-        // 更新进度提示
-        setModalMessage(`正在提交${isVideo ? '视频' : '图片'}生成任务... (${i + 1}/${targetShots.length})`);
 
         try {
           if (isVideo) {
@@ -1515,10 +1509,10 @@ export default function StoryboardTab({
       }
 
       if (successCount > 0) {
-        setModalStatus('success');
-        setModalMessage(`已提交 ${successCount} 个${isVideo ? '视频' : '图片'}生成任务${failCount > 0 ? `，${failCount} 个提交失败` : ''}`);
-        setTimeout(() => onRefresh('storyboard'), 1500);
+        onRefresh('storyboard');
       } else {
+        // 只有全部失败时才显示错误弹窗
+        setShowModal(true);
         setModalStatus('error');
         setModalMessage(targetShots.length === 0 ? '没有可生成的镜头' : '所有任务提交失败，请重试');
         if (isVideo) {
@@ -1529,6 +1523,7 @@ export default function StoryboardTab({
       }
     } catch (err) {
       console.error('批量生成失败:', err);
+      setShowModal(true);
       setModalStatus('error');
       setModalMessage('提交失败，请重试');
       if (isVideo) {

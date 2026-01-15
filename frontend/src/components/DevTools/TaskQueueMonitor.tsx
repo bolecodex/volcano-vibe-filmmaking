@@ -33,6 +33,7 @@ import {
   Video,
   Music,
   Filter,
+  Trash2,
 } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8765';
@@ -291,6 +292,25 @@ export function TaskQueueMonitor({
     }
   };
 
+  // 删除任务
+  const deleteTask = async (taskId: string) => {
+    try {
+      const response = await fetch(`${API_BASE}/api/media/tasks/${taskId}`, {
+        method: 'DELETE',
+      });
+      const data = await response.json();
+      
+      if (data.success) {
+        refresh();
+      } else {
+        alert(data.error || '删除失败');
+      }
+    } catch (e) {
+      console.error('删除任务失败:', e);
+      alert('删除任务失败');
+    }
+  };
+
   // 折叠状态下只显示图标
   if (!isExpanded) {
     const runningCount = stats?.running_count || 0;
@@ -424,6 +444,7 @@ export function TaskQueueMonitor({
                   task={task} 
                   onCancel={() => cancelTask(task.id)}
                   onRetry={() => retryTask(task.id)}
+                  onDelete={() => deleteTask(task.id)}
                 />
               ))}
               
@@ -542,11 +563,13 @@ function parseUTCTime(dateStr?: string): Date | null {
 function TaskItem({ 
   task, 
   onCancel, 
-  onRetry 
+  onRetry,
+  onDelete,
 }: { 
   task: Task; 
   onCancel: () => void; 
   onRetry: () => void;
+  onDelete: () => void;
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -564,6 +587,7 @@ function TaskItem({
 
   const canCancel = ['pending', 'queued', 'running'].includes(task.status);
   const canRetry = task.status === 'failed';
+  const canDelete = ['completed', 'cancelled', 'failed'].includes(task.status);
 
   return (
     <div className="bg-gray-800/50 rounded border border-gray-700/50 overflow-hidden">
@@ -630,6 +654,19 @@ function TaskItem({
             title="重试任务"
           >
             <RotateCcw className="w-4 h-4" />
+          </button>
+        )}
+        {canDelete && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            className="px-2 py-1.5 text-gray-400 hover:text-red-300 hover:bg-red-500/20 
+                       transition-colors"
+            title="删除任务"
+          >
+            <Trash2 className="w-4 h-4" />
           </button>
         )}
       </div>
@@ -713,6 +750,20 @@ function TaskItem({
               >
                 <RotateCcw className="w-3 h-3" />
                 重试
+              </button>
+            )}
+            {canDelete && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                className="flex items-center gap-1 px-2 py-1 text-xs 
+                         bg-gray-500/20 hover:bg-red-500/30 text-gray-400 hover:text-red-400
+                         rounded transition-colors"
+              >
+                <Trash2 className="w-3 h-3" />
+                删除
               </button>
             )}
           </div>

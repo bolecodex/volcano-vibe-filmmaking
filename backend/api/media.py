@@ -40,7 +40,7 @@ from backend.services.media import (
     TaskStatus,
 )
 from backend.db_tools.base_tools import set_project_context
-from backend.db_tools.queue_tools import list_tasks, get_queue_stats, cancel_task as queue_cancel_task
+from backend.db_tools.queue_tools import list_tasks, get_queue_stats, cancel_task as queue_cancel_task, delete_task as queue_delete_task
 
 
 router = APIRouter()
@@ -555,6 +555,24 @@ async def cancel_media_task(
     对于已经在供应商端执行中的任务，取消可能不会立即生效。
     """
     result = queue_cancel_task.invoke({"task_id": task_id})
+    data = json.loads(result)
+    
+    if not data.get("success"):
+        raise HTTPException(status_code=400, detail=data.get("error"))
+    
+    return data
+
+
+@router.delete("/tasks/{task_id}", summary="删除任务")
+async def delete_media_task(
+    task_id: str = Path(..., description="任务 ID"),
+):
+    """
+    删除已完成/已取消/已失败的任务
+    
+    仅限状态为 completed、cancelled、failed 的任务可以删除。
+    """
+    result = queue_delete_task.invoke({"task_id": task_id})
     data = json.loads(result)
     
     if not data.get("success"):
