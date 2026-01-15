@@ -629,46 +629,6 @@ function TaskItem({
           )}
         </button>
         
-        {/* 快捷操作按钮 - 不需要展开就能操作 */}
-        {canCancel && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onCancel();
-            }}
-            className="px-2 py-1.5 text-red-400 hover:text-red-300 hover:bg-red-500/20 
-                       transition-colors"
-            title="取消任务"
-          >
-            <XCircle className="w-4 h-4" />
-          </button>
-        )}
-        {canRetry && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onRetry();
-            }}
-            className="px-2 py-1.5 text-amber-400 hover:text-amber-300 hover:bg-amber-500/20 
-                       transition-colors"
-            title="重试任务"
-          >
-            <RotateCcw className="w-4 h-4" />
-          </button>
-        )}
-        {canDelete && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
-            className="px-2 py-1.5 text-gray-400 hover:text-red-300 hover:bg-red-500/20 
-                       transition-colors"
-            title="删除任务"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        )}
       </div>
 
       {isExpanded && (
@@ -722,51 +682,6 @@ function TaskItem({
             </div>
           )}
 
-          {/* 操作按钮 */}
-          <div className="flex gap-2 pt-1">
-            {canCancel && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCancel();
-                }}
-                className="flex items-center gap-1 px-2 py-1 text-xs 
-                         bg-red-500/20 hover:bg-red-500/30 text-red-400 
-                         rounded transition-colors"
-              >
-                <XCircle className="w-3 h-3" />
-                取消
-              </button>
-            )}
-            {canRetry && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRetry();
-                }}
-                className="flex items-center gap-1 px-2 py-1 text-xs 
-                         bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 
-                         rounded transition-colors"
-              >
-                <RotateCcw className="w-3 h-3" />
-                重试
-              </button>
-            )}
-            {canDelete && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
-                className="flex items-center gap-1 px-2 py-1 text-xs 
-                         bg-gray-500/20 hover:bg-red-500/30 text-gray-400 hover:text-red-400
-                         rounded transition-colors"
-              >
-                <Trash2 className="w-3 h-3" />
-                删除
-              </button>
-            )}
-          </div>
         </div>
       )}
     </div>

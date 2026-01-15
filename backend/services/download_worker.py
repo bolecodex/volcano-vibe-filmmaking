@@ -905,6 +905,40 @@ class DownloadWorker:
             })
         except Exception:
             pass
+        
+        # ⭐ 广播 asset:generated 事件（视频/图片下载完成后通知前端更新）
+        if task.entity_type and task.entity_id:
+            try:
+                # 根据媒体类型确定 asset_type
+                asset_type = "image"
+                if task.media_type == MediaDownloadType.VIDEO:
+                    asset_type = "video"
+                elif task.media_type == MediaDownloadType.AUDIO:
+                    asset_type = "audio"
+                
+                # 构建静态 URL
+                static_url = path_service.path_to_static_url(task.local_path) if task.local_path else None
+                thumbnail_url = path_service.path_to_static_url(task.thumbnail_path) if task.thumbnail_path else None
+                
+                broadcast_sync(
+                    "asset:generated",
+                    {
+                        "entity_type": task.entity_type,
+                        "entity_id": task.entity_id,
+                        "asset_id": task.asset_id,
+                        "asset_type": asset_type,
+                        "image_url": static_url if asset_type == "image" else None,
+                        "image_path": task.local_path if asset_type == "image" else None,
+                        "video_url": static_url if asset_type == "video" else None,
+                        "video_path": task.local_path if asset_type == "video" else None,
+                        "thumbnail_url": thumbnail_url,
+                        "thumbnail_small": path_service.path_to_static_url(task.thumbnail_small) if task.thumbnail_small else None,
+                    },
+                    project_id=task.project_id or ""
+                )
+                logger.info(f"📡 已广播 asset:generated 事件: {task.entity_type}#{task.entity_id} ({asset_type})")
+            except Exception as e:
+                logger.error(f"❌ 广播 asset:generated 事件失败: {e}")
     
     def _emit_error(self, task: DownloadTask, error: Exception) -> None:
         """发送错误事件"""

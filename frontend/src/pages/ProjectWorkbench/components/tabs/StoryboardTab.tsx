@@ -232,6 +232,27 @@ export default function StoryboardTab({
   const [shotLocalOrientation, setShotLocalOrientation] = useState<'portrait' | 'landscape' | null>(null);
   const [shotLocalAspectRatio, setShotLocalAspectRatio] = useState<string | null>(null);
   const [shotLocalSize, setShotLocalSize] = useState<string | null>(null);
+  
+  // 视频生成：是否使用参考图（用户可选择不使用，切换为纯文生视频模式）
+  const [useVideoReferenceImage, setUseVideoReferenceImage] = useState<boolean>(true);
+  // 视频生成：是否使用首帧（用户可选择删除）
+  const [useVideoStartFrame, setUseVideoStartFrame] = useState<boolean>(true);
+  // 视频生成：是否使用尾帧
+  const [useVideoEndFrame, setUseVideoEndFrame] = useState<boolean>(false);
+  
+  // R2V 多图参考状态
+  interface R2VReference {
+    id: string;
+    type: 'current_frame' | 'character' | 'scene' | 'prop';
+    entityId?: number;
+    entityName: string;
+    imagePath: string;
+    imageUrl: string;
+  }
+  const [r2vReferences, setR2vReferences] = useState<R2VReference[]>([]);
+  const [showR2VSelector, setShowR2VSelector] = useState<'character' | 'scene' | 'prop' | null>(null);
+  // R2V 模式：是否使用当前帧作为参考（默认 true，用户删除后变为 false）
+  const [r2vUseCurrentFrame, setR2vUseCurrentFrame] = useState<boolean>(true);
 
   // 批量生成下拉菜单状态
   const [showBatchMenu, setShowBatchMenu] = useState(false);
@@ -265,12 +286,35 @@ export default function StoryboardTab({
   const topImageSettingsRef = useRef<HTMLDivElement>(null);
   const topVideoSettingsRef = useRef<HTMLDivElement>(null);
 
+  // ========== 批量设置临时状态（保存前的草稿）==========
+  const [tempImageSettings, setTempImageSettings] = useState<{
+    model: string;
+    aspectRatio: string;
+    size: string;
+  } | null>(null);
+  
+  const [tempVideoSettings, setTempVideoSettings] = useState<{
+    model: string;
+    duration: string;
+    resolution: string;
+    orientation: 'portrait' | 'landscape';
+    quality: string;
+    generateAudio: boolean;
+  } | null>(null);
+
   // ========== 分镜关联元素参考图状态 ==========
   const [shotReferences, setShotReferences] = useState<ShotReferencesData | null>(null);
   const [isLoadingReferences, setIsLoadingReferences] = useState(false);
   
   // 用户可勾选启用/禁用某个参考图
   const [enabledReferenceIds, setEnabledReferenceIds] = useState<{
+    characters: Set<number>;
+    scenes: Set<number>;
+    props: Set<number>;
+  }>({ characters: new Set(), scenes: new Set(), props: new Set() });
+
+  // 用户删除的参考图 ID（本次会话，切换分镜时重置）
+  const [removedReferenceIds, setRemovedReferenceIds] = useState<{
     characters: Set<number>;
     scenes: Set<number>;
     props: Set<number>;
@@ -772,6 +816,46 @@ export default function StoryboardTab({
     }
   }, [scenes, selectedShot]);
 
+  // ========== 键盘导航：左右键切换镜头 ==========
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // 忽略输入框中的按键（避免干扰文本编辑）
+      const target = e.target as HTMLElement;
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable
+      ) {
+        return;
+      }
+
+      // 计算当前镜头索引
+      const index = selectedShot
+        ? allShots.findIndex(
+            (item) =>
+              item.scene.id === selectedShot.scene.id && item.shot.id === selectedShot.shot.id
+          )
+        : -1;
+
+      if (e.key === 'ArrowLeft') {
+        // 切换到上一个镜头
+        if (index > 0) {
+          const prevItem = allShots[index - 1];
+          setSelectedShot({ scene: prevItem.scene, shot: prevItem.shot });
+        }
+      } else if (e.key === 'ArrowRight') {
+        // 切换到下一个镜头
+        if (index < allShots.length - 1) {
+          const nextItem = allShots[index + 1];
+          setSelectedShot({ scene: nextItem.scene, shot: nextItem.shot });
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [selectedShot, allShots]);
+
   // 当选中镜头变化时，加载版本列表并自动滚动，同步提示词到可编辑状态
   // 注意：只在 shot id 真正变化时才重新加载数据，避免仅更新 image_path/image_url 时触发刷新
   useEffect(() => {
@@ -804,6 +888,14 @@ export default function StoryboardTab({
         setShotLocalOrientation(null);
         setShotLocalAspectRatio(null);
         setShotLocalSize(null);
+        // 重置视频参考图设置
+        setUseVideoReferenceImage(true);
+        setUseVideoStartFrame(true);
+        setUseVideoEndFrame(false);
+        // 重置 R2V 多图参考
+        setR2vReferences([]);
+        setShowR2VSelector(null);
+        setR2vUseCurrentFrame(true);
       }
     } else {
       prevShotIdRef.current = null;
@@ -857,6 +949,8 @@ export default function StoryboardTab({
               .map(p => p.id)
           ),
         });
+        // 重置删除状态
+        setRemovedReferenceIds({ characters: new Set(), scenes: new Set(), props: new Set() });
       } else {
         setShotReferences(null);
         setEnabledReferenceIds({ characters: new Set(), scenes: new Set(), props: new Set() });
@@ -878,6 +972,38 @@ export default function StoryboardTab({
       } else {
         newSet.add(id);
       }
+      return { ...prev, [type]: newSet };
+    });
+  };
+
+  // 删除参考图（从显示列表中移除，本次会话生效）
+  const removeReference = (type: 'characters' | 'scenes' | 'props', id: number) => {
+    // 添加到已删除集合
+    setRemovedReferenceIds(prev => {
+      const newSet = new Set(prev[type]);
+      newSet.add(id);
+      return { ...prev, [type]: newSet };
+    });
+    // 同时从启用集合中移除
+    setEnabledReferenceIds(prev => {
+      const newSet = new Set(prev[type]);
+      newSet.delete(id);
+      return { ...prev, [type]: newSet };
+    });
+  };
+
+  // 恢复参考图
+  const restoreReference = (type: 'characters' | 'scenes' | 'props', id: number) => {
+    // 从已删除集合中移除
+    setRemovedReferenceIds(prev => {
+      const newSet = new Set(prev[type]);
+      newSet.delete(id);
+      return { ...prev, [type]: newSet };
+    });
+    // 默认启用恢复的参考图
+    setEnabledReferenceIds(prev => {
+      const newSet = new Set(prev[type]);
+      newSet.add(id);
       return { ...prev, [type]: newSet };
     });
   };
@@ -1017,27 +1143,27 @@ export default function StoryboardTab({
   // 获取启用的参考图路径列表（优先使用 image_path）
   const getEnabledReferenceImagePaths = (): string[] => {
     if (!shotReferences) return [];
-    
+
     const paths: string[] = [];
-    
-    // 收集启用的角色参考图
+
+    // 收集启用的角色参考图（排除已删除的）
     shotReferences.characters
-      .filter(c => enabledReferenceIds.characters.has(c.id) && (c.image_path || c.image_url))
+      .filter(c => enabledReferenceIds.characters.has(c.id) && !removedReferenceIds.characters.has(c.id) && (c.image_path || c.image_url))
       .forEach(c => {
         // 优先使用本地路径
         paths.push(c.image_path || c.image_url!);
       });
-    
-    // 收集启用的场景参考图
+
+    // 收集启用的场景参考图（排除已删除的）
     shotReferences.scenes
-      .filter(s => enabledReferenceIds.scenes.has(s.id) && (s.image_path || s.image_url))
+      .filter(s => enabledReferenceIds.scenes.has(s.id) && !removedReferenceIds.scenes.has(s.id) && (s.image_path || s.image_url))
       .forEach(s => {
         paths.push(s.image_path || s.image_url!);
       });
-    
-    // 收集启用的道具参考图
+
+    // 收集启用的道具参考图（排除已删除的）
     shotReferences.props
-      .filter(p => enabledReferenceIds.props.has(p.id) && (p.image_path || p.image_url))
+      .filter(p => enabledReferenceIds.props.has(p.id) && !removedReferenceIds.props.has(p.id) && (p.image_path || p.image_url))
       .forEach(p => {
         paths.push(p.image_path || p.image_url!);
       });
@@ -1971,7 +2097,8 @@ export default function StoryboardTab({
       imageUrl = selectedShot.shot.image_url || null;
     }
     const inputImage = imagePath || imageUrl || null;
-    const useI2V = inputImage != null;
+    // 判断是否使用图生视频模式：需要有图片且用户没有主动禁用参考图
+    const useI2V = inputImage != null && useVideoReferenceImage && useVideoStartFrame;
 
     // 添加到视频生成中集合
     setGeneratingVideoShotIds((prev) => new Set(prev).add(shotId));
@@ -2335,6 +2462,14 @@ export default function StoryboardTab({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => {
+                if (!showTopImageSettings) {
+                  // 打开时初始化临时状态
+                  setTempImageSettings({
+                    model: selectedModel,
+                    aspectRatio: selectedAspectRatio,
+                    size: selectedSize,
+                  });
+                }
                 setShowTopImageSettings(!showTopImageSettings);
                 setShowTopVideoSettings(false);
               }}
@@ -2383,15 +2518,15 @@ export default function StoryboardTab({
                         <motion.button
                           key={model.model_id}
                           whileHover={{ backgroundColor: 'rgba(255,255,255,0.03)' }}
-                          onClick={() => setSelectedModel(model.model_id)}
-                          className={`w-full flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors border-b ${selectedModel === model.model_id
+                          onClick={() => setTempImageSettings(prev => prev ? { ...prev, model: model.model_id } : null)}
+                          className={`w-full flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors border-b ${tempImageSettings?.model === model.model_id
                             ? 'border-b-violet-400'
                             : 'border-b-transparent hover:border-b-white/10'
                             }`}
                         >
                           <div className="flex-1 text-left">
                             <div className="flex items-center gap-2">
-                              <span className={`text-xs font-medium ${selectedModel === model.model_id ? 'text-violet-300' : 'text-white/70'
+                              <span className={`text-xs font-medium ${tempImageSettings?.model === model.model_id ? 'text-violet-300' : 'text-white/70'
                                 }`}>
                                 {model.model_name}
                               </span>
@@ -2403,7 +2538,7 @@ export default function StoryboardTab({
                             </div>
                             <p className="text-[10px] text-white/30">{model.provider_name}</p>
                           </div>
-                          {selectedModel === model.model_id && (
+                          {tempImageSettings?.model === model.model_id && (
                             <Check size={14} className="text-violet-400" />
                           )}
                         </motion.button>
@@ -2418,8 +2553,8 @@ export default function StoryboardTab({
                       {aspectRatioOptions.map((option) => (
                         <button
                           key={option.value}
-                          onClick={() => setSelectedAspectRatio(option.value)}
-                          className={`px-2 py-1 text-[10px] font-mono rounded cursor-pointer transition-all ${selectedAspectRatio === option.value
+                          onClick={() => setTempImageSettings(prev => prev ? { ...prev, aspectRatio: option.value } : null)}
+                          className={`px-2 py-1 text-[10px] font-mono rounded cursor-pointer transition-all ${tempImageSettings?.aspectRatio === option.value
                             ? 'text-violet-300 bg-violet-500/15'
                             : 'text-white/50 hover:text-white/70'
                             }`}
@@ -2431,14 +2566,14 @@ export default function StoryboardTab({
                   </div>
 
                   {/* 分辨率 */}
-                  <div className="px-3 py-2.5 flex items-center justify-between">
+                  <div className="px-3 py-2.5 border-b border-white/[0.06] flex items-center justify-between">
                     <span className="text-[10px] text-white/40">分辨率</span>
                     <div className="flex gap-1">
                       {sizeOptions.map((option) => (
                         <button
                           key={option.value}
-                          onClick={() => setSelectedSize(option.value)}
-                          className={`px-3 py-1 text-xs font-mono rounded cursor-pointer transition-all ${selectedSize === option.value
+                          onClick={() => setTempImageSettings(prev => prev ? { ...prev, size: option.value } : null)}
+                          className={`px-3 py-1 text-xs font-mono rounded cursor-pointer transition-all ${tempImageSettings?.size === option.value
                             ? 'text-emerald-300 bg-emerald-500/15'
                             : 'text-white/50 hover:text-white/70'
                             }`}
@@ -2447,6 +2582,33 @@ export default function StoryboardTab({
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  {/* 保存/取消按钮 */}
+                  <div className="px-3 py-2.5 flex items-center justify-end gap-2 bg-white/[0.02]">
+                    <button
+                      onClick={() => {
+                        setTempImageSettings(null);
+                        setShowTopImageSettings(false);
+                      }}
+                      className="px-3 py-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors cursor-pointer"
+                    >
+                      取消
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (tempImageSettings) {
+                          setSelectedModel(tempImageSettings.model);
+                          setSelectedAspectRatio(tempImageSettings.aspectRatio as '16:9' | '9:16' | '1:1' | '4:3' | '3:4');
+                          setSelectedSize(tempImageSettings.size as '2K' | '4K');
+                        }
+                        setTempImageSettings(null);
+                        setShowTopImageSettings(false);
+                      }}
+                      className="px-4 py-1.5 text-[11px] bg-violet-500/20 text-violet-300 rounded-md hover:bg-violet-500/30 transition-colors cursor-pointer border border-violet-500/30"
+                    >
+                      保存设置
+                    </button>
                   </div>
                 </motion.div>
               )}
@@ -2459,6 +2621,17 @@ export default function StoryboardTab({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => {
+                if (!showTopVideoSettings) {
+                  // 打开时初始化临时状态
+                  setTempVideoSettings({
+                    model: selectedVideoModel,
+                    duration: videoDuration,
+                    resolution: videoResolution,
+                    orientation: videoOrientation,
+                    quality: videoQuality,
+                    generateAudio: generateAudio,
+                  });
+                }
                 setShowTopVideoSettings(!showTopVideoSettings);
                 setShowTopImageSettings(false);
               }}
@@ -2480,13 +2653,15 @@ export default function StoryboardTab({
                 const isVeo = selectedVideoModel.startsWith('veo');
                 
                 if (isSora2) {
-                  // Sora2: 显示方向和清晰度
+                  // Sora2: 显示方向、时长和清晰度
                   return (
                     <>
                       <span className="text-white/20">|</span>
                       <span className="text-fuchsia-400/80 font-mono text-[10px]">
                         {videoOrientation === 'portrait' ? '竖屏' : '横屏'}
                       </span>
+                      <span className="text-white/20">|</span>
+                      <span className="text-amber-400/80 font-mono text-[10px]">{videoDuration}s</span>
                       <span className="text-white/20">|</span>
                       <span className="text-emerald-400/80 font-mono text-[10px]">
                         {videoQuality === 'sd' ? '标清' : '高清'}
@@ -2547,20 +2722,23 @@ export default function StoryboardTab({
                           key={model.model_id}
                           whileHover={{ backgroundColor: 'rgba(255,255,255,0.03)' }}
                           onClick={() => {
-                            setSelectedVideoModel(model.model_id);
-                            if (model.default_duration) setVideoDuration(model.default_duration);
-                            if (model.default_resolution) setVideoResolution(model.default_resolution);
-                            if (model.default_quality) setVideoQuality(model.default_quality);
-                            if (model.supports_audio !== undefined) setGenerateAudio(model.default_generate_audio ?? false);
+                            setTempVideoSettings(prev => prev ? {
+                              ...prev,
+                              model: model.model_id,
+                              duration: model.default_duration || prev.duration,
+                              resolution: model.default_resolution || prev.resolution,
+                              quality: model.default_quality || prev.quality,
+                              generateAudio: model.default_generate_audio ?? prev.generateAudio,
+                            } : null);
                           }}
-                          className={`w-full flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors border-b ${selectedVideoModel === model.model_id
+                          className={`w-full flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors border-b ${tempVideoSettings?.model === model.model_id
                             ? 'border-b-fuchsia-400'
                             : 'border-b-transparent hover:border-b-white/10'
                             }`}
                         >
                           <div className="flex-1 text-left">
                             <div className="flex items-center gap-2">
-                              <span className={`text-xs font-medium ${selectedVideoModel === model.model_id ? 'text-fuchsia-300' : 'text-white/70'
+                              <span className={`text-xs font-medium ${tempVideoSettings?.model === model.model_id ? 'text-fuchsia-300' : 'text-white/70'
                                 }`}>
                                 {model.model_name}
                               </span>
@@ -2577,7 +2755,7 @@ export default function StoryboardTab({
                             </div>
                             <p className="text-[10px] text-white/30">{model.provider_name}</p>
                           </div>
-                          {selectedVideoModel === model.model_id && (
+                          {tempVideoSettings?.model === model.model_id && (
                             <Check size={14} className="text-fuchsia-400" />
                           )}
                         </motion.button>
@@ -2587,9 +2765,10 @@ export default function StoryboardTab({
 
                   {/* 视频参数 - 根据模型动态显示 */}
                   {(() => {
-                    const currentVideoModel = videoModels.find(m => m.model_id === selectedVideoModel);
-                    const isSora2 = selectedVideoModel.startsWith('sora2');
-                    const isVeo = selectedVideoModel.startsWith('veo');
+                    const currentTempModel = tempVideoSettings?.model || selectedVideoModel;
+                    const currentVideoModel = videoModels.find(m => m.model_id === currentTempModel);
+                    const isSora2 = currentTempModel.startsWith('sora2');
+                    const isVeo = currentTempModel.startsWith('veo');
                     const durations = currentVideoModel?.supported_durations;
                     const resolutions = currentVideoModel?.supported_resolutions || ['480p', '720p', '1080p'];
                     const supportsAudio = currentVideoModel?.supports_audio ?? false;
@@ -2597,9 +2776,10 @@ export default function StoryboardTab({
 
                     if (isSora2) {
                       const orientations = currentVideoModel?.supported_orientations || ['portrait', 'landscape'];
+                      const sora2Durations = currentVideoModel?.supported_durations || ['10', '15', '25'];
                       const sora2Qualities = qualities || ['sd', 'hd'];
                       return (
-                        <div className="p-3 space-y-3">
+                        <div className="p-3 space-y-3 border-b border-white/[0.06]">
                           {/* 方向 */}
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] text-white/40">方向</span>
@@ -2607,8 +2787,8 @@ export default function StoryboardTab({
                               {orientations.map((o: string) => (
                                 <button
                                   key={o}
-                                  onClick={() => setVideoOrientation(o as 'portrait' | 'landscape')}
-                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoOrientation === o
+                                  onClick={() => setTempVideoSettings(prev => prev ? { ...prev, orientation: o as 'portrait' | 'landscape' } : null)}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${tempVideoSettings?.orientation === o
                                     ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                     : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                     }`}
@@ -2616,6 +2796,41 @@ export default function StoryboardTab({
                                   {o === 'portrait' ? '竖屏' : '横屏'}
                                 </button>
                               ))}
+                            </div>
+                          </div>
+                          {/* 时长 */}
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-white/40">时长</span>
+                            <div className="flex gap-1">
+                              {sora2Durations.map((d: string) => {
+                                // 25s 只支持 hd，但 hd 暂不可用，所以 25s 也禁用
+                                const is25sDisabled = d === '25';
+                                const isDisabled = is25sDisabled || (d === '10' && tempVideoSettings?.quality === 'hd');
+                                return (
+                                  <button
+                                    key={d}
+                                    onClick={() => {
+                                      if (isDisabled) return;
+                                      setTempVideoSettings(prev => prev ? { 
+                                        ...prev, 
+                                        duration: d,
+                                        quality: d === '10' ? 'sd' : prev.quality
+                                      } : null);
+                                    }}
+                                    disabled={isDisabled}
+                                    title={is25sDisabled ? '暂不可用（需要高清模式）' : undefined}
+                                    className={`px-2 py-1 text-[10px] rounded transition-all ${
+                                      isDisabled
+                                        ? 'bg-white/[0.02] text-white/30 cursor-not-allowed'
+                                        : tempVideoSettings?.duration === d
+                                          ? 'bg-amber-500/30 text-amber-300 border border-amber-500/40 cursor-pointer'
+                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08] cursor-pointer'
+                                    }`}
+                                  >
+                                    {d}s
+                                  </button>
+                                );
+                              })}
                             </div>
                           </div>
                           {/* 清晰度 */}
@@ -2628,13 +2843,13 @@ export default function StoryboardTab({
                                 return (
                                   <button
                                     key={q}
-                                    onClick={() => !isDisabled && setVideoQuality(q)}
+                                    onClick={() => !isDisabled && setTempVideoSettings(prev => prev ? { ...prev, quality: q } : null)}
                                     disabled={isDisabled}
                                     title={isDisabled ? '暂不可用' : undefined}
                                     className={`px-2 py-1 text-[10px] rounded transition-all ${
                                       isDisabled
                                         ? 'bg-white/[0.02] text-white/30 cursor-not-allowed'
-                                        : videoQuality === q
+                                        : tempVideoSettings?.quality === q
                                           ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40 cursor-pointer'
                                           : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08] cursor-pointer'
                                     }`}
@@ -2653,7 +2868,7 @@ export default function StoryboardTab({
                     if (isVeo) {
                       const veoQualities = qualities || ['standard', 'pro'];
                       return (
-                        <div className="p-3 space-y-3">
+                        <div className="p-3 space-y-3 border-b border-white/[0.06]">
                           {/* 质量 */}
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] text-white/40">质量</span>
@@ -2661,8 +2876,8 @@ export default function StoryboardTab({
                               {veoQualities.map((q: string) => (
                                 <button
                                   key={q}
-                                  onClick={() => setVideoQuality(q)}
-                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoQuality === q
+                                  onClick={() => setTempVideoSettings(prev => prev ? { ...prev, quality: q } : null)}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${tempVideoSettings?.quality === q
                                     ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                     : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                     }`}
@@ -2679,8 +2894,8 @@ export default function StoryboardTab({
                               {resolutions.map((r) => (
                                 <button
                                   key={r}
-                                  onClick={() => setVideoResolution(r)}
-                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoResolution === r
+                                  onClick={() => setTempVideoSettings(prev => prev ? { ...prev, resolution: r } : null)}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${tempVideoSettings?.resolution === r
                                     ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                     : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                     }`}
@@ -2695,17 +2910,21 @@ export default function StoryboardTab({
                     }
 
                     return (
-                      <div className="p-3 space-y-3">
+                      <div className="p-3 space-y-3 border-b border-white/[0.06]">
                         {/* 时长 - 只有配置了 supported_durations 才显示 */}
                         {durations && durations.length > 0 && (
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] text-white/40">时长</span>
                             <div className="flex gap-1 flex-wrap justify-end">
-                              {durations.slice(0, 4).map((d) => (
+                              {/* 如果时长选项较多，智能筛选显示关键时长 */}
+                              {(durations.length > 5
+                                ? durations.filter((d: string) => ['4', '5', '6', '8', '10', '12'].includes(d))
+                                : durations
+                              ).map((d: string) => (
                                 <button
                                   key={d}
-                                  onClick={() => setVideoDuration(d)}
-                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoDuration === d
+                                  onClick={() => setTempVideoSettings(prev => prev ? { ...prev, duration: d } : null)}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${tempVideoSettings?.duration === d
                                     ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                     : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                     }`}
@@ -2723,8 +2942,8 @@ export default function StoryboardTab({
                             {resolutions.map((r) => (
                               <button
                                 key={r}
-                                onClick={() => setVideoResolution(r)}
-                                className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${videoResolution === r
+                                onClick={() => setTempVideoSettings(prev => prev ? { ...prev, resolution: r } : null)}
+                                className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${tempVideoSettings?.resolution === r
                                   ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
                                   : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                   }`}
@@ -2739,12 +2958,12 @@ export default function StoryboardTab({
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] text-white/40">生成音效</span>
                             <button
-                              onClick={() => setGenerateAudio(!generateAudio)}
-                              className={`relative w-9 h-5 rounded-full transition-all cursor-pointer ${generateAudio ? 'bg-fuchsia-500/50' : 'bg-white/10'
+                              onClick={() => setTempVideoSettings(prev => prev ? { ...prev, generateAudio: !prev.generateAudio } : null)}
+                              className={`relative w-9 h-5 rounded-full transition-all cursor-pointer ${tempVideoSettings?.generateAudio ? 'bg-fuchsia-500/50' : 'bg-white/10'
                                 }`}
                             >
                               <motion.div
-                                animate={{ x: generateAudio ? 18 : 2 }}
+                                animate={{ x: tempVideoSettings?.generateAudio ? 18 : 2 }}
                                 className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm"
                               />
                             </button>
@@ -2753,6 +2972,36 @@ export default function StoryboardTab({
                       </div>
                     );
                   })()}
+
+                  {/* 保存/取消按钮 */}
+                  <div className="px-3 py-2.5 flex items-center justify-end gap-2 bg-white/[0.02]">
+                    <button
+                      onClick={() => {
+                        setTempVideoSettings(null);
+                        setShowTopVideoSettings(false);
+                      }}
+                      className="px-3 py-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors cursor-pointer"
+                    >
+                      取消
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (tempVideoSettings) {
+                          setSelectedVideoModel(tempVideoSettings.model);
+                          setVideoDuration(tempVideoSettings.duration);
+                          setVideoResolution(tempVideoSettings.resolution);
+                          setVideoOrientation(tempVideoSettings.orientation);
+                          setVideoQuality(tempVideoSettings.quality);
+                          setGenerateAudio(tempVideoSettings.generateAudio);
+                        }
+                        setTempVideoSettings(null);
+                        setShowTopVideoSettings(false);
+                      }}
+                      className="px-4 py-1.5 text-[11px] bg-fuchsia-500/20 text-fuchsia-300 rounded-md hover:bg-fuchsia-500/30 transition-colors cursor-pointer border border-fuchsia-500/30"
+                    >
+                      保存设置
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -2946,7 +3195,81 @@ export default function StoryboardTab({
                   {/* ========== 图片生成模式 ========== */}
                   {mediaTypeTab === 'image' && (
                     <>
-                      {/* 关联元素参考图 - 放在最上面 */}
+                      {/* 图片模型选择器 - 放在最上面 */}
+                      <div className="space-y-2 pb-2 border-b border-white/[0.04]">
+                        <div className="text-[10px] text-white/40 uppercase tracking-wider">图片模型</div>
+                        <div className="relative" ref={modelDropdownRef}>
+                          <motion.button
+                            whileHover={{ scale: 1.01 }}
+                            whileTap={{ scale: 0.99 }}
+                            onClick={() => setShowModelDropdown(!showModelDropdown)}
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-white/[0.04] hover:bg-white/[0.06] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
+                          >
+                            <div className="flex items-center gap-2">
+                              <Settings size={12} className="text-violet-400" />
+                              <span className="truncate">
+                                {isLoadingModels ? '加载中...' : (
+                                  models.find(m => m.model_id === (shotLocalModel || selectedModel))?.model_name || (shotLocalModel || selectedModel)
+                                )}
+                              </span>
+                            </div>
+                            <ChevronDown size={12} className={`transition-transform ${showModelDropdown ? 'rotate-180' : ''}`} />
+                          </motion.button>
+
+                          {/* 图片模型下拉菜单 */}
+                          <AnimatePresence>
+                            {showModelDropdown && (
+                              <motion.div
+                                initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                                transition={{ duration: 0.15 }}
+                                className="absolute left-0 right-0 top-full mt-1 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
+                              >
+                                <div className="p-2 border-b border-white/[0.06]">
+                                  <p className="text-[10px] text-white/40 uppercase tracking-wider px-2">选择图片模型</p>
+                                </div>
+                                <div className="max-h-48 overflow-y-auto storyboard-scrollbar p-1">
+                                  {models.map((model) => (
+                                    <motion.button
+                                      key={model.model_id}
+                                      whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
+                                      onClick={() => {
+                                        setShotLocalModel(model.model_id);
+                                        setShowModelDropdown(false);
+                                      }}
+                                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${(shotLocalModel || selectedModel) === model.model_id
+                                        ? 'bg-violet-500/20 border border-violet-500/30'
+                                        : 'hover:bg-white/[0.03]'
+                                        }`}
+                                    >
+                                      <div className="flex-1 text-left">
+                                        <div className="flex items-center gap-2">
+                                          <span className={`text-xs font-medium ${(shotLocalModel || selectedModel) === model.model_id ? 'text-violet-300' : 'text-white/80'
+                                            }`}>
+                                            {model.model_name}
+                                          </span>
+                                          {model.quality_tier === 'premium' && (
+                                            <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[8px] rounded font-medium">
+                                              PRO
+                                            </span>
+                                          )}
+                                        </div>
+                                        <p className="text-[10px] text-white/40 mt-0.5">{model.provider_name}</p>
+                                      </div>
+                                      {(shotLocalModel || selectedModel) === model.model_id && (
+                                        <Check size={14} className="text-violet-400" />
+                                      )}
+                                    </motion.button>
+                                  ))}
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      </div>
+
+                      {/* 关联元素参考图 */}
                       <div className="pb-2 border-b border-white/[0.04]" ref={addReferenceDropdownRef}>
                         <div className="flex items-center justify-between mb-2">
                           <div className="text-[10px] text-white/40 uppercase tracking-wider">关联元素参考图</div>
@@ -3057,8 +3380,10 @@ export default function StoryboardTab({
                           </div>
                         ) : shotReferences && (shotReferences.characters.length > 0 || shotReferences.scenes.length > 0 || shotReferences.props.length > 0) ? (
                           <div className="space-y-1.5 max-h-36 overflow-y-auto storyboard-scrollbar">
-                            {/* 角色参考图 */}
-                            {shotReferences.characters.map((char) => {
+                            {/* 角色参考图 - 过滤掉已删除的 */}
+                            {shotReferences.characters
+                              .filter((char) => !removedReferenceIds.characters.has(char.id))
+                              .map((char) => {
                               const isEnabled = enabledReferenceIds.characters.has(char.id);
                               const displayUrl = char.image_url || (char.image_path ? getDisplayImageUrl(null, char.image_path) : null);
                               
@@ -3104,15 +3429,14 @@ export default function StoryboardTab({
                                     />
                                   ) : null}
                                   
-                                  {/* 移除按钮 */}
+                                  {/* 删除按钮 */}
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleRemoveCharacterReference(char.id);
+                                      removeReference('characters', char.id);
                                     }}
-                                    disabled={isAddingReference}
-                                    className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 opacity-0 group-hover:opacity-100 bg-red-500/20 hover:bg-red-500/40 text-red-400 transition-all cursor-pointer disabled:opacity-30"
-                                    title="移除关联"
+                                    className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 opacity-0 group-hover:opacity-100 bg-white/10 hover:bg-red-500/30 text-white/40 hover:text-red-400 transition-all cursor-pointer"
+                                    title="移除参考图"
                                   >
                                     <X size={8} />
                                   </button>
@@ -3120,15 +3444,17 @@ export default function StoryboardTab({
                               );
                             })}
                             
-                            {/* 场景参考图 */}
-                            {shotReferences.scenes.map((scene) => {
+                            {/* 场景参考图 - 过滤掉已删除的 */}
+                            {shotReferences.scenes
+                              .filter((scene) => !removedReferenceIds.scenes.has(scene.id))
+                              .map((scene) => {
                               const isEnabled = enabledReferenceIds.scenes.has(scene.id);
                               const displayUrl = scene.image_url || (scene.image_path ? getDisplayImageUrl(null, scene.image_path) : null);
                               
                               return (
                                 <div
                                   key={`ref-scene-${scene.id}`}
-                                  className={`flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors
+                                  className={`flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors group
                                     ${isEnabled ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-white/[0.02] border border-white/[0.04]'}
                                     ${scene.has_image ? 'cursor-pointer hover:bg-emerald-500/15' : ''}`}
                                   onClick={() => scene.has_image && toggleReferenceEnabled('scenes', scene.id)}
@@ -3171,12 +3497,26 @@ export default function StoryboardTab({
                                       className="w-6 h-6 rounded object-cover flex-shrink-0 cursor-zoom-in hover:ring-1 hover:ring-emerald-400/50"
                                     />
                                   ) : null}
+                                  
+                                  {/* 删除按钮 */}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      removeReference('scenes', scene.id);
+                                    }}
+                                    className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 opacity-0 group-hover:opacity-100 bg-white/10 hover:bg-red-500/30 text-white/40 hover:text-red-400 transition-all cursor-pointer"
+                                    title="移除参考图"
+                                  >
+                                    <X size={8} />
+                                  </button>
                                 </div>
                               );
                             })}
                             
-                            {/* 道具参考图 */}
-                            {shotReferences.props.map((prop) => {
+                            {/* 道具参考图 - 过滤掉已删除的 */}
+                            {shotReferences.props
+                              .filter((prop) => !removedReferenceIds.props.has(prop.id))
+                              .map((prop) => {
                               const isEnabled = enabledReferenceIds.props.has(prop.id);
                               const displayUrl = prop.image_url || (prop.image_path ? getDisplayImageUrl(null, prop.image_path) : null);
                               
@@ -3227,15 +3567,14 @@ export default function StoryboardTab({
                                     />
                                   ) : null}
                                   
-                                  {/* 移除按钮 */}
+                                  {/* 删除按钮 */}
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleRemovePropReference(prop.id);
+                                      removeReference('props', prop.id);
                                     }}
-                                    disabled={isAddingReference}
-                                    className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 opacity-0 group-hover:opacity-100 bg-red-500/20 hover:bg-red-500/40 text-red-400 transition-all cursor-pointer disabled:opacity-30"
-                                    title="移除关联"
+                                    className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 opacity-0 group-hover:opacity-100 bg-white/10 hover:bg-red-500/30 text-white/40 hover:text-red-400 transition-all cursor-pointer"
+                                    title="移除参考图"
                                   >
                                     <X size={8} />
                                   </button>
@@ -3260,81 +3599,6 @@ export default function StoryboardTab({
                           placeholder="输入图片提示词..."
                           className="w-full text-[11px] text-white/70 leading-[1.6] bg-transparent border-none outline-none resize-none min-h-[100px] max-h-[200px] storyboard-scrollbar placeholder:text-white/30 p-0"
                         />
-                      </div>
-
-                      {/* 图片模型选择器 */}
-                      <div className="space-y-2">
-                        <div className="text-[10px] text-white/40 uppercase tracking-wider">图片模型</div>
-                        <div className="relative" ref={modelDropdownRef}>
-                          <motion.button
-                            whileHover={{ scale: 1.01 }}
-                            whileTap={{ scale: 0.99 }}
-                            onClick={() => setShowModelDropdown(!showModelDropdown)}
-                            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 bg-white/[0.04] hover:bg-white/[0.06] border border-white/[0.08] rounded-lg text-xs text-white/70 cursor-pointer transition-colors"
-                          >
-                            <div className="flex items-center gap-2">
-                              <Settings size={12} className="text-violet-400" />
-                              <span className="truncate">
-                                {isLoadingModels ? '加载中...' : (
-                                  models.find(m => m.model_id === (shotLocalModel || selectedModel))?.model_name || (shotLocalModel || selectedModel)
-                                )}
-                              </span>
-                            </div>
-                            <ChevronDown size={12} className={`transition-transform ${showModelDropdown ? 'rotate-180' : ''}`} />
-                          </motion.button>
-
-                          {/* 图片模型下拉菜单 */}
-                          <AnimatePresence>
-                            {showModelDropdown && (
-                              <motion.div
-                                initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                                transition={{ duration: 0.15 }}
-                                className="absolute left-0 right-0 top-full mt-1 bg-[#1a1a1f] border border-white/[0.1] rounded-xl shadow-2xl shadow-black/50 z-50 overflow-hidden"
-                              >
-                                <div className="p-2 border-b border-white/[0.06]">
-                                  <p className="text-[10px] text-white/40 uppercase tracking-wider px-2">选择图片模型</p>
-                                </div>
-                                <div className="max-h-48 overflow-y-auto storyboard-scrollbar p-1">
-                                  {models.map((model) => (
-                                    <motion.button
-                                      key={model.model_id}
-                                      whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
-                                      onClick={() => {
-                                        // 单个分镜的模型选择只影响本地设置，不影响全局
-                                        setShotLocalModel(model.model_id);
-                                        setShowModelDropdown(false);
-                                      }}
-                                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${(shotLocalModel || selectedModel) === model.model_id
-                                        ? 'bg-violet-500/20 border border-violet-500/30'
-                                        : 'hover:bg-white/[0.03]'
-                                        }`}
-                                    >
-                                      <div className="flex-1 text-left">
-                                        <div className="flex items-center gap-2">
-                                          <span className={`text-xs font-medium ${(shotLocalModel || selectedModel) === model.model_id ? 'text-violet-300' : 'text-white/80'
-                                            }`}>
-                                            {model.model_name}
-                                          </span>
-                                          {model.quality_tier === 'premium' && (
-                                            <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[8px] rounded font-medium">
-                                              PRO
-                                            </span>
-                                          )}
-                                        </div>
-                                        <p className="text-[10px] text-white/40 mt-0.5">{model.provider_name}</p>
-                                      </div>
-                                      {selectedModel === model.model_id && (
-                                        <Check size={14} className="text-violet-400" />
-                                      )}
-                                    </motion.button>
-                                  ))}
-                                </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
                       </div>
 
                       {/* 图片参数设置 */}
@@ -3394,145 +3658,7 @@ export default function StoryboardTab({
                   {/* ========== 视频生成模式 ========== */}
                   {mediaTypeTab === 'video' && (
                     <>
-                      {/* 参考图预览区域 - 根据模型属性动态渲染 */}
-                      {(() => {
-                        const effectiveVideoModel = shotLocalVideoModel || selectedVideoModel;
-                        const currentVideoModelInfo = videoModels.find(m => m.model_id === effectiveVideoModel);
-                        
-                        // 根据模型属性判断参考类型
-                        const supportsEndFrame = currentVideoModelInfo?.supports_end_frame ?? false;
-                        const maxRefImages = currentVideoModelInfo?.max_reference_images ?? 1;
-                        const supportedModes = currentVideoModelInfo?.supported_modes || currentVideoModelInfo?.supports_modes || [];
-                        const supportsI2V = supportedModes.includes('i2v');
-                        const supportsR2V = supportedModes.includes('r2v');
-                        
-                        // 判断是否支持首帧+尾帧模式（如 Seedance）
-                        if (supportsEndFrame) {
-                          return (
-                            <div className="flex gap-3">
-                              {/* 首帧 */}
-                              <div className="flex-1 space-y-1.5">
-                                <div className="text-[10px] text-white/40">首帧</div>
-                                <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
-                                  {getCurrentImage() ? (
-                                    <img
-                                      src={getCurrentImage()!}
-                                      alt="首帧"
-                                      className="w-full h-full object-cover"
-                                      onClick={() => setZoomImageUrl(getCurrentImage())}
-                                    />
-                                  ) : (
-                                    <div className="w-full h-full flex flex-col items-center justify-center">
-                                      <ImageIcon size={16} className="text-white/20 mb-1" />
-                                      <span className="text-[9px] text-white/30">无图片</span>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                              {/* 尾帧 */}
-                              <div className="flex-1 space-y-1.5">
-                                <div className="text-[10px] text-white/40">尾帧 (可选)</div>
-                                <div className="aspect-video rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all">
-                                  <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
-                                    <span className="text-white/40 text-sm">+</span>
-                                  </div>
-                                  <span className="text-[9px] text-white/30">添加尾帧</span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        }
-                        
-                        // 判断是否支持多图参考模式（R2V）
-                        if (supportsR2V && maxRefImages > 1) {
-                          return (
-                            <div className="space-y-1.5">
-                              <div className="text-[10px] text-white/40">
-                                参考图 ({maxRefImages > 1 ? `最多 ${maxRefImages} 张` : '单张'})
-                              </div>
-                              <div className="grid grid-cols-3 gap-2">
-                                {/* 当前图片 */}
-                                <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
-                                  {getCurrentImage() ? (
-                                    <img
-                                      src={getCurrentImage()!}
-                                      alt="参考图"
-                                      className="w-full h-full object-cover"
-                                      onClick={() => setZoomImageUrl(getCurrentImage())}
-                                    />
-                                  ) : (
-                                    <div className="w-full h-full flex flex-col items-center justify-center">
-                                      <ImageIcon size={12} className="text-white/20 mb-0.5" />
-                                      <span className="text-[8px] text-white/30">无</span>
-                                    </div>
-                                  )}
-                                </div>
-                                {/* 添加更多参考图占位 */}
-                                {Array.from({ length: Math.min(2, maxRefImages - 1) }).map((_, idx) => (
-                                  <div
-                                    key={idx}
-                                    className="aspect-video rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all"
-                                  >
-                                    <span className="text-white/40 text-xs">+</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        }
-                        
-                        // 单图参考模式（Sora2 等）或 I2V 模式
-                        if (supportsI2V) {
-                          return (
-                            <div className="flex gap-3">
-                              {/* 参考图 */}
-                              <div className="flex-1 space-y-1.5">
-                                <div className="text-[10px] text-white/40">参考图</div>
-                                <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
-                                  {getCurrentImage() ? (
-                                    <img
-                                      src={getCurrentImage()!}
-                                      alt="参考图"
-                                      className="w-full h-full object-cover"
-                                      onClick={() => setZoomImageUrl(getCurrentImage())}
-                                    />
-                                  ) : (
-                                    <div className="w-full h-full flex flex-col items-center justify-center">
-                                      <ImageIcon size={16} className="text-white/20 mb-1" />
-                                      <span className="text-[9px] text-white/30">无图片</span>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                              {/* 空占位保持布局 */}
-                              <div className="flex-1" />
-                            </div>
-                          );
-                        }
-                        
-                        // 纯文生视频模式（T2V）- 不显示参考图输入
-                        return (
-                          <div className="text-[10px] text-white/30 text-center py-4 bg-white/[0.02] rounded-lg border border-dashed border-white/[0.08]">
-                            此模型仅支持文字生成视频，无需参考图
-                          </div>
-                        );
-                      })()}
-
-                      {/* 视频提示词卡片 - 可编辑 */}
-                      <div className="bg-white/[0.03] rounded-xl border border-white/[0.06] p-2 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-[10px] text-white/50">
-                          <Video size={10} className="text-fuchsia-400" />
-                          <span>视频提示词</span>
-                        </div>
-                        <textarea
-                          value={editedVideoPrompt}
-                          onChange={(e) => setEditedVideoPrompt(e.target.value)}
-                          placeholder="输入视频提示词..."
-                          className="w-full text-[11px] text-white/70 leading-[1.6] bg-transparent border-none outline-none resize-none min-h-[80px] max-h-[160px] storyboard-scrollbar placeholder:text-white/30 p-0"
-                        />
-                      </div>
-
-                      {/* 视频模型选择器 */}
+                      {/* 视频模型选择器 - 放在最上面 */}
                       <div className="space-y-2">
                         <div className="text-[10px] text-white/40 uppercase tracking-wider">视频模型</div>
                         <div className="relative" ref={videoModelDropdownRef}>
@@ -3574,9 +3700,7 @@ export default function StoryboardTab({
                                       key={model.model_id}
                                       whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
                                       onClick={() => {
-                                        // 单个分镜的视频模型选择只影响本地设置，不影响全局
                                         setShotLocalVideoModel(model.model_id);
-                                        // 切换模型时重置参数为该模型默认值
                                         if (model.default_duration) setVideoDuration(model.default_duration);
                                         if (model.default_resolution) setVideoResolution(model.default_resolution);
                                         if (model.default_quality) setVideoQuality(model.default_quality);
@@ -3618,6 +3742,476 @@ export default function StoryboardTab({
                             )}
                           </AnimatePresence>
                         </div>
+                      </div>
+
+                      {/* 参考图预览区域 - 根据模型属性动态渲染 */}
+                      {(() => {
+                        const effectiveVideoModel = shotLocalVideoModel || selectedVideoModel;
+                        const currentVideoModelInfo = videoModels.find(m => m.model_id === effectiveVideoModel);
+                        
+                        // 根据模型属性判断参考类型
+                        const supportsEndFrame = currentVideoModelInfo?.supports_end_frame ?? false;
+                        const maxRefImages = currentVideoModelInfo?.max_reference_images ?? 1;
+                        const supportedModes = currentVideoModelInfo?.supported_modes || currentVideoModelInfo?.supports_modes || [];
+                        const supportsI2V = supportedModes.includes('i2v');
+                        const supportsR2V = supportedModes.includes('r2v');
+                        
+                        // 判断是否支持首帧+尾帧模式（如 Seedance）
+                        if (supportsEndFrame) {
+                          return (
+                            <div className="flex gap-3">
+                              {/* 首帧 */}
+                              <div className="flex-1 space-y-1.5">
+                                <div className="text-[10px] text-white/40">首帧</div>
+                                <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
+                                  {useVideoStartFrame && getCurrentImage() ? (
+                                    <>
+                                      <img
+                                        src={getCurrentImage()!}
+                                        alt="首帧"
+                                        className="w-full h-full object-cover"
+                                        onClick={() => setZoomImageUrl(getCurrentImage())}
+                                      />
+                                      {/* 删除按钮 - 悬浮在图片右上角 */}
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setUseVideoStartFrame(false);
+                                        }}
+                                        className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white/70 hover:bg-red-500/80 hover:text-white transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                                        title="移除首帧"
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <div 
+                                      className="w-full h-full flex flex-col items-center justify-center hover:bg-fuchsia-500/5 transition-colors"
+                                      onClick={() => {
+                                        if (!useVideoStartFrame && getCurrentImage()) {
+                                          setUseVideoStartFrame(true);
+                                        }
+                                      }}
+                                    >
+                                      {!useVideoStartFrame && getCurrentImage() ? (
+                                        <>
+                                          <Plus size={14} className="text-white/30 mb-1" />
+                                          <span className="text-[9px] text-white/30">点击恢复</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <ImageIcon size={16} className="text-white/20 mb-1" />
+                                          <span className="text-[9px] text-white/30">无图片</span>
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                              {/* 尾帧 */}
+                              <div className="flex-1 space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                  <div className="text-[10px] text-white/40">尾帧 (可选)</div>
+                                  {useVideoEndFrame && (
+                                    <button
+                                      onClick={() => setUseVideoEndFrame(false)}
+                                      className="text-[9px] text-white/30 hover:text-red-400 transition-colors cursor-pointer"
+                                      title="移除尾帧"
+                                    >
+                                      <X size={10} />
+                                    </button>
+                                  )}
+                                </div>
+                                <div 
+                                  className="aspect-video rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all"
+                                  onClick={() => setUseVideoEndFrame(true)}
+                                >
+                                  <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
+                                    <span className="text-white/40 text-sm">+</span>
+                                  </div>
+                                  <span className="text-[9px] text-white/30">添加尾帧</span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        }
+                        
+                        // 判断是否支持多图参考模式（R2V）
+                        if (supportsR2V && maxRefImages > 1) {
+                          // 当前帧参考（默认选中，用户可删除）
+                          const currentFrameRef: R2VReference | null = (getCurrentImage() && r2vUseCurrentFrame) ? {
+                            id: 'current-frame',
+                            type: 'current_frame',
+                            entityName: '当前帧',
+                            imagePath: getCurrentImagePath() || '',
+                            imageUrl: getCurrentImage() || '',
+                          } : null;
+
+                          // 组合显示的参考图列表：当前帧（如果启用）+ 用户添加的参考图
+                          const displayRefs: R2VReference[] = [
+                            ...(currentFrameRef ? [currentFrameRef] : []),
+                            ...r2vReferences
+                          ];
+
+                          return (
+                            <div className="space-y-2">
+                              {/* 标题和计数 */}
+                              <div className="flex items-center justify-between">
+                                <div className="text-[10px] text-white/40">
+                                  多图参考 (已选 {displayRefs.length}/{maxRefImages})
+                                </div>
+                              </div>
+
+                              {/* 来源选择按钮 - 使用相对定位容器 */}
+                              <div className="flex gap-1.5 flex-wrap relative">
+                                {/* 当前帧切换 */}
+                                {getCurrentImage() && (
+                                  <button
+                                    onClick={() => setR2vUseCurrentFrame(!r2vUseCurrentFrame)}
+                                    className={`px-2 py-1 text-[9px] rounded transition-all cursor-pointer ${
+                                      r2vUseCurrentFrame
+                                        ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                        : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                    }`}
+                                  >
+                                    当前帧
+                                  </button>
+                                )}
+                                {/* 角色选择器 */}
+                                <div className="relative">
+                                  <button
+                                    onClick={() => setShowR2VSelector(showR2VSelector === 'character' ? null : 'character')}
+                                    disabled={displayRefs.length >= maxRefImages && showR2VSelector !== 'character'}
+                                    className={`px-2 py-1 text-[9px] rounded transition-all cursor-pointer flex items-center gap-1 ${
+                                      showR2VSelector === 'character'
+                                        ? 'bg-violet-500/30 text-violet-300 border border-violet-500/40'
+                                        : displayRefs.length >= maxRefImages
+                                          ? 'bg-white/[0.02] text-white/20 cursor-not-allowed'
+                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                    }`}
+                                  >
+                                    + 角色
+                                    <ChevronDown size={10} className={`transition-transform ${showR2VSelector === 'character' ? 'rotate-180' : ''}`} />
+                                  </button>
+                                  {/* 角色悬浮选择窗 */}
+                                  <AnimatePresence>
+                                    {showR2VSelector === 'character' && shotReferences && (
+                                      <motion.div
+                                        initial={{ opacity: 0, y: -5, scale: 0.95 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        exit={{ opacity: 0, y: -5, scale: 0.95 }}
+                                        transition={{ duration: 0.12 }}
+                                        className="absolute left-0 top-full mt-1 w-48 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl z-50 overflow-hidden"
+                                      >
+                                        <div className="px-3 py-2 border-b border-white/[0.06] bg-gradient-to-r from-violet-500/10 to-transparent">
+                                          <span className="text-[10px] font-medium text-white/70">选择角色</span>
+                                        </div>
+                                        <div className="max-h-40 overflow-y-auto storyboard-scrollbar">
+                                          {shotReferences.characters
+                                            .filter(c => c.has_image && !r2vReferences.some(r => r.type === 'character' && r.entityId === c.id))
+                                            .map(char => (
+                                              <button
+                                                key={char.id}
+                                                onClick={() => {
+                                                  if (displayRefs.length < maxRefImages) {
+                                                    const displayUrl = char.image_url || (char.image_path ? getDisplayImageUrl(null, char.image_path) : '');
+                                                    setR2vReferences(prev => [...prev, {
+                                                      id: `char-${char.id}`,
+                                                      type: 'character',
+                                                      entityId: char.id,
+                                                      entityName: char.name,
+                                                      imagePath: char.image_path || '',
+                                                      imageUrl: displayUrl,
+                                                    }]);
+                                                    setShowR2VSelector(null);
+                                                  }
+                                                }}
+                                                className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-violet-500/10 transition-colors cursor-pointer border-b border-white/[0.04] last:border-b-0"
+                                              >
+                                                {(char.image_url || char.image_path) && (
+                                                  <img src={char.image_url || getDisplayImageUrl(null, char.image_path)} alt={char.name} className="w-8 h-8 rounded object-cover flex-shrink-0" />
+                                                )}
+                                                <span className="text-[11px] text-white/70 truncate">{char.name}</span>
+                                              </button>
+                                            ))}
+                                          {shotReferences.characters.filter(c => c.has_image && !r2vReferences.some(r => r.type === 'character' && r.entityId === c.id)).length === 0 && (
+                                            <div className="text-[10px] text-white/30 text-center py-4">暂无可添加的角色</div>
+                                          )}
+                                        </div>
+                                      </motion.div>
+                                    )}
+                                  </AnimatePresence>
+                                </div>
+                                {/* 场景选择器 */}
+                                <div className="relative">
+                                  <button
+                                    onClick={() => setShowR2VSelector(showR2VSelector === 'scene' ? null : 'scene')}
+                                    disabled={displayRefs.length >= maxRefImages && showR2VSelector !== 'scene'}
+                                    className={`px-2 py-1 text-[9px] rounded transition-all cursor-pointer flex items-center gap-1 ${
+                                      showR2VSelector === 'scene'
+                                        ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40'
+                                        : displayRefs.length >= maxRefImages
+                                          ? 'bg-white/[0.02] text-white/20 cursor-not-allowed'
+                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                    }`}
+                                  >
+                                    + 场景
+                                    <ChevronDown size={10} className={`transition-transform ${showR2VSelector === 'scene' ? 'rotate-180' : ''}`} />
+                                  </button>
+                                  {/* 场景悬浮选择窗 */}
+                                  <AnimatePresence>
+                                    {showR2VSelector === 'scene' && shotReferences && (
+                                      <motion.div
+                                        initial={{ opacity: 0, y: -5, scale: 0.95 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        exit={{ opacity: 0, y: -5, scale: 0.95 }}
+                                        transition={{ duration: 0.12 }}
+                                        className="absolute left-0 top-full mt-1 w-48 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl z-50 overflow-hidden"
+                                      >
+                                        <div className="px-3 py-2 border-b border-white/[0.06] bg-gradient-to-r from-emerald-500/10 to-transparent">
+                                          <span className="text-[10px] font-medium text-white/70">选择场景</span>
+                                        </div>
+                                        <div className="max-h-40 overflow-y-auto storyboard-scrollbar">
+                                          {shotReferences.scenes
+                                            .filter(s => s.has_image && !r2vReferences.some(r => r.type === 'scene' && r.entityId === s.id))
+                                            .map(scene => (
+                                              <button
+                                                key={scene.id}
+                                                onClick={() => {
+                                                  if (displayRefs.length < maxRefImages) {
+                                                    const displayUrl = scene.image_url || (scene.image_path ? getDisplayImageUrl(null, scene.image_path) : '');
+                                                    setR2vReferences(prev => [...prev, {
+                                                      id: `scene-${scene.id}`,
+                                                      type: 'scene',
+                                                      entityId: scene.id,
+                                                      entityName: scene.scene_name,
+                                                      imagePath: scene.image_path || '',
+                                                      imageUrl: displayUrl,
+                                                    }]);
+                                                    setShowR2VSelector(null);
+                                                  }
+                                                }}
+                                                className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-emerald-500/10 transition-colors cursor-pointer border-b border-white/[0.04] last:border-b-0"
+                                              >
+                                                {(scene.image_url || scene.image_path) && (
+                                                  <img src={scene.image_url || getDisplayImageUrl(null, scene.image_path)} alt={scene.scene_name} className="w-8 h-8 rounded object-cover flex-shrink-0" />
+                                                )}
+                                                <span className="text-[11px] text-white/70 truncate">{scene.scene_name}</span>
+                                              </button>
+                                            ))}
+                                          {shotReferences.scenes.filter(s => s.has_image && !r2vReferences.some(r => r.type === 'scene' && r.entityId === s.id)).length === 0 && (
+                                            <div className="text-[10px] text-white/30 text-center py-4">暂无可添加的场景</div>
+                                          )}
+                                        </div>
+                                      </motion.div>
+                                    )}
+                                  </AnimatePresence>
+                                </div>
+                                {/* 道具选择器 */}
+                                <div className="relative">
+                                  <button
+                                    onClick={() => setShowR2VSelector(showR2VSelector === 'prop' ? null : 'prop')}
+                                    disabled={displayRefs.length >= maxRefImages && showR2VSelector !== 'prop'}
+                                    className={`px-2 py-1 text-[9px] rounded transition-all cursor-pointer flex items-center gap-1 ${
+                                      showR2VSelector === 'prop'
+                                        ? 'bg-amber-500/30 text-amber-300 border border-amber-500/40'
+                                        : displayRefs.length >= maxRefImages
+                                          ? 'bg-white/[0.02] text-white/20 cursor-not-allowed'
+                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                    }`}
+                                  >
+                                    + 道具
+                                    <ChevronDown size={10} className={`transition-transform ${showR2VSelector === 'prop' ? 'rotate-180' : ''}`} />
+                                  </button>
+                                  {/* 道具悬浮选择窗 - 使用 right-0 避免被遮挡 */}
+                                  <AnimatePresence>
+                                    {showR2VSelector === 'prop' && shotReferences && (
+                                      <motion.div
+                                        initial={{ opacity: 0, y: -5, scale: 0.95 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        exit={{ opacity: 0, y: -5, scale: 0.95 }}
+                                        transition={{ duration: 0.12 }}
+                                        className="absolute right-0 top-full mt-1 w-48 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl z-50 overflow-hidden"
+                                      >
+                                        <div className="px-3 py-2 border-b border-white/[0.06] bg-gradient-to-r from-amber-500/10 to-transparent">
+                                          <span className="text-[10px] font-medium text-white/70">选择道具</span>
+                                        </div>
+                                        <div className="max-h-40 overflow-y-auto storyboard-scrollbar">
+                                          {shotReferences.props
+                                            .filter(p => p.has_image && !r2vReferences.some(r => r.type === 'prop' && r.entityId === p.id))
+                                            .map(prop => (
+                                              <button
+                                                key={prop.id}
+                                                onClick={() => {
+                                                  if (displayRefs.length < maxRefImages) {
+                                                    const displayUrl = prop.image_url || (prop.image_path ? getDisplayImageUrl(null, prop.image_path) : '');
+                                                    setR2vReferences(prev => [...prev, {
+                                                      id: `prop-${prop.id}`,
+                                                      type: 'prop',
+                                                      entityId: prop.id,
+                                                      entityName: prop.name,
+                                                      imagePath: prop.image_path || '',
+                                                      imageUrl: displayUrl,
+                                                    }]);
+                                                    setShowR2VSelector(null);
+                                                  }
+                                                }}
+                                                className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-amber-500/10 transition-colors cursor-pointer border-b border-white/[0.04] last:border-b-0"
+                                              >
+                                                {(prop.image_url || prop.image_path) && (
+                                                  <img src={prop.image_url || getDisplayImageUrl(null, prop.image_path)} alt={prop.name} className="w-8 h-8 rounded object-cover flex-shrink-0" />
+                                                )}
+                                                <span className="text-[11px] text-white/70 truncate">{prop.name}</span>
+                                              </button>
+                                            ))}
+                                          {shotReferences.props.filter(p => p.has_image && !r2vReferences.some(r => r.type === 'prop' && r.entityId === p.id)).length === 0 && (
+                                            <div className="text-[10px] text-white/30 text-center py-4">暂无可添加的道具</div>
+                                          )}
+                                        </div>
+                                      </motion.div>
+                                    )}
+                                  </AnimatePresence>
+                                </div>
+                              </div>
+
+                              {/* 已选参考图网格 */}
+                              <div className="grid grid-cols-4 gap-1.5">
+                                {displayRefs.map((ref) => (
+                                  <div
+                                    key={ref.id}
+                                    className="aspect-square rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer"
+                                  >
+                                    <img
+                                      src={ref.imageUrl}
+                                      alt={ref.entityName}
+                                      className="w-full h-full object-cover"
+                                      onClick={() => setZoomImageUrl(ref.imageUrl)}
+                                    />
+                                    {/* 类型标签 */}
+                                    <div className={`absolute bottom-0 left-0 right-0 px-1 py-0.5 text-[7px] truncate ${
+                                      ref.type === 'current_frame' ? 'bg-fuchsia-500/80 text-white' :
+                                      ref.type === 'character' ? 'bg-violet-500/80 text-white' :
+                                      ref.type === 'scene' ? 'bg-emerald-500/80 text-white' :
+                                      'bg-amber-500/80 text-white'
+                                    }`}>
+                                      {ref.entityName}
+                                    </div>
+                                    {/* 删除按钮 */}
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (ref.type === 'current_frame') {
+                                          setR2vUseCurrentFrame(false);
+                                        } else {
+                                          setR2vReferences(prev => prev.filter(r => r.id !== ref.id));
+                                        }
+                                      }}
+                                      className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer hover:bg-red-500/80"
+                                    >
+                                      <X size={8} className="text-white" />
+                                    </button>
+                                  </div>
+                                ))}
+                                {/* 添加更多占位 */}
+                                {displayRefs.length < maxRefImages && (
+                                  <div
+                                    className="aspect-square rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all"
+                                    onClick={() => setShowR2VSelector('character')}
+                                  >
+                                    <Plus size={12} className="text-white/30" />
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+                        
+                        // 单图参考模式（Sora2 等）或 I2V 模式
+                        if (supportsI2V) {
+                          return (
+                            <div className="space-y-2">
+                              <div className="flex gap-3">
+                                {/* 参考图 */}
+                                <div className="flex-1 space-y-1.5">
+                                  <div className="text-[10px] text-white/40">参考图</div>
+                                  <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
+                                    {useVideoReferenceImage && getCurrentImage() ? (
+                                      <>
+                                        <img
+                                          src={getCurrentImage()!}
+                                          alt="参考图"
+                                          className="w-full h-full object-cover"
+                                          onClick={() => setZoomImageUrl(getCurrentImage())}
+                                        />
+                                        {/* 删除按钮 - 悬浮在图片右上角 */}
+                                        <button
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setUseVideoReferenceImage(false);
+                                          }}
+                                          className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white/70 hover:bg-red-500/80 hover:text-white transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                                          title="移除参考图"
+                                        >
+                                          <X size={12} />
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <div 
+                                        className="w-full h-full flex flex-col items-center justify-center hover:bg-fuchsia-500/5 transition-colors"
+                                        onClick={() => {
+                                          if (!useVideoReferenceImage && getCurrentImage()) {
+                                            setUseVideoReferenceImage(true);
+                                          }
+                                        }}
+                                      >
+                                        {!useVideoReferenceImage && getCurrentImage() ? (
+                                          <>
+                                            <Plus size={14} className="text-white/30 mb-1" />
+                                            <span className="text-[9px] text-white/30">点击恢复</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <ImageIcon size={16} className="text-white/20 mb-1" />
+                                            <span className="text-[9px] text-white/30">无图片</span>
+                                          </>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                {/* 模式说明 */}
+                                <div className="flex-1 flex items-center">
+                                  <div className="text-[9px] text-white/30 leading-relaxed">
+                                    {useVideoReferenceImage && getCurrentImage() 
+                                      ? '使用当前图片作为参考' 
+                                      : '将使用纯文字生成视频'}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        }
+                        
+                        // 纯文生视频模式（T2V）- 不显示参考图输入
+                        return (
+                          <div className="text-[10px] text-white/30 text-center py-4 bg-white/[0.02] rounded-lg border border-dashed border-white/[0.08]">
+                            此模型仅支持文字生成视频，无需参考图
+                          </div>
+                        );
+                      })()}
+
+                      {/* 视频提示词卡片 - 可编辑 */}
+                      <div className="bg-white/[0.03] rounded-xl border border-white/[0.06] p-2 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[10px] text-white/50">
+                          <Video size={10} className="text-fuchsia-400" />
+                          <span>视频提示词</span>
+                        </div>
+                        <textarea
+                          value={editedVideoPrompt}
+                          onChange={(e) => setEditedVideoPrompt(e.target.value)}
+                          placeholder="输入视频提示词..."
+                          className="w-full text-[11px] text-white/70 leading-[1.6] bg-transparent border-none outline-none resize-none min-h-[80px] max-h-[160px] storyboard-scrollbar placeholder:text-white/30 p-0"
+                        />
                       </div>
 
                       {/* 视频参数设置 - 根据选中模型动态显示 */}
@@ -3820,7 +4414,11 @@ export default function StoryboardTab({
                                   <span>时长</span>
                                 </div>
                                 <div className="flex gap-1 flex-wrap justify-end">
-                                  {durations.slice(0, 5).map((d) => (
+                                  {/* 如果时长选项较多，智能筛选显示关键时长 */}
+                                  {(durations.length > 5
+                                    ? durations.filter((d: string) => ['4', '5', '6', '8', '10', '12'].includes(d))
+                                    : durations
+                                  ).map((d: string) => (
                                     <button
                                       key={d}
                                       onClick={() => setShotLocalDuration(d)}
@@ -4407,20 +5005,20 @@ export default function StoryboardTab({
                           {/* 镜头之间的插入按钮 - 只在非最后一个镜头后显示 */}
                           {shotIdx < scene.shots.length - 1 && (
                             <motion.div
-                              whileHover={{ scale: 1.1 }}
-                              whileTap={{ scale: 0.9 }}
+                              whileHover={{ scale: 1.08 }}
+                              whileTap={{ scale: 0.92 }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleInsertShotAt(scene.id, shot.shot_number);
                               }}
-                              className="flex-shrink-0 w-5 h-[72px] flex items-center justify-center cursor-pointer group"
+                              className="flex-shrink-0 w-3 h-[72px] flex items-center justify-center cursor-pointer group"
                               title={`在镜头 ${shot.shot_number} 后插入`}
                             >
-                              <div className="w-4 h-4 rounded-full bg-white/[0.03] border border-dashed border-white/10 hover:border-violet-400/50 hover:bg-violet-500/10 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100">
+                              <div className="w-3 h-10 rounded bg-white/[0.04] border border-white/10 group-hover:border-violet-400/60 group-hover:bg-violet-500/20 flex items-center justify-center transition-all duration-200">
                                 {isCreating ? (
-                                  <Loader2 size={8} className="text-violet-400 animate-spin" />
+                                  <Loader2 size={10} className="text-violet-400 animate-spin" />
                                 ) : (
-                                  <Plus size={8} className="text-white/40 group-hover:text-violet-400 transition-colors" />
+                                  <Plus size={10} className="text-white/30 group-hover:text-violet-400 transition-colors" />
                                 )}
                               </div>
                             </motion.div>
@@ -4431,16 +5029,16 @@ export default function StoryboardTab({
 
                     {/* 添加分镜按钮 - 追加到场景末尾 */}
                     <motion.div
-                      whileHover={{ y: -2 }}
+                      whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={() => handleAddShot(scene.id)}
-                      className="relative flex-shrink-0 w-[40px] h-[72px] rounded-lg border border-dashed border-white/10 hover:border-white/30 hover:bg-white/5 flex items-center justify-center cursor-pointer transition-all group"
+                      className="relative flex-shrink-0 w-[36px] h-[72px] rounded-md border border-dashed border-white/[0.08] hover:border-white/20 hover:bg-white/[0.03] flex items-center justify-center cursor-pointer transition-all group ml-0.5"
                       title="添加镜头"
                     >
                       {isCreating ? (
-                        <Loader2 size={16} className="text-white/30 animate-spin" />
+                        <Loader2 size={14} className="text-white/30 animate-spin" />
                       ) : (
-                        <Plus size={16} className="text-white/30 group-hover:text-white/60 transition-colors" />
+                        <Plus size={14} className="text-white/25 group-hover:text-white/50 transition-colors" />
                       )}
                     </motion.div>
 
