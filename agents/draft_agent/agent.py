@@ -21,7 +21,8 @@ from langgraph.graph import StateGraph, END
 from langgraph.graph.message import add_messages
 from langgraph.checkpoint.memory import MemorySaver
 
-from .tools import ALL_TOOLS, set_draft_folder
+from .tools import ALL_TOOLS
+from backend.services.jianying_draft import set_jianying_draft_folder
 from .prompts import SYSTEM_PROMPT
 
 
@@ -197,7 +198,7 @@ class DraftAgent:
 
         # 设置草稿文件夹
         if draft_folder:
-            set_draft_folder(draft_folder)
+            set_jianying_draft_folder(draft_folder)
 
         # 创建 LLM
         from core.config import LLMConfig, get_llm_config
@@ -340,7 +341,7 @@ def create_draft_agent(
 
     # 设置草稿文件夹
     if draft_folder:
-        set_draft_folder(draft_folder)
+        set_jianying_draft_folder(draft_folder)
 
     base_config = get_llm_config()
     streaming_config = LLMConfig(

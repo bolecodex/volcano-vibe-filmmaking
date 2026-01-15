@@ -160,6 +160,13 @@ export function NotificationProvider({ children, initialProjectId = null }: Noti
       'analysis:failed',
       // Style
       'style:updated',
+      // Public Character
+      'public_character:created',
+      'public_character:updated',
+      'public_character:deleted',
+      'public_character:image_generating',
+      'public_character:image_completed',
+      'public_character:image_failed',
       // Refresh
       'refresh',
     ];

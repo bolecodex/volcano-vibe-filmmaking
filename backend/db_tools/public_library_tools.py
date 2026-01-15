@@ -705,26 +705,468 @@ def generate_public_character_preview(
 
 
 # ============================================================================
+#                              图片编辑工具
+# ============================================================================
+
+@tool
+def edit_public_character_preview(
+    character_id: int,
+    edit_instruction: str,
+    image_id: str = "",
+    model: str = "seedream-4.5",
+    size: str = "2K",
+) -> str:
+    """
+    编辑公共角色的预览图 - 支持换衣服、切换角度、改发型、增加首饰等
+    
+    基于角色现有图片进行编辑修改，生成新的变体图片。
+    支持的编辑类型：
+    - 换衣服：修改角色的服装样式和颜色
+    - 切换角度：改变视角（正面、侧面、背面、俯视、仰视等）
+    - 改发型：修改发型、发色
+    - 增加首饰：添加项链、耳环、发饰、帽子等配饰
+    - 换表情：修改角色表情（微笑、严肃、忧郁等）
+    - 换背景：改变背景颜色或场景
+    - 风格转换：二次元、写实、油画风等
+    
+    Args:
+        character_id: 角色 ID
+        edit_instruction: 编辑指令，描述要如何修改图片
+                         例如: 
+                         - "换成红色长裙"
+                         - "改成侧面角度"
+                         - "加上金色耳环和项链"
+                         - "改成马尾辫发型"
+                         - "换成微笑表情"
+                         - "背景改成蓝色"
+        image_id: 要编辑的图片 ID（可选，默认使用主图/最新图片）
+        model: 生成模型 - seedream-4.5 / seedream-4.0
+        size: 图片尺寸 - 2K / 4K
+        
+    Returns:
+        JSON 格式结果，包含编辑后的新图片路径
+    """
+    from agents.image_tools import _generate_image_edit_core, _normalize_size
+    from backend.services.image_worker import download_image_to_local
+    
+    session = get_db_session()
+    try:
+        # 1. 获取角色信息
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            return json.dumps({
+                "success": False,
+                "error": f"角色 ID {character_id} 不存在"
+            }, ensure_ascii=False)
+        
+        # 2. 获取要编辑的源图片
+        source_image_path = None
+        current_images = character.images or []
+        
+        if image_id:
+            # 按 ID 查找特定图片
+            for img in current_images:
+                if img.get("id") == image_id:
+                    source_image_path = img.get("file_path")
+                    break
+            if not source_image_path:
+                return json.dumps({
+                    "success": False,
+                    "error": f"未找到图片 ID: {image_id}"
+                }, ensure_ascii=False)
+        else:
+            # 使用主图或预览图
+            if character.preview_image_path:
+                source_image_path = character.preview_image_path
+            elif current_images:
+                # 找主图或第一张
+                for img in current_images:
+                    if img.get("is_primary"):
+                        source_image_path = img.get("file_path")
+                        break
+                if not source_image_path:
+                    source_image_path = current_images[0].get("file_path")
+        
+        if not source_image_path:
+            return json.dumps({
+                "success": False,
+                "error": "角色没有可编辑的图片，请先生成预览图"
+            }, ensure_ascii=False)
+        
+        # 3. 构建编辑提示词
+        # 结合角色信息和编辑指令
+        base_prompt = character.prompt or character.appearance or ""
+        edit_prompt = f"Based on the input image, {edit_instruction}. Keep the character's identity and key features. {base_prompt}"
+        
+        # 4. 发送"编辑中"通知
+        broadcast_sync(
+            SSEEvents.PUBLIC_CHARACTER_IMAGE_GENERATING,
+            {
+                "id": character_id,
+                "message": f"正在编辑「{character.name}」的图片: {edit_instruction}...",
+                "action": "edit",
+            }
+        )
+        
+        # 5. 调用图生图 API
+        result = _generate_image_edit_core(
+            prompt=edit_prompt,
+            image_urls=[source_image_path],
+            image_size=_normalize_size(size),
+            num_images=1,
+            model=model,
+        )
+        
+        if result.get("success") and result.get("urls"):
+            image_url = result["urls"][0]
+            
+            # 6. 下载图片到本地
+            storage_path = _get_public_library_storage_path("characters", character_id)
+            filename = f"edit_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            
+            local_path = download_image_to_local(
+                url=image_url,
+                save_dir=storage_path,
+                filename=filename,
+                generate_thumbnail=True,
+            )
+            
+            if local_path:
+                absolute_path = str(local_path)
+                
+                # 获取缩略图路径
+                thumbnail_path = None
+                thumb_dir = storage_path / "thumbnails"
+                if thumb_dir.exists():
+                    for thumb_file in thumb_dir.glob(f"{filename}*"):
+                        thumbnail_path = str(thumb_file)
+                        break
+                
+                # 创建新图片记录（编辑生成的不设为主图）
+                new_image = {
+                    "id": f"edit_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{character_id}",
+                    "file_path": absolute_path,
+                    "thumbnail_path": thumbnail_path,
+                    "prompt_used": edit_instruction[:200],
+                    "source_image_id": image_id or "preview",
+                    "edit_type": "image_to_image",
+                    "model": model,
+                    "is_primary": False,
+                    "created_at": datetime.now().isoformat(),
+                }
+                
+                # 添加新图片到 images 列表
+                current_images.insert(0, new_image)
+                character.images = current_images
+                character.updated_at = datetime.now()
+                session.commit()
+                
+                # 7. 发送"编辑完成"通知
+                broadcast_sync(
+                    SSEEvents.PUBLIC_CHARACTER_IMAGE_COMPLETED,
+                    {
+                        "id": character_id,
+                        "image_path": absolute_path,
+                        "image_id": new_image["id"],
+                        "total_images": len(current_images),
+                        "message": f"「{character.name}」的图片编辑完成",
+                        "action": "edit",
+                    }
+                )
+                
+                return json.dumps({
+                    "success": True,
+                    "message": f"已完成角色「{character.name}」的图片编辑: {edit_instruction}",
+                    "character_id": character_id,
+                    "image_id": new_image["id"],
+                    "image_path": absolute_path,
+                    "total_images": len(current_images),
+                    "edit_instruction": edit_instruction,
+                    "tip": "编辑后的图片未设为主图，如需设为主图请调用 set_primary_image"
+                }, ensure_ascii=False, indent=2)
+            else:
+                return json.dumps({
+                    "success": True,
+                    "message": f"图片编辑成功，但下载到本地失败",
+                    "character_id": character_id,
+                    "image_url": image_url,
+                    "edit_instruction": edit_instruction,
+                }, ensure_ascii=False, indent=2)
+        else:
+            error_msg = result.get("error", "图片编辑失败")
+            broadcast_sync(
+                SSEEvents.PUBLIC_CHARACTER_IMAGE_FAILED,
+                {
+                    "id": character_id,
+                    "error": error_msg,
+                    "action": "edit",
+                }
+            )
+            return json.dumps({
+                "success": False,
+                "error": error_msg,
+                "character_id": character_id,
+            }, ensure_ascii=False)
+            
+    except Exception as e:
+        broadcast_sync(
+            SSEEvents.PUBLIC_CHARACTER_IMAGE_FAILED,
+            {
+                "id": character_id,
+                "error": str(e),
+                "action": "edit",
+            }
+        )
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def set_primary_image(
+    character_id: int,
+    image_id: str,
+) -> str:
+    """
+    设置角色的主图（头像）
+    
+    从角色的多张图片中选择一张作为主图显示。
+    
+    Args:
+        character_id: 角色 ID
+        image_id: 要设为主图的图片 ID
+        
+    Returns:
+        JSON 格式结果
+    """
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            return json.dumps({
+                "success": False,
+                "error": f"角色 ID {character_id} 不存在"
+            }, ensure_ascii=False)
+        
+        current_images = character.images or []
+        found = False
+        new_primary_path = None
+        
+        for img in current_images:
+            if img.get("id") == image_id:
+                img["is_primary"] = True
+                new_primary_path = img.get("file_path")
+                found = True
+            else:
+                img["is_primary"] = False
+        
+        if not found:
+            return json.dumps({
+                "success": False,
+                "error": f"未找到图片 ID: {image_id}"
+            }, ensure_ascii=False)
+        
+        character.images = current_images
+        if new_primary_path:
+            character.preview_image_path = new_primary_path
+        character.updated_at = datetime.now()
+        session.commit()
+        
+        # 发送更新通知
+        broadcast_sync(
+            SSEEvents.PUBLIC_CHARACTER_UPDATED,
+            {
+                "id": character_id,
+                "fields": ["preview_image_path", "images"],
+                "message": f"已更新角色「{character.name}」的主图",
+            }
+        )
+        
+        return json.dumps({
+            "success": True,
+            "message": f"已将图片设为角色「{character.name}」的主图",
+            "character_id": character_id,
+            "image_id": image_id,
+            "preview_image_path": new_primary_path,
+        }, ensure_ascii=False, indent=2)
+        
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def list_character_images(
+    character_id: int,
+) -> str:
+    """
+    列出角色的所有图片
+    
+    返回角色的所有生成/编辑的图片列表，包括主图和变体图。
+    
+    Args:
+        character_id: 角色 ID
+        
+    Returns:
+        JSON 格式的图片列表
+    """
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            return json.dumps({
+                "success": False,
+                "error": f"角色 ID {character_id} 不存在"
+            }, ensure_ascii=False)
+        
+        images = character.images or []
+        
+        return json.dumps({
+            "success": True,
+            "character_id": character_id,
+            "character_name": character.name,
+            "total_images": len(images),
+            "preview_image_path": character.preview_image_path,
+            "images": [
+                {
+                    "id": img.get("id"),
+                    "file_path": img.get("file_path"),
+                    "thumbnail_path": img.get("thumbnail_path"),
+                    "is_primary": img.get("is_primary", False),
+                    "prompt_used": img.get("prompt_used", "")[:50] + "..." if len(img.get("prompt_used", "")) > 50 else img.get("prompt_used", ""),
+                    "edit_type": img.get("edit_type", "text_to_image"),
+                    "model": img.get("model", "unknown"),
+                    "created_at": img.get("created_at"),
+                }
+                for img in images
+            ]
+        }, ensure_ascii=False, indent=2)
+        
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def delete_character_image(
+    character_id: int,
+    image_id: str,
+) -> str:
+    """
+    删除角色的一张图片
+    
+    从角色的图片列表中删除指定图片（不能删除主图）。
+    
+    Args:
+        character_id: 角色 ID
+        image_id: 要删除的图片 ID
+        
+    Returns:
+        JSON 格式结果
+    """
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            return json.dumps({
+                "success": False,
+                "error": f"角色 ID {character_id} 不存在"
+            }, ensure_ascii=False)
+        
+        current_images = character.images or []
+        new_images = []
+        deleted = False
+        
+        for img in current_images:
+            if img.get("id") == image_id:
+                if img.get("is_primary"):
+                    return json.dumps({
+                        "success": False,
+                        "error": "不能删除主图，请先设置其他图片为主图"
+                    }, ensure_ascii=False)
+                deleted = True
+                # TODO: 可以在这里删除本地文件
+            else:
+                new_images.append(img)
+        
+        if not deleted:
+            return json.dumps({
+                "success": False,
+                "error": f"未找到图片 ID: {image_id}"
+            }, ensure_ascii=False)
+        
+        character.images = new_images
+        character.updated_at = datetime.now()
+        session.commit()
+        
+        return json.dumps({
+            "success": True,
+            "message": f"已删除角色「{character.name}」的图片",
+            "character_id": character_id,
+            "deleted_image_id": image_id,
+            "remaining_images": len(new_images),
+        }, ensure_ascii=False, indent=2)
+        
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+# ============================================================================
 #                              工具列表导出
 # ============================================================================
 
 PUBLIC_LIBRARY_TOOLS = [
+    # 查询工具
     list_public_characters,
     get_public_character,
     search_public_characters,
+    # 创建/编辑工具
     create_public_character,
     update_public_character,
     delete_public_character,
+    # 图片生成工具
     generate_public_character_preview,
+    # 图片编辑工具（新增）
+    edit_public_character_preview,
+    set_primary_image,
+    list_character_images,
+    delete_character_image,
 ]
 
 __all__ = [
+    # 查询工具
     "list_public_characters",
     "get_public_character",
     "search_public_characters",
+    # 创建/编辑工具
     "create_public_character",
     "update_public_character",
     "delete_public_character",
+    # 图片生成工具
     "generate_public_character_preview",
+    # 图片编辑工具（新增）
+    "edit_public_character_preview",
+    "set_primary_image",
+    "list_character_images",
+    "delete_character_image",
+    # 工具列表
     "PUBLIC_LIBRARY_TOOLS",
 ]

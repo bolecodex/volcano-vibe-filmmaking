@@ -503,6 +503,16 @@ class GenerateCharacterImageRequest(BaseModel):
     aspect_ratio: str = "3:4"
 
 
+class EditCharacterImageRequest(BaseModel):
+    """改图请求（图生图）"""
+    source_image_id: str = Field(..., description="源图片 ID")
+    edit_prompt: str = Field(..., description="编辑提示词，描述你想要的修改")
+    model: str = Field("seedream-4.5", description="模型")
+    size: str = Field("2K", description="尺寸")
+    aspect_ratio: str = Field("3:4", description="宽高比")
+    strength: float = Field(0.6, ge=0.1, le=1.0, description="修改强度 0.1-1.0，越大变化越大")
+
+
 @router.get("/characters/{character_id}/images", response_model=CharacterImagesResponse, summary="获取角色图片列表")
 async def get_character_images(character_id: int):
     """
@@ -657,19 +667,18 @@ async def delete_character_image(character_id: int, image_id: str):
         session.close()
 
 
-@router.post("/characters/{character_id}/generate-image", summary="直接生成角色预览图")
+@router.post("/characters/{character_id}/generate-image", summary="生成角色预览图（异步）")
 async def generate_character_image(character_id: int, request: GenerateCharacterImageRequest):
     """
-    直接为角色生成预览图（不通过 Agent）
+    为角色生成预览图（异步队列模式）
     
-    可用于列表页面直接点击生成按钮
+    立即返回 task_id，任务在后台执行。完成后通过 SSE 事件通知前端。
     """
-    from backend.services.image_worker import generate_image_sync, download_image_to_local
+    from backend.db_tools.queue_tools import create_task
     from backend.services.notification_service import broadcast_sync
     from backend.services.message_registry import SSEEvents
     from backend.services.path_service import get_output_root
-    from datetime import datetime
-    from pathlib import Path
+    import json
     
     session = get_db_session()
     try:
@@ -690,108 +699,156 @@ async def generate_character_image(character_id: int, request: GenerateCharacter
         else:
             raise HTTPException(status_code=400, detail="角色没有 prompt 或外貌描述，无法生成图片")
         
+        # 构建存储路径
+        output_root = get_output_root()
+        storage_path = str(output_root / "public_library" / "characters" / str(character_id))
+        
+        # 创建任务入队
+        input_params = {
+            "prompt": prompt,
+            "model": request.model,
+            "size": request.size,
+            "aspect_ratio": request.aspect_ratio,
+            "save_path": storage_path,
+            "filename_prefix": "preview",
+            # 公共角色专用字段
+            "character_name": character.name,
+        }
+        
+        result_str = create_task.invoke({
+            "task_type": "image",
+            "task_subtype": "txt2img",
+            "entity_type": "public_character",
+            "entity_id": character_id,
+            "priority": 3,  # 较高优先级
+            "input_params": json.dumps(input_params, ensure_ascii=False),
+        })
+        
+        result = json.loads(result_str)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "创建任务失败"))
+        
+        task_id = result["task_id"]
+        
         # 发送"生成中"通知
         broadcast_sync(
             SSEEvents.PUBLIC_CHARACTER_IMAGE_GENERATING,
             {
                 "id": character_id,
+                "task_id": task_id,
                 "message": f"正在为「{character.name}」生成预览图...",
             }
         )
         
-        # 调用图片生成
-        result = generate_image_sync(
-            prompt=prompt,
-            model=request.model,
-            size=request.size,
-            aspect_ratio=request.aspect_ratio,
-        )
-        
-        if not result.get("success") or not result.get("urls"):
-            error_msg = result.get("error", "图片生成失败")
-            broadcast_sync(
-                SSEEvents.PUBLIC_CHARACTER_IMAGE_FAILED,
-                {
-                    "id": character_id,
-                    "error": error_msg,
-                    "message": f"「{character.name}」预览图生成失败",
-                }
-            )
-            raise HTTPException(status_code=500, detail=error_msg)
-        
-        image_url = result["urls"][0]
-        
-        # 下载图片到本地
-        output_root = get_output_root()
-        storage_path = output_root / "public_library" / "characters" / str(character_id)
-        filename = f"preview_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-        
-        local_path = download_image_to_local(
-            url=image_url,
-            save_dir=storage_path,
-            filename=filename,
-            generate_thumbnail=True,
-        )
-        
-        if local_path:
-            absolute_path = str(local_path)
-            
-            # 获取缩略图路径
-            thumbnail_path = None
-            thumb_dir = storage_path / "thumbnails"
-            if thumb_dir.exists():
-                for thumb_file in thumb_dir.glob(f"{filename}*"):
-                    thumbnail_path = str(thumb_file)
-                    break
-            
-            # 创建新图片记录
-            new_image = {
-                "id": f"img_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{character_id}",
-                "file_path": absolute_path,
-                "thumbnail_path": thumbnail_path,
-                "prompt_used": prompt[:200] if len(prompt) > 200 else prompt,
-                "model": request.model,
-                "is_primary": True,
-                "created_at": datetime.now().isoformat(),
-            }
-            
-            # 更新 images_json
-            current_images = character.images or []
-            for img in current_images:
-                img["is_primary"] = False
-            current_images.insert(0, new_image)
-            character.images = current_images
-            
-            character.preview_image_path = absolute_path
-            character.updated_at = datetime.now()
-            session.commit()
-            
-            # 发送"生成完成"通知
-            broadcast_sync(
-                SSEEvents.PUBLIC_CHARACTER_IMAGE_COMPLETED,
-                {
-                    "id": character_id,
-                    "image_path": absolute_path,
-                    "image_id": new_image["id"],
-                    "total_images": len(current_images),
-                    "message": f"「{character.name}」的预览图已生成",
-                }
-            )
-            
-            return {
-                "success": True,
-                "message": f"已为角色「{character.name}」生成预览图",
-                "character_id": character_id,
-                "image_id": new_image["id"],
-                "image_path": absolute_path,
-                "total_images": len(current_images),
-            }
-        else:
-            raise HTTPException(status_code=500, detail="图片下载到本地失败")
+        return {
+            "success": True,
+            "message": f"已提交生成任务",
+            "character_id": character_id,
+            "task_id": task_id,
+            "status": "pending",
+        }
     except HTTPException:
         raise
     except Exception as e:
-        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.post("/characters/{character_id}/edit-image", summary="改图（图生图，异步）")
+async def edit_character_image(character_id: int, request: EditCharacterImageRequest):
+    """
+    基于已有图片进行改图（图生图，异步队列模式）
+    
+    立即返回 task_id，任务在后台执行。完成后通过 SSE 事件通知前端。
+    """
+    from backend.db_tools.queue_tools import create_task
+    from backend.services.notification_service import broadcast_sync
+    from backend.services.message_registry import SSEEvents
+    from backend.services.path_service import get_output_root
+    import json
+    
+    session = get_db_session()
+    try:
+        character = session.query(PublicCharacter).filter(
+            PublicCharacter.id == character_id
+        ).first()
+        
+        if not character:
+            raise HTTPException(status_code=404, detail="角色不存在")
+        
+        # 查找源图片
+        images = character.images or []
+        source_image = None
+        for img in images:
+            if img.get("id") == request.source_image_id:
+                source_image = img
+                break
+        
+        if not source_image:
+            raise HTTPException(status_code=404, detail="源图片不存在")
+        
+        source_path = source_image.get("file_path")
+        if not source_path:
+            raise HTTPException(status_code=400, detail="源图片路径无效")
+        
+        # 构建存储路径
+        output_root = get_output_root()
+        storage_path = str(output_root / "public_library" / "characters" / str(character_id))
+        
+        # 创建任务入队
+        input_params = {
+            "prompt": request.edit_prompt,
+            "model": request.model,
+            "size": request.size,
+            "aspect_ratio": request.aspect_ratio,
+            "image_urls": [source_path],  # 图生图的输入图片
+            "strength": request.strength,
+            "save_path": storage_path,
+            "filename_prefix": "edited",
+            # 公共角色专用字段
+            "character_name": character.name,
+            "source_image_id": request.source_image_id,
+        }
+        
+        result_str = create_task.invoke({
+            "task_type": "image",
+            "task_subtype": "img2img",
+            "entity_type": "public_character",
+            "entity_id": character_id,
+            "priority": 3,  # 较高优先级
+            "input_params": json.dumps(input_params, ensure_ascii=False),
+        })
+        
+        result = json.loads(result_str)
+        
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "创建任务失败"))
+        
+        task_id = result["task_id"]
+        
+        # 发送"生成中"通知
+        broadcast_sync(
+            SSEEvents.PUBLIC_CHARACTER_IMAGE_GENERATING,
+            {
+                "id": character_id,
+                "task_id": task_id,
+                "message": f"正在为「{character.name}」进行改图...",
+            }
+        )
+        
+        return {
+            "success": True,
+            "message": f"已提交改图任务",
+            "character_id": character_id,
+            "task_id": task_id,
+            "source_image_id": request.source_image_id,
+            "status": "pending",
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         session.close()

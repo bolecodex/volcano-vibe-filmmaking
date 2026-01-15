@@ -429,6 +429,15 @@ class ImageWorker:
                         aspect_ratio=input_params.get("aspect_ratio", "16:9"),
                     )
                 
+                # ⭐ 如果是公共角色图片生成完成，更新 public_characters 表
+                if entity_type == "public_character":
+                    self._update_public_character_image(
+                        character_id=entity_id,
+                        result=result,
+                        input_params=input_params,
+                        task_subtype=task_subtype,
+                    )
+                
                 # 广播完成事件（内部订阅者）
                 self._broadcast_event({
                     "type": "task_completed",
@@ -481,6 +490,14 @@ class ImageWorker:
                         camera_angle_id,
                         error_msg,
                         project_id=project_id,
+                    )
+                
+                # ⭐ 如果是公共角色图片生成失败，发送通知
+                if entity_type == "public_character":
+                    self._notify_public_character_failed(
+                        character_id=entity_id,
+                        error_msg=error_msg,
+                        input_params=input_params,
                     )
                 
                 # 广播失败事件（内部订阅者）
@@ -964,6 +981,158 @@ class ImageWorker:
             
         except Exception as e:
             logger.error(f"自动生成多角度图片失败: {e}")
+    
+    def _update_public_character_image(
+        self,
+        character_id: int,
+        result: Dict[str, Any],
+        input_params: Dict[str, Any],
+        task_subtype: str = "txt2img",
+    ):
+        """
+        更新公共角色的图片（任务成功后的回调）
+        
+        Args:
+            character_id: 公共角色 ID
+            result: 生成结果，包含 urls 和 files
+            input_params: 输入参数
+            task_subtype: 任务子类型 txt2img / img2img
+        """
+        from backend.db_tools.base_tools import get_db_session
+        from backend.models.public_library_db import PublicCharacter
+        from backend.services.message_registry import SSEEvents
+        from pathlib import Path
+        
+        try:
+            image_url = result.get("urls", [None])[0]
+            if not image_url:
+                logger.warning(f"⚠️ 公共角色 {character_id} 生成结果没有图片 URL")
+                return
+            
+            # 下载图片到本地
+            save_path = input_params.get("save_path", "")
+            filename_prefix = input_params.get("filename_prefix", "preview")
+            
+            if save_path:
+                storage_path = Path(save_path)
+                filename = f"{filename_prefix}_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}"
+                
+                local_path = download_image_to_local(
+                    url=image_url,
+                    save_dir=storage_path,
+                    filename=filename,
+                    generate_thumbnail=True,
+                )
+            else:
+                local_path = None
+            
+            # 更新数据库
+            session = get_db_session()
+            try:
+                character = session.query(PublicCharacter).filter(
+                    PublicCharacter.id == character_id
+                ).first()
+                
+                if not character:
+                    logger.warning(f"⚠️ 公共角色 {character_id} 不存在")
+                    return
+                
+                absolute_path = str(local_path) if local_path else image_url
+                
+                # 获取缩略图路径
+                thumbnail_path = None
+                if local_path and save_path:
+                    storage_path = Path(save_path)
+                    thumb_dir = storage_path / "thumbnails"
+                    if thumb_dir.exists():
+                        for thumb_file in thumb_dir.glob(f"{filename}*"):
+                            thumbnail_path = str(thumb_file)
+                            break
+                
+                # 确定图片 ID 前缀
+                id_prefix = "edit" if task_subtype == "img2img" else "img"
+                
+                # 创建新图片记录
+                new_image = {
+                    "id": f"{id_prefix}_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{character_id}",
+                    "file_path": absolute_path,
+                    "thumbnail_path": thumbnail_path,
+                    "prompt_used": input_params.get("prompt", "")[:200],
+                    "model": input_params.get("model", "seedream-4.5"),
+                    "is_primary": True,
+                    "created_at": datetime.utcnow().isoformat(),
+                }
+                
+                # 如果是改图，记录源图片 ID
+                source_image_id = input_params.get("source_image_id")
+                if source_image_id:
+                    new_image["source_image_id"] = source_image_id
+                
+                # 更新 images_json
+                current_images = character.images or []
+                for img in current_images:
+                    img["is_primary"] = False
+                current_images.insert(0, new_image)
+                character.images = current_images
+                
+                character.preview_image_path = absolute_path
+                character.updated_at = datetime.utcnow()
+                session.commit()
+                
+                character_name = input_params.get("character_name", character.name)
+                
+                # 发送完成通知
+                broadcast_sync(
+                    SSEEvents.PUBLIC_CHARACTER_IMAGE_COMPLETED,
+                    {
+                        "id": character_id,
+                        "image_path": absolute_path,
+                        "image_id": new_image["id"],
+                        "total_images": len(current_images),
+                        "message": f"「{character_name}」的预览图已生成",
+                    }
+                )
+                
+                logger.info(f"✅ 公共角色 {character_name} ({character_id}) 图片更新成功")
+                
+            finally:
+                session.close()
+                
+        except Exception as e:
+            logger.error(f"❌ 更新公共角色图片失败: {e}")
+    
+    def _notify_public_character_failed(
+        self,
+        character_id: int,
+        error_msg: str,
+        input_params: Dict[str, Any],
+    ):
+        """
+        通知公共角色图片生成失败
+        
+        Args:
+            character_id: 公共角色 ID
+            error_msg: 错误信息
+            input_params: 输入参数
+        """
+        from backend.services.message_registry import SSEEvents
+        
+        try:
+            character_name = input_params.get("character_name", f"角色 {character_id}")
+            
+            broadcast_sync(
+                SSEEvents.PUBLIC_CHARACTER_IMAGE_FAILED,
+                {
+                    "id": character_id,
+                    "error": error_msg,
+                    "message": f"「{character_name}」预览图生成失败: {error_msg}",
+                }
+            )
+            
+            logger.warning(f"⚠️ 公共角色 {character_name} ({character_id}) 图片生成失败: {error_msg}")
+            
+        except Exception as e:
+            logger.error(f"发送公共角色失败通知失败: {e}")
 
 
 # 全局 Worker 实例

@@ -2415,6 +2415,32 @@ class ApiService {
   }
 
   /**
+   * 改图（图生图）- 基于已有图片进行编辑
+   */
+  async editPublicCharacterImage(
+    characterId: number,
+    params: {
+      source_image_id: string;
+      edit_prompt: string;
+      model?: string;
+      size?: string;
+      aspect_ratio?: string;
+      strength?: number;
+    }
+  ): Promise<{
+    success: boolean;
+    message: string;
+    character_id: number;
+    image_id: string;
+    image_path: string;
+    source_image_id: string;
+    total_images: number;
+  }> {
+    const { data } = await this.client.post(`/public-library/characters/${characterId}/edit-image`, params);
+    return data;
+  }
+
+  /**
    * 更新公共角色信息
    */
   async updatePublicCharacter(
