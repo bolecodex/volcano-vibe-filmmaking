@@ -1,0 +1,597 @@
+# -*- coding: utf-8 -*-
+"""
+🎤 DialogueAnalyzerAgent - 对话分析 Agent
+
+负责分析用户输入，识别输入类型（主题/长文/对话），
+生成标准化的对话列表和语音指令。
+
+基于 DeepAgent 模式，支持对话记忆和流式输出。
+
+支持双模式：
+- analyze 模式：首次分析输入
+- refine 模式：对话式修改
+"""
+
+import os
+import re
+import json
+import uuid
+import logging
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+
+# 禁用 LangSmith
+os.environ.setdefault("LANGCHAIN_TRACING_V2", "false")
+os.environ.setdefault("LANGSMITH_TRACING", "false")
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.tools import tool
+
+from .prompts import DIALOGUE_ANALYZER_SYSTEM_PROMPT
+from .models import DialogueItem, InputType, parse_dialogue_list
+
+logger = logging.getLogger(__name__)
+
+
+# ============================================================================
+# JSON 提取工具
+# ============================================================================
+
+def extract_json_from_text(text: str) -> Optional[Dict[str, Any]]:
+    """
+    从文本中提取 JSON 对象
+    
+    支持：
+    - 纯 JSON 文本
+    - Markdown 代码块中的 JSON
+    - 混合文本中的 JSON
+    
+    Args:
+        text: 包含 JSON 的文本
+        
+    Returns:
+        解析后的 JSON 对象，失败返回 None
+    """
+    if not text:
+        return None
+    
+    # 尝试直接解析
+    try:
+        return json.loads(text.strip())
+    except json.JSONDecodeError:
+        pass
+    
+    # 尝试从 markdown 代码块提取
+    code_block_pattern = r'```(?:json)?\s*\n?([\s\S]*?)\n?```'
+    matches = re.findall(code_block_pattern, text)
+    for match in matches:
+        try:
+            return json.loads(match.strip())
+        except json.JSONDecodeError:
+            continue
+    
+    # 尝试找到第一个 { 和最后一个 } 之间的内容
+    start = text.find('{')
+    end = text.rfind('}')
+    if start != -1 and end != -1 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            pass
+    
+    # 尝试找数组
+    start = text.find('[')
+    end = text.rfind(']')
+    if start != -1 and end != -1 and end > start:
+        try:
+            return {"dialogue_list": json.loads(text[start:end + 1])}
+        except json.JSONDecodeError:
+            pass
+    
+    return None
+
+
+# ============================================================================
+# 工具定义（用于 Agent）
+# ============================================================================
+
+@tool
+def save_dialogue_result(dialogue_list_json: str) -> str:
+    """
+    保存对话分析结果
+    
+    当完成对话分析后，调用此工具保存结果。输入必须是有效的 JSON 格式。
+    
+    Args:
+        dialogue_list_json: JSON 格式的对话列表，格式如下：
+            {
+                "input_type": "topic|article|dialogue",
+                "dialogue_list": [
+                    {
+                        "index": 1,
+                        "character": "角色名",
+                        "character_desc": "角色描述",
+                        "text": "台词",
+                        "instruction": "[#语音指令]",
+                        "context": "上下文描述"
+                    }
+                ]
+            }
+    
+    Returns:
+        保存结果确认
+    """
+    try:
+        data = json.loads(dialogue_list_json)
+        
+        # 验证格式
+        if isinstance(data, dict) and "dialogue_list" in data:
+            dialogue_list = data["dialogue_list"]
+            input_type = data.get("input_type", "unknown")
+            
+            # 验证每个条目
+            valid_items = []
+            for item in dialogue_list:
+                if isinstance(item, dict) and "character" in item and "text" in item:
+                    valid_items.append(item)
+            
+            if valid_items:
+                return json.dumps({
+                    "success": True,
+                    "message": f"✅ 已保存 {len(valid_items)} 条对话记录",
+                    "input_type": input_type,
+                    "count": len(valid_items),
+                    "data": data,
+                }, ensure_ascii=False)
+            else:
+                return json.dumps({
+                    "success": False,
+                    "error": "对话列表中没有有效的条目",
+                }, ensure_ascii=False)
+        
+        elif isinstance(data, list):
+            return json.dumps({
+                "success": True,
+                "message": f"✅ 已保存 {len(data)} 条对话记录",
+                "input_type": "unknown",
+                "count": len(data),
+                "data": {"dialogue_list": data},
+            }, ensure_ascii=False)
+        
+        else:
+            return json.dumps({
+                "success": False,
+                "error": "格式不正确，请确保包含 dialogue_list 字段",
+            }, ensure_ascii=False)
+            
+    except json.JSONDecodeError as e:
+        return json.dumps({
+            "success": False,
+            "error": f"JSON 解析失败: {e}",
+        }, ensure_ascii=False)
+
+
+# 对话分析工具列表
+DIALOGUE_ANALYZER_TOOLS = [
+    save_dialogue_result,
+]
+
+
+# ============================================================================
+# DialogueAnalyzerAgent
+# ============================================================================
+
+class DialogueAnalyzerAgent:
+    """
+    对话分析 Agent
+    
+    基于 DeepAgent 模式，使用工具调用完成对话分析任务。
+    
+    职责：
+    1. 识别输入类型（主题/长文/对话）
+    2. 生成/提取/解析对话列表
+    3. 为每句台词生成语音指令和上下文描述
+    4. 支持对话式修改（refine）
+    
+    使用示例:
+        agent = DialogueAnalyzerAgent()
+        
+        # 方式1: 使用 chat 获取原始回复
+        response = agent.chat("帮我生成一段职场面试的对话")
+        print(response)
+        
+        # 方式2: 使用 analyze 获取结构化结果
+        result = await agent.analyze("职场面试")
+        if result["success"]:
+            for item in result["dialogue_list"]:
+                print(f"{item['character']}: {item['text']}")
+    """
+    
+    def __init__(
+        self,
+        model: Optional[str] = None,
+        checkpointer=None,
+        verbose: bool = True,
+        context_file: Optional[str] = None,
+    ):
+        """
+        初始化对话分析 Agent
+        
+        Args:
+            model: 模型名称（可选，使用全局配置）
+            checkpointer: LangGraph checkpointer 用于持久化对话状态
+            verbose: 是否输出详细日志
+            context_file: 上下文文件路径（豆包2.0指令与上下文使用指南）
+        """
+        self.verbose = verbose
+        self.model_name = model
+        
+        # 加载上下文文件
+        self.context_content = ""
+        if context_file is None:
+            default_path = Path(__file__).parent.parent.parent / "backend" / "doubao_tts_v2" / "docs" / "豆包2.0指令与上下文使用指南.md"
+            if default_path.exists():
+                context_file = str(default_path)
+        
+        if context_file and os.path.exists(context_file):
+            with open(context_file, "r", encoding="utf-8") as f:
+                self.context_content = f.read()
+        
+        # 创建 LLM（启用流式输出）
+        from core.config import LLMConfig, get_llm_config
+        base_config = get_llm_config()
+        streaming_config = LLMConfig(
+            provider=base_config.provider,
+            model=model or base_config.model,
+            api_key=base_config.api_key,
+            base_url=base_config.base_url,
+            temperature=0.7,  # 对话生成需要一定创造性
+            max_tokens=base_config.max_tokens,
+            streaming=True,
+            extra_params=base_config.extra_params,
+        )
+        self.llm = streaming_config.create_llm()
+        
+        # Checkpointer（用于对话记忆）
+        if checkpointer is None:
+            checkpointer = InMemorySaver()
+        self.checkpointer = checkpointer
+        
+        # 创建 Agent
+        self._agent = None
+        self._create_agent()
+        
+        # 当前线程 ID
+        self._thread_id = f"dialogue_session_{uuid.uuid4().hex[:8]}"
+        
+        # 缓存最后的解析结果
+        self._last_result: Optional[Dict[str, Any]] = None
+    
+    def _log(self, message: str):
+        """输出日志"""
+        if self.verbose:
+            print(message)
+    
+    def _build_system_prompt(self) -> str:
+        """构建系统提示词"""
+        prompt = DIALOGUE_ANALYZER_SYSTEM_PROMPT
+        if self.context_content:
+            # 只添加关键部分，避免过长
+            prompt += "\n\n## 参考：豆包2.0指令格式\n\n"
+            prompt += self.context_content[:3000] + "\n..."
+        return prompt
+    
+    def _create_agent(self):
+        """创建 DeepAgent"""
+        try:
+            from deepagents import create_deep_agent
+            
+            self._agent = create_deep_agent(
+                model=self.llm,
+                tools=DIALOGUE_ANALYZER_TOOLS,
+                system_prompt=self._build_system_prompt(),
+                checkpointer=self.checkpointer,
+            )
+            self._log("🚀 对话分析 Agent 已启动")
+        except ImportError as e:
+            self._log(f"⚠️ 无法导入 deepagents: {e}")
+            self._agent = None
+    
+    @property
+    def agent(self):
+        """获取内部 agent 实例"""
+        return self._agent
+    
+    @property
+    def thread_id(self) -> str:
+        """获取当前线程 ID"""
+        return self._thread_id
+    
+    @thread_id.setter
+    def thread_id(self, value: str):
+        """设置线程 ID"""
+        self._thread_id = value
+    
+    def new_session(self) -> str:
+        """
+        开启新会话
+        
+        Returns:
+            新的会话 ID
+        """
+        self._thread_id = f"dialogue_session_{uuid.uuid4().hex[:8]}"
+        self._last_result = None
+        self._log(f"🗑️ 已开启新对话! ID: {self._thread_id}")
+        return self._thread_id
+    
+    # ========================================================================
+    # 公共接口
+    # ========================================================================
+    
+    def chat(self, message: str, thread_id: Optional[str] = None) -> str:
+        """
+        与 Agent 对话（非流式）
+        
+        Args:
+            message: 用户消息
+            thread_id: 对话线程 ID（可选）
+            
+        Returns:
+            Agent 回复
+        """
+        if self._agent is None:
+            return "❌ Agent 未初始化"
+        
+        if thread_id:
+            self._thread_id = thread_id
+        
+        config = {"configurable": {"thread_id": self._thread_id}}
+        
+        result = self._agent.invoke(
+            {"messages": [{"role": "user", "content": message}]},
+            config=config
+        )
+        
+        if "messages" in result:
+            return result["messages"][-1].content
+        return str(result)
+    
+    def chat_stream(self, message: str, thread_id: Optional[str] = None):
+        """
+        与 Agent 流式对话
+        
+        Args:
+            message: 用户消息
+            thread_id: 对话线程 ID（可选）
+            
+        Yields:
+            流式输出的内容块
+        """
+        if self._agent is None:
+            yield "❌ Agent 未初始化"
+            return
+        
+        if thread_id:
+            self._thread_id = thread_id
+        
+        config = {"configurable": {"thread_id": self._thread_id}}
+        
+        for chunk, metadata in self._agent.stream(
+            {"messages": [{"role": "user", "content": message}]},
+            config=config,
+            stream_mode="messages",
+        ):
+            if hasattr(chunk, 'content') and chunk.content:
+                if metadata.get("langgraph_node") in ["agent", "model"]:
+                    yield chunk.content
+    
+    def get_state(self) -> Optional[Dict[str, Any]]:
+        """
+        获取当前对话状态
+        
+        Returns:
+            对话状态
+        """
+        if self._agent is None:
+            return None
+        
+        config = {"configurable": {"thread_id": self._thread_id}}
+        try:
+            state = self._agent.get_state(config)
+            if state and state.values:
+                return state.values
+        except Exception:
+            pass
+        return None
+    
+    # ========================================================================
+    # 结构化接口
+    # ========================================================================
+    
+    async def analyze(self, user_input: str) -> Dict[str, Any]:
+        """
+        分析用户输入，返回结构化结果
+        
+        Args:
+            user_input: 用户输入的文本
+        
+        Returns:
+            包含以下字段的字典：
+            - success: 是否成功
+            - input_type: 输入类型 (topic/article/dialogue)
+            - dialogue_list: 对话列表
+            - error: 错误信息（失败时）
+        """
+        prompt = f"""请分析以下输入，生成对话列表。
+
+输入内容：
+{user_input}
+
+请按照系统提示词的要求，识别输入类型并生成标准的 JSON 格式对话列表。
+完成后必须调用 save_dialogue_result 工具保存结果。"""
+        
+        # 开启新会话
+        self.new_session()
+        
+        # 调用 agent
+        response = self.chat(prompt)
+        
+        # 尝试从响应中提取结果
+        # 首先检查 agent 的工具调用结果
+        state = self.get_state()
+        if state and "messages" in state:
+            for msg in reversed(state["messages"]):
+                # 检查工具返回的消息
+                if hasattr(msg, 'content') and msg.content:
+                    try:
+                        tool_result = json.loads(msg.content)
+                        if isinstance(tool_result, dict) and tool_result.get("success"):
+                            data = tool_result.get("data", {})
+                            dialogue_list = data.get("dialogue_list", [])
+                            input_type = tool_result.get("input_type", "unknown")
+                            
+                            self._last_result = {
+                                "success": True,
+                                "input_type": input_type,
+                                "dialogue_list": dialogue_list,
+                            }
+                            return self._last_result
+                    except (json.JSONDecodeError, TypeError):
+                        continue
+        
+        # 从响应文本中提取 JSON
+        extracted = extract_json_from_text(response)
+        if extracted:
+            dialogue_list = extracted.get("dialogue_list", [])
+            if isinstance(extracted, list):
+                dialogue_list = extracted
+            
+            input_type = extracted.get("input_type", "unknown")
+            
+            self._last_result = {
+                "success": True,
+                "input_type": input_type,
+                "dialogue_list": dialogue_list,
+            }
+            return self._last_result
+        
+        # 解析失败
+        return {
+            "success": False,
+            "error": "无法从响应中提取对话列表",
+            "raw_response": response[:500],
+        }
+    
+    async def refine(
+        self,
+        dialogue_list: List[Dict[str, Any]],
+        instruction: str,
+        target_indices: Optional[List[int]] = None,
+    ) -> Dict[str, Any]:
+        """
+        对话式修改
+        
+        Args:
+            dialogue_list: 当前对话列表
+            instruction: 用户的修改指令
+            target_indices: 目标索引列表（可选）
+        
+        Returns:
+            更新后的对话列表
+        """
+        # 构建修改请求
+        indices_info = ""
+        if target_indices:
+            indices_info = f"请重点修改第 {', '.join(map(str, target_indices))} 条对话。"
+        
+        prompt = f"""请根据以下指令修改对话列表：
+
+## 当前对话列表
+```json
+{json.dumps(dialogue_list, ensure_ascii=False, indent=2)}
+```
+
+## 修改指令
+{instruction}
+
+{indices_info}
+
+修改完成后，输出完整的 JSON 对话列表，并调用 save_dialogue_result 工具保存结果。"""
+        
+        # 使用当前会话（保持对话历史）
+        response = self.chat(prompt)
+        
+        # 尝试提取结果
+        state = self.get_state()
+        if state and "messages" in state:
+            for msg in reversed(state["messages"]):
+                if hasattr(msg, 'content') and msg.content:
+                    try:
+                        tool_result = json.loads(msg.content)
+                        if isinstance(tool_result, dict) and tool_result.get("success"):
+                            data = tool_result.get("data", {})
+                            new_list = data.get("dialogue_list", [])
+                            
+                            self._last_result = {
+                                "success": True,
+                                "dialogue_list": new_list,
+                            }
+                            return self._last_result
+                    except (json.JSONDecodeError, TypeError):
+                        continue
+        
+        # 从响应文本中提取
+        extracted = extract_json_from_text(response)
+        if extracted:
+            new_list = extracted.get("dialogue_list", [])
+            if isinstance(extracted, list):
+                new_list = extracted
+            
+            self._last_result = {
+                "success": True,
+                "dialogue_list": new_list,
+            }
+            return self._last_result
+        
+        return {
+            "success": False,
+            "error": "无法从响应中提取修改后的对话列表",
+        }
+
+
+# ============================================================================
+# 工厂函数
+# ============================================================================
+
+def create_dialogue_analyzer(
+    model: Optional[str] = None,
+    checkpointer=None,
+    verbose: bool = True,
+    context_file: Optional[str] = None,
+) -> DialogueAnalyzerAgent:
+    """
+    创建对话分析 Agent
+    
+    Args:
+        model: 模型名称
+        checkpointer: LangGraph checkpointer
+        verbose: 是否输出日志
+        context_file: 上下文文件路径
+    
+    Returns:
+        DialogueAnalyzerAgent 实例
+    """
+    return DialogueAnalyzerAgent(
+        model=model,
+        checkpointer=checkpointer,
+        verbose=verbose,
+        context_file=context_file,
+    )
+
+
+__all__ = [
+    "DialogueAnalyzerAgent",
+    "create_dialogue_analyzer",
+    "DIALOGUE_ANALYZER_TOOLS",
+    "extract_json_from_text",
+]
