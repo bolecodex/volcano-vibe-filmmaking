@@ -20,6 +20,7 @@ import {
   Plus,
   Volume2,
   VolumeX,
+  Maximize2,
 } from 'lucide-react';
 import OptimizedPlayhead from './OptimizedPlayhead';
 
@@ -27,7 +28,7 @@ import OptimizedPlayhead from './OptimizedPlayhead';
 const MICROSECONDS_PER_SECOND = 1_000_000;
 const BASE_PIXELS_PER_SECOND = 100;
 const MAX_ZOOM = 5;
-const MIN_ZOOM_BASE = 0.2;    // 基础最小缩放（确保滚动条可见）
+const MIN_ZOOM_ABSOLUTE = 0.01;  // 绝对最小缩放（防止极端情况）
 const MIN_TIMELINE_DURATION = 10 * MICROSECONDS_PER_SECOND;  // 空轨道时显示10秒
 const FRAME_HEIGHT = 52;      // 帧区域高度
 const INFO_HEIGHT = 16;       // 上下信息区域高度
@@ -545,12 +546,27 @@ const EmptyState: React.FC = () => (
   </div>
 );
 
+// 格式化缩放级别显示（每格时间）
+const formatZoomLevel = (pixelsPerSecond: number, fps: number = 30): string => {
+  const secondsPerTick = 100 / pixelsPerSecond; // 100px 对应的秒数
+  
+  if (secondsPerTick >= 60) {
+    return `${Math.round(secondsPerTick / 60)}min`;
+  } else if (secondsPerTick >= 1) {
+    return `${secondsPerTick.toFixed(secondsPerTick < 10 ? 1 : 0)}s`;
+  } else {
+    const frames = Math.round(secondsPerTick * fps);
+    return `${frames}f`;
+  }
+};
+
 // 工具栏
 const Toolbar: React.FC<{
   currentTime: number;
   zoom: number;
   minZoom: number;
   maxZoom: number;
+  pixelsPerSecond: number;
   hasSelection: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -559,11 +575,13 @@ const Toolbar: React.FC<{
   onUndo: () => void;
   onRedo: () => void;
   onZoomChange: (zoom: number) => void;
+  onFitToContent: () => void;
 }> = ({
   currentTime,
   zoom,
   minZoom,
   maxZoom,
+  pixelsPerSecond,
   hasSelection,
   canUndo,
   canRedo,
@@ -572,14 +590,70 @@ const Toolbar: React.FC<{
   onUndo,
   onRedo,
   onZoomChange,
+  onFitToContent,
 }) => {
+  // 长按状态
+  const longPressTimerRef = useRef<number | null>(null);
+  
+  // 缩放步进因子
+  const ZOOM_IN_FACTOR = 1.4;
+  const ZOOM_OUT_FACTOR = 0.714;
+  
+  // 计算滑块值（对数刻度）
   const sliderValue = Math.log(zoom / minZoom) / Math.log(maxZoom / minZoom) * 100;
   
+  // 是否可以缩小/放大
+  const canZoomOut = zoom > minZoom * 1.01;
+  const canZoomIn = zoom < maxZoom * 0.99;
+  
+  // 缩小
+  const handleZoomOut = useCallback(() => {
+    if (!canZoomOut) return;
+    const newZoom = Math.max(minZoom, zoom * ZOOM_OUT_FACTOR);
+    onZoomChange(newZoom);
+  }, [zoom, minZoom, canZoomOut, onZoomChange]);
+  
+  // 放大
+  const handleZoomIn = useCallback(() => {
+    if (!canZoomIn) return;
+    const newZoom = Math.min(maxZoom, zoom * ZOOM_IN_FACTOR);
+    onZoomChange(newZoom);
+  }, [zoom, maxZoom, canZoomIn, onZoomChange]);
+  
+  // 滑块变化
   const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseFloat(e.target.value);
     const newZoom = minZoom * Math.pow(maxZoom / minZoom, value / 100);
     onZoomChange(newZoom);
   };
+  
+  // 双击滑块重置到默认
+  const handleSliderDoubleClick = () => {
+    onZoomChange(1);
+  };
+  
+  // 长按开始
+  const startLongPress = (action: () => void) => {
+    action(); // 立即执行一次
+    longPressTimerRef.current = window.setInterval(action, 120);
+  };
+  
+  // 长按结束
+  const stopLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearInterval(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+  
+  // 清理定时器
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) {
+        clearInterval(longPressTimerRef.current);
+      }
+    };
+  }, []);
   
   return (
     <div className="h-8 flex items-center justify-between px-3 border-b border-white/[0.06] bg-[#0d0d14]">
@@ -627,23 +701,77 @@ const Toolbar: React.FC<{
         {formatTime(currentTime)}
       </span>
       
-      {/* 右侧：缩放滑动条 */}
-      <div className="flex items-center gap-2">
-        <Minus size={12} className="text-white/40" />
+      {/* 右侧：缩放控件 */}
+      <div className="flex items-center gap-1">
+        {/* 适配内容按钮 */}
+        <button
+          onClick={onFitToContent}
+          className="p-1.5 rounded hover:bg-white/[0.08] transition-colors"
+          title="适配内容 (Ctrl+0)"
+        >
+          <Maximize2 size={14} className="text-white/50 hover:text-white/80" />
+        </button>
+        
+        {/* 分隔线 */}
+        <div className="w-px h-4 bg-white/10 mx-1" />
+        
+        {/* 缩小按钮 */}
+        <button
+          onClick={handleZoomOut}
+          onMouseDown={() => canZoomOut && startLongPress(handleZoomOut)}
+          onMouseUp={stopLongPress}
+          onMouseLeave={stopLongPress}
+          disabled={!canZoomOut}
+          className={`p-1.5 rounded transition-colors
+                      ${canZoomOut 
+                        ? 'hover:bg-white/[0.08] cursor-pointer' 
+                        : 'opacity-30 cursor-not-allowed'}`}
+          title="缩小 (Ctrl+-)"
+        >
+          <Minus size={14} className={canZoomOut ? "text-white/50" : "text-white/20"} />
+        </button>
+        
+        {/* 滑块 */}
         <input
           type="range"
           min="0"
           max="100"
+          step="0.5"
           value={sliderValue}
           onChange={handleSliderChange}
+          onDoubleClick={handleSliderDoubleClick}
           className="w-24 h-1 bg-white/10 rounded-full appearance-none cursor-pointer
-                     [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
-                     [&::-webkit-slider-thumb]:bg-cyan-400 [&::-webkit-slider-thumb]:rounded-full
-                     [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:shadow-md"
+                     [&::-webkit-slider-thumb]:appearance-none 
+                     [&::-webkit-slider-thumb]:w-3 
+                     [&::-webkit-slider-thumb]:h-3
+                     [&::-webkit-slider-thumb]:bg-cyan-400 
+                     [&::-webkit-slider-thumb]:rounded-full
+                     [&::-webkit-slider-thumb]:cursor-pointer 
+                     [&::-webkit-slider-thumb]:shadow-md
+                     [&::-webkit-slider-thumb]:hover:bg-cyan-300
+                     [&::-webkit-slider-thumb]:transition-colors"
+          title="双击重置到默认缩放"
         />
-        <Plus size={12} className="text-white/40" />
-        <span className="text-[10px] text-white/40 min-w-[35px] text-right">
-          {(zoom * 100).toFixed(0)}%
+        
+        {/* 放大按钮 */}
+        <button
+          onClick={handleZoomIn}
+          onMouseDown={() => canZoomIn && startLongPress(handleZoomIn)}
+          onMouseUp={stopLongPress}
+          onMouseLeave={stopLongPress}
+          disabled={!canZoomIn}
+          className={`p-1.5 rounded transition-colors
+                      ${canZoomIn 
+                        ? 'hover:bg-white/[0.08] cursor-pointer' 
+                        : 'opacity-30 cursor-not-allowed'}`}
+          title="放大 (Ctrl+=)"
+        >
+          <Plus size={14} className={canZoomIn ? "text-white/50" : "text-white/20"} />
+        </button>
+        
+        {/* 缩放级别显示 */}
+        <span className="text-[11px] font-medium text-cyan-400 min-w-[50px] text-right">
+          {formatZoomLevel(pixelsPerSecond)}/格
         </span>
       </div>
     </div>
@@ -788,12 +916,19 @@ export default function TimelinePanel({
     }, 0);
   }, [clips]);
   
-  // 动态计算最小缩放值
+  // 动态计算最小缩放值（确保最小缩放时能完全显示所有内容）
   const minZoom = useMemo(() => {
-    if (containerWidth <= 0) return MIN_ZOOM_BASE;
+    if (containerWidth <= 0) return MIN_ZOOM_ABSOLUTE;
     const totalSeconds = totalDuration / MICROSECONDS_PER_SECOND;
-    const fitZoom = containerWidth / (totalSeconds * BASE_PIXELS_PER_SECOND);
-    return Math.max(MIN_ZOOM_BASE, fitZoom);
+    if (totalSeconds <= 0) return MIN_ZOOM_ABSOLUTE;
+    
+    // 计算能让所有内容完全显示的缩放值（留一点边距）
+    const padding = 40; // 左右边距
+    const availableWidth = containerWidth - padding;
+    const fitZoom = availableWidth / (totalSeconds * BASE_PIXELS_PER_SECOND);
+    
+    // 确保不低于绝对最小值
+    return Math.max(MIN_ZOOM_ABSOLUTE, fitZoom);
   }, [containerWidth, totalDuration]);
   
   // 计算每秒像素数
@@ -840,6 +975,20 @@ export default function TimelinePanel({
     setZoom(Math.max(minZoom, Math.min(newZoom, MAX_ZOOM)));
   }, [minZoom]);
   
+  // 适配内容到视口
+  const fitToContent = useCallback(() => {
+    if (containerWidth <= 0 || totalDuration <= 0) return;
+    
+    const padding = 50; // 左右留边距
+    const targetContentWidth = containerWidth - padding * 2;
+    const targetPixelsPerSecond = targetContentWidth / (totalDuration / MICROSECONDS_PER_SECOND);
+    const targetZoom = targetPixelsPerSecond / BASE_PIXELS_PER_SECOND;
+    
+    const clampedZoom = Math.max(minZoom, Math.min(targetZoom, MAX_ZOOM));
+    setZoom(clampedZoom);
+    setScrollX(0);
+  }, [containerWidth, totalDuration, minZoom]);
+  
   // 滚动控制
   const scrollTo = useCallback((x: number) => {
     setScrollX(Math.max(0, Math.min(x, maxScrollX)));
@@ -866,16 +1015,68 @@ export default function TimelinePanel({
     onTrackAreaClick?.();
   }, [pixelsPerSecond, scrollX, totalDuration, onSeek, selectClip, onPause, onTrackAreaClick]);
   
-  // Ctrl + 滚轮缩放
+  // Ctrl + 滚轮缩放（以鼠标位置为中心）
   const handleWheel = useCallback((e: React.WheelEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      const delta = e.deltaY > 0 ? 0.9 : 1.1;
-      handleZoomChange(zoom * delta);
+      
+      // 获取鼠标在容器中的位置
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const mouseX = e.clientX - rect.left;
+      
+      // 计算鼠标位置对应的时间点
+      const mouseTime = pixelsToTime(mouseX, pixelsPerSecond, scrollX);
+      
+      // 计算新的缩放级别
+      const zoomDelta = e.deltaY > 0 ? 0.85 : 1.18;
+      const newZoom = Math.max(minZoom, Math.min(MAX_ZOOM, zoom * zoomDelta));
+      const newPixelsPerSecond = BASE_PIXELS_PER_SECOND * newZoom;
+      
+      // 计算新的滚动位置（保持鼠标下的时间点不变）
+      const newMousePixelX = timeToPixels(mouseTime, newPixelsPerSecond, 0);
+      const newScrollX = Math.max(0, newMousePixelX - mouseX);
+      
+      setZoom(newZoom);
+      setScrollX(newScrollX);
     } else {
       scrollTo(scrollX + e.deltaX + e.deltaY);
     }
-  }, [zoom, scrollX, handleZoomChange, scrollTo]);
+  }, [zoom, minZoom, pixelsPerSecond, scrollX, scrollTo]);
+  
+  // 键盘快捷键（缩放）
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // 只处理 Ctrl/Cmd 组合键
+      if (!e.ctrlKey && !e.metaKey) return;
+      
+      // 避免在输入框中触发
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      
+      switch (e.key) {
+        case '=':
+        case '+':
+          e.preventDefault();
+          handleZoomChange(zoom * 1.4);
+          break;
+        case '-':
+          e.preventDefault();
+          handleZoomChange(zoom * 0.714);
+          break;
+        case '0':
+          e.preventDefault();
+          fitToContent();
+          break;
+        case '1':
+          e.preventDefault();
+          handleZoomChange(1); // 重置到默认
+          break;
+      }
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [zoom, handleZoomChange, fitToContent]);
   
   // 计算插入位置（基于鼠标X坐标）
   const calculateInsertIndex = useCallback((clientX: number): number => {
@@ -1028,6 +1229,7 @@ export default function TimelinePanel({
         zoom={zoom}
         minZoom={minZoom}
         maxZoom={MAX_ZOOM}
+        pixelsPerSecond={pixelsPerSecond}
         hasSelection={selectedClipId !== null}
         canUndo={canUndo}
         canRedo={canRedo}
@@ -1040,6 +1242,7 @@ export default function TimelinePanel({
         onUndo={() => onUndo?.()}
         onRedo={() => onRedo?.()}
         onZoomChange={handleZoomChange}
+        onFitToContent={fitToContent}
       />
       
       {/* 拖拽区域（空状态和有内容状态共用） */}
