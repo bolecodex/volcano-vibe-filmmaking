@@ -18,7 +18,7 @@ import json
 import uuid
 import logging
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Callable
 
 # 禁用 LangSmith
 os.environ.setdefault("LANGCHAIN_TRACING_V2", "false")
@@ -240,13 +240,19 @@ class DialogueAnalyzerAgent:
         # 创建 LLM（启用流式输出）
         from core.config import LLMConfig, get_llm_config
         base_config = get_llm_config()
+        
+        # 对话分析需要较大的输出 token 限制，因为可能需要生成大量对话条目
+        # 默认 max_tokens 可能不足以处理长文本输入（如完整剧本、小说章节等）
+        # 模型最大支持 65536 tokens，设置为最大值以确保能完整输出大规模对话列表
+        dialogue_max_tokens = 65536
+        
         streaming_config = LLMConfig(
             provider=base_config.provider,
             model=model or base_config.model,
             api_key=base_config.api_key,
             base_url=base_config.base_url,
             temperature=0.7,  # 对话生成需要一定创造性
-            max_tokens=base_config.max_tokens,
+            max_tokens=dialogue_max_tokens,
             streaming=True,
             extra_params=base_config.extra_params,
         )
@@ -385,6 +391,37 @@ class DialogueAnalyzerAgent:
                 if metadata.get("langgraph_node") in ["agent", "model"]:
                     yield chunk.content
     
+    def _stream_direct(self, prompt: str, system_prompt: Optional[str] = None):
+        """
+        直接调用 LLM 流式输出（不经过 Agent 工具调用）
+        
+        这是真正的流式输出，每个 token 都会立即 yield。
+        
+        Args:
+            prompt: 用户提示词
+            system_prompt: 系统提示词（可选，使用默认）
+            
+        Yields:
+            流式输出的内容块
+        """
+        from langchain_core.messages import HumanMessage, SystemMessage
+        
+        messages = []
+        
+        # 添加系统提示词
+        if system_prompt:
+            messages.append(SystemMessage(content=system_prompt))
+        else:
+            messages.append(SystemMessage(content=self._build_system_prompt()))
+        
+        # 添加用户消息
+        messages.append(HumanMessage(content=prompt))
+        
+        # 直接调用 LLM 流式输出
+        for chunk in self.llm.stream(messages):
+            if hasattr(chunk, 'content') and chunk.content:
+                yield chunk.content
+    
     def get_state(self) -> Optional[Dict[str, Any]]:
         """
         获取当前对话状态
@@ -408,40 +445,13 @@ class DialogueAnalyzerAgent:
     # 结构化接口
     # ========================================================================
     
-    async def analyze(self, user_input: str) -> Dict[str, Any]:
+    def _parse_result_from_state_or_text(self, response_text: str) -> Dict[str, Any]:
         """
-        分析用户输入，返回结构化结果
-        
-        Args:
-            user_input: 用户输入的文本
-        
-        Returns:
-            包含以下字段的字典：
-            - success: 是否成功
-            - input_type: 输入类型 (topic/article/dialogue)
-            - dialogue_list: 对话列表
-            - error: 错误信息（失败时）
+        从 Agent 状态或响应文本解析对话结果
         """
-        prompt = f"""请分析以下输入，生成对话列表。
-
-输入内容：
-{user_input}
-
-请按照系统提示词的要求，识别输入类型并生成标准的 JSON 格式对话列表。
-完成后必须调用 save_dialogue_result 工具保存结果。"""
-        
-        # 开启新会话
-        self.new_session()
-        
-        # 调用 agent
-        response = self.chat(prompt)
-        
-        # 尝试从响应中提取结果
-        # 首先检查 agent 的工具调用结果
         state = self.get_state()
         if state and "messages" in state:
             for msg in reversed(state["messages"]):
-                # 检查工具返回的消息
                 if hasattr(msg, 'content') and msg.content:
                     try:
                         tool_result = json.loads(msg.content)
@@ -459,8 +469,7 @@ class DialogueAnalyzerAgent:
                     except (json.JSONDecodeError, TypeError):
                         continue
         
-        # 从响应文本中提取 JSON
-        extracted = extract_json_from_text(response)
+        extracted = extract_json_from_text(response_text)
         if extracted:
             dialogue_list = extracted.get("dialogue_list", [])
             if isinstance(extracted, list):
@@ -475,11 +484,126 @@ class DialogueAnalyzerAgent:
             }
             return self._last_result
         
-        # 解析失败
         return {
             "success": False,
             "error": "无法从响应中提取对话列表",
-            "raw_response": response[:500],
+            "raw_response": response_text[:500],
+        }
+    
+    async def analyze(self, user_input: str) -> Dict[str, Any]:
+        """
+        分析用户输入，返回结构化结果（非流式）
+        
+        Args:
+            user_input: 用户输入的文本
+        
+        Returns:
+            包含以下字段的字典：
+            - success: 是否成功
+            - input_type: 输入类型 (topic/article/dialogue)
+            - dialogue_list: 对话列表
+            - error: 错误信息（失败时）
+        """
+        # 直接调用流式版本，收集所有输出
+        return await self.analyze_stream(user_input, on_chunk=None)
+    
+    async def analyze_stream(
+        self,
+        user_input: str,
+        on_chunk: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """
+        分析用户输入（流式输出）
+        
+        使用直接 LLM 调用模式，真正的流式输出，每个 token 都会立即回调。
+        不使用 Agent 工具调用模式，避免等待完整 JSON 生成后才输出的问题。
+        
+        Args:
+            user_input: 用户输入的文本
+            on_chunk: 流式内容回调
+        
+        Returns:
+            结构化结果
+        """
+        # 构建直接输出 JSON 的 prompt（不使用工具）
+        prompt = f"""请分析以下输入，生成对话列表。
+
+## 输入内容
+{user_input}
+
+## 输出要求
+请按照系统提示词的要求，识别输入类型并直接输出以下 JSON 格式：
+
+```json
+{{
+  "input_type": "topic|article|dialogue",
+  "dialogue_list": [
+    {{
+      "index": 1,
+      "character": "角色名",
+      "character_desc": "角色描述（性别、年龄、身份等）",
+      "text": "台词内容",
+      "instruction": "[#语音指令]",
+      "context": "场景上下文描述"
+    }}
+  ]
+}}
+```
+
+请直接输出 JSON 内容，不要调用任何工具。"""
+        
+        # 开启新会话 ID（用于日志追踪）
+        self.new_session()
+        
+        # 使用直接 LLM 流式输出（真正的流式，每个 token 立即返回）
+        response_parts: List[str] = []
+        for chunk in self._stream_direct(prompt):
+            response_parts.append(chunk)
+            if on_chunk:
+                on_chunk(chunk)
+        
+        response_text = "".join(response_parts)
+        return self._parse_json_result(response_text)
+    
+    def _parse_json_result(self, response_text: str) -> Dict[str, Any]:
+        """
+        从 LLM 响应中解析 JSON 结果
+        
+        Args:
+            response_text: LLM 的响应文本
+            
+        Returns:
+            解析后的结构化结果
+        """
+        # 调试日志
+        logger.info(f"📝 LLM 响应长度: {len(response_text)} 字符")
+        if len(response_text) < 500:
+            logger.warning(f"⚠️ 响应内容较短，可能被截断: {response_text}")
+        else:
+            logger.debug(f"📝 响应前500字符: {response_text[:500]}")
+        
+        extracted = extract_json_from_text(response_text)
+        if extracted:
+            dialogue_list = extracted.get("dialogue_list", [])
+            if isinstance(extracted, list):
+                dialogue_list = extracted
+            
+            input_type = extracted.get("input_type", "unknown")
+            
+            logger.info(f"✅ 成功解析 {len(dialogue_list)} 条对话, 输入类型: {input_type}")
+            
+            self._last_result = {
+                "success": True,
+                "input_type": input_type,
+                "dialogue_list": dialogue_list,
+            }
+            return self._last_result
+        
+        logger.error(f"❌ JSON 解析失败，响应内容: {response_text[:1000] if response_text else '(空)'}")
+        return {
+            "success": False,
+            "error": "无法从响应中提取对话列表",
+            "raw_response": response_text[:1000] if response_text else "(空响应)",
         }
     
     async def refine(

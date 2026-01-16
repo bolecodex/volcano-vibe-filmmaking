@@ -15,7 +15,7 @@ import os
 import uuid
 import logging
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Callable
 from datetime import datetime
 
 from .dialogue_analyzer import DialogueAnalyzerAgent, create_dialogue_analyzer
@@ -212,12 +212,30 @@ class TTSPipelineController:
                 self.session_id,
                 self.voice_mapping,
             )
+
+    def _strip_dialogue_audio_fields(self):
+        """清理对话条目的音频字段，避免旧音频与新内容错配"""
+        for item in self.dialogue_list:
+            if isinstance(item, dict):
+                item.pop("audio_path", None)
+                item.pop("duration_ms", None)
+
+    def _clear_audio_results(self):
+        """清空已合成音频结果（内存 + 数据库）"""
+        self.audio_files = []
+        self.merged_audio = None
+        if self.persist and self._service:
+            self._service.clear_stage3_result(self.session_id)
     
     # ========================================================================
     # 阶段一：对话分析
     # ========================================================================
     
-    async def stage1_analyze(self, user_input: str) -> Dict[str, Any]:
+    async def stage1_analyze(
+        self,
+        user_input: str,
+        on_chunk: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
         """
         阶段一：分析用户输入
         
@@ -241,11 +259,19 @@ class TTSPipelineController:
             self._service.repo.update_user_input(self.session_id, user_input)
         
         try:
-            result = await self.dialogue_analyzer.analyze(user_input)
+            if on_chunk:
+                result = await self.dialogue_analyzer.analyze_stream(
+                    user_input=user_input,
+                    on_chunk=on_chunk,
+                )
+            else:
+                result = await self.dialogue_analyzer.analyze(user_input)
             
             if result.get("success"):
                 self.input_type = result.get("input_type")
                 self.dialogue_list = result.get("dialogue_list", [])
+                self._strip_dialogue_audio_fields()
+                self._clear_audio_results()
                 self._update_status(SessionStatus.DIALOGUE_READY)
                 
                 # 🆕 保存到数据库
@@ -312,6 +338,8 @@ class TTSPipelineController:
             
             if result.get("success"):
                 self.dialogue_list = result.get("dialogue_list", [])
+                self._strip_dialogue_audio_fields()
+                self._clear_audio_results()
                 self._update_status(SessionStatus.DIALOGUE_READY)
                 
                 # 🆕 保存到数据库
@@ -344,6 +372,8 @@ class TTSPipelineController:
             更新结果
         """
         self.dialogue_list = dialogue_list
+        self._strip_dialogue_audio_fields()
+        self._clear_audio_results()
         self._update_status(SessionStatus.DIALOGUE_READY)
         
         # 🆕 保存到数据库
@@ -364,9 +394,15 @@ class TTSPipelineController:
     # 阶段二：音色匹配
     # ========================================================================
     
-    async def stage2_match(self) -> Dict[str, Any]:
+    async def stage2_match(
+        self,
+        on_chunk: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
         """
         阶段二：匹配音色
+        
+        Args:
+            on_chunk: 流式内容回调（可选）
         
         Returns:
             音色映射结果
@@ -378,11 +414,12 @@ class TTSPipelineController:
         
         try:
             result = await self.voice_matcher.match(
-                self.dialogue_list, self.output_dir
+                self.dialogue_list, self.output_dir, on_chunk=on_chunk
             )
             
             if result.get("success"):
                 self.voice_mapping = result.get("voice_mapping", [])
+                self._clear_audio_results()
                 self._update_status(SessionStatus.VOICE_READY)
                 
                 # 🆕 保存到数据库
@@ -445,6 +482,7 @@ class TTSPipelineController:
             
             if result.get("success"):
                 self.voice_mapping = result.get("voice_mapping", [])
+                self._clear_audio_results()
                 
                 # 🆕 保存到数据库
                 if self.persist and self._service:
@@ -488,6 +526,8 @@ class TTSPipelineController:
                     mapping["voice_name"] = voice_name
                 mapping["preview_audio"] = ""  # 需要重新生成试听
                 break
+
+        self._clear_audio_results()
         
         # 🆕 保存到数据库
         if self.persist and self._service:
@@ -513,6 +553,7 @@ class TTSPipelineController:
             更新结果
         """
         self.voice_mapping = voice_mapping
+        self._clear_audio_results()
         self._update_status(SessionStatus.VOICE_READY)
         
         # 🆕 保存到数据库
@@ -554,13 +595,13 @@ class TTSPipelineController:
                 char = item.get("character", "")
                 instruction = item.get("instruction", "")
                 text = item.get("text", "")
+                context = item.get("context", "")
                 index = item.get("index", len(items) + 1)
                 
-                # 组装合成文本
-                final_text = f"{instruction}{text}" if instruction else text
-                
                 items.append({
-                    "text": final_text,
+                    "text": text,
+                    "instruction": instruction,
+                    "context": context,
                     "voice_id": voice_map.get(char, ""),
                     "filename": f"dialogue_{index:03d}_{char}.mp3",
                 })
@@ -572,13 +613,21 @@ class TTSPipelineController:
             })
             
             if result.get("success") or result.get("succeeded", 0) > 0:
-                # 收集成功的音频文件
-                self.audio_files = [
-                    r["audio_path"] for r in result.get("results", [])
-                    if r.get("success") and r.get("audio_path")
-                ]
+                # 收集成功的音频文件、时长和原始索引
+                self.audio_files = []
+                audio_results = []  # 保留每个结果的完整信息（包含原始索引）
+                for r in result.get("results", []):
+                    if r.get("success") and r.get("audio_path"):
+                        self.audio_files.append(r["audio_path"])
+                        # 保留原始索引（results 中的 index 是合成项的原始索引）
+                        audio_results.append({
+                            "index": r.get("index"),  # tts_synthesize_batch 返回的原始索引
+                            "audio_path": r["audio_path"],
+                            "duration_ms": r.get("duration_ms") or 0,
+                        })
                 
                 # 合并音频
+                merged_total_duration_ms = None
                 if self.audio_files:
                     merged_path = os.path.join(self.output_dir, "dialogue_full.mp3")
                     merge_result = audio_merge.invoke({
@@ -588,15 +637,18 @@ class TTSPipelineController:
                     
                     if merge_result.get("success"):
                         self.merged_audio = merge_result.get("merged_audio_path")
+                        merged_total_duration_ms = merge_result.get("total_duration_ms")
                 
                 self._update_status(SessionStatus.COMPLETED)
                 
-                # 🆕 保存到数据库
+                # 🆕 保存到数据库（使用包含原始索引的结果列表）
                 if self.persist and self._service:
                     self._service.save_stage3_result(
                         self.session_id,
                         self.audio_files,
                         self.merged_audio,
+                        total_duration_ms=merged_total_duration_ms,
+                        audio_results=audio_results,  # 传递包含索引的完整结果
                     )
                 
                 return {

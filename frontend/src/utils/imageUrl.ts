@@ -96,6 +96,28 @@ export function getVideoUrl(
 }
 
 /**
+ * 获取音频 URL
+ * 
+ * 将本地音频文件路径转换为可访问的 URL
+ * 
+ * @param audioUrl - 远程音频 URL（可能为 null）
+ * @param audioPath - 本地绝对路径（可能为 null）
+ * @returns 可访问的音频 URL 或 null
+ * 
+ * @example
+ * ```ts
+ * const url = getAudioUrl(null, "/Users/xxx/.tts_agent/session/dialogue_001.mp3");
+ * // 返回: "http://127.0.0.1:8765/api/files/serve?path=%2FUsers%2Fxxx%2F.tts_agent%2Fsession%2Fdialogue_001.mp3"
+ * ```
+ */
+export function getAudioUrl(
+  audioUrl: string | null | undefined,
+  audioPath: string | null | undefined
+): string | null {
+  return getImageUrl(audioUrl, audioPath);
+}
+
+/**
  * 获取资源 URL（通用方法）
  * 
  * @param remoteUrl - 远程 URL（可能为 null）

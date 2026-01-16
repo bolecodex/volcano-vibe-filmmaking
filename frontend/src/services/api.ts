@@ -119,7 +119,7 @@ class ApiService {
   constructor() {
     this.client = axios.create({
       baseURL: `${API_BASE}/api`,
-      timeout: 30000,
+      timeout: 180000,  // 180 秒超时，支持 TTS 合成等长时间操作
       headers: {
         'Content-Type': 'application/json',
       },
@@ -3828,6 +3828,459 @@ class ApiService {
    */
   async newPublicCharacterAgentConversation(sessionId: string): Promise<{ success: boolean; message: string; session_id: string }> {
     const { data } = await this.client.post(`/public-character-agent/sessions/${sessionId}/new`);
+    return data;
+  }
+
+  // ========== TTS Agent 接口 ==========
+
+  /**
+   * 创建 TTS Agent 会话
+   */
+  async createTTSSession(params: { project_id?: number } = {}): Promise<{
+    session_id: string;
+    status: string;
+    project_id?: number;
+    created_at: string;
+    updated_at: string;
+  }> {
+    const { data } = await this.client.post('/tts/sessions', params);
+    return data;
+  }
+
+  /**
+   * 获取 TTS 会话列表
+   */
+  async listTTSSessions(params: {
+    project_id?: number;
+    status?: string;
+    search?: string;
+    sort_by?: string;
+    sort_order?: string;
+    page?: number;
+    page_size?: number;
+  } = {}): Promise<{
+    success: boolean;
+    sessions: Array<{
+      session_id: string;
+      status: string;
+      user_input?: string;
+      input_type?: string;
+      dialogue_count: number;
+      voice_mapping_count: number;
+      has_merged_audio: boolean;
+      created_at?: string;
+      updated_at?: string;
+    }>;
+    total: number;
+    page: number;
+    page_size: number;
+    has_more: boolean;
+  }> {
+    const { data } = await this.client.get('/tts/sessions', { params });
+    return data;
+  }
+
+  /**
+   * 获取 TTS 会话详情
+   */
+  async getTTSSession(sessionId: string): Promise<{
+    session_id: string;
+    status: string;
+    project_id?: number;
+    user_input?: string;
+    input_type?: string;
+    dialogue_count: number;
+    voice_mapping_count: number;
+    audio_files_count: number;
+    merged_audio?: string;
+    error?: string;
+    created_at: string;
+    updated_at: string;
+  }> {
+    const { data } = await this.client.get(`/tts/sessions/${sessionId}`);
+    return data;
+  }
+
+  /**
+   * 获取 TTS 会话完整数据
+   */
+  async getTTSSessionFull(sessionId: string): Promise<{
+    success: boolean;
+    session_id: string;
+    status: string;
+    project_id?: number;
+    user_input?: string;
+    input_type?: string;
+    dialogue_list: Array<{
+      id?: number;
+      index: number;
+      character: string;
+      character_desc?: string;
+      text: string;
+      instruction?: string;
+      context?: string;
+      audio_path?: string;
+      duration_ms?: number;
+    }>;
+    voice_mapping: Array<{
+      id?: number;
+      character: string;
+      voice_id: string;
+      voice_name?: string;
+      reason?: string;
+      preview_text?: string;
+      preview_audio?: string;
+    }>;
+    audio_files: string[];
+    merged_audio?: string;
+    output_dir?: string;
+    error?: string;
+    created_at: string;
+    updated_at: string;
+  }> {
+    const { data } = await this.client.get(`/tts/sessions/${sessionId}/full`);
+    return data;
+  }
+
+  /**
+   * 删除 TTS 会话
+   */
+  async deleteTTSSession(sessionId: string): Promise<{ success: boolean; message: string }> {
+    const { data } = await this.client.delete(`/tts/sessions/${sessionId}`);
+    return data;
+  }
+
+  /**
+   * TTS 分析输入（流式 SSE）
+   */
+  streamTTSAnalyze(
+    sessionId: string,
+    userInput: string,
+    callbacks: {
+      onStart?: () => void;
+      onChunk?: (chunk: string) => void;
+      onComplete?: (result: {
+        success: boolean;
+        session_id: string;
+        input_type?: string;
+        dialogue_list: Array<{
+          id?: number;
+          index: number;
+          character: string;
+          character_desc?: string;
+          text: string;
+          instruction?: string;
+          context?: string;
+        }>;
+      }) => void;
+      onError?: (error: string) => void;
+    }
+  ): { abort: () => void; promise: Promise<void> } {
+    const abortController = new AbortController();
+
+    const promise = (async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/tts/sessions/${sessionId}/analyze`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'text/event-stream',
+          },
+          body: JSON.stringify({ user_input: userInput }),
+          signal: abortController.signal,
+        });
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({ detail: response.statusText }));
+          throw new Error(error.detail || 'Request failed');
+        }
+
+        const reader = response.body?.getReader();
+        if (!reader) {
+          throw new Error('No response body');
+        }
+
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (line.startsWith('event:')) {
+              continue;
+            }
+
+            if (line.startsWith('data:')) {
+              const dataStr = line.slice(5).trim();
+              if (!dataStr) continue;
+
+              try {
+                const eventData = JSON.parse(dataStr);
+
+                if (eventData.chunk) {
+                  callbacks.onChunk?.(eventData.chunk);
+                } else if (eventData.dialogue_list) {
+                  callbacks.onComplete?.({
+                    success: true,
+                    session_id: eventData.session_id,
+                    input_type: eventData.input_type,
+                    dialogue_list: eventData.dialogue_list,
+                  });
+                } else if (eventData.error) {
+                  callbacks.onError?.(eventData.error);
+                  return;
+                } else if (eventData.message?.includes('开始')) {
+                  callbacks.onStart?.();
+                }
+              } catch {
+                // 忽略解析错误
+              }
+            }
+          }
+        }
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          callbacks.onError?.((err as Error).message);
+        }
+      }
+    })();
+
+    return {
+      abort: () => abortController.abort(),
+      promise,
+    };
+  }
+
+  /**
+   * TTS 对话式修改
+   */
+  async refineTTSDialogue(
+    sessionId: string,
+    params: { instruction: string; target_indices?: number[] }
+  ): Promise<{
+    success: boolean;
+    session_id: string;
+    input_type?: string;
+    dialogue_list: Array<{
+      id?: number;
+      index: number;
+      character: string;
+      character_desc?: string;
+      text: string;
+      instruction?: string;
+      context?: string;
+    }>;
+    error?: string;
+  }> {
+    const { data } = await this.client.post(`/tts/sessions/${sessionId}/dialogue/refine`, params);
+    return data;
+  }
+
+  /**
+   * TTS 手动更新对话列表
+   */
+  async updateTTSDialogue(
+    sessionId: string,
+    dialogueList: Array<{
+      id?: number;
+      index: number;
+      character: string;
+      character_desc?: string;
+      text: string;
+      instruction?: string;
+      context?: string;
+    }>
+  ): Promise<{
+    success: boolean;
+    session_id: string;
+    input_type?: string;
+    dialogue_list: Array<{
+      id?: number;
+      index: number;
+      character: string;
+      character_desc?: string;
+      text: string;
+      instruction?: string;
+      context?: string;
+    }>;
+    error?: string;
+  }> {
+    const { data } = await this.client.put(`/tts/sessions/${sessionId}/dialogue`, { dialogue_list: dialogueList });
+    return data;
+  }
+
+  /**
+   * TTS 确认对话列表
+   */
+  async confirmTTSDialogue(sessionId: string): Promise<{
+    success: boolean;
+    session_id: string;
+    message: string;
+    dialogue_count: number;
+  }> {
+    const { data } = await this.client.post(`/tts/sessions/${sessionId}/dialogue/confirm`);
+    return data;
+  }
+
+  /**
+   * TTS 匹配音色
+   */
+  async matchTTSVoices(sessionId: string): Promise<{
+    success: boolean;
+    session_id: string;
+    voice_mapping: Array<{
+      id?: number;
+      character: string;
+      voice_id: string;
+      voice_name?: string;
+      reason?: string;
+      preview_text?: string;
+      preview_audio?: string;
+    }>;
+    error?: string;
+  }> {
+    const { data } = await this.client.post(`/tts/sessions/${sessionId}/match`);
+    return data;
+  }
+
+  /**
+   * TTS 对话式重新匹配音色
+   */
+  async rematchTTSVoice(
+    sessionId: string,
+    params: { instruction: string; target_characters?: string[] }
+  ): Promise<{
+    success: boolean;
+    session_id: string;
+    voice_mapping: Array<{
+      id?: number;
+      character: string;
+      voice_id: string;
+      voice_name?: string;
+      reason?: string;
+      preview_text?: string;
+      preview_audio?: string;
+    }>;
+    error?: string;
+  }> {
+    const { data } = await this.client.post(`/tts/sessions/${sessionId}/voice/rematch`, params);
+    return data;
+  }
+
+  /**
+   * TTS 手动更换音色
+   */
+  async changeTTSVoice(
+    sessionId: string,
+    character: string,
+    params: { voice_id: string; voice_name?: string }
+  ): Promise<{
+    success: boolean;
+    session_id: string;
+    voice_mapping: Array<{
+      id?: number;
+      character: string;
+      voice_id: string;
+      voice_name?: string;
+      reason?: string;
+      preview_text?: string;
+      preview_audio?: string;
+    }>;
+    error?: string;
+  }> {
+    const { data } = await this.client.put(`/tts/sessions/${sessionId}/voice/${encodeURIComponent(character)}`, params);
+    return data;
+  }
+
+  /**
+   * TTS 确认音色选择
+   */
+  async confirmTTSVoices(sessionId: string): Promise<{
+    success: boolean;
+    session_id: string;
+    message: string;
+    voice_mapping_count: number;
+  }> {
+    const { data } = await this.client.post(`/tts/sessions/${sessionId}/voice/confirm`);
+    return data;
+  }
+
+  /**
+   * TTS 批量合成
+   */
+  async synthesizeTTS(sessionId: string): Promise<{
+    success: boolean;
+    session_id: string;
+    audio_files: string[];
+    merged_audio?: string;
+    output_dir?: string;
+    error?: string;
+  }> {
+    const { data } = await this.client.post(`/tts/sessions/${sessionId}/synthesize`);
+    return data;
+  }
+
+  /**
+   * 获取 TTS 音色列表
+   */
+  async getTTSVoices(params: {
+    gender?: string;
+    category?: string;
+    search?: string;
+    limit?: number;
+  } = {}): Promise<{
+    success: boolean;
+    voices: Array<{
+      voice_id: string;
+      name: string;
+      gender: string;
+      description?: string;
+      tags?: string[];
+      category?: string;
+    }>;
+    total: number;
+  }> {
+    const { data } = await this.client.get('/tts/voices', { params });
+    return data;
+  }
+
+  /**
+   * 获取 TTS 音色分类
+   */
+  async getTTSVoiceCategories(): Promise<{
+    success: boolean;
+    categories: Array<{
+      category: string;
+      name: string;
+      description?: string;
+      count: number;
+    }>;
+  }> {
+    const { data } = await this.client.get('/tts/voices/categories');
+    return data;
+  }
+
+  /**
+   * 获取 TTS 音色详情
+   */
+  async getTTSVoiceDetail(voiceId: string): Promise<{
+    success: boolean;
+    voice: {
+      voice_id: string;
+      name: string;
+      gender: string;
+      description?: string;
+      tags?: string[];
+      category?: string;
+    };
+  }> {
+    const { data } = await this.client.get(`/tts/voices/${encodeURIComponent(voiceId)}`);
     return data;
   }
 }

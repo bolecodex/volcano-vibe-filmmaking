@@ -114,8 +114,14 @@ async def notification_stream(
             # 心跳间隔（秒）
             heartbeat_interval = 30
             last_heartbeat = asyncio.get_event_loop().time()
+            shutdown_event = notification_service.shutdown_event
             
             while True:
+                # 检查关闭信号
+                if shutdown_event.is_set():
+                    yield _sse_format({"type": "shutdown", "message": "服务关闭"}, event="shutdown")
+                    break
+                
                 try:
                     # 尝试从队列获取消息，超时 1 秒
                     message = await asyncio.wait_for(

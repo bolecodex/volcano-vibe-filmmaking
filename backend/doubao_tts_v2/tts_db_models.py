@@ -22,7 +22,7 @@ from sqlalchemy.orm import relationship
 from enum import Enum
 
 # 导入项目数据库 Base
-from models.project_db import ProjectBase
+from backend.models.project_db import ProjectBase
 
 
 def generate_session_id() -> str:
@@ -97,6 +97,7 @@ class TTSSession(ProjectBase):
         Index('idx_tts_sessions_status', 'status'),
         Index('idx_tts_sessions_project', 'project_id'),
         Index('idx_tts_sessions_created', 'created_at'),
+        {'extend_existing': True},
     )
     
     def to_dict(self, include_dialogues: bool = False, include_voices: bool = False) -> Dict[str, Any]:
@@ -159,6 +160,7 @@ class TTSDialogueItem(ProjectBase):
     __table_args__ = (
         Index('idx_tts_dialogues_session', 'session_id'),
         Index('idx_tts_dialogues_index', 'session_id', 'index'),
+        {'extend_existing': True},
     )
     
     def to_dict(self) -> Dict[str, Any]:
@@ -216,6 +218,7 @@ class TTSVoiceMapping(ProjectBase):
     __table_args__ = (
         Index('idx_tts_voices_session', 'session_id'),
         Index('idx_tts_voices_character', 'session_id', 'character', unique=True),  # 会话内角色唯一
+        {'extend_existing': True},
     )
     
     def to_dict(self) -> Dict[str, Any]:

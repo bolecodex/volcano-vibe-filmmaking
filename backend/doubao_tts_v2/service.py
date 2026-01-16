@@ -108,6 +108,7 @@ class DoubaoTTSService:
         self,
         text: str,
         config: TTSConfig,
+        context_texts: Optional[list[str]] = None,
     ) -> dict:
         """
         构建 V3 请求体
@@ -160,6 +161,10 @@ class DoubaoTTSService:
         # 语种设置
         if config.explicit_language:
             additions["explicit_language"] = config.explicit_language
+
+        # 上下文信息
+        if context_texts:
+            additions["context_texts"] = context_texts
         
         # 模型版本
         if config.model:
@@ -175,6 +180,7 @@ class DoubaoTTSService:
         text: str,
         config: TTSConfig,
         output_path: Optional[str] = None,
+        context_texts: Optional[list[str]] = None,
     ) -> TTSResult:
         """
         同步合成语音 (V3 流式接口)
@@ -190,9 +196,12 @@ class DoubaoTTSService:
         req_id = str(uuid.uuid4())
         
         # 构建请求
-        payload = self._build_request_payload(text, config)
+        payload = self._build_request_payload(text, config, context_texts=context_texts)
         
-        logger.info(f"🔊 开始合成语音: reqid={req_id[:8]}..., voice={config.voice_type}, text={text[:50]}...")
+        logger.info(f"🔊 开始合成语音: reqid={req_id[:8]}..., resource_id={self.resource_id}, voice={config.voice_type}")
+        logger.info(f"🔊 合成文本: {text[:100]}...")
+        if context_texts:
+            logger.info(f"🔊 上下文: {context_texts[0][:100] if context_texts else '(无)'}...")
         
         try:
             # 使用流式请求

@@ -17,7 +17,7 @@ import json
 import uuid
 import logging
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Callable
 
 # 禁用 LangSmith
 os.environ.setdefault("LANGCHAIN_TRACING_V2", "false")
@@ -523,6 +523,37 @@ class VoiceMatcherAgent:
                 if metadata.get("langgraph_node") in ["agent", "model"]:
                     yield chunk.content
     
+    def _stream_direct(self, prompt: str, system_prompt: Optional[str] = None):
+        """
+        直接调用 LLM 流式输出（不经过 Agent 工具调用）
+        
+        这是真正的流式输出，每个 token 都会立即 yield。
+        
+        Args:
+            prompt: 用户提示词
+            system_prompt: 系统提示词（可选，使用默认）
+            
+        Yields:
+            流式输出的内容块
+        """
+        from langchain_core.messages import HumanMessage, SystemMessage
+        
+        messages = []
+        
+        # 添加系统提示词
+        if system_prompt:
+            messages.append(SystemMessage(content=system_prompt))
+        else:
+            messages.append(SystemMessage(content=self._build_system_prompt()))
+        
+        # 添加用户消息
+        messages.append(HumanMessage(content=prompt))
+        
+        # 直接调用 LLM 流式输出
+        for chunk in self.llm.stream(messages):
+            if hasattr(chunk, 'content') and chunk.content:
+                yield chunk.content
+    
     def get_state(self) -> Optional[Dict[str, Any]]:
         """
         获取当前对话状态
@@ -551,14 +582,42 @@ class VoiceMatcherAgent:
         dialogue_list: List[Dict[str, Any]],
         output_dir: Optional[str] = None,
         generate_preview: bool = True,
+        on_chunk: Optional[Callable[[str], None]] = None,
     ) -> Dict[str, Any]:
         """
-        匹配音色，返回结构化结果
+        匹配音色，返回结构化结果（非流式）
         
         Args:
             dialogue_list: 对话列表
             output_dir: 试听音频输出目录
             generate_preview: 是否生成试听
+            on_chunk: 流式内容回调（可选）
+        
+        Returns:
+            包含以下字段的字典：
+            - success: 是否成功
+            - voice_mapping: 音色映射列表
+            - error: 错误信息（失败时）
+        """
+        return await self.match_stream(dialogue_list, output_dir, generate_preview, on_chunk)
+    
+    async def match_stream(
+        self,
+        dialogue_list: List[Dict[str, Any]],
+        output_dir: Optional[str] = None,
+        generate_preview: bool = True,
+        on_chunk: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """
+        匹配音色（流式输出）
+        
+        使用直接 LLM 调用模式，真正的流式输出，每个 token 都会立即回调。
+        
+        Args:
+            dialogue_list: 对话列表
+            output_dir: 试听音频输出目录
+            generate_preview: 是否生成试听
+            on_chunk: 流式内容回调
         
         Returns:
             包含以下字段的字典：
@@ -588,51 +647,55 @@ class VoiceMatcherAgent:
             for char, info in characters.items()
         ])
         
-        preview_instruction = ""
-        if generate_preview:
-            preview_instruction = "\n\n匹配完成后，使用 generate_voice_preview 工具为每个角色的第一句台词生成试听。"
-        
+        # 构建直接输出 JSON 的 prompt（不使用工具）
         prompt = f"""请为以下角色匹配最合适的音色：
 
+## 角色列表
 {char_info}
 
-请按照系统提示词的要求：
-1. 分析每个角色的性别、年龄段和性格特点
-2. 为每个角色选择最佳音色
-3. 输出 JSON 格式的音色映射
-4. 调用 save_voice_mapping_result 工具保存结果{preview_instruction}"""
+## 输出要求
+请按照系统提示词的要求，分析每个角色的性别、年龄段和性格特点，然后直接输出以下 JSON 格式：
+
+```json
+{{
+  "voice_mapping": [
+    {{
+      "character": "角色名",
+      "voice_id": "音色ID（从可用音色库中选择）",
+      "voice_name": "音色名称",
+      "reason": "选择理由",
+      "preview_text": "试听文本（角色的第一句台词）"
+    }}
+  ]
+}}
+```
+
+请直接输出 JSON 内容，不要调用任何工具。"""
         
-        # 开启新会话
+        # 开启新会话 ID（用于日志追踪）
         self.new_session()
         
-        # 调用 agent
-        response = self.chat(prompt)
+        # 使用直接 LLM 流式输出（真正的流式，每个 token 立即返回）
+        response_parts: List[str] = []
+        for chunk in self._stream_direct(prompt):
+            response_parts.append(chunk)
+            if on_chunk:
+                on_chunk(chunk)
         
-        # 尝试从工具调用结果中提取
-        state = self.get_state()
-        if state and "messages" in state:
-            for msg in reversed(state["messages"]):
-                if hasattr(msg, 'content') and msg.content:
-                    try:
-                        tool_result = json.loads(msg.content)
-                        # 只处理 save_voice_mapping_result 的结果
-                        # 该工具返回的结果包含 "data" 字段和 "voice_mapping"
-                        if isinstance(tool_result, dict) and tool_result.get("success"):
-                            data = tool_result.get("data", {})
-                            voice_mapping = data.get("voice_mapping", [])
-                            
-                            # 只有当找到非空的 voice_mapping 时才返回
-                            if voice_mapping:
-                                self._last_result = {
-                                    "success": True,
-                                    "voice_mapping": voice_mapping,
-                                }
-                                return self._last_result
-                    except (json.JSONDecodeError, TypeError):
-                        continue
+        response_text = "".join(response_parts)
+        return self._parse_json_result(response_text)
+    
+    def _parse_json_result(self, response_text: str) -> Dict[str, Any]:
+        """
+        从 LLM 响应中解析 JSON 结果
         
-        # 从响应文本中提取
-        extracted = extract_json_from_text(response)
+        Args:
+            response_text: LLM 的响应文本
+            
+        Returns:
+            解析后的结构化结果
+        """
+        extracted = extract_json_from_text(response_text)
         if extracted:
             voice_mapping = extracted.get("voice_mapping", [])
             if isinstance(extracted, list):
