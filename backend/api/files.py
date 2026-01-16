@@ -36,7 +36,7 @@ ALLOWED_EXTENSIONS = {
 
 # 允许访问的目录关键词（安全检查）
 # 路径中必须包含这些关键词之一
-ALLOWED_PATH_KEYWORDS = {'output', 'assets', 'downloads', 'temp', 'data'}
+ALLOWED_PATH_KEYWORDS = {'output', 'assets', 'downloads', 'temp', 'data', 'drafts'}
 
 
 def is_safe_path(file_path: str) -> bool:

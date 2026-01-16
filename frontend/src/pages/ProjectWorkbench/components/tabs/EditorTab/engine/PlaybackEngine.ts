@@ -20,6 +20,7 @@ const AUDIO_SYNC_INTERVAL_MS = 1000;      // 音频同步间隔
 const AUDIO_SYNC_THRESHOLD_MS = 50;       // 音频同步阈值
 const FRAME_RATE = 30;
 const FRAME_DURATION_MS = 1000 / FRAME_RATE;
+const PRELOAD_TIMEOUT_MS = 5000;          // 单个资源预加载超时时间
 
 // ========== 类型定义 ==========
 
@@ -65,6 +66,7 @@ export class PlaybackEngine {
   // ========== 视频元素（HTML5 降级） ==========
   private videoElements: Map<string, HTMLVideoElement> = new Map();
   private activeVideoId: string | null = null;
+  private preloadingClips: Set<string> = new Set();  // 正在预加载的片段ID
   
   // ========== 回调 ==========
   private timeUpdateCallbacks: Set<TimeUpdateCallback> = new Set();
@@ -457,36 +459,85 @@ export class PlaybackEngine {
   
   /**
    * 预加载片段
+   * 优化：添加超时机制、去重检查、使用 metadata 预加载
    */
   async preloadClip(clip: TimelineClip): Promise<void> {
     if (clip.assetType !== 'video') return;
+    // 已经加载过
     if (this.videoElements.has(clip.id)) return;
+    // 正在加载中（防止重复请求）
+    if (this.preloadingClips.has(clip.id)) return;
     
     console.log('[PlaybackEngine] 预加载片段:', clip.id);
+    this.preloadingClips.add(clip.id);
     
     const video = document.createElement('video');
-    video.preload = 'auto';
+    // 使用 metadata 而不是 auto，减少网络请求
+    video.preload = 'metadata';
     video.muted = this.isMuted;
     video.volume = this.volume;
     video.playsInline = true;
+    video.crossOrigin = 'anonymous';
     video.src = clip.sourceUrl;
     
-    this.videoElements.set(clip.id, video);
-    
-    // 等待可播放
+    // 等待可播放，带超时
     return new Promise((resolve) => {
-      video.addEventListener('canplay', () => resolve(), { once: true });
-      video.addEventListener('error', () => resolve(), { once: true });
+      let resolved = false;
+      
+      const finish = (success: boolean) => {
+        if (resolved) return;
+        resolved = true;
+        this.preloadingClips.delete(clip.id);
+        
+        if (success) {
+          this.videoElements.set(clip.id, video);
+        } else {
+          // 加载失败时清理
+          video.src = '';
+          video.load();
+          console.warn('[PlaybackEngine] 预加载失败:', clip.id);
+        }
+        resolve();
+      };
+      
+      // 超时机制
+      const timeout = setTimeout(() => {
+        console.warn('[PlaybackEngine] 预加载超时:', clip.id);
+        finish(false);
+      }, PRELOAD_TIMEOUT_MS);
+      
+      video.addEventListener('loadedmetadata', () => {
+        clearTimeout(timeout);
+        finish(true);
+      }, { once: true });
+      
+      video.addEventListener('canplay', () => {
+        clearTimeout(timeout);
+        finish(true);
+      }, { once: true });
+      
+      video.addEventListener('error', (e) => {
+        clearTimeout(timeout);
+        console.error('[PlaybackEngine] 视频加载错误:', clip.id, e);
+        finish(false);
+      }, { once: true });
+      
       video.load();
     });
   }
   
   /**
-   * 批量预加载
+   * 批量预加载（限制并发数量）
    */
   async preloadClips(clips: TimelineClip[]): Promise<void> {
     const videoClips = clips.filter(c => c.assetType === 'video');
-    await Promise.all(videoClips.map(c => this.preloadClip(c)));
+    const CONCURRENT_LIMIT = 3; // 限制并发预加载数量
+    
+    // 分批预加载
+    for (let i = 0; i < videoClips.length; i += CONCURRENT_LIMIT) {
+      const batch = videoClips.slice(i, i + CONCURRENT_LIMIT);
+      await Promise.all(batch.map(c => this.preloadClip(c)));
+    }
   }
   
   /**
@@ -494,7 +545,13 @@ export class PlaybackEngine {
    */
   cleanup(): void {
     this.stopAllVideos();
+    // 清理视频元素
+    for (const video of this.videoElements.values()) {
+      video.src = '';
+      video.load();
+    }
     this.videoElements.clear();
+    this.preloadingClips.clear();
     this.frameBuffer.clear();
     this.audioEngine.clearSources();
   }
