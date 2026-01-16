@@ -21,6 +21,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import OptimizedPlayhead from './OptimizedPlayhead';
 
 // ========== 常量 ==========
 const MICROSECONDS_PER_SECOND = 1_000_000;
@@ -699,10 +700,24 @@ export default function TimelinePanel({
   // 计算总时长
   const totalDuration = useMemo(() => {
     if (clips.length === 0) return MIN_TIMELINE_DURATION;
+    
+    // 计算实际内容时长
     const maxEndTime = clips.reduce((max, clip) => {
-      return Math.max(max, clip.startTime + clip.duration);
+      // 校验每个片段的数据
+      const endTime = clip.startTime + clip.duration;
+      if (!Number.isFinite(endTime) || endTime < 0) {
+        console.warn('[TimelinePanel] 无效的片段时间:', clip.id, clip.startTime, clip.duration);
+        return max;
+      }
+      return Math.max(max, endTime);
     }, 0);
-    return Math.max(maxEndTime, MIN_TIMELINE_DURATION);
+    
+    // 添加 10% 的尾部缓冲（方便用户在末尾操作）
+    const bufferDuration = Math.max(maxEndTime * 0.1, 5 * MICROSECONDS_PER_SECOND);
+    const calculatedDuration = maxEndTime + bufferDuration;
+    
+    // 确保至少 30 秒，无上限
+    return Math.max(MIN_TIMELINE_DURATION, calculatedDuration);
   }, [clips]);
   
   // 动态计算最小缩放值
@@ -767,15 +782,18 @@ export default function TimelinePanel({
     onClipSelect?.(clipId);
   }, [onClipSelect]);
   
-  // 点击轨道
+  // 点击轨道（参考剪映：点击时暂停并跳转到点击位置）
   const handleTrackClick = useCallback((e: React.MouseEvent) => {
     const rect = (containerRef.current || e.currentTarget).getBoundingClientRect();
     const x = e.clientX - rect.left;
     const time = pixelsToTime(x, pixelsPerSecond, scrollX);
     const clampedTime = Math.max(0, Math.min(time, totalDuration));
+    
+    // 先暂停播放，再跳转到点击位置
+    onPause();
     onSeek(clampedTime);
     selectClip(null);
-  }, [pixelsPerSecond, scrollX, totalDuration, onSeek, selectClip]);
+  }, [pixelsPerSecond, scrollX, totalDuration, onSeek, selectClip, onPause]);
   
   // Ctrl + 滚轮缩放
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -1020,13 +1038,14 @@ export default function TimelinePanel({
                 )}
               </div>
               
-              {/* 播放头 */}
-              <Playhead
+              {/* 播放头 - 使用优化版本 */}
+              <OptimizedPlayhead
                 currentTime={currentTime}
                 totalDuration={totalDuration}
                 pixelsPerSecond={pixelsPerSecond}
                 scrollX={scrollX}
                 containerRef={containerRef as React.RefObject<HTMLDivElement>}
+                isPlaying={isPlaying}
                 onSeek={onSeek}
               />
             </div>

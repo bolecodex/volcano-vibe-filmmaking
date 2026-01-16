@@ -17,7 +17,8 @@ import type {
 
 // 子组件
 import AssetPanel from './components/AssetPanel';
-import PreviewPanel from './components/PreviewPanel';
+import ProPlayer from './components/ProPlayer';
+import EnginePlayer from './components/EnginePlayer';
 import TimelinePanel from './components/TimelinePanel';
 import ExportToJianyingModal from './components/ExportToJianyingModal';
 
@@ -110,6 +111,10 @@ export default function EditorTabContent({
   // ========== 预览状态 ==========
   const [previewMode, setPreviewMode] = useState<PreviewMode>('asset');
   const [selectedAsset, setSelectedAsset] = useState<SelectedAsset | null>(null);
+  
+  // ========== 播放器引擎选择 ==========
+  // 设置为 true 使用新的 PlaybackEngine 驱动的播放器
+  const [useEnginePlayer, setUseEnginePlayer] = useState(true);
   
   // ========== 项目状态 ==========
   const [projectName, setProjectName] = useState(propProjectName || '未命名草稿');
@@ -442,14 +447,10 @@ export default function EditorTabContent({
     
     if (clipId) {
       setPreviewMode('timeline');
-      
-      const clip = clips.find(c => c.id === clipId);
-      if (clip) {
-        const timeMs = microsecondsToMilliseconds(clip.startTime);
-        setPlaybackState(prev => ({ ...prev, currentTime: timeMs }));
-      }
+      // 参考剪映：单击选中片段时保持指针位置不变，不自动跳转
+      // 双击跳转逻辑已在 TimelinePanel 的 onDoubleClick 中实现
     }
-  }, [selectClip, clips]);
+  }, [selectClip]);
   
   // ========== 播放控制 ==========
   
@@ -576,24 +577,16 @@ export default function EditorTabContent({
       {/* 顶部：三栏布局 */}
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* 左侧：资源库 */}
-        <div className="w-[280px] flex-shrink-0 border-r border-white/[0.06] overflow-hidden">
+        <div className="w-[340px] flex-shrink-0 border-r border-white/[0.06] overflow-hidden z-10">
           <AssetPanel
             shotAssets={shotAssets}
             scenes={scenes}
             isCollapsed={false}
             onToggleCollapse={() => {}}
             onAssetDragStart={(asset, type) => {
-              // 拖拽开始处理
-              handleDropAsset({
-                assetId: asset.asset_id,
-                assetType: type,
-                thumbnailUrl: asset.thumbnail_url || '',
-                sourceUrl: asset.file_url || asset.file_path || '',
-                shotId: asset.shot_id,
-                sceneId: asset.scene_id,
-                shotNumber: asset.shot_number,
-                duration: asset.duration_seconds || undefined,
-              });
+              // 拖拽开始时只记录，不添加片段
+              // 实际添加片段的逻辑在 TimelinePanel 的 onDropAsset 中处理
+              console.log('[EditorTab] 开始拖拽素材:', asset.asset_id, type);
             }}
             onAssetDoubleClick={() => {}}
             onGoToShot={() => {}}
@@ -611,20 +604,36 @@ export default function EditorTabContent({
           />
         </div>
         
-        {/* 中间：预览区 */}
+        {/* 中间：预览区 - 使用专业级播放器 */}
         <div className="flex-1 min-w-0 min-h-[300px] overflow-hidden flex flex-col">
-          <PreviewPanel
-            selectedAsset={selectedAsset}
-            currentClip={currentClip || null}
-            clips={clips}
-            subtitles={[]}
-            currentTime={playbackState.currentTime}
-            duration={microsecondsToMilliseconds(duration)}
-            isPlaying={playbackState.isPlaying}
-            onPlay={handlePlay}
-            onPause={handlePause}
-            onSeek={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
-          />
+          {useEnginePlayer ? (
+            <EnginePlayer
+              selectedAsset={selectedAsset}
+              currentClip={currentClip || null}
+              clips={clips}
+              currentTime={playbackState.currentTime}
+              duration={microsecondsToMilliseconds(duration)}
+              isPlaying={playbackState.isPlaying}
+              onPlay={handlePlay}
+              onPause={handlePause}
+              onSeek={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
+              onTimeUpdate={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
+            />
+          ) : (
+            <ProPlayer
+              selectedAsset={selectedAsset}
+              currentClip={currentClip || null}
+              clips={clips}
+              subtitles={[]}
+              currentTime={playbackState.currentTime}
+              duration={microsecondsToMilliseconds(duration)}
+              isPlaying={playbackState.isPlaying}
+              onPlay={handlePlay}
+              onPause={handlePause}
+              onSeek={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
+              onTimeUpdate={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
+            />
+          )}
         </div>
         
         {/* 右侧：草稿参数面板 */}

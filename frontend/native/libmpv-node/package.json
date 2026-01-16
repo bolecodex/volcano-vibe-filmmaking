@@ -1,0 +1,33 @@
+{
+  "name": "libmpv-node",
+  "version": "1.0.0",
+  "description": "Node.js N-API bindings for libmpv - professional video playback",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "install": "node-gyp-build",
+    "rebuild": "node-gyp rebuild",
+    "build": "node-gyp build",
+    "prebuild": "prebuild --runtime napi --all",
+    "prebuild-upload": "prebuild --runtime napi --all --upload"
+  },
+  "dependencies": {
+    "node-addon-api": "^7.0.0",
+    "node-gyp-build": "^4.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "node-gyp": "^10.0.0",
+    "prebuild": "^13.0.0",
+    "typescript": "^5.3.0"
+  },
+  "gypfile": true,
+  "binary": {
+    "napi_versions": [8]
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "os": ["darwin", "win32", "linux"],
+  "cpu": ["x64", "arm64"]
+}

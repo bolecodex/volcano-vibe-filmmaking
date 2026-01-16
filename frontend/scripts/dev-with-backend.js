@@ -93,14 +93,22 @@ function findPython() {
     fs.accessSync(venvPython);
     return venvPython;
   } catch {
-    // 尝试 Homebrew Python (macOS)
+    // 尝试 Homebrew Python (macOS) - 优先使用兼容版本
     if (process.platform === 'darwin') {
-      const homebrewPython = '/opt/homebrew/bin/python3.11';
-      try {
-        fs.accessSync(homebrewPython);
-        return homebrewPython;
-      } catch {
-        // 继续
+      // 按优先级尝试不同版本（langchain 目前不支持 3.14）
+      const pythonVersions = [
+        '/opt/homebrew/bin/python3.13',
+        '/opt/homebrew/bin/python3.12',
+        '/opt/homebrew/bin/python3.11',
+      ];
+      
+      for (const pythonPath of pythonVersions) {
+        try {
+          fs.accessSync(pythonPath);
+          return pythonPath;
+        } catch {
+          // 继续尝试下一个
+        }
       }
     }
     

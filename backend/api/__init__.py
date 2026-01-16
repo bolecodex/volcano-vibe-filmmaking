@@ -23,6 +23,7 @@ from .files import router as files_router
 from .drafts import router as drafts_router
 from .public_character_agent import router as public_character_agent_router
 from .jianying_drafts import router as jianying_drafts_router
+from .proxy import router as proxy_router
 
 # 创建主路由
 api_router = APIRouter()
@@ -43,6 +44,7 @@ api_router.include_router(files_router, tags=["文件服务"])
 api_router.include_router(drafts_router, prefix="/drafts", tags=["剪辑草稿"])
 api_router.include_router(jianying_drafts_router, prefix="/jianying-drafts", tags=["剪映草稿"])
 api_router.include_router(public_character_agent_router, prefix="/public-character-agent", tags=["公共角色库助手"])
+api_router.include_router(proxy_router, prefix="/proxy", tags=["代理视频"])
 
 # 角色、场景、分镜管理
 # 注意：这些路由包含 /projects/{project_id}/... 和独立路由 /characters/..., /scenes/..., /shots/...

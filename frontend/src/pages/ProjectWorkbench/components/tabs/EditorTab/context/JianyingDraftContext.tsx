@@ -169,12 +169,31 @@ function simplifiedToTimeline(clip: SimplifiedClip): TimelineClip {
   };
 }
 
-// 重新计算 startTime
+// 重新计算 startTime（带数据校验）
 function recalculateStartTimes(clips: TimelineClip[]): TimelineClip[] {
   let currentTime = 0;
+  
+  // 最大允许的单片段时长：1小时
+  const MAX_CLIP_DURATION = 3600 * MICROSECONDS_PER_SECOND;
+  // 最小片段时长：0.1秒
+  const MIN_CLIP_DURATION = 0.1 * MICROSECONDS_PER_SECOND;
+  
   return clips.map(clip => {
-    const newClip = { ...clip, startTime: currentTime };
-    currentTime += clip.duration;
+    // 校验 duration 是否在合理范围内
+    let validDuration = clip.duration;
+    
+    if (!Number.isFinite(validDuration) || validDuration <= 0) {
+      console.warn('[recalculateStartTimes] 无效的 duration:', clip.id, clip.duration);
+      validDuration = DEFAULT_IMAGE_DURATION_MICROS; // 默认 5 秒
+    } else if (validDuration > MAX_CLIP_DURATION) {
+      console.warn('[recalculateStartTimes] duration 超过最大值，已修正:', clip.id, clip.duration / MICROSECONDS_PER_SECOND, 's');
+      validDuration = MAX_CLIP_DURATION;
+    } else if (validDuration < MIN_CLIP_DURATION) {
+      validDuration = MIN_CLIP_DURATION;
+    }
+    
+    const newClip = { ...clip, startTime: currentTime, duration: validDuration };
+    currentTime += validDuration;
     return newClip;
   });
 }
@@ -323,7 +342,10 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   //                              片段操作
   // ========================================================================
 
-  const addClip = useCallback((asset: ImportAssetData, insertIndex?: number) => {
+  const addClip = useCallback(async (asset: ImportAssetData, insertIndex?: number) => {
+    // 1. 先乐观更新前端 UI
+    const tempId = generateClipId();
+    
     setClips(prev => {
       saveHistory(prev);
       
@@ -332,7 +354,7 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
         : (asset.assetType === 'video' ? DEFAULT_VIDEO_DURATION_MICROS : DEFAULT_IMAGE_DURATION_MICROS);
       
       const newClip: TimelineClip = {
-        id: generateClipId(),
+        id: tempId,
         assetId: asset.assetId,
         assetType: asset.assetType,
         startTime: 0,
@@ -355,9 +377,37 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
       return recalculateStartTimes(newClips);
     });
     
-    // 后台同步（延迟）
-    syncToBackend();
-  }, [saveHistory, syncToBackend]);
+    // 2. 同步到后端（关键：调用 addClip API）
+    if (draftView) {
+      try {
+        const durationMicros = asset.duration 
+          ? Math.round(asset.duration * MICROSECONDS_PER_SECOND)
+          : undefined;
+        
+        const response = await jianyingDraftApi.addClip(draftView.draft_id, {
+          type: asset.assetType,
+          source_path: asset.sourceUrl,
+          duration: durationMicros,
+          insert_index: insertIndex ?? -1,
+          shot_id: asset.shotId,
+          scene_id: asset.sceneId,
+          shot_number: asset.shotNumber,
+          thumbnail_url: asset.thumbnailUrl,
+        });
+        
+        if (response.success && response.data) {
+          // 3. 用后端返回的真实数据更新前端（确保 ID 同步）
+          const serverClips = response.data.clips.map(simplifiedToTimeline);
+          setClips(serverClips);
+          console.log('[JianyingDraft] 片段已同步到后端，共', serverClips.length, '个片段');
+        } else {
+          console.error('[JianyingDraft] 添加片段到后端失败:', response.message);
+        }
+      } catch (err) {
+        console.error('[JianyingDraft] 添加片段到后端异常:', err);
+      }
+    }
+  }, [saveHistory, draftView]);
 
   const addLocalFile = useCallback((fileData: LocalFileData, insertIndex?: number) => {
     setClips(prev => {
@@ -394,24 +444,46 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     });
   }, [saveHistory]);
 
-  const removeClip = useCallback((clipId: string) => {
+  const removeClip = useCallback(async (clipId: string) => {
+    // 先清除选中状态（避免嵌套状态更新）
+    if (selectedClipId === clipId) {
+      setSelectedClipId(null);
+    }
+    
+    // 1. 先乐观更新前端 UI
     setClips(prev => {
       const index = prev.findIndex(c => c.id === clipId);
-      if (index === -1) return prev;
+      if (index === -1) {
+        console.warn('[JianyingDraft] 尝试删除不存在的片段:', clipId);
+        return prev;
+      }
       
       saveHistory(prev);
       
       const newClips = prev.filter(c => c.id !== clipId);
-      
-      if (selectedClipId === clipId) {
-        setSelectedClipId(null);
-      }
+      console.log('[JianyingDraft] 删除片段:', clipId, '剩余片段数:', newClips.length);
       
       return recalculateStartTimes(newClips);
     });
     
-    syncToBackend();
-  }, [saveHistory, selectedClipId, syncToBackend]);
+    // 2. 同步到后端（调用 removeClip API）
+    if (draftView) {
+      try {
+        const response = await jianyingDraftApi.removeClip(draftView.draft_id, clipId);
+        
+        if (response.success && response.data) {
+          // 用后端返回的真实数据更新前端
+          const serverClips = response.data.clips.map(simplifiedToTimeline);
+          setClips(serverClips);
+          console.log('[JianyingDraft] 删除已同步到后端，剩余', serverClips.length, '个片段');
+        } else {
+          console.error('[JianyingDraft] 删除片段后端同步失败:', response.message);
+        }
+      } catch (err) {
+        console.error('[JianyingDraft] 删除片段后端同步异常:', err);
+      }
+    }
+  }, [saveHistory, selectedClipId, draftView]);
 
   const removeSelectedClip = useCallback(() => {
     if (selectedClipId) {

@@ -34,6 +34,13 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "resources/mpv",
+        "to": "mpv",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "mac": {
@@ -113,9 +120,10 @@
     "package:win": "electron-builder --win",
     "package:linux": "electron-builder --linux",
     "build:py": "cd .. && pyinstaller --noconfirm --clean --distpath frontend/resources/python_dist --workpath build/pyinstaller backend.spec",
-    "dist": "npm run build:py && npm run build && npm run package",
-    "dist:mac": "npm run build:py && npm run build && npm run package:mac",
-    "dist:win": "npm run build:py && npm run build && npm run package:win"
+    "prepare:mpv": "node scripts/download-mpv.js",
+    "dist": "npm run prepare:mpv && npm run build:py && npm run build && npm run package",
+    "dist:mac": "npm run prepare:mpv && npm run build:py && npm run build && npm run package:mac",
+    "dist:win": "npm run prepare:mpv && npm run build:py && npm run build && npm run package:win"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.0.5",

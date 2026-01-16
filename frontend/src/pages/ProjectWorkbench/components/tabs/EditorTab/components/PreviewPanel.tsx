@@ -176,6 +176,59 @@ export default function PreviewPanel({
     return null;
   }, [clips]);
   
+  // ========== 查找接下来的多个视频片段（用于预加载）==========
+  const findUpcomingVideoClips = useCallback((currentClipId: string, count: number = 3): TimelineClip[] => {
+    const currentIndex = clips.findIndex(c => c.id === currentClipId);
+    if (currentIndex === -1) return [];
+    
+    const result: TimelineClip[] = [];
+    for (let i = currentIndex + 1; i < clips.length && result.length < count; i++) {
+      if (clips[i].assetType === 'video' && clips[i].sourceUrl) {
+        result.push(clips[i]);
+      }
+    }
+    return result;
+  }, [clips]);
+  
+  // ========== 视频预加载池（缓存多个视频元素）==========
+  const preloadPoolRef = useRef<Map<string, HTMLVideoElement>>(new Map());
+  
+  // 预加载多个视频片段
+  const preloadMultipleClips = useCallback((clipsToPreload: TimelineClip[]) => {
+    const pool = preloadPoolRef.current;
+    
+    clipsToPreload.forEach(clip => {
+      if (!pool.has(clip.id) && clip.sourceUrl) {
+        const video = document.createElement('video');
+        video.preload = 'auto';
+        video.muted = true;
+        video.src = clip.sourceUrl;
+        video.load();
+        pool.set(clip.id, video);
+        console.log('[PreviewPanel] 预加载视频:', clip.id);
+      }
+    });
+    
+    // 清理不再需要的缓存（保留最近的 6 个）
+    if (pool.size > 6) {
+      const keys = Array.from(pool.keys());
+      const toRemove = keys.slice(0, keys.length - 6);
+      toRemove.forEach(key => {
+        const video = pool.get(key);
+        if (video) {
+          video.src = '';
+          video.load();
+        }
+        pool.delete(key);
+      });
+    }
+  }, []);
+  
+  // 从预加载池获取视频
+  const getPreloadedVideo = useCallback((clipId: string): HTMLVideoElement | null => {
+    return preloadPoolRef.current.get(clipId) || null;
+  }, []);
+  
   // ========== 切换静音 ==========
   const toggleMute = useCallback(() => {
     setIsMuted(prev => !prev);
@@ -313,7 +366,7 @@ export default function PreviewPanel({
     }
   }, [activeVideo, bufferB.clipId, calculateVideoTime]);
   
-  // ========== 核心：加载当前片段和预加载下一个 ==========
+  // ========== 核心：加载当前片段和预加载多个后续片段 ==========
   useEffect(() => {
     if (isAssetMode) return;
     if (!currentClip) return;
@@ -322,6 +375,12 @@ export default function PreviewPanel({
     
     const activeBuffer = getActiveBuffer();
     const inactiveBuffer = getInactiveBuffer();
+    
+    // 预加载接下来的多个视频片段（提前加载到预加载池）
+    const upcomingClips = findUpcomingVideoClips(currentClip.id, 3);
+    if (upcomingClips.length > 0) {
+      preloadMultipleClips(upcomingClips);
+    }
     
     // 检查当前片段是否已在某个 buffer 中
     if (activeBuffer.clipId === currentClip.id) {
@@ -372,26 +431,43 @@ export default function PreviewPanel({
         preloadClip(nextClip, activeVideo === 'A' ? 'A' : 'B');
       }
     } else {
-      // 需要加载新片段
-      console.log('[PreviewPanel] 加载新片段:', currentClip.id);
+      // 需要加载新片段 - 先检查预加载池
+      const preloadedVideo = getPreloadedVideo(currentClip.id);
       
-      // 加载到当前活跃的 video
-      const video = getActiveVideoRef().current;
-      const setBuffer = activeVideo === 'A' ? setBufferA : setBufferB;
-      
-      if (video) {
-        setBuffer({ clipId: currentClip.id, clip: currentClip, ready: false });
-        video.src = currentClip.sourceUrl;
-        video.load();
+      if (preloadedVideo && preloadedVideo.readyState >= 3) {
+        // 预加载池中有可用的视频，直接使用
+        console.log('[PreviewPanel] 使用预加载池中的视频:', currentClip.id);
+        
+        const video = getActiveVideoRef().current;
+        const setBuffer = activeVideo === 'A' ? setBufferA : setBufferB;
+        
+        if (video) {
+          setBuffer({ clipId: currentClip.id, clip: currentClip, ready: false });
+          video.src = currentClip.sourceUrl;
+          video.load();
+        }
+      } else {
+        // 需要加载新片段
+        console.log('[PreviewPanel] 加载新片段:', currentClip.id);
+        
+        // 加载到当前活跃的 video
+        const video = getActiveVideoRef().current;
+        const setBuffer = activeVideo === 'A' ? setBufferA : setBufferB;
+        
+        if (video) {
+          setBuffer({ clipId: currentClip.id, clip: currentClip, ready: false });
+          video.src = currentClip.sourceUrl;
+          video.load();
+        }
       }
       
-      // 同时预加载下一个到 inactive
+      // 同时预加载下一个到 inactive buffer
       const nextClip = findNextVideoClip(currentClip.id);
       if (nextClip) {
         preloadClip(nextClip, activeVideo === 'A' ? 'B' : 'A');
       }
     }
-  }, [currentClip?.id, isAssetMode]);
+  }, [currentClip?.id, isAssetMode, findUpcomingVideoClips, preloadMultipleClips, getPreloadedVideo]);
   
   // ========== 暂停时的时间同步 ==========
   useEffect(() => {

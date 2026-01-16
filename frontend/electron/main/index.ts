@@ -18,6 +18,9 @@ import { join } from 'path';
 import { electronApp, is } from '@electron-toolkit/utils';
 import { BackendManager, StartupPhase } from './backend-manager';
 import { SplashWindow } from './splash-window';
+import { getMPVController, cleanupMPV, TimelineClip } from './mpv-controller';
+import { getProxyManager } from './proxy-manager';
+import { getDemuxerService } from './demuxer-service';
 
 // ============================================================================
 //                              配置
@@ -220,6 +223,14 @@ async function gracefulShutdown(): Promise<void> {
 
   console.log('[Main] 开始优雅退出流程...');
 
+  // 关闭 MPV 播放器
+  try {
+    await cleanupMPV();
+    console.log('[Main] MPV 已关闭');
+  } catch (err) {
+    console.error('[Main] MPV 关闭异常:', err);
+  }
+
   // 关闭所有窗口
   const windows = BrowserWindow.getAllWindows();
   for (const win of windows) {
@@ -248,6 +259,7 @@ async function gracefulShutdown(): Promise<void> {
 // 应用就绪
 app.whenReady().then(async () => {
   // 设置 Content Security Policy
+  // 支持 file:// 协议以直接访问本地媒体文件（提升性能）
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
@@ -257,8 +269,8 @@ app.whenReady().then(async () => {
             "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
             "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-            "img-src 'self' data: https: http://localhost:* http://127.0.0.1:*; " +
-            "media-src 'self' http://localhost:* http://127.0.0.1:* https:; " +
+            "img-src 'self' data: file: https: http://localhost:* http://127.0.0.1:*; " +
+            "media-src 'self' file: http://localhost:* http://127.0.0.1:* https:; " +
             "font-src 'self' data: https://fonts.gstatic.com; " +
             "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:*;"
         ]
@@ -470,4 +482,166 @@ ipcMain.handle('app:getDefaultDraftsPath', () => {
 // 检查是否为开发环境
 ipcMain.handle('app:isDev', () => {
   return is.dev;
+});
+
+// ============================================================================
+//                              MPV 播放器 IPC
+// ============================================================================
+
+// 检查 MPV 是否可用
+ipcMain.handle('mpv:check', async () => {
+  const mpv = getMPVController();
+  return mpv.checkMPV();
+});
+
+// 启动 MPV
+ipcMain.handle('mpv:start', async () => {
+  const mpv = getMPVController();
+  return mpv.start();
+});
+
+// 停止 MPV
+ipcMain.handle('mpv:stop', async () => {
+  await cleanupMPV();
+  return true;
+});
+
+// 加载文件
+ipcMain.handle('mpv:loadFile', async (_, filePath: string) => {
+  const mpv = getMPVController();
+  await mpv.loadFile(filePath);
+  return true;
+});
+
+// 加载时间轴
+ipcMain.handle('mpv:loadTimeline', async (_, clips: TimelineClip[]) => {
+  const mpv = getMPVController();
+  await mpv.loadTimeline(clips);
+  return true;
+});
+
+// 播放
+ipcMain.handle('mpv:play', async () => {
+  const mpv = getMPVController();
+  await mpv.play();
+  return true;
+});
+
+// 暂停
+ipcMain.handle('mpv:pause', async () => {
+  const mpv = getMPVController();
+  await mpv.pause();
+  return true;
+});
+
+// Seek
+ipcMain.handle('mpv:seek', async (_, timeSeconds: number) => {
+  const mpv = getMPVController();
+  await mpv.seek(timeSeconds);
+  return true;
+});
+
+// Seek 到时间轴位置（微秒）
+ipcMain.handle('mpv:seekTimeline', async (_, timeMicros: number) => {
+  const mpv = getMPVController();
+  await mpv.seekToTimelineMicros(timeMicros);
+  return true;
+});
+
+// 设置音量
+ipcMain.handle('mpv:setVolume', async (_, volume: number) => {
+  const mpv = getMPVController();
+  await mpv.setVolume(volume);
+  return true;
+});
+
+// 设置静音
+ipcMain.handle('mpv:setMute', async (_, muted: boolean) => {
+  const mpv = getMPVController();
+  await mpv.setMute(muted);
+  return true;
+});
+
+// 获取状态
+ipcMain.handle('mpv:getState', () => {
+  const mpv = getMPVController();
+  return mpv.getState();
+});
+
+// ============================================================================
+//                              代理视频 IPC
+// ============================================================================
+
+// 获取或创建代理
+ipcMain.handle('proxy:getOrCreate', async (_, sourcePath: string, force?: boolean) => {
+  const proxy = getProxyManager();
+  return proxy.getOrCreateProxy(sourcePath, force);
+});
+
+// 批量生成代理
+ipcMain.handle('proxy:batch', async (_, sourcePaths: string[]) => {
+  const proxy = getProxyManager();
+  const results = await proxy.generateBatch(sourcePaths);
+  // 转换 Map 为对象
+  const obj: Record<string, any> = {};
+  results.forEach((v, k) => {
+    obj[k] = v;
+  });
+  return obj;
+});
+
+// 获取代理状态
+ipcMain.handle('proxy:status', async (_, sourcePath: string) => {
+  const proxy = getProxyManager();
+  return proxy.getProxyStatus(sourcePath);
+});
+
+// 获取缓存目录
+ipcMain.handle('proxy:getCacheDir', () => {
+  const proxy = getProxyManager();
+  return proxy.getCacheDir();
+});
+
+// ============================================================================
+//                              解复用器 IPC
+// ============================================================================
+
+// 获取视频元数据
+ipcMain.handle('demuxer:getMetadata', async (_, filePath: string) => {
+  const demuxer = getDemuxerService();
+  return demuxer.getMetadata(filePath);
+});
+
+// 获取编解码器配置
+ipcMain.handle('demuxer:getCodecConfig', async (_, filePath: string) => {
+  const demuxer = getDemuxerService();
+  return demuxer.getCodecConfig(filePath);
+});
+
+// 提取编码数据块
+ipcMain.handle('demuxer:extractChunks', async (_, filePath: string, startTime: number, endTime: number, options?: { maxChunks?: number }) => {
+  const demuxer = getDemuxerService();
+  const chunks = await demuxer.extractChunks(filePath, startTime, endTime, options);
+  // 转换 Uint8Array 为可序列化格式
+  return chunks.map(chunk => ({
+    type: chunk.type,
+    timestamp: chunk.timestamp,
+    duration: chunk.duration,
+    data: Array.from(chunk.data), // 转为普通数组以便 IPC 传输
+  }));
+});
+
+// 精确 seek
+ipcMain.handle('demuxer:seekToTime', async (_, filePath: string, targetTime: number) => {
+  const demuxer = getDemuxerService();
+  const result = await demuxer.seekToTime(filePath, targetTime);
+  return {
+    keyframeTimestamp: result.keyframeTimestamp,
+    chunks: result.chunks.map(chunk => ({
+      type: chunk.type,
+      timestamp: chunk.timestamp,
+      duration: chunk.duration,
+      data: Array.from(chunk.data),
+    })),
+  };
 });

@@ -49,10 +49,31 @@ export default function ExportToJianyingModal({
 
   // 检查剪映路径配置
   useEffect(() => {
+    let mounted = true;
+    
     if (isOpen) {
-      checkJianyingPath();
+      // 重置状态
+      setState('checking');
+      setErrorMessage('');
+      
+      const doCheck = async () => {
+        try {
+          await checkJianyingPath();
+        } catch (err) {
+          if (mounted) {
+            console.error('检查剪映路径失败:', err);
+            setState('config');
+          }
+        }
+      };
+      
+      doCheck();
     }
-  }, [isOpen]);
+    
+    return () => {
+      mounted = false;
+    };
+  }, [isOpen, projectId, projectName]);
 
   const checkJianyingPath = async () => {
     setState('checking');
