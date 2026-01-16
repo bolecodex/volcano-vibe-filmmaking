@@ -89,8 +89,17 @@ function createMainWindow(): void {
 
   // 注册快捷键打开/关闭 DevTools
   mainWindow.webContents.on('before-input-event', (event, input) => {
-    // Ctrl+Alt+I 打开 DevTools
-    if (input.control && input.alt && input.key.toLowerCase() === 'i') {
+    // Cmd+Option+I (macOS) 或 Ctrl+Shift+I (Windows/Linux) 打开 DevTools
+    const isMac = process.platform === 'darwin';
+    const devToolsShortcut = isMac
+      ? (input.meta && input.alt && input.key.toLowerCase() === 'i')
+      : (input.control && input.shift && input.key.toLowerCase() === 'i');
+    if (devToolsShortcut) {
+      mainWindow?.webContents.toggleDevTools();
+      event.preventDefault();
+    }
+    // F12 也可以打开 DevTools
+    if (input.key === 'F12') {
       mainWindow?.webContents.toggleDevTools();
       event.preventDefault();
     }
@@ -304,6 +313,7 @@ app.whenReady().then(async () => {
       submenu: [
         { role: 'reload', label: '刷新' },
         { role: 'forceReload', label: '强制刷新' },
+        { role: 'toggleDevTools', label: '开发者工具' },
         { type: 'separator' },
         { role: 'resetZoom', label: '重置缩放' },
         { role: 'zoomIn', label: '放大' },

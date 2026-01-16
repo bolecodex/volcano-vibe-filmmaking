@@ -62,6 +62,7 @@ export interface ImportAssetData {
   assetType: 'image' | 'video';
   thumbnailUrl: string;
   sourceUrl: string;
+  filePath?: string;       // 本地文件路径（用于导出到剪映）
   shotId: number;
   sceneId: number;
   shotNumber: number;
@@ -107,6 +108,7 @@ interface JianyingDraftContextValue {
   
   // 草稿操作
   loadDraft: (projectId: string, projectName: string, shotAssets?: ShotAsset[]) => Promise<boolean>;
+  resetDraft: (projectId: string, projectName: string, shotAssets?: ShotAsset[]) => Promise<boolean>;
   refreshDraft: () => Promise<void>;
   
   // 片段操作（与 useEditorState 兼容）
@@ -116,6 +118,7 @@ interface JianyingDraftContextValue {
   removeSelectedClip: () => void;
   moveClip: (clipId: string, newIndex: number) => void;
   updateClipDuration: (clipId: string, duration: number) => void;
+  splitClip: (clipId: string, splitTime: number) => void;  // 在指定时间点分割片段
   
   // 批量操作
   addClipsFromAssets: (assets: ImportAssetData[]) => void;
@@ -323,6 +326,51 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     }
   }, []);
 
+  const resetDraft = useCallback(async (
+    projectId: string,
+    projectName: string,
+    shotAssets?: ShotAsset[],
+  ): Promise<boolean> => {
+    setIsLoading(true);
+    setError(null);
+    
+    try {
+      // 1. 删除现有草稿
+      await jianyingDraftApi.deleteDraft(projectId);
+      
+      // 2. 重新创建草稿
+      const response = await jianyingDraftApi.loadOrCreateDraft(
+        projectId,
+        projectName,
+        shotAssets,
+      );
+      
+      if (response.success && response.data) {
+        setDraftView(response.data);
+        
+        // 转换为 TimelineClip 格式
+        const timelineClips = response.data.clips.map(simplifiedToTimeline);
+        setClips(timelineClips);
+        
+        // 重置历史
+        historyRef.current = [];
+        historyIndexRef.current = -1;
+        setHistoryVersion(v => v + 1);
+        
+        return true;
+      } else {
+        setError(response.message || '重置草稿失败');
+        return false;
+      }
+    } catch (err) {
+      console.error('重置草稿失败:', err);
+      setError('重置草稿失败，请检查网络连接');
+      return false;
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   const refreshDraft = useCallback(async () => {
     if (!draftView) return;
     
@@ -384,9 +432,12 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
           ? Math.round(asset.duration * MICROSECONDS_PER_SECOND)
           : undefined;
         
+        // 优先使用本地文件路径，其次使用 URL（后端需要本地路径来复制素材）
+        const sourcePath = asset.filePath || asset.sourceUrl;
+        
         const response = await jianyingDraftApi.addClip(draftView.draft_id, {
           type: asset.assetType,
-          source_path: asset.sourceUrl,
+          source_path: sourcePath,
           duration: durationMicros,
           insert_index: insertIndex ?? -1,
           shot_id: asset.shotId,
@@ -522,6 +573,54 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
       return recalculateStartTimes(newClips);
     });
     
+    syncToBackend();
+  }, [saveHistory, syncToBackend]);
+
+  // 分割片段：在指定时间点将片段一分为二
+  const splitClip = useCallback((clipId: string, splitTime: number) => {
+    setClips(prev => {
+      const index = prev.findIndex(c => c.id === clipId);
+      if (index === -1) return prev;
+      
+      const clip = prev[index];
+      const clipEndTime = clip.startTime + clip.duration;
+      
+      // 检查分割点是否在片段范围内
+      if (splitTime <= clip.startTime || splitTime >= clipEndTime) {
+        console.warn('[JianyingDraftContext] 分割点不在片段范围内:', splitTime, clip.startTime, clipEndTime);
+        return prev;
+      }
+      
+      saveHistory(prev);
+      
+      // 创建两个新片段
+      const firstDuration = splitTime - clip.startTime;
+      const secondDuration = clipEndTime - splitTime;
+      
+      const firstClip: TimelineClip = {
+        ...clip,
+        duration: firstDuration,
+      };
+      
+      const secondClip: TimelineClip = {
+        ...clip,
+        id: generateClipId(),
+        startTime: splitTime,
+        duration: secondDuration,
+      };
+      
+      // 替换原片段为两个新片段
+      const newClips = [
+        ...prev.slice(0, index),
+        firstClip,
+        secondClip,
+        ...prev.slice(index + 1),
+      ];
+      
+      return recalculateStartTimes(newClips);
+    });
+    
+    // 选中第二个片段（分割后的后半部分）
     syncToBackend();
   }, [saveHistory, syncToBackend]);
 
@@ -730,6 +829,7 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     
     // 方法
     loadDraft,
+    resetDraft,
     refreshDraft,
     addClip,
     addLocalFile,
@@ -737,6 +837,7 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     removeSelectedClip,
     moveClip,
     updateClipDuration,
+    splitClip,
     addClipsFromAssets,
     clearAllClips,
     initializeFromAssets,

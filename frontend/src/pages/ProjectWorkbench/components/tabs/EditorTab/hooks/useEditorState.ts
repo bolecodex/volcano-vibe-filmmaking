@@ -56,6 +56,7 @@ export interface ImportAssetData {
   assetType: 'image' | 'video';
   thumbnailUrl: string;
   sourceUrl: string;
+  filePath?: string;       // 本地文件路径（用于导出到剪映）
   shotId: number;
   sceneId: number;
   shotNumber: number;

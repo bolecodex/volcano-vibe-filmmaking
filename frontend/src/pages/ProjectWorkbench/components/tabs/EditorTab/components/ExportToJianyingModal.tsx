@@ -27,6 +27,7 @@ interface ExportToJianyingModalProps {
     file_path: string | null;
     thumbnail_url: string | null;
     duration_seconds: number | null;
+    is_current: boolean;
   }>;
 }
 
@@ -46,6 +47,9 @@ export default function ExportToJianyingModal({
   const [errorMessage, setErrorMessage] = useState('');
   const [detecting, setDetecting] = useState(false);
   const [draftId, setDraftId] = useState('');
+  const [exportStep, setExportStep] = useState<'preparing' | 'copying' | 'writing'>('preparing');
+  const [materialTotal, setMaterialTotal] = useState<number | null>(null);
+  const exportTimerRef = React.useRef<number[]>([]);
 
   // 检查剪映路径配置
   useEffect(() => {
@@ -92,6 +96,8 @@ export default function ExportToJianyingModal({
           file_path: asset.file_path,
           thumbnail_url: asset.thumbnail_url,
           duration_seconds: asset.duration_seconds,
+          is_current: asset.is_current,
+          created_at: asset.created_at,
         })),
       );
       
@@ -169,6 +175,15 @@ export default function ExportToJianyingModal({
   const handleExportWithDraftId = async (exportDraftId: string, targetPath?: string) => {
     setState('exporting');
     setErrorMessage('');
+    setExportStep('preparing');
+    setMaterialTotal(null);
+    
+    // 预设阶段提示
+    exportTimerRef.current.forEach(id => window.clearTimeout(id));
+    exportTimerRef.current = [
+      window.setTimeout(() => setExportStep('copying'), 400),
+      window.setTimeout(() => setExportStep('writing'), 1400),
+    ];
     
     try {
       // 如果有新路径，先保存配置
@@ -180,6 +195,9 @@ export default function ExportToJianyingModal({
       
       if (result.success) {
         setExportedPath(result.path);
+        if (result.validation_report?.total !== undefined) {
+          setMaterialTotal(result.validation_report.total);
+        }
         setState('success');
       } else {
         setErrorMessage(result.message);
@@ -189,6 +207,9 @@ export default function ExportToJianyingModal({
       console.error('导出失败:', err);
       setErrorMessage('导出失败，请检查网络连接');
       setState('error');
+    } finally {
+      exportTimerRef.current.forEach(id => window.clearTimeout(id));
+      exportTimerRef.current = [];
     }
   };
 
@@ -207,6 +228,8 @@ export default function ExportToJianyingModal({
     setState('checking');
     setErrorMessage('');
     setExportedPath('');
+    setMaterialTotal(null);
+    setExportStep('preparing');
     onClose();
   };
 
@@ -319,10 +342,36 @@ export default function ExportToJianyingModal({
 
             {/* 导出中 */}
             {state === 'exporting' && (
-              <div className="flex flex-col items-center justify-center py-8">
-                <Loader2 size={32} className="text-[#2dd4bf] animate-spin" />
-                <p className="mt-4 text-white text-sm">正在导出「{projectName}」...</p>
-                <p className="mt-1 text-gray-500 text-xs">请稍候</p>
+              <div className="space-y-5 py-4">
+                <div className="flex items-center gap-3">
+                  <Loader2 size={28} className="text-[#2dd4bf] animate-spin" />
+                  <div>
+                    <p className="text-white text-sm font-medium">剪映草稿生成中...</p>
+                    <p className="text-gray-500 text-xs">请勿关闭窗口</p>
+                  </div>
+                </div>
+                
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-full w-2/3 bg-[#2dd4bf] animate-pulse" />
+                </div>
+                
+                <div className="space-y-2 text-xs text-gray-400">
+                  <div className={`flex items-center gap-2 ${exportStep === 'preparing' ? 'text-white' : ''}`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-white/40" />
+                    <span>检查素材完整性</span>
+                  </div>
+                  <div className={`flex items-center gap-2 ${exportStep === 'copying' ? 'text-white' : ''}`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-white/40" />
+                    <span>
+                      复制素材
+                      {materialTotal !== null ? `（共 ${materialTotal} 个）` : ''}
+                    </span>
+                  </div>
+                  <div className={`flex items-center gap-2 ${exportStep === 'writing' ? 'text-white' : ''}`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-white/40" />
+                    <span>写入剪映草稿</span>
+                  </div>
+                </div>
               </div>
             )}
 

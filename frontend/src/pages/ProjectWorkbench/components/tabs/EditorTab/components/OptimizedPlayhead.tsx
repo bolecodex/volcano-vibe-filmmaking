@@ -148,34 +148,26 @@ const OptimizedPlayhead = memo(function OptimizedPlayhead({
         willChange: 'transform',
       }}
     >
-      {/* 播放头手柄 */}
+      {/* 播放头手柄（白色矩形，参考专业剪辑软件设计） */}
       <div
         className={`
-          relative w-4 h-4 -ml-2 cursor-ew-resize pointer-events-auto
-          transition-transform duration-75
-          ${isDragging ? 'scale-110' : 'hover:scale-105'}
+          absolute left-1/2 -translate-x-1/2 cursor-ew-resize pointer-events-auto
+          transition-all duration-75 rounded-sm
+          ${isDragging ? 'bg-white scale-110' : 'bg-white/90 hover:bg-white'}
         `}
-        style={{ marginTop: 2 }}
+        style={{ 
+          top: 0,
+          width: 10,
+          height: 16,
+        }}
         onMouseDown={handleMouseDown}
-      >
-        {/* 三角形指示器 */}
-        <div
-          className={`
-            absolute inset-0
-            ${isDragging ? 'opacity-100' : 'opacity-90'}
-          `}
-          style={{
-            background: isDragging ? '#67e8f9' : '#22d3ee',
-            clipPath: 'polygon(50% 100%, 0 0, 100% 0)',
-          }}
-        />
-      </div>
+      />
       
-      {/* 垂直线 */}
+      {/* 垂直线（贯穿整个时间轴） */}
       <div
         className={`
           absolute w-px left-1/2 -translate-x-1/2 cursor-ew-resize pointer-events-auto
-          ${isDragging ? 'bg-cyan-300' : 'bg-cyan-400/80'}
+          ${isDragging ? 'bg-white' : 'bg-white/70'}
         `}
         style={{
           top: 16,
@@ -183,18 +175,6 @@ const OptimizedPlayhead = memo(function OptimizedPlayhead({
         }}
         onMouseDown={handleMouseDown}
       />
-      
-      {/* 播放时的发光效果 */}
-      {isPlaying && (
-        <div
-          className="absolute w-3 left-1/2 -translate-x-1/2 pointer-events-none"
-          style={{
-            top: 16,
-            bottom: 0,
-            background: 'linear-gradient(to right, transparent, rgba(34, 211, 238, 0.1), transparent)',
-          }}
-        />
-      )}
     </div>
   );
 });

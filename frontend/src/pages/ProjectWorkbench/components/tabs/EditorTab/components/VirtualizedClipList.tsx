@@ -17,8 +17,7 @@ const MICROSECONDS_PER_SECOND = 1_000_000;
 const CLIP_GAP = 2;
 const FRAME_HEIGHT = 52;
 const INFO_HEIGHT = 16;
-const TRACK_HEIGHT = 100;
-const TRACK_PADDING_TOP = 8;
+const TRACK_HEIGHT = 64;
 
 // ========== 类型定义 ==========
 
@@ -151,8 +150,9 @@ const ClipItem = memo(function ClipItem({
   onClick: () => void;
   onDoubleClick: () => void;
 }) {
-  const actualX = x + (isFirst ? 0 : CLIP_GAP);
-  const actualWidth = width - (isFirst ? 0 : CLIP_GAP);
+  // 位置精确对齐时间刻度，宽度减少产生视觉间隙
+  const actualX = x;
+  const actualWidth = width - CLIP_GAP;
   
   const frameSize = FRAME_HEIGHT;
   const frameCount = Math.max(1, Math.min(Math.ceil(actualWidth / frameSize), 10));
@@ -188,7 +188,7 @@ const ClipItem = memo(function ClipItem({
   }, [isVisible, isVideo, clip.sourceUrl, frameCount]);
   
   const totalClipHeight = INFO_HEIGHT + FRAME_HEIGHT + INFO_HEIGHT;
-  const topOffset = TRACK_PADDING_TOP + (TRACK_HEIGHT - TRACK_PADDING_TOP * 2 - totalClipHeight) / 2;
+  const topOffset = (TRACK_HEIGHT - totalClipHeight) / 2;
   
   return (
     <div

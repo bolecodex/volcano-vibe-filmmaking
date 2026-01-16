@@ -39,6 +39,11 @@ from backend.models.jianying_draft_models import (
     SimplifiedDraftView,
 )
 
+from backend.services.media.processors.ffmpeg_utils import (
+    get_video_info,
+    get_image_info,
+)
+
 from backend.pyJianYingDraft import (
     DraftFolder,
     ScriptFile,
@@ -155,62 +160,145 @@ class JianyingDraftAdapter:
         # 添加视频轨道
         script.add_track(TrackType.video, "main_video")
         
-        # 添加镜头素材
+        # 添加镜头素材（全量复制到草稿目录，轨道只放当前素材）
         clips = []
         current_time = 0
+        unselected_materials: List[Dict[str, Any]] = []
         
+        # 1. 预处理素材（全量素材库）
+        valid_assets: List[Dict[str, Any]] = []
         for asset in shot_assets:
-            if not asset.get('source_path') and not asset.get('file_path'):
+            source_path = asset.get('source_path') or asset.get('file_path')
+            if not source_path:
                 continue
             
-            source_path = asset.get('source_path') or asset.get('file_path')
+            # 处理 HTTP URL
+            if source_path.startswith('http'):
+                source_path = self._extract_path_from_url(source_path)
+            
             if not os.path.exists(source_path):
                 logger.warning(f"⚠️ 素材文件不存在: {source_path}")
                 continue
             
-            # 复制素材到草稿目录
             asset_type = asset.get('type') or asset.get('asset_type', 'image')
+            valid_assets.append({
+                **asset,
+                'source_path': source_path,
+                'asset_type': asset_type,
+                'is_current': asset.get('is_current', False),
+            })
+        
+        # 2. 选择初始轨道素材（is_current 素材中，每个分镜优先选视频）
+        current_assets = [a for a in valid_assets if a.get('is_current')]
+        
+        # 按 shot_id 分组
+        shot_groups: Dict[int, List[Dict[str, Any]]] = {}
+        for asset in current_assets:
+            shot_id = asset.get('shot_id')
+            if shot_id is not None:
+                shot_groups.setdefault(shot_id, []).append(asset)
+        
+        # 每个分镜选一个素材：优先视频，否则图片
+        selected_assets: List[Dict[str, Any]] = []
+        for shot_id in sorted(shot_groups.keys()):
+            assets = shot_groups[shot_id]
+            videos = [a for a in assets if a.get('asset_type') == 'video']
+            images = [a for a in assets if a.get('asset_type') == 'image']
+            
+            if videos:
+                selected_assets.append(videos[0])
+            elif images:
+                selected_assets.append(images[0])
+        
+        # 按场景和镜头号排序
+        selected_assets.sort(key=lambda a: (a.get('scene_id', 0), a.get('shot_number', 0)))
+        
+        selected_keys = set()
+        for asset in selected_assets:
+            asset_id = asset.get('asset_id') or asset.get('source_path')
+            if asset_id:
+                selected_keys.add(asset_id)
+        
+        # 3. 全量复制素材并创建轨道片段（仅当前素材）
+        for asset in valid_assets:
+            source_path = asset['source_path']
+            asset_type = asset['asset_type']
+            
+            # 获取真实时长/尺寸
+            duration_us = DEFAULT_IMAGE_DURATION
+            width = 1920
+            height = 1080
+            
+            if asset_type == 'video':
+                duration_seconds = asset.get('duration') or asset.get('duration_seconds')
+                if duration_seconds:
+                    duration_us = int(duration_seconds * SEC)
+                else:
+                    duration_us = self._get_video_duration(source_path) or DEFAULT_IMAGE_DURATION
+                
+                info = get_video_info(source_path) or {}
+                width = info.get('width') or width
+                height = info.get('height') or height
+            else:
+                info = get_image_info(source_path) or {}
+                width = info.get('width') or width
+                height = info.get('height') or height
+            
+            # 复制素材到草稿目录
             copied_path = self._copy_media_to_draft(draft_id, source_path, asset_type)
             
-            # 确定时长
-            duration = asset.get('duration')
-            if duration:
-                duration_us = int(duration * SEC) if duration < 1000 else int(duration)
-            else:
-                duration_us = DEFAULT_IMAGE_DURATION
+            # 判断是否需要创建轨道片段
+            asset_key = asset.get('asset_id') or source_path
+            is_selected = asset_key in selected_keys
             
-            # 创建素材和片段
-            try:
-                material = VideoMaterial(source_path)
-                material.path = copied_path
-                
-                segment = VideoSegment(
-                    material,
-                    Timerange(current_time, duration_us),
-                    clip_settings=ClipSettings(),
-                )
-                
-                script.add_segment(segment, "main_video")
-                
-                # 记录片段信息
-                clips.append(SimplifiedClip(
-                    id=segment.segment_id,
-                    material_id=material.material_id,
-                    type=asset_type,
-                    start_time=current_time,
+            if is_selected:
+                try:
+                    material = VideoMaterial(source_path)
+                    material.path = copied_path
+                    
+                    # 使用素材的真实时长，避免超出素材时长导致报错
+                    actual_duration = material.duration if hasattr(material, 'duration') and material.duration else duration_us
+                    # 确保不超过素材时长
+                    if asset_type == 'video' and actual_duration < duration_us:
+                        duration_us = actual_duration
+                    
+                    segment = VideoSegment(
+                        material,
+                        Timerange(current_time, duration_us),
+                        clip_settings=ClipSettings(),
+                    )
+                    
+                    script.add_segment(segment, "main_video")
+                    
+                    clips.append(SimplifiedClip(
+                        id=segment.segment_id,
+                        material_id=material.material_id,
+                        type=asset_type,
+                        start_time=current_time,
+                        duration=duration_us,
+                        thumbnail_url=asset.get('thumbnail_url', ''),
+                        source_path=source_path,
+                        shot_id=asset.get('shot_id'),
+                        scene_id=asset.get('scene_id'),
+                        shot_number=asset.get('shot_number'),
+                    ))
+                    
+                    current_time += duration_us
+                except Exception as e:
+                    logger.error(f"❌ 添加素材失败: {source_path}, 错误: {e}")
+            else:
+                # 未选中的素材写入资源库（不进入轨道）
+                material_id = str(uuid.uuid4())
+                material_name = os.path.basename(source_path)
+                unselected_materials.append(self._build_material_entry(
+                    material_id=material_id,
+                    material_name=material_name,
+                    material_path=copied_path,
                     duration=duration_us,
-                    thumbnail_url=asset.get('thumbnail_url', ''),
-                    source_path=source_path,
-                    shot_id=asset.get('shot_id'),
-                    scene_id=asset.get('scene_id'),
-                    shot_number=asset.get('shot_number'),
+                    width=width,
+                    height=height,
+                    asset_type=asset_type,
                 ))
-                
-                current_time += duration_us
-                
-            except Exception as e:
-                logger.error(f"❌ 添加素材失败: {source_path}, 错误: {e}")
-                continue
         
         # 保存草稿
         script.save()
@@ -234,6 +322,28 @@ class JianyingDraftAdapter:
             'updated_at': datetime.now().isoformat(),
             'clips': clip_metadata,
         })
+        
+        # 4. 写入未选中素材到 materials.videos（保证素材库完整）
+        if unselected_materials:
+            content_path = draft_path / "draft_content.json"
+            try:
+                with open(content_path, 'r', encoding='utf-8') as f:
+                    content = json.load(f)
+                
+                materials = content.get('materials', {}).get('videos', [])
+                existing_names = {m.get('material_name') for m in materials}
+                
+                for material in unselected_materials:
+                    if material.get('material_name') in existing_names:
+                        continue
+                    materials.append(material)
+                
+                content['materials']['videos'] = materials
+                
+                with open(content_path, 'w', encoding='utf-8') as f:
+                    json.dump(content, f, ensure_ascii=False, indent=2)
+            except Exception as e:
+                logger.error(f"❌ 写入未选中素材失败: {e}")
         
         return SimplifiedDraftView(
             draft_id=draft_id,
@@ -268,6 +378,37 @@ class JianyingDraftAdapter:
         
         # 转换为简化视图
         return self._content_to_view(draft_id, content, metadata)
+    
+    def delete_draft(self, project_id: str) -> bool:
+        """
+        删除项目草稿
+        
+        Args:
+            project_id: 项目 ID
+            
+        Returns:
+            是否删除成功
+        """
+        draft_id = f"draft_{project_id}"
+        draft_path = self.draft_folder / draft_id
+        
+        if not draft_path.exists():
+            logger.warning(f"⚠️ 草稿不存在: {draft_id}")
+            return False
+        
+        try:
+            # 从缓存中移除
+            if draft_id in self._draft_cache:
+                del self._draft_cache[draft_id]
+            
+            # 删除草稿目录
+            shutil.rmtree(draft_path)
+            logger.info(f"🗑️ 草稿已删除: {draft_id}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"❌ 删除草稿失败: {e}")
+            return False
     
     def _content_to_view(
         self,
@@ -399,28 +540,53 @@ class JianyingDraftAdapter:
         with open(content_path, 'r', encoding='utf-8') as f:
             content = json.load(f)
         
+        # 如果是 HTTP URL，先提取真实路径
+        real_source_path = source_path
+        if source_path.startswith('http'):
+            real_source_path = self._extract_path_from_url(source_path)
+        
         # 复制素材到草稿目录
         copied_path = self._copy_media_to_draft(draft_id, source_path, clip_type)
         
         # 确定时长
-        if duration is None:
-            if clip_type == 'image':
-                duration = DEFAULT_IMAGE_DURATION
-            else:
-                # 尝试获取视频时长
-                duration = self._get_video_duration(source_path) or DEFAULT_IMAGE_DURATION
+        # 对于视频：如果没有传入时长或传入的是默认值（5秒），尝试获取真实时长
+        if clip_type == 'video':
+            if duration is None or duration == DEFAULT_IMAGE_DURATION:
+                actual_duration = self._get_video_duration(real_source_path)
+                if actual_duration:
+                    duration = actual_duration
+                    logger.info(f"获取视频真实时长: {duration / SEC:.2f}秒")
+                elif duration is None:
+                    duration = DEFAULT_IMAGE_DURATION
+        elif duration is None:
+            # 图片使用默认时长
+            duration = DEFAULT_IMAGE_DURATION
         
-        # 创建新素材
+        # 创建新素材（剪映标准结构）
         material_id = str(uuid.uuid4())
-        new_material = {
-            'id': material_id,
-            'path': copied_path,
-            'duration': duration,
-            'width': 1920,
-            'height': 1080,
-            'material_type': 'photo' if clip_type == 'image' else 'video',
-            'material_name': os.path.basename(source_path),
-        }
+        material_name = os.path.basename(source_path)
+        
+        # 获取素材尺寸
+        width = 1920
+        height = 1080
+        if clip_type == 'video':
+            info = get_video_info(real_source_path) or {}
+            width = info.get('width') or width
+            height = info.get('height') or height
+        else:
+            info = get_image_info(real_source_path) or {}
+            width = info.get('width') or width
+            height = info.get('height') or height
+        
+        new_material = self._build_material_entry(
+            material_id=material_id,
+            material_name=material_name,
+            material_path=copied_path,
+            duration=duration,
+            width=width,
+            height=height,
+            asset_type=clip_type,
+        )
         
         # 添加素材
         if 'videos' not in content['materials']:
@@ -714,10 +880,110 @@ class JianyingDraftAdapter:
     #                              导出
     # ========================================================================
     
+    def validate_draft_materials(
+        self,
+        draft_id: str,
+        auto_repair: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        验证草稿素材完整性
+        
+        Args:
+            draft_id: 草稿 ID
+            auto_repair: 是否自动修复缺失素材
+            
+        Returns:
+            验证报告 {
+                'valid': bool,
+                'total': int,
+                'missing': [...],
+                'repaired': [...],
+                'failed': [...]
+            }
+        """
+        draft_path = self.draft_folder / draft_id
+        content_path = draft_path / "draft_content.json"
+        metadata = self._load_metadata(draft_id)
+        
+        if not content_path.exists():
+            return {'valid': False, 'total': 0, 'missing': [], 'repaired': [], 'failed': ['草稿内容文件不存在']}
+        
+        with open(content_path, 'r', encoding='utf-8') as f:
+            content = json.load(f)
+        
+        materials = content.get('materials', {}).get('videos', [])
+        report = {
+            'valid': True,
+            'total': len(materials),
+            'missing': [],
+            'repaired': [],
+            'failed': [],
+        }
+        
+        clips_info = metadata.get('clips', {})
+        
+        for material in materials:
+            material_path = material.get('path', '')
+            material_id = material.get('material_id', '')
+            material_name = material.get('material_name', '')
+            
+            # 解析占位符路径
+            if DRAFT_PATH_PLACEHOLDER in material_path:
+                relative_path = material_path.replace(DRAFT_PATH_PLACEHOLDER, '')
+                if relative_path.startswith('/'):
+                    relative_path = relative_path[1:]
+                actual_path = draft_path / relative_path
+            else:
+                actual_path = Path(material_path)
+            
+            # 检查文件是否存在且有效
+            is_valid = actual_path.exists() and actual_path.stat().st_size > 0
+            
+            if not is_valid:
+                report['missing'].append({
+                    'material_id': material_id,
+                    'material_name': material_name,
+                    'path': str(actual_path),
+                })
+                
+                if auto_repair:
+                    # 尝试从 metadata 中获取原始路径并修复
+                    repaired = False
+                    for clip_id, clip_info in clips_info.items():
+                        source_path = clip_info.get('source_path')
+                        if source_path and os.path.exists(source_path):
+                            # 找到匹配的素材（通过文件名）
+                            if os.path.basename(source_path) in material_name or material_name in os.path.basename(source_path):
+                                try:
+                                    actual_path.parent.mkdir(parents=True, exist_ok=True)
+                                    shutil.copy2(source_path, actual_path)
+                                    report['repaired'].append({
+                                        'material_id': material_id,
+                                        'material_name': material_name,
+                                        'source': source_path,
+                                    })
+                                    repaired = True
+                                    logger.info(f"🔧 修复素材: {material_name} <- {source_path}")
+                                    break
+                                except Exception as e:
+                                    logger.warning(f"修复失败: {e}")
+                    
+                    if not repaired:
+                        report['failed'].append({
+                            'material_id': material_id,
+                            'material_name': material_name,
+                            'reason': '无法找到原始文件',
+                        })
+                        report['valid'] = False
+        
+        return report
+    
     def export_to_jianying(
         self,
         draft_id: str,
         jianying_folder: str,
+        use_absolute_paths: bool = False,
+        validate_before_export: bool = True,
     ) -> Tuple[bool, str, str]:
         """
         导出草稿到剪映目录
@@ -725,6 +991,8 @@ class JianyingDraftAdapter:
         Args:
             draft_id: 草稿 ID
             jianying_folder: 剪映草稿目录
+            use_absolute_paths: 是否使用绝对路径引用（已废弃，统一复制模式）
+            validate_before_export: 导出前是否验证素材完整性
             
         Returns:
             (success, path, message)
@@ -732,6 +1000,16 @@ class JianyingDraftAdapter:
         draft_path = self.draft_folder / draft_id
         if not draft_path.exists():
             return False, "", f"草稿不存在: {draft_id}"
+        
+        # 1. 导出前验证
+        if validate_before_export:
+            validation = self.validate_draft_materials(draft_id, auto_repair=True)
+            if not validation['valid']:
+                failed_names = [f['material_name'] for f in validation['failed']]
+                return False, "", f"素材验证失败: {', '.join(failed_names)}"
+            
+            if validation['repaired']:
+                logger.info(f"🔧 已修复 {len(validation['repaired'])} 个素材")
         
         # 生成导出名称
         metadata = self._load_metadata(draft_id)
@@ -743,11 +1021,15 @@ class JianyingDraftAdapter:
         target_path = Path(jianying_folder) / export_name
         
         try:
-            # 复制整个草稿目录
+            if use_absolute_paths:
+                logger.warning("已废弃绝对路径模式，自动回退为复制模式")
+            
+            # 复制所有文件到剪映目录（包含 media 资源）
             shutil.copytree(draft_path, target_path, dirs_exist_ok=True)
             
             # 处理路径占位符
             content_path = target_path / "draft_content.json"
+            content = {}
             if content_path.exists():
                 with open(content_path, 'r', encoding='utf-8') as f:
                     content = json.load(f)
@@ -763,12 +1045,81 @@ class JianyingDraftAdapter:
                 with open(content_path, 'w', encoding='utf-8') as f:
                     json.dump(content, f, ensure_ascii=False, indent=2)
             
-            logger.info(f"✅ 草稿导出成功: {target_path}")
+            # 2. 同步 draft_meta_info.json
+            self._sync_draft_meta_info(target_path, content, project_name)
+            
+            logger.info(f"✅ 草稿导出成功: {target_path} (复制模式)")
             return True, str(target_path), "导出成功"
             
         except Exception as e:
             logger.error(f"❌ 草稿导出失败: {e}")
+            import traceback
+            traceback.print_exc()
             return False, "", str(e)
+    
+    def _sync_draft_meta_info(
+        self,
+        target_path: Path,
+        content: Dict[str, Any],
+        project_name: str,
+    ):
+        """
+        同步 draft_meta_info.json，确保剪映资源库正确显示素材
+        """
+        meta_info_path = target_path / "draft_meta_info.json"
+        
+        if meta_info_path.exists():
+            with open(meta_info_path, 'r', encoding='utf-8') as f:
+                meta_info = json.load(f)
+        else:
+            meta_info = {}
+        
+        # 更新基本信息
+        meta_info['draft_name'] = project_name
+        meta_info['draft_fold_path'] = str(target_path)
+        meta_info['draft_root_path'] = str(target_path)
+        
+        # 计算总时长
+        total_duration = content.get('duration', 0)
+        meta_info['tm_duration'] = total_duration
+        
+        # 构建 draft_materials 数组
+        materials = content.get('materials', {}).get('videos', [])
+        
+        video_materials = []
+        image_materials = []
+        
+        for material in materials:
+            material_type = material.get('type', 'video')
+            material_info = {
+                'path': material.get('path', ''),
+                'duration': material.get('duration', 0),
+                'width': material.get('width', 1920),
+                'height': material.get('height', 1080),
+            }
+            
+            if material_type == 'photo' or material.get('material_type') == 'photo':
+                image_materials.append(material_info)
+            else:
+                video_materials.append(material_info)
+        
+        # 更新 draft_materials
+        # type: 0=视频, 1=音频, 2=图片
+        meta_info['draft_materials'] = [
+            {'type': 0, 'value': video_materials},
+            {'type': 1, 'value': []},  # 音频
+            {'type': 2, 'value': image_materials},
+            {'type': 3, 'value': []},
+            {'type': 6, 'value': []},
+            {'type': 7, 'value': []},
+            {'type': 8, 'value': []},
+        ]
+        
+        # 保存
+        with open(meta_info_path, 'w', encoding='utf-8') as f:
+            json.dump(meta_info, f, ensure_ascii=False, indent=2)
+        
+        logger.info(f"📋 同步 draft_meta_info: {len(video_materials)} 视频, {len(image_materials)} 图片")
     
     def get_draft_path(self, draft_id: str) -> str:
         """获取草稿文件夹路径"""
@@ -778,6 +1129,71 @@ class JianyingDraftAdapter:
     #                              辅助方法
     # ========================================================================
     
+    def _extract_path_from_url(self, url: str) -> str:
+        """
+        从 HTTP URL 中提取本地文件路径
+        
+        URL 格式: http://127.0.0.1:8765/api/files/serve?path=/actual/path/to/file
+        """
+        from urllib.parse import urlparse, parse_qs, unquote
+        
+        if not url.startswith('http'):
+            return url
+        
+        parsed = urlparse(url)
+        query_params = parse_qs(parsed.query)
+        
+        if 'path' in query_params:
+            return unquote(query_params['path'][0])
+        
+        # 尝试从路径部分提取
+        # 格式: /api/files/serve/path/to/file
+        path_parts = parsed.path.split('/api/files/serve')
+        if len(path_parts) > 1 and path_parts[1]:
+            return unquote(path_parts[1])
+        
+        return url
+
+    def _build_material_entry(
+        self,
+        material_id: str,
+        material_name: str,
+        material_path: str,
+        duration: int,
+        width: int,
+        height: int,
+        asset_type: str,
+    ) -> Dict[str, Any]:
+        """构建剪映素材条目，格式与剪映草稿一致"""
+        return {
+            "audio_fade": None,
+            "category_id": "",
+            "category_name": "local",
+            "check_flag": 63487,
+            "crop": {
+                "upper_left_x": 0.0,
+                "upper_left_y": 0.0,
+                "upper_right_x": 1.0,
+                "upper_right_y": 0.0,
+                "lower_left_x": 0.0,
+                "lower_left_y": 1.0,
+                "lower_right_x": 1.0,
+                "lower_right_y": 1.0,
+            },
+            "crop_ratio": "free",
+            "crop_scale": 1.0,
+            "duration": duration,
+            "height": height,
+            "id": material_id,
+            "local_material_id": "",
+            "material_id": material_id,
+            "material_name": material_name,
+            "media_path": "",
+            "path": material_path,
+            "type": "video" if asset_type == "video" else "photo",
+            "width": width,
+        }
+    
     def _copy_media_to_draft(
         self,
         draft_id: str,
@@ -786,6 +1202,12 @@ class JianyingDraftAdapter:
     ) -> str:
         """复制媒体文件到草稿目录，返回占位符路径"""
         draft_path = self.draft_folder / draft_id
+        
+        # 如果是 HTTP URL，尝试提取真实路径
+        if source_path.startswith('http'):
+            real_path = self._extract_path_from_url(source_path)
+            logger.info(f"从 URL 提取本地路径: {source_path} -> {real_path}")
+            source_path = real_path
         
         # 确定子目录
         if media_type == 'image':
@@ -806,7 +1228,12 @@ class JianyingDraftAdapter:
         # 复制文件
         target_path = media_dir / unique_name
         if not target_path.exists():
-            shutil.copy2(source_path, target_path)
+            if os.path.exists(source_path):
+                shutil.copy2(source_path, target_path)
+            else:
+                logger.warning(f"源文件不存在: {source_path}")
+                # 创建一个空白占位文件以避免错误
+                target_path.touch()
         
         # 返回占位符路径
         return f"{DRAFT_PATH_PLACEHOLDER}/media/{subdir}/{unique_name}"

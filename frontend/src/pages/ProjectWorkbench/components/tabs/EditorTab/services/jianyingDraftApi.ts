@@ -66,6 +66,13 @@ export interface ExportResponse {
   success: boolean;
   path: string;
   message: string;
+  validation_report?: {
+    valid: boolean;
+    total: number;
+    missing: Array<{ material_id: string; material_name: string; path: string }>;
+    repaired: Array<{ material_id: string; material_name: string; source: string }>;
+    failed: Array<{ material_id: string; material_name: string; reason: string }>;
+  };
 }
 
 export interface ShotAsset {
@@ -78,6 +85,8 @@ export interface ShotAsset {
   file_path: string | null;
   thumbnail_url: string | null;
   duration_seconds: number | null;
+  is_current: boolean;
+  created_at?: string | null;  // 创建时间，用于后端排序选择最新素材
 }
 
 // ============================================================================
@@ -99,6 +108,7 @@ export async function loadOrCreateDraft(
       project_id: projectId,
       project_name: projectName,
       shot_assets: shotAssets?.map(asset => ({
+        asset_id: asset.asset_id,
         source_path: asset.file_path || asset.file_url,
         type: asset.asset_type,
         shot_id: asset.shot_id,
@@ -106,6 +116,8 @@ export async function loadOrCreateDraft(
         shot_number: asset.shot_number,
         thumbnail_url: asset.thumbnail_url,
         duration: asset.duration_seconds,
+        is_current: asset.is_current ?? true,
+        created_at: asset.created_at,
       })),
     }),
   });
@@ -117,6 +129,16 @@ export async function loadOrCreateDraft(
  */
 export async function getDraft(draftId: string): Promise<DraftResponse> {
   const response = await fetch(`${API_BASE}/${draftId}`);
+  return response.json();
+}
+
+/**
+ * 删除草稿
+ */
+export async function deleteDraft(projectId: string): Promise<{ success: boolean; message: string }> {
+  const response = await fetch(`${API_BASE}/${projectId}`, {
+    method: 'DELETE',
+  });
   return response.json();
 }
 
@@ -202,7 +224,11 @@ export async function exportToJianying(
   const response = await fetch(`${API_BASE}/${draftId}/export`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ target_folder: targetFolder }),
+    body: JSON.stringify({
+      target_folder: targetFolder,
+      use_absolute_paths: false,
+      validate_before_export: true,
+    }),
   });
   return response.json();
 }
@@ -246,6 +272,7 @@ export async function detectJianyingPath(): Promise<{ found: boolean; path: stri
 export const jianyingDraftApi = {
   loadOrCreateDraft,
   getDraft,
+  deleteDraft,
   addClip,
   removeClip,
   updateClip,

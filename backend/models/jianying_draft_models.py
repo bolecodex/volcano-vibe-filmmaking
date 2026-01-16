@@ -154,6 +154,8 @@ class AddSubtitleRequest(BaseModel):
 class ExportRequest(BaseModel):
     """导出请求"""
     target_folder: Optional[str] = Field(None, description="目标文件夹，不传使用配置的剪映路径")
+    use_absolute_paths: bool = Field(False, description="使用绝对路径引用（已废弃，默认复制模式）")
+    validate_before_export: bool = Field(True, description="导出前验证素材完整性")
 
 
 class ExportResponse(BaseModel):
@@ -161,6 +163,7 @@ class ExportResponse(BaseModel):
     success: bool
     path: str = Field("", description="导出的草稿路径")
     message: str = ""
+    validation_report: Optional[dict] = Field(None, description="素材验证报告")
 
 
 class JianyingPathInfo(BaseModel):

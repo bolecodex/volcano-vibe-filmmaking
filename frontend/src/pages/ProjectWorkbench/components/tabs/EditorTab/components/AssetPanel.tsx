@@ -48,6 +48,7 @@ interface MediaItem {
   url: string;
   thumbnailUrl: string;
   duration?: number;
+  filePath?: string;  // 本地文件路径（用于导出到剪映）
 }
 
 // 分镜头分组
@@ -65,12 +66,41 @@ const AssetCard = ({
   item,
   onClick,
   onDragStart,
+  isSelected = false,
 }: {
   item: MediaItem;
   onClick: () => void;
   onDragStart: (e: React.DragEvent) => void;
+  isSelected?: boolean;
 }) => {
   const isVideo = item.type === 'video';
+  const [videoDuration, setVideoDuration] = React.useState<number | undefined>(item.duration);
+  const videoRef = React.useRef<HTMLVideoElement>(null);
+
+  // 动态获取视频时长
+  React.useEffect(() => {
+    if (!isVideo || item.duration) return;
+    
+    const video = videoRef.current;
+    if (!video) return;
+    
+    const handleLoadedMetadata = () => {
+      if (video.duration && isFinite(video.duration)) {
+        setVideoDuration(video.duration);
+      }
+    };
+    
+    video.addEventListener('loadedmetadata', handleLoadedMetadata);
+    
+    // 如果已经加载了元数据
+    if (video.readyState >= 1 && video.duration && isFinite(video.duration)) {
+      setVideoDuration(video.duration);
+    }
+    
+    return () => {
+      video.removeEventListener('loadedmetadata', handleLoadedMetadata);
+    };
+  }, [isVideo, item.duration, item.url]);
 
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData('application/json', JSON.stringify({
@@ -81,7 +111,8 @@ const AssetCard = ({
         sceneName: `场景${item.sceneId}`,
         imageUrl: item.type === 'image' ? item.url : item.thumbnailUrl,
         videoUrl: item.type === 'video' ? item.url : null,
-        defaultDuration: item.duration || 5,
+        filePath: item.filePath,  // 本地文件路径（用于导出到剪映）
+        defaultDuration: videoDuration || item.duration || 5,
       },
       type: item.type,
     }));
@@ -93,7 +124,9 @@ const AssetCard = ({
     <motion.div
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
-      className="relative aspect-video rounded overflow-hidden cursor-pointer bg-[#1a1a24]"
+      className={`relative aspect-video rounded overflow-hidden cursor-pointer bg-[#1a1a24] ${
+        isSelected ? 'ring-2 ring-cyan-400' : ''
+      }`}
       onClick={onClick}
       draggable
       onDragStart={handleDragStart}
@@ -101,6 +134,7 @@ const AssetCard = ({
       {/* 媒体内容 */}
       {isVideo && item.url ? (
         <video
+          ref={videoRef}
           src={item.url}
           className="w-full h-full object-cover"
           muted
@@ -123,7 +157,7 @@ const AssetCard = ({
       <div className="absolute top-0.5 right-0.5 px-1 py-0.5 rounded bg-black/60 backdrop-blur-sm">
         {isVideo ? (
           <span className="text-[8px] text-white/90 font-medium">
-            {item.duration ? `${item.duration.toFixed(1)}s` : '?s'}
+            {videoDuration ? `${videoDuration.toFixed(1)}s` : (item.duration ? `${item.duration.toFixed(1)}s` : '...')}
           </span>
         ) : (
           <ImageIcon size={8} className="text-white/70" />
@@ -139,11 +173,13 @@ const ShotGroupSection = ({
   filterType,
   onAssetClick,
   onAssetDragStart,
+  selectedAssetId,
 }: {
   group: ShotGroup;
   filterType: FilterType;
   onAssetClick: (item: MediaItem) => void;
   onAssetDragStart: (item: MediaItem, e: React.DragEvent) => void;
+  selectedAssetId?: string | null;
 }) => {
   // 根据筛选类型获取要显示的媒体项
   const displayItems = useMemo(() => {
@@ -180,6 +216,7 @@ const ShotGroupSection = ({
             item={item}
             onClick={() => onAssetClick(item)}
             onDragStart={(e) => onAssetDragStart(item, e)}
+            isSelected={selectedAssetId === item.id}
           />
         ))}
       </div>
@@ -285,6 +322,7 @@ export default function AssetPanel({
         url: url,
         thumbnailUrl: asset.thumbnail_url || url,
         duration: asset.duration_seconds || undefined,
+        filePath: asset.file_path || undefined,  // 保存本地文件路径
       };
       
       if (asset.asset_type === 'video') {
@@ -331,7 +369,7 @@ export default function AssetPanel({
 
   return (
     <div 
-      className={`w-[340px] flex-shrink-0 border-r border-white/[0.06] bg-[#0d0d14] flex flex-col relative ${
+      className={`w-[340px] flex-shrink-0 border-r border-white/[0.06] bg-[#0d0d14] flex flex-col relative h-full overflow-hidden ${
         isDragOver ? 'ring-2 ring-inset ring-cyan-400/50' : ''
       }`}
       onDragEnter={handleDragEnter}
@@ -379,7 +417,7 @@ export default function AssetPanel({
       </div>
 
       {/* 分镜头分组列表 */}
-      <div className="flex-1 overflow-y-auto px-2 py-2">
+      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
         {isLoadingAssets ? (
           <div className="flex flex-col items-center justify-center h-32 text-white/30">
             <Loader2 size={24} className="mb-2 animate-spin" />
@@ -399,6 +437,7 @@ export default function AssetPanel({
               filterType={filterType}
               onAssetClick={handleAssetClick}
               onAssetDragStart={handleAssetDragStart}
+              selectedAssetId={selectedAsset?.id}
             />
           ))
         )}

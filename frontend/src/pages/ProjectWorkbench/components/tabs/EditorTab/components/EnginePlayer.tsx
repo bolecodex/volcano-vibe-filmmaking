@@ -96,18 +96,6 @@ function formatTime(ms: number): string {
   return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
 }
 
-function formatTimecode(ms: number, frameRate: number = 30): string {
-  if (!Number.isFinite(ms) || ms < 0) return '00:00:00:00';
-  
-  const totalSeconds = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const frames = Math.floor((ms % 1000) / (1000 / frameRate));
-  
-  return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
-}
-
 // ========== EnginePlayer 组件 ==========
 
 const EnginePlayer = forwardRef<EnginePlayerHandle, EnginePlayerProps>((props, ref) => {
@@ -483,22 +471,10 @@ const EnginePlayer = forwardRef<EnginePlayerHandle, EnginePlayerProps>((props, r
   return (
     <div className="flex-1 flex flex-col bg-[#0a0a10] min-h-0">
       {/* 标题栏 */}
-      <div className="flex-shrink-0 h-8 flex items-center justify-between px-3 bg-[#0c0c14] border-b border-white/[0.04]">
+      <div className="flex-shrink-0 h-8 flex items-center justify-center px-3 bg-[#0c0c14] border-b border-white/[0.04]">
         <span className="text-[11px] text-white/50">
           {isAssetMode ? '素材预览' : '专业播放器'}
         </span>
-        
-        <div className="flex items-center gap-2">
-          {/* 状态标签 */}
-          <span className="text-[9px] text-green-400/60 bg-green-400/10 px-1.5 py-0.5 rounded">
-            Engine
-          </span>
-          {isReady && (
-            <span className="text-[9px] text-cyan-400/60 bg-cyan-400/10 px-1.5 py-0.5 rounded">
-              Ready
-            </span>
-          )}
-        </div>
       </div>
       
       {/* 预览区域 */}
@@ -507,17 +483,6 @@ const EnginePlayer = forwardRef<EnginePlayerHandle, EnginePlayerProps>((props, r
         className="flex-1 flex items-center justify-center p-4 min-h-0 bg-black"
       >
         {renderPreviewContent()}
-      </div>
-      
-      {/* 时间码显示 */}
-      <div className="flex-shrink-0 h-6 flex items-center justify-center bg-[#0c0c14] border-t border-white/[0.04]">
-        <span className="text-[10px] font-mono text-cyan-400">
-          {formatTimecode(displayTime)}
-        </span>
-        <span className="text-[10px] font-mono text-white/20 mx-2">/</span>
-        <span className="text-[10px] font-mono text-white/40">
-          {formatTimecode(displayDuration)}
-        </span>
       </div>
       
       {/* 控制栏 */}

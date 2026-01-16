@@ -283,6 +283,39 @@ async def get_draft(draft_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+class DeleteDraftResponse(BaseModel):
+    """删除草稿响应"""
+    success: bool
+    message: str
+
+
+@router.delete("/{project_id}")
+async def delete_draft(project_id: str):
+    """
+    删除项目草稿
+    
+    删除指定项目的草稿及其所有关联文件。
+    """
+    try:
+        adapter = get_jianying_draft_adapter()
+        success = adapter.delete_draft(project_id)
+        
+        if success:
+            return DeleteDraftResponse(
+                success=True,
+                message="草稿已删除",
+            )
+        else:
+            return DeleteDraftResponse(
+                success=False,
+                message="草稿不存在或删除失败",
+            )
+        
+    except Exception as e:
+        logger.error(f"❌ 删除草稿失败: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.post("/{draft_id}/clips", response_model=DraftResponse)
 async def add_clip(draft_id: str, request: AddClipRequest):
     """
@@ -419,6 +452,10 @@ async def reorder_clips(draft_id: str, request: ReorderClipsRequest):
 async def export_to_jianying(draft_id: str, request: Optional[ExportRequest] = None):
     """
     导出草稿到剪映目录
+    
+    支持两种模式：
+    - 绝对路径模式（推荐）：素材保持原位置，剪映直接引用
+    - 复制模式：素材复制到剪映草稿目录
     """
     try:
         adapter = get_jianying_draft_adapter()
@@ -428,12 +465,18 @@ async def export_to_jianying(draft_id: str, request: Optional[ExportRequest] = N
         if not draft_path.exists():
             raise HTTPException(status_code=404, detail=f"草稿不存在: {draft_id}")
         
-        # 获取目标路径
+        # 解析请求参数
+        use_absolute_paths = True
+        validate_before_export = True
         target_folder = None
-        if request and request.target_folder:
+        
+        if request:
             target_folder = request.target_folder
-        else:
-            # 从配置获取
+            use_absolute_paths = request.use_absolute_paths
+            validate_before_export = request.validate_before_export
+        
+        # 获取目标路径
+        if not target_folder:
             target_folder = get_setting('jianying_draft_dir')
             if not target_folder:
                 target_folder = _get_default_jianying_path()
@@ -448,19 +491,35 @@ async def export_to_jianying(draft_id: str, request: Optional[ExportRequest] = N
         # 确保目标目录存在
         os.makedirs(target_folder, exist_ok=True)
         
+        # 执行验证（可选，返回报告）
+        validation_report = None
+        if validate_before_export:
+            validation_report = adapter.validate_draft_materials(draft_id, auto_repair=True)
+            logger.info(f"📋 素材验证: 总计 {validation_report['total']}, "
+                       f"修复 {len(validation_report['repaired'])}, "
+                       f"失败 {len(validation_report['failed'])}")
+        
         # 执行导出
-        success, path, message = adapter.export_to_jianying(draft_id, target_folder)
+        success, path, message = adapter.export_to_jianying(
+            draft_id,
+            target_folder,
+            use_absolute_paths=use_absolute_paths,
+            validate_before_export=False,  # 已经验证过了
+        )
         
         return ExportResponse(
             success=success,
             path=path,
             message=message,
+            validation_report=validation_report,
         )
         
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"❌ 导出失败: {e}")
+        import traceback
+        traceback.print_exc()
         return ExportResponse(
             success=False,
             path="",

@@ -5,7 +5,7 @@
  */
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
-  Settings,
+  RotateCcw,
   Loader2,
   Scissors,
 } from 'lucide-react';
@@ -98,10 +98,12 @@ export default function EditorTabContent({
     error: draftError,
     totalDuration,
     loadDraft,
+    resetDraft,
     selectClip,
     addClip,
     addLocalFile,
     removeSelectedClip,
+    splitClip,
     undo,
     redo,
     initializeFromAssets,
@@ -189,38 +191,13 @@ export default function EditorTabContent({
     if (!assetsLoaded) return;
     
     const initDraft = async () => {
-      // 1. 筛选有效素材（is_current 且有文件）
+      // 1. 筛选有效素材（全量素材库，包含历史版本）
       const validAssets = shotAssets.filter(
-        a => a.is_current && (a.file_url || a.file_path)
+        a => (a.file_url || a.file_path)
       );
       
-      // 2. 按 shot_id 分组
-      const shotGroups = new Map<number, typeof validAssets>();
-      validAssets.forEach(asset => {
-        const existing = shotGroups.get(asset.shot_id) || [];
-        existing.push(asset);
-        shotGroups.set(asset.shot_id, existing);
-      });
-      
-      // 3. 每个分镜选择一个素材（优先视频，其次图片）
-      const selectedAssets: typeof validAssets = [];
-      
-      // 按 shot_id 排序后遍历
-      const sortedShotIds = [...shotGroups.keys()].sort((a, b) => a - b);
-      
-      for (const shotId of sortedShotIds) {
-        const assets = shotGroups.get(shotId) || [];
-        // 优先选择视频
-        const video = assets.find(a => a.asset_type === 'video');
-        const image = assets.find(a => a.asset_type === 'image');
-        const selected = video || image;
-        if (selected) {
-          selectedAssets.push(selected);
-        }
-      }
-      
-      // 4. 转换为 API 需要的格式
-      const apiAssets = selectedAssets.map(a => ({
+      // 2. 转换为 API 需要的格式（带 is_current 供后端选择初始轨道）
+      const apiAssets = validAssets.map(a => ({
         asset_id: a.asset_id,
         shot_id: a.shot_id,
         scene_id: a.scene_id,
@@ -230,6 +207,8 @@ export default function EditorTabContent({
         file_path: a.file_path,
         thumbnail_url: a.thumbnail_url,
         duration_seconds: a.duration_seconds,
+        is_current: a.is_current,
+        created_at: a.created_at,
       }));
       
       await loadDraft(analysisId, projectName, apiAssets);
@@ -240,6 +219,7 @@ export default function EditorTabContent({
   }, [analysisId, projectName, shotAssets, assetsLoaded, draftInitialized, loadDraft]);
 
   // ========== 资源预加载和音频检测 ==========
+  // 优化：添加超时机制，避免卡在预加载中
   useEffect(() => {
     if (shotAssets.length === 0) return;
     if (resourcesPreloaded) return;
@@ -256,6 +236,8 @@ export default function EditorTabContent({
     setIsPreloadingResources(true);
     setPreloadProgress(0);
     
+    const PRELOAD_TIMEOUT = 3000; // 每个资源最多等待 3 秒
+    
     const preloadResources = async () => {
       const updates: { 
         asset_id: string; 
@@ -270,12 +252,35 @@ export default function EditorTabContent({
         currentAssets.map(asset => 
           new Promise<void>((resolve) => {
             const url = asset.file_url || asset.file_path || '';
+            let resolved = false;
+            
+            const finish = () => {
+              if (resolved) return;
+              resolved = true;
+              completed++;
+              setPreloadProgress(Math.round((completed / total) * 100));
+              resolve();
+            };
+            
+            // 超时机制
+            const timeout = setTimeout(() => {
+              console.log(`[Preload] 超时: ${asset.asset_id}`);
+              finish();
+            }, PRELOAD_TIMEOUT);
             
             if (asset.asset_type === 'video') {
+              // 如果后端已经返回了时长，跳过视频预加载
+              if (asset.duration_seconds && asset.duration_seconds > 0) {
+                clearTimeout(timeout);
+                finish();
+                return;
+              }
+              
               const video = document.createElement('video');
               video.preload = 'metadata';
               
               video.onloadedmetadata = () => {
+                clearTimeout(timeout);
                 const hasAudio = (video as any).webkitAudioDecodedByteCount > 0 ||
                                  (video as any).mozHasAudio ||
                                  !!(video as any).audioTracks?.length;
@@ -286,29 +291,28 @@ export default function EditorTabContent({
                   hasAudio: hasAudio,
                 });
                 
-                completed++;
-                setPreloadProgress(Math.round((completed / total) * 100));
-                resolve();
+                // 清理 video 元素
+                video.src = '';
+                video.load();
+                
+                finish();
               };
               
               video.onerror = () => {
-                completed++;
-                setPreloadProgress(Math.round((completed / total) * 100));
-                resolve();
+                clearTimeout(timeout);
+                finish();
               };
               
               video.src = url;
             } else {
               const img = new Image();
               img.onload = () => {
-                completed++;
-                setPreloadProgress(Math.round((completed / total) * 100));
-                resolve();
+                clearTimeout(timeout);
+                finish();
               };
               img.onerror = () => {
-                completed++;
-                setPreloadProgress(Math.round((completed / total) * 100));
-                resolve();
+                clearTimeout(timeout);
+                finish();
               };
               img.src = url;
             }
@@ -376,6 +380,7 @@ export default function EditorTabContent({
         assetType: type,
         thumbnailUrl: shot.imageUrl || '',
         sourceUrl: type === 'video' ? (shot.videoUrl || '') : (shot.imageUrl || ''),
+        filePath: shot.filePath,  // 本地文件路径（用于导出到剪映）
         shotId: shot.shotId,
         sceneId: shot.sceneId,
         shotNumber: shot.shotNumber,
@@ -388,6 +393,7 @@ export default function EditorTabContent({
         assetType: data.assetType,
         thumbnailUrl: data.thumbnailUrl || '',
         sourceUrl: data.sourceUrl || '',
+        filePath: data.filePath,  // 本地文件路径
         shotId: data.shotId,
         sceneId: data.sceneId,
         shotNumber: data.shotNumber,
@@ -437,8 +443,9 @@ export default function EditorTabContent({
     sceneId?: number;
   }) => {
     setSelectedAsset(asset);
+    selectClip(null);  // 清除轨道片段选择
     setPreviewMode('asset');
-  }, []);
+  }, [selectClip]);
   
   // ========== 片段选择处理 ==========
   
@@ -446,17 +453,27 @@ export default function EditorTabContent({
     selectClip(clipId);
     
     if (clipId) {
+      setSelectedAsset(null);  // 清除素材选择，切换到轨道预览
       setPreviewMode('timeline');
       // 参考剪映：单击选中片段时保持指针位置不变，不自动跳转
       // 双击跳转逻辑已在 TimelinePanel 的 onDoubleClick 中实现
     }
   }, [selectClip]);
   
+  // ========== 轨道区域点击处理 ==========
+  
+  const handleTrackAreaClick = useCallback(() => {
+    // 点击轨道区域时切换到轨道播放模式
+    setSelectedAsset(null);
+    setPreviewMode('timeline');
+  }, []);
+  
   // ========== 播放控制 ==========
   
   const handlePlay = useCallback(() => {
     setPlaybackState(prev => ({ ...prev, isPlaying: true }));
-    setPreviewMode('timeline');
+    // 不强制切换模式，保持当前预览模式（素材预览或轨道预览）
+    // EnginePlayer 会根据 isAssetMode 决定播放素材还是轨道
   }, []);
   
   const handlePause = useCallback(() => {
@@ -590,6 +607,7 @@ export default function EditorTabContent({
             }}
             onAssetDoubleClick={() => {}}
             onGoToShot={() => {}}
+            selectedAsset={selectedAsset ? { id: selectedAsset.id, type: selectedAsset.type, url: selectedAsset.url, thumbnailUrl: selectedAsset.thumbnailUrl } : null}
             onSelectAsset={(item) => {
               if (item) {
                 handleAssetSelect({
@@ -643,8 +661,35 @@ export default function EditorTabContent({
             {/* 标题 */}
             <div className="flex items-center justify-between">
               <span className="text-white/80 text-xs font-medium">草稿信息</span>
-              <button className="p-1 rounded hover:bg-white/[0.06] text-white/40 hover:text-white/60 transition-colors">
-                <Settings size={14} />
+              <button 
+                onClick={async () => {
+                  if (!confirm('确定要重置草稿吗？这将删除当前草稿并重新初始化。')) {
+                    return;
+                  }
+                  // 构建 API 格式的素材列表
+                  const apiAssets = shotAssets
+                    .filter(a => a.file_url || a.file_path)
+                    .map(a => ({
+                      asset_id: a.asset_id,
+                      shot_id: a.shot_id,
+                      scene_id: a.scene_id,
+                      shot_number: a.shot_number,
+                      asset_type: a.asset_type,
+                      file_url: a.file_url,
+                      file_path: a.file_path,
+                      thumbnail_url: a.thumbnail_url,
+                      duration_seconds: a.duration_seconds,
+                      is_current: a.is_current,
+                      created_at: a.created_at,
+                    }));
+                  await resetDraft(analysisId, projectName, apiAssets);
+                }}
+                disabled={isDraftLoading}
+                className="px-2 py-1 rounded text-[10px] bg-white/[0.04] hover:bg-white/[0.08] text-white/50 hover:text-white/70 transition-colors disabled:opacity-50 flex items-center gap-1"
+                title="重置草稿"
+              >
+                <RotateCcw size={12} />
+                <span>重置</span>
               </button>
             </div>
             
@@ -713,9 +758,7 @@ export default function EditorTabContent({
       </div>
       
       {/* 底部：时间轴 */}
-      <div className={`flex-shrink-0 border-t border-white/[0.06] ${
-        clips.length === 0 ? 'h-[280px]' : 'h-[180px]'
-      }`}>
+      <div className="flex-shrink-0 border-t border-white/[0.06] h-[280px]">
         <TimelinePanel
           clips={clips}
           currentTime={millisecondsToMicroseconds(playbackState.currentTime)}
@@ -735,6 +778,11 @@ export default function EditorTabContent({
           onRedo={redo}
           onDropAsset={handleDropAsset}
           onDropLocalFiles={handleDropLocalFiles}
+          onTrackAreaClick={handleTrackAreaClick}
+          onSplit={(clipId, splitTime) => {
+            console.log('[EditorTab] 剪切片段:', clipId, '时间点:', splitTime);
+            splitClip(clipId, splitTime);
+          }}
         />
       </div>
       
