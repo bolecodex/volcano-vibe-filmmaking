@@ -16,7 +16,6 @@ import re
 import json
 import uuid
 import logging
-from pathlib import Path
 from typing import List, Dict, Any, Optional, Callable
 
 # 禁用 LangSmith
@@ -28,12 +27,13 @@ from langchain_core.tools import tool
 
 from .prompts import VOICE_MATCHER_SYSTEM_PROMPT
 from .models import VoiceMapping, parse_voice_mapping
-from .templates import (
-    ALL_VOICES,
-    get_voice_by_id,
-    recommend_voice,
-    format_category_voices,
-    format_all_voices_brief,
+from .voice_database import (
+    VoiceDatabase,
+    VoiceGender,
+    VoiceVersion,
+    get_database,
+    get_voices_json,
+    get_voices_markdown,
 )
 
 logger = logging.getLogger(__name__)
@@ -179,18 +179,23 @@ def get_available_voices(
     
     Args:
         gender: 性别过滤，"male" 或 "female"
-        category: 类别过滤，如 "2.0通用", "多情感", "角色扮演" 等
+        category: 类别过滤，如 "通用高质量", "多情感", "角色扮演" 等
         limit: 返回的最大数量
     
     Returns:
         音色列表
     """
-    voices = ALL_VOICES
+    db = get_database()
     
+    # 按性别筛选
     if gender:
-        voices = [v for v in voices if v["gender"] == gender]
+        voices = db.get_voices_by_gender(gender)
+    else:
+        voices = db.get_all_voices_json()
+    
+    # 按类别筛选
     if category:
-        voices = [v for v in voices if v["category"] == category]
+        voices = [v for v in voices if v.get("category") == category]
     
     voices = voices[:limit]
     
@@ -199,10 +204,10 @@ def get_available_voices(
         "count": len(voices),
         "voices": [
             {
-                "voice_id": v["voice_id"],
-                "name": v["name"],
-                "gender": v["gender"],
-                "category": v["category"],
+                "voice_id": v.get("voice_type", ""),
+                "name": v.get("name", ""),
+                "gender": v.get("gender", ""),
+                "category": v.get("category", ""),
                 "description": v.get("description", ""),
             }
             for v in voices
@@ -271,11 +276,55 @@ def recommend_voice_for_character(
     Returns:
         推荐的音色列表
     """
+    db = get_database()
+    
     # 转换性别
     gender_map = {"男性": "male", "女性": "female", "男": "male", "女": "female"}
     gender = gender_map.get(gender, gender)
     
-    recommendations = recommend_voice(gender, age_group, personality)
+    # 按性别获取音色
+    voices = db.get_voices_by_gender(gender)
+    
+    # 根据性格和年龄段关键词筛选
+    recommendations = []
+    for v in voices:
+        score = 0
+        desc = v.get("description", "").lower()
+        scenarios = v.get("scenarios", "").lower()
+        category = v.get("category", "").lower()
+        
+        # 性格匹配
+        if personality:
+            personality_lower = personality.lower()
+            if personality_lower in desc or personality_lower in scenarios:
+                score += 2
+        
+        # 年龄段匹配
+        if age_group:
+            age_keywords = {
+                "儿童": ["儿童", "小孩", "童"],
+                "青少年": ["少年", "少女", "青春", "学生"],
+                "青年": ["青年", "年轻", "活力"],
+                "中年": ["成熟", "稳重", "中年"],
+                "老年": ["老年", "老人", "慈祥", "沉稳"],
+            }
+            keywords = age_keywords.get(age_group, [age_group])
+            for kw in keywords:
+                if kw in desc or kw in scenarios or kw in category:
+                    score += 1
+                    break
+        
+        if score > 0 or (not personality and not age_group):
+            recommendations.append((score, v))
+    
+    # 按匹配度排序，取前10个
+    recommendations.sort(key=lambda x: x[0], reverse=True)
+    recommendations = [v for _, v in recommendations[:10]]
+    
+    # 如果没有匹配的，返回该性别的前5个2.0版本音色
+    if not recommendations:
+        v2_voices = [v for v in voices if v.get("version") == "2.0"]
+        recommendations = v2_voices[:5] if v2_voices else voices[:5]
     
     result = {
         "success": True,
@@ -286,10 +335,10 @@ def recommend_voice_for_character(
         },
         "recommendations": [
             {
-                "voice_id": v["voice_id"],
-                "name": v["name"],
+                "voice_id": v.get("voice_type", ""),
+                "name": v.get("name", ""),
                 "description": v.get("description", ""),
-                "category": v["category"],
+                "category": v.get("category", ""),
             }
             for v in recommendations
         ],
@@ -342,7 +391,6 @@ class VoiceMatcherAgent:
         model: Optional[str] = None,
         checkpointer=None,
         verbose: bool = True,
-        voice_database_file: Optional[str] = None,
     ):
         """
         初始化音色匹配 Agent
@@ -351,21 +399,9 @@ class VoiceMatcherAgent:
             model: 模型名称（可选，使用全局配置）
             checkpointer: LangGraph checkpointer 用于持久化对话状态
             verbose: 是否输出详细日志
-            voice_database_file: 音色数据库文件路径
         """
         self.verbose = verbose
         self.model_name = model
-        
-        # 加载音色数据库
-        self.voice_database_content = ""
-        if voice_database_file is None:
-            default_path = Path(__file__).parent.parent.parent / "backend" / "doubao_tts_v2" / "docs" / "音色数据库.md"
-            if default_path.exists():
-                voice_database_file = str(default_path)
-        
-        if voice_database_file and os.path.exists(voice_database_file):
-            with open(voice_database_file, "r", encoding="utf-8") as f:
-                self.voice_database_content = f.read()
         
         # 创建 LLM（启用流式输出）
         from core.config import LLMConfig, get_llm_config
@@ -406,16 +442,9 @@ class VoiceMatcherAgent:
         """构建系统提示词"""
         prompt = VOICE_MATCHER_SYSTEM_PROMPT
         
-        # 添加音色列表摘要
-        prompt += "\n\n## 可用音色数据库\n\n"
-        prompt += format_all_voices_brief()
-        
-        # 添加完整音色数据库（如果有）
-        if self.voice_database_content:
-            prompt += "\n\n## 详细音色信息\n\n"
-            prompt += self.voice_database_content[:5000]
-            if len(self.voice_database_content) > 5000:
-                prompt += "\n..."
+        # 使用 voice_database 模块生成的 Markdown 格式音色列表
+        prompt += "\n\n"
+        prompt += get_voices_markdown()
         
         return prompt
     
@@ -808,7 +837,6 @@ def create_voice_matcher(
     model: Optional[str] = None,
     checkpointer=None,
     verbose: bool = True,
-    voice_database_file: Optional[str] = None,
 ) -> VoiceMatcherAgent:
     """
     创建音色匹配 Agent
@@ -817,7 +845,6 @@ def create_voice_matcher(
         model: 模型名称
         checkpointer: LangGraph checkpointer
         verbose: 是否输出日志
-        voice_database_file: 音色数据库文件路径
     
     Returns:
         VoiceMatcherAgent 实例
@@ -826,7 +853,6 @@ def create_voice_matcher(
         model=model,
         checkpointer=checkpointer,
         verbose=verbose,
-        voice_database_file=voice_database_file,
     )
 
 

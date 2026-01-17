@@ -586,25 +586,68 @@ class TTSPipelineController:
         self._update_status(SessionStatus.SYNTHESIZING)
         
         try:
-            # 构建音色映射字典
-            voice_map = {m["character"]: m["voice_id"] for m in self.voice_mapping}
+            def _normalize_character(name: Any) -> str:
+                if not isinstance(name, str):
+                    return ""
+                # 去除首尾空白并压缩中间空白
+                return " ".join(name.strip().split())
+            
+            # 构建音色映射字典（带规范化）
+            voice_map: Dict[str, str] = {}
+            for mapping in self.voice_mapping:
+                char_key = _normalize_character(mapping.get("character", ""))
+                voice_id = mapping.get("voice_id", "")
+                if char_key and voice_id and char_key not in voice_map:
+                    voice_map[char_key] = voice_id
+            
+            if not voice_map:
+                self.error = "音色映射为空或无有效音色，无法合成"
+                self._update_status(SessionStatus.ERROR)
+                return {"success": False, "error": self.error}
+            
+            # 选择默认音色：优先旁白/叙述者，否则取第一个有效音色
+            default_voice_id = None
+            narrator_aliases = {"旁白", "叙述者", "解说", "narrator", "narration"}
+            for key in voice_map:
+                if key in narrator_aliases:
+                    default_voice_id = voice_map[key]
+                    break
+            if not default_voice_id:
+                default_voice_id = next(iter(voice_map.values()), None)
             
             # 构建合成项列表
             items = []
+            missing_voice_chars = []
             for item in self.dialogue_list:
                 char = item.get("character", "")
+                char_key = _normalize_character(char)
                 instruction = item.get("instruction", "")
                 text = item.get("text", "")
                 context = item.get("context", "")
                 index = item.get("index", len(items) + 1)
                 
+                voice_id = voice_map.get(char_key)
+                if not voice_id:
+                    if default_voice_id:
+                        voice_id = default_voice_id
+                        if char_key:
+                            missing_voice_chars.append(char_key)
+                    else:
+                        missing_voice_chars.append(char_key or f"index:{index}")
+                
                 items.append({
                     "text": text,
                     "instruction": instruction,
                     "context": context,
-                    "voice_id": voice_map.get(char, ""),
+                    "voice_id": voice_id or "",
                     "filename": f"dialogue_{index:03d}_{char}.mp3",
                 })
+            
+            if missing_voice_chars:
+                logger.warning(
+                    "部分角色缺少音色映射，已使用默认音色: %s",
+                    ", ".join(missing_voice_chars),
+                )
             
             # 批量合成
             result = tts_synthesize_batch.invoke({

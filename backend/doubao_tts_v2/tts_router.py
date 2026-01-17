@@ -900,12 +900,11 @@ async def get_voice_categories():
     from agents.tts_agent import VOICE_CATEGORY_TEMPLATES
     
     categories = []
-    for cat_key, cat_info in VOICE_CATEGORY_TEMPLATES.items():
+    for cat_info in VOICE_CATEGORY_TEMPLATES:
         categories.append({
-            "category": cat_key,
-            "name": cat_info.get("name", cat_key),
+            "category": cat_info.get("id", ""),
+            "name": cat_info.get("name", ""),
             "description": cat_info.get("description", ""),
-            "count": len(cat_info.get("voices", [])),
         })
     
     return {

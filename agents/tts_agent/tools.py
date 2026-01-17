@@ -244,23 +244,28 @@ def tts_synthesize(
 def tts_synthesize_batch(
     items: List[Dict[str, Any]],
     output_dir: Optional[str] = None,
+    use_multi_turn: bool = True,
     context_window: int = 3,
 ) -> Dict[str, Any]:
     """
     TTS 批量合成工具 - 批量合成多句语音音频
     
     一次性合成多个对话条目的音频，适用于批量合成阶段。
-    自动提取最近 N 条对话作为上下文，帮助 TTS 理解对话连贯性。
+    支持多轮对话上下文（2.0音色），自动识别音色版本。
     
     Args:
         items: 合成项列表，每项包含：
             - text: 要合成的文本
             - voice_id: 音色ID
             - character: 角色名（用于构建上下文）
-            - instruction: 语音指令（可选）
+            - instruction: 语音指令（2.0用，会转为context_texts）
+            - emotion: 情绪枚举（1.0用，如 "sad", "angry"）
+            - emotion_scale: 情绪强度（1.0用，1-5）
             - filename: 输出文件名（可选）
+            - reset_context: 是否重置上下文（可选，场景切换时使用）
         output_dir: 输出目录
-        context_window: 上下文窗口大小，自动提取最近 N 条对话（默认 3）
+        use_multi_turn: 是否启用多轮上下文（默认True，设为False可回滚到原逻辑）
+        context_window: 上下文窗口大小（废弃参数，保留兼容性）
     
     Returns:
         包含以下字段的字典：
@@ -272,155 +277,22 @@ def tts_synthesize_batch(
     
     Example:
         >>> items = [
-        ...     {"text": "请介绍一下自己。", "voice_id": "zh_male_m191_uranus_bigtts", "character": "面试官", "instruction": "[#正式语气]"},
-        ...     {"text": "好的，我叫...", "voice_id": "zh_female_vv_uranus_bigtts", "character": "应聘者", "instruction": "[#紧张语气]"},
+        ...     {"text": "今天是我的生日...", "voice_id": "zh_female_xiaohe_uranus_bigtts", "instruction": "悲伤的语气"},
+        ...     {"text": "对不起，我忘了...", "voice_id": "zh_male_m191_uranus_bigtts", "instruction": "愧疚的语气"},
         ... ]
-        >>> tts_synthesize_batch(items)
+        >>> tts_synthesize_batch(items, use_multi_turn=True)
     """
     try:
-        from backend.doubao_tts_v2.service import DoubaoTTSService
-        from backend.doubao_tts_v2.models import TTSConfig
-        
         out_dir = output_dir or DEFAULT_OUTPUT_DIR
         os.makedirs(out_dir, exist_ok=True)
         
-        results = []
-        succeeded = 0
-        failed = 0
-        
-        # 缓存不同资源 ID 的服务实例
-        service_cache = {}
-        
-        def _normalize_instruction(instruction: str) -> str:
-            """
-            标准化语音指令为 [#指令] 格式
+        if use_multi_turn:
+            # ===== 新逻辑：使用 MultiTurnTTSSession =====
+            return _synthesize_batch_multi_turn(items, out_dir)
+        else:
+            # ===== 原逻辑：独立合成（回滚用）=====
+            return _synthesize_batch_legacy(items, out_dir)
             
-            符合豆包文档格式：[#用xxx的语气说]
-            """
-            instruction = instruction.strip()
-            if not instruction:
-                return ""
-            
-            # 移除可能存在的错误格式前后缀
-            # 先清理，再统一添加
-            clean = instruction
-            
-            # 移除开头的 [# 或 [ 
-            if clean.startswith("[#"):
-                clean = clean[2:]
-            elif clean.startswith("["):
-                clean = clean[1:]
-            
-            # 移除结尾的 ]
-            if clean.endswith("]"):
-                clean = clean[:-1]
-            
-            clean = clean.strip()
-            if not clean:
-                return ""
-            
-            # 统一添加 [#...] 格式
-            return f"[#{clean}]"
-        
-        def _build_context(
-            instruction: str,
-        ) -> Optional[list]:
-            """
-            构建 context_texts 参数
-            
-            根据豆包 API 文档，context_texts 应该是**指令性语句**，例如：
-            - "你可以用特别特别痛心的语气说话吗?"
-            - "你能用骄傲的语气来说话吗？"
-            
-            我们将 instruction 字段转换为 context_texts 格式。
-            
-            注意：
-            - [#指令] 格式放在 text 中会被当作内容念出来！
-            - 必须使用 context_texts 参数来传递情绪控制
-            """
-            if not instruction:
-                return None
-            
-            # 清理 instruction，去掉 [# 和 ] 等符号
-            clean = instruction.strip()
-            clean = clean.lstrip('[').lstrip('#').lstrip('＃')
-            clean = clean.rstrip(']')
-            clean = clean.strip()
-            
-            if not clean:
-                return None
-            
-            # 转换为指令式语句格式（API 文档推荐的格式）
-            # 例如: "用正式专业的语气说" -> "请用正式专业的语气说话"
-            if not clean.endswith('话') and not clean.endswith('?') and not clean.endswith('？'):
-                clean = clean.rstrip('说')  # 去掉结尾的"说"
-                clean = f"请{clean}说话"
-            
-            return [clean]
-
-        for i, item in enumerate(items):
-            text = item.get("text", "")
-            instruction = item.get("instruction", "")
-            voice_id = item.get("voice_id", "")
-            original_context = item.get("context", "")  # 🆕 获取原始上下文
-            filename = item.get("filename", f"dialogue_{i+1:03d}.mp3")
-            output_path = os.path.join(out_dir, filename)
-            
-            if not text or not voice_id:
-                results.append({
-                    "index": i,
-                    "success": False,
-                    "error": "缺少必要参数 text 或 voice_id",
-                })
-                failed += 1
-                continue
-            
-            # 合成文本就是原始文本（不再把指令放在前面）
-            # 指令通过 context_texts 参数传递
-            final_text = text
-
-            # 根据音色获取或创建服务
-            resource_id = _get_resource_id(voice_id)
-            if resource_id not in service_cache:
-                service_cache[resource_id] = DoubaoTTSService(resource_id=resource_id)
-            service = service_cache[resource_id]
-            
-            config = TTSConfig(voice_type=voice_id)
-            
-            # 构建 context_texts：将 instruction 转换为情绪控制指令
-            context_texts = _build_context(instruction)
-            
-            result = service.synthesize(
-                text=final_text,
-                config=config,
-                output_path=output_path,
-                context_texts=context_texts,
-            )
-            
-            if result.success:
-                results.append({
-                    "index": i,
-                    "success": True,
-                    "audio_path": result.audio_path or output_path,
-                    "duration_ms": result.duration_ms,
-                })
-                succeeded += 1
-            else:
-                results.append({
-                    "index": i,
-                    "success": False,
-                    "error": result.error_message or "合成失败",
-                })
-                failed += 1
-        
-        return {
-            "success": failed == 0,
-            "results": results,
-            "total": len(items),
-            "succeeded": succeeded,
-            "failed": failed,
-            "output_dir": out_dir,
-        }
     except Exception as e:
         return {
             "success": False,
@@ -429,6 +301,184 @@ def tts_synthesize_batch(
             "succeeded": 0,
             "failed": len(items),
         }
+
+
+def _synthesize_batch_multi_turn(items: List[Dict[str, Any]], out_dir: str) -> Dict[str, Any]:
+    """
+    使用 MultiTurnTTSSession 进行批量合成（支持上下文）
+    """
+    from backend.doubao_tts_v2 import DoubaoTTSService, MultiTurnTTSSession
+    
+    tts = DoubaoTTSService()
+    session = MultiTurnTTSSession(tts, output_dir=out_dir)
+    
+    results = []
+    succeeded = 0
+    failed = 0
+    
+    for i, item in enumerate(items):
+        text = item.get("text", "")
+        voice_id = item.get("voice_id", "")
+        instruction = item.get("instruction", "")
+        emotion = item.get("emotion")           # 1.0情绪枚举
+        emotion_scale = item.get("emotion_scale")  # 1.0情绪强度
+        filename = item.get("filename", f"dialogue_{i+1:03d}.mp3")
+        reset_context = item.get("reset_context", False)
+        
+        if not text or not voice_id:
+            results.append({
+                "index": i,
+                "success": False,
+                "error": "缺少必要参数 text 或 voice_id",
+            })
+            failed += 1
+            continue
+        
+        # 场景切换时重置上下文
+        if reset_context:
+            session.reset_context()
+        
+        # 构建情绪指令（将instruction转为自然语言格式）
+        emotion_instruction = _build_emotion_instruction(instruction) if instruction else None
+        
+        # 调用多轮会话合成
+        result = session.synthesize(
+            text=text,
+            voice_type=voice_id,
+            emotion_instruction=emotion_instruction,  # 2.0用
+            emotion=emotion,                          # 1.0用
+            emotion_scale=emotion_scale,              # 1.0用
+            output_filename=filename,
+        )
+        
+        if result.success:
+            results.append({
+                "index": i,
+                "success": True,
+                "audio_path": result.audio_path,
+                "duration_ms": result.duration_ms,
+            })
+            succeeded += 1
+        else:
+            results.append({
+                "index": i,
+                "success": False,
+                "error": result.error_message or "合成失败",
+            })
+            failed += 1
+    
+    return {
+        "success": failed == 0,
+        "results": results,
+        "total": len(items),
+        "succeeded": succeeded,
+        "failed": failed,
+        "output_dir": out_dir,
+        "context_depth": session.v2_context_depth,  # 新增：上下文深度
+    }
+
+
+def _synthesize_batch_legacy(items: List[Dict[str, Any]], out_dir: str) -> Dict[str, Any]:
+    """
+    原逻辑：独立合成，无上下文（保留用于回滚）
+    """
+    from backend.doubao_tts_v2.service import DoubaoTTSService
+    from backend.doubao_tts_v2.models import TTSConfig
+    
+    results = []
+    succeeded = 0
+    failed = 0
+    service_cache = {}
+    
+    for i, item in enumerate(items):
+        text = item.get("text", "")
+        instruction = item.get("instruction", "")
+        voice_id = item.get("voice_id", "")
+        filename = item.get("filename", f"dialogue_{i+1:03d}.mp3")
+        output_path = os.path.join(out_dir, filename)
+        
+        if not text or not voice_id:
+            results.append({
+                "index": i,
+                "success": False,
+                "error": "缺少必要参数 text 或 voice_id",
+            })
+            failed += 1
+            continue
+        
+        resource_id = _get_resource_id(voice_id)
+        if resource_id not in service_cache:
+            service_cache[resource_id] = DoubaoTTSService(resource_id=resource_id)
+        service = service_cache[resource_id]
+        
+        config = TTSConfig(voice_type=voice_id)
+        context_texts = _build_context_legacy(instruction)
+        
+        result = service.synthesize(
+            text=text,
+            config=config,
+            output_path=output_path,
+            context_texts=context_texts,
+        )
+        
+        if result.success:
+            results.append({
+                "index": i,
+                "success": True,
+                "audio_path": result.audio_path or output_path,
+                "duration_ms": result.duration_ms,
+            })
+            succeeded += 1
+        else:
+            results.append({
+                "index": i,
+                "success": False,
+                "error": result.error_message or "合成失败",
+            })
+            failed += 1
+    
+    return {
+        "success": failed == 0,
+        "results": results,
+        "total": len(items),
+        "succeeded": succeeded,
+        "failed": failed,
+        "output_dir": out_dir,
+    }
+
+
+def _build_emotion_instruction(instruction: str) -> Optional[str]:
+    """
+    将 instruction 转换为2.0的情绪指令格式
+    
+    例如: "[#用悲伤的语气说]" -> "请用悲伤的语气说话"
+    """
+    if not instruction:
+        return None
+    
+    clean = instruction.strip()
+    clean = clean.lstrip('[').lstrip('#').lstrip('＃')
+    clean = clean.rstrip(']')
+    clean = clean.strip()
+    
+    if not clean:
+        return None
+    
+    # 转换为指令式语句格式
+    if not clean.endswith('话') and not clean.endswith('?') and not clean.endswith('？'):
+        clean = clean.rstrip('说')
+        clean = f"请{clean}说话"
+    
+    return clean
+
+
+def _build_context_legacy(instruction: str) -> Optional[list]:
+    """
+    原逻辑：构建 context_texts 参数（保留用于回滚）
+    """
+    result = _build_emotion_instruction(instruction)
+    return [result] if result else None
+
 
 
 # ============================================================================

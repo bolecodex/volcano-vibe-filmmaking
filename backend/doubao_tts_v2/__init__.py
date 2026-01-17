@@ -12,8 +12,8 @@ TTS Agent 相关组件：
 """
 
 # 核心服务（始终可用）
-from .service import DoubaoTTSService
-from .models import TTSConfig, TTSResult, AudioEncoding, VoicePresets
+from .service import DoubaoTTSService, MultiTurnTTSSession, TTSSynthesisItem
+from .models import TTSConfig, TTSResult, AudioEncoding, VoicePresets, detect_voice_version, get_resource_id
 
 __all__ = [
     # 核心服务
@@ -22,7 +22,15 @@ __all__ = [
     "TTSResult",
     "AudioEncoding",
     "VoicePresets",
+    # 版本检测工具
+    "detect_voice_version",
+    "get_resource_id",
+    # 多轮对话
+    "MultiTurnTTSSession",
+    "TTSSynthesisItem",
 ]
+
+
 
 # 数据库模型（延迟导入以避免热重载时的重复注册问题）
 # 使用函数获取而非直接导入
