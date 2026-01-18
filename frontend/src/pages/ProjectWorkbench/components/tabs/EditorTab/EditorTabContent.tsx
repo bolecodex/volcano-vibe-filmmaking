@@ -1,7 +1,10 @@
 /**
  * EditorTabContent - 编辑器内容组件
  * 
- * 使用 JianyingDraftContext 管理状态，与后端同步。
+ * 使用统一状态管理架构：
+ * - EditorStateContext: 播放状态管理（单一真相来源）
+ * - VideoPoolContext: 视频元素池化管理
+ * - JianyingDraftContext: 草稿数据管理
  */
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
@@ -17,16 +20,18 @@ import type {
 
 // 子组件
 import AssetPanel from './components/AssetPanel';
-import ProPlayer from './components/ProPlayer';
-import EnginePlayer from './components/EnginePlayer';
+import UnifiedPlayer from './components/UnifiedPlayer';
 import TimelinePanel from './components/TimelinePanel';
 import ExportToJianyingModal from './components/ExportToJianyingModal';
 
 // Context
 import { useJianyingDraft, type ImportAssetData, type LocalFileData } from './context/JianyingDraftContext';
+import { EditorStateProvider, useEditorPlayback } from './context/EditorStateContext';
+import { VideoPoolProvider, useVideoPool } from './context/VideoPoolContext';
 
 // 工具
 import { processLocalFiles, type ProcessedFile } from './utils/fileUtils';
+import { preloadAllResources, type PreloadState } from './utils/resourcePreloader';
 
 // 时间常量
 const MICROSECONDS_PER_SECOND = 1_000_000;
@@ -80,8 +85,21 @@ interface SelectedAsset {
   sceneId?: number;
 }
 
-// ========== 主组件 ==========
-export default function EditorTabContent({
+// ========== 主组件（包装器）==========
+export default function EditorTabContent(props: EditorTabProps) {
+  const { clips } = useJianyingDraft();
+  
+  return (
+    <EditorStateProvider clips={clips}>
+      <VideoPoolProvider>
+        <EditorTabContentInner {...props} />
+      </VideoPoolProvider>
+    </EditorStateProvider>
+  );
+}
+
+// ========== 内部组件 ==========
+function EditorTabContentInner({
   analysisId,
   scenes,
   isLoading,
@@ -110,13 +128,25 @@ export default function EditorTabContent({
     clearError,
   } = useJianyingDraft();
   
+  // ========== 使用统一状态管理 ==========
+  const {
+    currentTimeMs,
+    isPlaying,
+    currentClip,
+    totalDurationMs,
+    seek,
+    play,
+    pause,
+    togglePlayPause,
+    setEditorReady,
+    setResourceLoadProgress,
+  } = useEditorPlayback();
+  
+  const { preloadAll, preloadClips } = useVideoPool();
+  
   // ========== 预览状态 ==========
   const [previewMode, setPreviewMode] = useState<PreviewMode>('asset');
   const [selectedAsset, setSelectedAsset] = useState<SelectedAsset | null>(null);
-  
-  // ========== 播放器引擎选择 ==========
-  // 设置为 true 使用新的 PlaybackEngine 驱动的播放器
-  const [useEnginePlayer, setUseEnginePlayer] = useState(true);
   
   // ========== 项目状态 ==========
   const [projectName, setProjectName] = useState(propProjectName || '未命名草稿');
@@ -130,14 +160,21 @@ export default function EditorTabContent({
     }
   }, [propProjectName]);
   
-  // ========== 播放状态 ==========
-  const [playbackState, setPlaybackState] = useState<PlaybackState>({
-    isPlaying: false,
-    currentTime: 0,
+  // ========== 兼容旧的 playbackState（逐步移除）==========
+  const playbackState = useMemo(() => ({
+    isPlaying,
+    currentTime: currentTimeMs,
     playbackRate: 1,
     volume: 80,
     isMuted: false,
-  });
+  }), [isPlaying, currentTimeMs]);
+  
+  const setPlaybackState = useCallback((updater: (prev: PlaybackState) => PlaybackState) => {
+    const newState = updater(playbackState);
+    if (newState.currentTime !== playbackState.currentTime) {
+      seek(newState.currentTime);
+    }
+  }, [playbackState, seek]);
   
   // ========== 镜头资源数据 ==========
   const [shotAssets, setShotAssets] = useState<Array<{
@@ -346,14 +383,8 @@ export default function EditorTabContent({
   // 时间轴总时长（微秒）
   const duration = totalDuration;
   
-  // 获取当前帧对应的素材（用于预览）
-  const currentClip = useMemo(() => {
-    const timeMicros = millisecondsToMicroseconds(playbackState.currentTime);
-    return clips.find(clip => 
-      timeMicros >= clip.startTime && 
-      timeMicros < clip.startTime + clip.duration
-    );
-  }, [clips, playbackState.currentTime]);
+  // currentClip 现在由 EditorStateContext 提供（单一真相来源）
+  // 不再需要本地计算
   
   // 项目统计
   const projectStats = useMemo(() => {
@@ -468,37 +499,18 @@ export default function EditorTabContent({
     setPreviewMode('timeline');
   }, []);
   
-  // ========== 播放控制 ==========
+  // ========== 播放控制（使用统一状态管理）==========
   
   const handlePlay = useCallback(() => {
-    setPlaybackState(prev => ({ ...prev, isPlaying: true }));
-    // 不强制切换模式，保持当前预览模式（素材预览或轨道预览）
-    // EnginePlayer 会根据 isAssetMode 决定播放素材还是轨道
-  }, []);
+    play();
+  }, [play]);
   
   const handlePause = useCallback(() => {
-    setPlaybackState(prev => ({ ...prev, isPlaying: false }));
-  }, []);
+    pause();
+  }, [pause]);
   
-  // 播放时间更新
-  useEffect(() => {
-    if (!playbackState.isPlaying) return;
-    
-    const interval = setInterval(() => {
-      setPlaybackState(prev => {
-        const maxTimeMs = microsecondsToMilliseconds(duration);
-        let newTime = prev.currentTime + (33 * prev.playbackRate);
-        
-        if (newTime >= maxTimeMs) {
-          return { ...prev, currentTime: 0, isPlaying: false };
-        }
-        
-        return { ...prev, currentTime: newTime };
-      });
-    }, 33);
-    
-    return () => clearInterval(interval);
-  }, [playbackState.isPlaying, playbackState.playbackRate, duration]);
+  // 播放时间更新现在由 EditorStateContext 内部处理
+  // 不再需要这里的 interval
   
   // 处理导出
   const handleExport = useCallback(() => {
@@ -530,7 +542,7 @@ export default function EditorTabContent({
       
       if (e.key === ' ') {
         e.preventDefault();
-        if (playbackState.isPlaying) {
+        if (isPlaying) {
           handlePause();
         } else {
           handlePlay();
@@ -540,7 +552,7 @@ export default function EditorTabContent({
     
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [undo, redo, removeSelectedClip, playbackState.isPlaying, handlePlay, handlePause]);
+  }, [undo, redo, removeSelectedClip, isPlaying, handlePlay, handlePause]);
   
   // ========== 渲染 ==========
   
@@ -622,36 +634,9 @@ export default function EditorTabContent({
           />
         </div>
         
-        {/* 中间：预览区 - 使用专业级播放器 */}
+        {/* 中间：预览区 - 使用统一播放器 */}
         <div className="flex-1 min-w-0 min-h-[300px] overflow-hidden flex flex-col">
-          {useEnginePlayer ? (
-            <EnginePlayer
-              selectedAsset={selectedAsset}
-              currentClip={currentClip || null}
-              clips={clips}
-              currentTime={playbackState.currentTime}
-              duration={microsecondsToMilliseconds(duration)}
-              isPlaying={playbackState.isPlaying}
-              onPlay={handlePlay}
-              onPause={handlePause}
-              onSeek={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
-              onTimeUpdate={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
-            />
-          ) : (
-            <ProPlayer
-              selectedAsset={selectedAsset}
-              currentClip={currentClip || null}
-              clips={clips}
-              subtitles={[]}
-              currentTime={playbackState.currentTime}
-              duration={microsecondsToMilliseconds(duration)}
-              isPlaying={playbackState.isPlaying}
-              onPlay={handlePlay}
-              onPause={handlePause}
-              onSeek={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
-              onTimeUpdate={(ms) => setPlaybackState(prev => ({ ...prev, currentTime: ms }))}
-            />
-          )}
+          <UnifiedPlayer selectedAsset={selectedAsset} />
         </div>
         
         {/* 右侧：草稿参数面板 */}
@@ -761,15 +746,15 @@ export default function EditorTabContent({
       <div className="flex-shrink-0 border-t border-white/[0.06] h-[280px]">
         <TimelinePanel
           clips={clips}
-          currentTime={millisecondsToMicroseconds(playbackState.currentTime)}
-          isPlaying={playbackState.isPlaying}
+          currentTime={millisecondsToMicroseconds(currentTimeMs)}
+          isPlaying={isPlaying}
           selectedClipId={selectedClipId}
           canUndo={canUndo}
           canRedo={canRedo}
           onClipSelect={handleClipSelect}
           onSeek={(timeMicros) => {
             const timeMs = microsecondsToMilliseconds(timeMicros);
-            setPlaybackState(prev => ({ ...prev, currentTime: timeMs }));
+            seek(timeMs);
           }}
           onPlay={handlePlay}
           onPause={handlePause}
