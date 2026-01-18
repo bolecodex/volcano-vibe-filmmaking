@@ -392,27 +392,30 @@ const ClipItem: React.FC<{
   const actualX = x;  // 位置精确对齐时间刻度
   const width = rawWidth - CLIP_GAP;  // 右侧留出间隙
   
-  // 虚拟化：不在视口内则不渲染
-  if (actualX + width < -100 || actualX > 3000) return null;
-  
   // 计算需要显示的帧数（基于帧高度，因为是正方形）
   const frameSize = FRAME_HEIGHT;
   const frameCount = Math.max(1, Math.min(Math.ceil(width / frameSize), 10)); // 限制最大帧数
   const isVideo = clip.assetType === 'video';
   
-  // 视频帧提取状态
+  // 视频帧提取状态 - Hooks 必须在 early return 之前调用
   const [videoFrames, setVideoFrames] = useState<string[]>([]);
   const frameExtractionRef = useRef(false);
   
+  // 虚拟化：不在视口内则不渲染（必须在 hooks 之后判断）
+  const isVisible = !(actualX + width < -100 || actualX > 3000);
+  
   // 提取视频帧（只在组件首次渲染时执行）
   useEffect(() => {
-    if (!isVideo || !clip.sourceUrl || frameExtractionRef.current) return;
+    if (!isVisible || !isVideo || !clip.sourceUrl || frameExtractionRef.current) return;
     frameExtractionRef.current = true;
     
     extractVideoFrames(clip.sourceUrl, frameCount, (frames) => {
       setVideoFrames(frames);
     });
-  }, [isVideo, clip.sourceUrl, frameCount]);
+  }, [isVisible, isVideo, clip.sourceUrl, frameCount]);
+  
+  // 虚拟化：不在视口内则不渲染
+  if (!isVisible) return null;
   
   // 垂直位置：在轨道内垂直居中
   const totalClipHeight = INFO_HEIGHT + FRAME_HEIGHT + INFO_HEIGHT;

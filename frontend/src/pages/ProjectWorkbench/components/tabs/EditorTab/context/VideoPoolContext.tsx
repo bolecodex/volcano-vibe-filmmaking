@@ -238,10 +238,33 @@ class VideoElementPool {
         finish('ready');
       };
       
-      video.onerror = (e) => {
+      video.onerror = () => {
         clearTimeout(timeout);
-        console.error('[VideoPool] 加载错误:', clipId, e);
-        finish('error', 'load_error');
+        // 获取详细的 MediaError 信息
+        const error = video.error;
+        const errorCode = error?.code;
+        const errorMessage = error?.message || '';
+        
+        // MediaError.code 含义：
+        // 1 = MEDIA_ERR_ABORTED - 用户中止
+        // 2 = MEDIA_ERR_NETWORK - 网络错误
+        // 3 = MEDIA_ERR_DECODE - 解码错误
+        // 4 = MEDIA_ERR_SRC_NOT_SUPPORTED - 格式不支持或资源不存在
+        const errorDescriptions: Record<number, string> = {
+          1: '加载被中止',
+          2: '网络错误',
+          3: '解码错误',
+          4: '资源不存在或格式不支持',
+        };
+        
+        const description = errorCode ? (errorDescriptions[errorCode] || `未知错误码: ${errorCode}`) : '未知错误';
+        console.error(`[VideoPool] 加载错误: ${clipId}`, {
+          sourceUrl,
+          errorCode,
+          errorMessage,
+          description,
+        });
+        finish('error', `${description}${errorMessage ? `: ${errorMessage}` : ''}`);
       };
       
       video.src = sourceUrl;
