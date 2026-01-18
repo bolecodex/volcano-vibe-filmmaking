@@ -12,15 +12,8 @@ from contextlib import contextmanager
 
 from sqlalchemy.orm import Session
 
-# 导入数据库模型
-import sys
-from pathlib import Path
-# 添加 backend 到路径
-backend_path = Path(__file__).parent.parent.parent / "backend"
-if str(backend_path) not in sys.path:
-    sys.path.insert(0, str(backend_path))
-
-from doubao_tts_v2.tts_db_models import (
+# 导入数据库模型 - 使用完整包路径以避免重复导入
+from backend.doubao_tts_v2.tts_db_models import (
     TTSSession,
     TTSDialogueItem,
     TTSVoiceMapping,
@@ -28,7 +21,7 @@ from doubao_tts_v2.tts_db_models import (
     InputType,
     generate_session_id,
 )
-from models.project_db import get_project_database
+from backend.models.project_db import get_project_database
 
 logger = logging.getLogger(__name__)
 
@@ -556,6 +549,23 @@ class TTSSessionRepository:
             item.updated_at = datetime.utcnow()
             
             return True
+
+    def clear_dialogue_audio(self, session_db_id: int) -> bool:
+        """
+        清空会话下所有对话条目的音频信息
+        """
+        with self._get_session() as session:
+            session.query(TTSDialogueItem).filter(
+                TTSDialogueItem.session_id == session_db_id
+            ).update(
+                {
+                    TTSDialogueItem.audio_path: None,
+                    TTSDialogueItem.duration_ms: None,
+                    TTSDialogueItem.updated_at: datetime.utcnow(),
+                },
+                synchronize_session=False,
+            )
+            return True
     
     # ========================================================================
     # 音色映射操作
@@ -747,6 +757,24 @@ class TTSSessionRepository:
             tts_session.merged_audio_path = merged_audio_path
             if total_duration_ms is not None:
                 tts_session.total_duration_ms = total_duration_ms
+            tts_session.updated_at = datetime.utcnow()
+            
+            return True
+
+    def clear_merged_audio(self, session_db_id: int) -> bool:
+        """
+        清空合并音频路径和总时长
+        """
+        with self._get_session() as session:
+            tts_session = session.query(TTSSession).filter(
+                TTSSession.id == session_db_id
+            ).first()
+            
+            if not tts_session:
+                return False
+            
+            tts_session.merged_audio_path = None
+            tts_session.total_duration_ms = None
             tts_session.updated_at = datetime.utcnow()
             
             return True

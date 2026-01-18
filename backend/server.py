@@ -100,6 +100,7 @@ from pydantic import BaseModel
 from backend.api import api_router
 from backend.services.media_worker import start_media_worker, stop_media_worker, get_media_worker
 from backend.services.download_worker import get_download_worker
+from backend.services.notification_service import notification_service
 
 # 保留旧导入以兼容其他可能使用的地方
 from backend.services.image_worker import start_image_worker, stop_image_worker
@@ -132,13 +133,18 @@ async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     global _phoenix_session
     
+    reload_mode = os.environ.get("RELOAD_MODE", "false").lower() in ("true", "1", "yes")
+    
     # 启动时
     print("🚀 Novel-to-Anime Backend 启动中...")
     print(f"   工作目录: {os.getcwd()}")
     print(f"   Python 版本: {sys.version}")
     
     # 初始化 Phoenix 可观察性（在工作进程中）
-    _phoenix_session = _init_phoenix()
+    if reload_mode:
+        print("   🔁 热重载模式：跳过 Phoenix 初始化")
+    else:
+        _phoenix_session = _init_phoenix()
     
     # 启动统一媒体 Worker
     worker_enabled = os.environ.get("MEDIA_WORKER_ENABLED", "true").lower() == "true"
@@ -171,17 +177,27 @@ async def lifespan(app: FastAPI):
     else:
         print("   ⚠️ 下载 Worker 已禁用 (DOWNLOAD_WORKER_ENABLED=false)")
     
+    # 重置 shutdown 信号（reload 后重启时需要）
+    notification_service.reset_shutdown()
+    
     yield
     
-    # 关闭时
+    # 关闭时 - 先发送 shutdown 信号让 SSE 连接优雅退出
+    print("   🔔 发送 SSE 关闭信号...")
+    notification_service.signal_shutdown()
+    
+    # 短暂等待让 SSE 连接有机会关闭
+    import asyncio
+    await asyncio.sleep(0.5)
+    
     if download_worker_enabled and download_worker:
         print("   🛑 停止下载 Worker...")
-        download_worker.stop()
+        download_worker.stop(wait=not reload_mode)
     
     if worker_enabled:
         print("   🛑 停止媒体 Worker...")
-        stop_media_worker()
-    
+        stop_media_worker(wait=not reload_mode)
+
     print("👋 Novel-to-Anime Backend 关闭")
 
 

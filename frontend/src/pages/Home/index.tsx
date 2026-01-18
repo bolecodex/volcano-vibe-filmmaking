@@ -25,6 +25,7 @@ import {
   Users,
   LayoutGrid,
   Package,
+  Mic,
 } from 'lucide-react';
 import TopBar from '@/components/TopBar';
 import StatusBar from '@/components/StatusBar';
@@ -40,6 +41,7 @@ const featureButtons = [
   { icon: Users, label: '角色库', color: 'from-indigo-500 to-purple-600', path: '/character-library' },
   { icon: Package, label: '道具库', color: 'from-amber-500 to-orange-600', path: '/prop-library' },
   { icon: LayoutGrid, label: '场景库', color: 'from-blue-500 to-cyan-600', path: '/scene-library' },
+  { icon: Mic, label: '语音合成', color: 'from-pink-500 to-rose-600', path: '/tts-agent' },
 ];
 
 // 排序选项

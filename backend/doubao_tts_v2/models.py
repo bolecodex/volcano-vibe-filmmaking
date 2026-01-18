@@ -62,11 +62,14 @@ class TTSConfig:
         sample_rate: 采样率，可选 8000/16000/24000，默认 24000
         bitrate: 比特率 (仅 mp3 有效)，单位 kb/s，默认 160
         loudness_ratio: 音量，范围 0.5-2.0，默认 1.0
-        emotion: 情感类型 (仅部分音色支持)
+        emotion: 情感类型 (仅1.0多情感音色支持)
         enable_emotion: 是否启用情感，设置 emotion 时需设为 True
         emotion_scale: 情绪值，范围 1-5，默认 4
         model: 模型版本，传 "seed-tts-1.1" 可获得更好音质
         explicit_language: 明确语种，如 "zh-cn", "en" 等
+        context_texts: 2.0情绪指令，如 ["请用悲伤的语气说话"]
+        section_id: 2.0跨会话上下文引用 (WebSocket接口专用)
+        api_version: 强制指定API版本 "1.0" | "2.0" | None(自动检测)
     """
     voice_type: str
     encoding: AudioEncoding = AudioEncoding.MP3
@@ -79,6 +82,10 @@ class TTSConfig:
     emotion_scale: Optional[float] = None
     model: Optional[str] = None
     explicit_language: Optional[str] = None
+    # === 豆包2.0专属字段 ===
+    context_texts: Optional[list[str]] = None  # 2.0情绪指令
+    section_id: Optional[str] = None           # 2.0跨会话上下文
+    api_version: Optional[str] = None          # 强制指定版本
     
     def __post_init__(self):
         """参数验证"""
@@ -221,3 +228,47 @@ class VoicePresets:
     LAUREN = "en_female_lauren_moon_bigtts"  # Lauren (美式)
     ADAM = "en_male_adam_mars_bigtts"  # Adam (美式)
     EMILY = "en_female_emily_mars_bigtts"  # Emily (英式)
+
+
+# ============================================================================
+# 工具函数
+# ============================================================================
+
+def detect_voice_version(voice_type: str) -> str:
+    """
+    根据音色ID自动检测API版本
+    
+    Args:
+        voice_type: 音色ID
+        
+    Returns:
+        "1.0" 或 "2.0"
+        
+    规则:
+        - *_uranus_bigtts: 豆包2.0音色
+        - saturn_*: 声音复刻2.0音色
+        - 其他: 豆包1.0音色
+    """
+    if "_uranus_bigtts" in voice_type:
+        return "2.0"
+    elif voice_type.startswith("saturn_"):
+        return "2.0"
+    else:
+        return "1.0"
+
+
+def get_resource_id(version: str, is_clone: bool = False) -> str:
+    """
+    根据版本获取对应的 Resource ID
+    
+    Args:
+        version: API版本 "1.0" 或 "2.0"
+        is_clone: 是否为声音复刻
+        
+    Returns:
+        对应的 Resource ID
+    """
+    if is_clone:
+        return "seed-icl-2.0" if version == "2.0" else "seed-icl-1.0"
+    else:
+        return "seed-tts-2.0" if version == "2.0" else "seed-tts-1.0"

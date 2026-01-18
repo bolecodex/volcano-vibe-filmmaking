@@ -261,3 +261,25 @@ AUDIO_MERGE_TOOL_DESCRIPTION = """合并多个音频文件。
 返回：
 - merged_audio_path: 合并后的音频文件路径
 """
+
+
+
+# 从独立模块导入音色数据库
+from .voice_database import voice_database_prompt, get_voices_json, get_voices_markdown
+
+__all__ = [
+    # 对话分析提示词
+    "DIALOGUE_ANALYZER_SYSTEM_PROMPT",
+    "DIALOGUE_ANALYZER_REFINE_PROMPT",
+    # 音色匹配提示词
+    "VOICE_MATCHER_SYSTEM_PROMPT",
+    "VOICE_MATCHER_REMATCH_PROMPT",
+    # 工具描述
+    "TTS_PREVIEW_TOOL_DESCRIPTION",
+    "TTS_SYNTHESIZE_TOOL_DESCRIPTION",
+    "AUDIO_MERGE_TOOL_DESCRIPTION",
+    # 音色数据库（从 voice_database 模块重导出）
+    "voice_database_prompt",
+    "get_voices_json",
+    "get_voices_markdown",
+]

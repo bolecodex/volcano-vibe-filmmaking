@@ -12,14 +12,8 @@ from datetime import datetime
 
 from .session_repository import TTSSessionRepository
 
-# 导入状态枚举
-import sys
-from pathlib import Path
-backend_path = Path(__file__).parent.parent.parent / "backend"
-if str(backend_path) not in sys.path:
-    sys.path.insert(0, str(backend_path))
-
-from doubao_tts_v2.tts_db_models import SessionStatus
+# 导入状态枚举 - 使用完整包路径
+from backend.doubao_tts_v2.tts_db_models import SessionStatus
 
 logger = logging.getLogger(__name__)
 
@@ -219,13 +213,24 @@ class TTSSessionService:
         if not tts_session:
             logger.error(f"会话不存在: {session_uuid}")
             return False
+
+        # 清理旧的合成结果，避免音频与对话错配
+        self.clear_stage3_result(session_uuid)
         
-        # 保存对话列表
-        self.repo.save_dialogue_list(tts_session.id, dialogue_list)
+        # 保存对话列表（去除旧音频字段）
+        cleaned_list = []
+        for item in dialogue_list:
+            if not isinstance(item, dict):
+                continue
+            cleaned = dict(item)
+            cleaned.pop("audio_path", None)
+            cleaned.pop("duration_ms", None)
+            cleaned_list.append(cleaned)
+        self.repo.save_dialogue_list(tts_session.id, cleaned_list)
         
         # 更新状态和 input_type
-        from doubao_tts_v2.tts_db_models import TTSSession
-        from models.project_db import get_project_database
+        from backend.doubao_tts_v2.tts_db_models import TTSSession
+        from backend.models.project_db import get_project_database
         
         db = get_project_database()
         session = db.get_session()
@@ -272,6 +277,9 @@ class TTSSessionService:
         if not tts_session:
             logger.error(f"会话不存在: {session_uuid}")
             return False
+
+        # 音色变化后，清理旧的合成结果
+        self.clear_stage3_result(session_uuid)
         
         # 保存音色映射
         self.repo.save_voice_mapping(tts_session.id, voice_mapping)
@@ -281,6 +289,19 @@ class TTSSessionService:
         
         logger.info(f"✅ 保存阶段二结果: {session_uuid}, {len(voice_mapping)} 个映射")
         return True
+
+    def clear_stage3_result(self, session_uuid: str) -> bool:
+        """
+        清理阶段三合成结果（音频路径/合并音频）
+        """
+        tts_session = self.repo.get_by_uuid(session_uuid)
+        if not tts_session:
+            logger.error(f"会话不存在: {session_uuid}")
+            return False
+
+        self.repo.clear_dialogue_audio(tts_session.id)
+        self.repo.clear_merged_audio(tts_session.id)
+        return True
     
     def save_stage3_result(
         self,
@@ -288,19 +309,26 @@ class TTSSessionService:
         audio_files: List[str],
         merged_audio: Optional[str] = None,
         total_duration_ms: Optional[int] = None,
+        audio_durations: Optional[List[int]] = None,
+        audio_results: Optional[List[Dict[str, Any]]] = None,
     ) -> bool:
         """
         保存阶段三结果（批量合成）
         
-        - 更新各对话条目的 audio_path
+        - 更新各对话条目的 audio_path 和 duration_ms
         - 更新 merged_audio_path
         - 更新状态为 completed
         
         Args:
             session_uuid: 会话 UUID
-            audio_files: 音频文件路径列表
+            audio_files: 音频文件路径列表（仅用于兼容，优先使用 audio_results）
             merged_audio: 合并音频路径
             total_duration_ms: 总时长
+            audio_durations: 每个分句的时长列表（毫秒），已弃用，使用 audio_results
+            audio_results: 包含原始索引的合成结果列表，每项包含:
+                - index: 对话列表中的原始索引（0-based）
+                - audio_path: 音频文件路径
+                - duration_ms: 时长（毫秒）
         
         Returns:
             是否保存成功
@@ -310,14 +338,31 @@ class TTSSessionService:
             logger.error(f"会话不存在: {session_uuid}")
             return False
         
-        # 获取对话列表，更新 audio_path
+        # 获取对话列表
         dialogue_list = self.repo.get_dialogue_list(tts_session.id)
         
-        for i, audio_path in enumerate(audio_files):
-            if i < len(dialogue_list):
-                item_id = dialogue_list[i].get("id")
-                if item_id:
-                    self.repo.update_dialogue_audio(item_id, audio_path)
+        if audio_results:
+            # 🆕 新方式：使用包含原始索引的结果列表
+            for result in audio_results:
+                result_index = result.get("index")
+                audio_path = result.get("audio_path")
+                duration_ms = result.get("duration_ms")
+                
+                if result_index is not None and result_index < len(dialogue_list):
+                    item_id = dialogue_list[result_index].get("id")
+                    if item_id:
+                        self.repo.update_dialogue_audio(item_id, audio_path, duration_ms)
+                        logger.debug(f"更新对话 {result_index} 音频: {audio_path}")
+        else:
+            # 旧方式（兼容）：按顺序匹配（不安全，仅用于兼容旧调用）
+            for i, audio_path in enumerate(audio_files):
+                if i < len(dialogue_list):
+                    item_id = dialogue_list[i].get("id")
+                    if item_id:
+                        duration_ms = None
+                        if audio_durations and i < len(audio_durations):
+                            duration_ms = audio_durations[i]
+                        self.repo.update_dialogue_audio(item_id, audio_path, duration_ms)
         
         # 更新合并音频
         if merged_audio:

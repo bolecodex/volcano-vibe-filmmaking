@@ -12,8 +12,8 @@ TTS Agent 相关组件：
 """
 
 # 核心服务（始终可用）
-from .service import DoubaoTTSService
-from .models import TTSConfig, TTSResult, AudioEncoding, VoicePresets
+from .service import DoubaoTTSService, MultiTurnTTSSession, TTSSynthesisItem
+from .models import TTSConfig, TTSResult, AudioEncoding, VoicePresets, detect_voice_version, get_resource_id
 
 __all__ = [
     # 核心服务
@@ -22,23 +22,24 @@ __all__ = [
     "TTSResult",
     "AudioEncoding",
     "VoicePresets",
+    # 版本检测工具
+    "detect_voice_version",
+    "get_resource_id",
+    # 多轮对话
+    "MultiTurnTTSSession",
+    "TTSSynthesisItem",
 ]
 
-# 数据库模型（需要 backend models 支持，可能不可用）
-try:
-    from .tts_db_models import TTSSession, TTSDialogueItem, TTSVoiceMapping, SessionStatus
-    __all__.extend([
-        "TTSSession",
-        "TTSDialogueItem",
-        "TTSVoiceMapping",
-        "SessionStatus",
-    ])
-except ImportError:
-    # 独立运行时可能没有 models.project_db
-    TTSSession = None
-    TTSDialogueItem = None
-    TTSVoiceMapping = None
-    SessionStatus = None
+
+
+# 数据库模型（延迟导入以避免热重载时的重复注册问题）
+# 使用函数获取而非直接导入
+def get_tts_db_models():
+    """获取 TTS 数据库模型类"""
+    from backend.doubao_tts_v2.tts_db_models import TTSSession, TTSDialogueItem, TTSVoiceMapping, SessionStatus
+    return TTSSession, TTSDialogueItem, TTSVoiceMapping, SessionStatus
+
+__all__.append("get_tts_db_models")
 
 # API 相关（需要 FastAPI 和数据库模型支持，可能不可用）
 try:

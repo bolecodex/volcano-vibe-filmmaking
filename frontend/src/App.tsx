@@ -5,6 +5,9 @@ import CharacterLibraryPage from './pages/CharacterLibrary';
 import SceneLibraryPage from './pages/SceneLibrary';
 import PropLibraryPage from './pages/PropLibrary';
 import ProjectWorkbenchPage from './pages/ProjectWorkbench';
+
+// 懒加载 TTS Agent 页面
+const TTSAgentPage = lazy(() => import('./pages/TTSAgent'));
 import { NotificationProvider } from './contexts/NotificationContext';
 import { PageContextProvider, usePageContextOptional } from './contexts/PageContext';
 import { PublicCharacterAgentProvider } from './contexts/PublicCharacterAgentContext';
@@ -60,6 +63,9 @@ function App() {
                 <Route path="/scene-library" element={<SceneLibraryPage />} />
                 {/* 道具库 */}
                 <Route path="/prop-library" element={<PropLibraryPage />} />
+                {/* TTS Agent - 语音合成 */}
+                <Route path="/tts-agent" element={<TTSAgentPage />} />
+                <Route path="/tts-agent/:sessionId" element={<TTSAgentPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </PublicCharacterAgentProvider>

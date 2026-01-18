@@ -36,7 +36,7 @@ ALLOWED_EXTENSIONS = {
 
 # 允许访问的目录关键词（安全检查）
 # 路径中必须包含这些关键词之一
-ALLOWED_PATH_KEYWORDS = {'output', 'assets', 'downloads', 'temp', 'data', 'drafts'}
+ALLOWED_PATH_KEYWORDS = {'output', 'assets', 'downloads', 'temp', 'data', 'drafts', 'tts_agent'}
 
 
 def is_safe_path(file_path: str) -> bool:
@@ -124,6 +124,66 @@ async def serve_file(
         path=str(file_path),
         media_type=mime_type,
         filename=file_path.name,
+    )
+
+
+@router.get("/files/download", summary="文件下载", tags=["文件服务"])
+async def download_file(
+    path: str = Query(..., description="文件的绝对路径"),
+    filename: Optional[str] = Query(None, description="自定义下载文件名"),
+):
+    """
+    下载文件，支持自定义文件名
+    
+    - **path**: 文件的绝对路径（需要 URL 编码）
+    - **filename**: 可选的自定义下载文件名
+    
+    与 /files/serve 不同，此端点强制浏览器下载而不是预览。
+    
+    示例:
+    ```
+    GET /api/files/download?path=/path/to/audio.mp3&filename=my_audio_20260116.mp3
+    ```
+    """
+    # 安全检查
+    if not is_safe_path(path):
+        raise HTTPException(
+            status_code=403, 
+            detail="访问被拒绝：路径不在允许范围内"
+        )
+    
+    # 检查文件是否存在
+    file_path = Path(path)
+    if not file_path.exists():
+        raise HTTPException(
+            status_code=404, 
+            detail=f"文件不存在: {path}"
+        )
+    
+    if not file_path.is_file():
+        raise HTTPException(
+            status_code=400, 
+            detail="路径不是文件"
+        )
+    
+    # 获取 MIME 类型
+    mime_type, _ = mimetypes.guess_type(str(file_path))
+    if mime_type is None:
+        mime_type = 'application/octet-stream'
+    
+    # 使用自定义文件名或原文件名
+    download_filename = filename if filename else file_path.name
+    
+    # 返回文件，设置 Content-Disposition 为 attachment 强制下载
+    return FileResponse(
+        path=str(file_path),
+        media_type=mime_type,
+        filename=download_filename,
+        headers={
+            "Content-Disposition": f'attachment; filename="{download_filename}"',
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "Content-Disposition",
+        }
     )
 
 

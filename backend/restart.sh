@@ -16,6 +16,7 @@ NC='\033[0m' # No Color
 PORT=${PORT:-8765}
 HOST=${HOST:-127.0.0.1}
 RELOAD=""
+RELOAD_MODE="false"
 
 # 脚本所在目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --reload)
             RELOAD="--reload"
+            RELOAD_MODE="true"
             shift
             ;;
         --port)
@@ -99,6 +101,8 @@ start_server() {
     
     if [ -n "$RELOAD" ]; then
         echo -e "${BLUE}   模式: 热重载${NC}"
+        # 标记为热重载，供服务在关闭时使用快速关闭逻辑
+        export RELOAD_MODE="$RELOAD_MODE"
     fi
     echo ""
     
@@ -106,7 +110,12 @@ start_server() {
     cd "$PROJECT_ROOT"
     
     # 启动服务
-    uvicorn backend.server:app --host $HOST --port $PORT $RELOAD
+    # --timeout-graceful-shutdown 2: reload 时最多等待 2 秒关闭连接
+    if [ -n "$RELOAD" ]; then
+        uvicorn backend.server:app --host $HOST --port $PORT $RELOAD --timeout-graceful-shutdown 2
+    else
+        uvicorn backend.server:app --host $HOST --port $PORT
+    fi
 }
 
 # 主流程

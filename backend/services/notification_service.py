@@ -54,8 +54,23 @@ class NotificationService:
         
         self._clients: Dict[str, NotificationClient] = {}
         self._lock = asyncio.Lock()
+        self._shutdown_event = asyncio.Event()
         self._initialized = True
         print("🔔 NotificationService 初始化完成")
+    
+    @property
+    def shutdown_event(self) -> asyncio.Event:
+        """获取 shutdown 事件，用于 SSE 生成器检查关闭信号"""
+        return self._shutdown_event
+    
+    def signal_shutdown(self):
+        """发送关闭信号，让所有 SSE 连接优雅退出"""
+        self._shutdown_event.set()
+        print("🔔 NotificationService: 已发送关闭信号")
+    
+    def reset_shutdown(self):
+        """重置关闭信号（reload 后重新启动时调用）"""
+        self._shutdown_event.clear()
     
     async def register_client(self, project_id: Optional[str] = None) -> NotificationClient:
         """

@@ -2082,13 +2082,13 @@ def start_media_worker(
         return _worker_instance
 
 
-def stop_media_worker():
+def stop_media_worker(wait: bool = True):
     """停止统一媒体 Worker"""
     global _worker_instance
     
     with _worker_lock:
         if _worker_instance and _worker_instance.is_running():
-            _worker_instance.stop()
+            _worker_instance.stop(wait=wait)
             _worker_instance = None
 
 
