@@ -25,6 +25,8 @@ import type {
 import { getImageUrl as getImageUrlUtil } from '@/utils/imageUrl';
 import PublicCharacterAgentPanel from './PublicCharacterAgentPanel';
 import { usePublicCharacterAgent } from '@/contexts/PublicCharacterAgentContext';
+import { useNotificationContext } from '@/contexts/NotificationContext';
+import { SSE_EVENTS, type PublicCharacterImageCompletedPayload } from '@/constants/sseEvents';
 
 // 将路径转换为完整 URL（使用统一的工具函数）
 const getImageUrl = (path: string | null | undefined): string | null => {
@@ -200,6 +202,35 @@ export default function CharacterLibraryPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // 订阅 SSE 事件 - 公共角色图片生成完成时更新图片
+  const { subscribe } = useNotificationContext();
+  
+  useEffect(() => {
+    // 订阅图片生成完成事件
+    const unsubscribe = subscribe(
+      SSE_EVENTS.PUBLIC_CHARACTER.IMAGE_COMPLETED,
+      (payload) => {
+        const data = payload as PublicCharacterImageCompletedPayload;
+        // 更新对应角色的图片
+        setCharacters(prev => 
+          prev.map(char => 
+            char.id === data.id 
+              ? { ...char, preview_image_path: data.image_path }
+              : char
+          )
+        );
+        // 如果当前选中的角色就是这个，也更新详情
+        setSelectedCharacter(prev => 
+          prev && prev.id === data.id 
+            ? { ...prev, preview_image_path: data.image_path }
+            : prev
+        );
+      }
+    );
+    
+    return unsubscribe;
+  }, [subscribe]);
 
   // 重置筛选时回到第一页
   useEffect(() => {
