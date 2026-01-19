@@ -208,10 +208,9 @@ class FalImageProvider(BaseProvider):
     
     def _process_image_urls(self, image_urls: List[str]) -> List[str]:
         """
-        处理图片 URL 列表，将本地路径上传到公共图床获取 URL
+        处理图片 URL 列表，将本地路径转换为 base64 data URL
         
-        由于 Fal edit API 不支持 base64 data URL，需要将本地图片
-        上传到公共可访问的图床（catbox.moe）获取 HTTP URL。
+        同步 API 支持 base64 data URL，直接转换即可。
         
         Args:
             image_urls: 图片 URL 或本地路径列表
@@ -222,14 +221,8 @@ class FalImageProvider(BaseProvider):
         processed = []
         for url in image_urls:
             if self._is_local_path(url):
-                # 上传到 catbox 获取公开 URL
-                public_url = self._upload_to_catbox(url)
-                if public_url:
-                    processed.append(public_url)
-                else:
-                    # 如果上传失败，回退到 base64（可能不工作，但作为后备）
-                    logger.warning(f"🖼️ 上传失败，回退到 base64: {url}")
-                    processed.append(self._image_to_data_url(url))
+                # 直接转换为 base64 data URL
+                processed.append(self._image_to_data_url(url))
             else:
                 processed.append(url)
         return processed
@@ -433,6 +426,9 @@ class FalImageProvider(BaseProvider):
         异步提交图片生成任务
         
         支持 text_to_image 和 image_to_image 两种模式
+        
+        注意：img2img 模式如果包含本地图片（需要 base64），会使用同步 API，
+        因为异步 API 不支持 base64 data URL。
         """
         task_id = str(uuid.uuid4())
         
@@ -458,14 +454,18 @@ class FalImageProvider(BaseProvider):
         logger.info(f"🖼️ is_i2i={is_i2i}, input_image={request.input_image}, input_images={request.input_images}")
         if is_i2i:
             try:
-                if request.input_image:
-                    input_urls = [request.input_image]
-                    logger.info(f"🖼️ 使用 input_image: {request.input_image[:60]}...")
-                else:
+                # 优先使用 input_images（多张图片），只有在为空时才回退到 input_image
+                if request.input_images:
                     input_urls = list(request.input_images)
                     logger.info(f"🖼️ 使用 input_images: {len(input_urls)} 个图片")
                     for i, url in enumerate(input_urls[:3]):
                         logger.info(f"   └─ 图片[{i}]: {url[:80]}...")
+                elif request.input_image:
+                    input_urls = [request.input_image]
+                    logger.info(f"🖼️ 使用 input_image: {request.input_image[:60]}...")
+                else:
+                    input_urls = []
+                    logger.warning(f"🖼️ img2img 模式但没有找到输入图片！")
                 
                 # 处理本地路径转 base64
                 processed_urls = self._process_image_urls(input_urls)
@@ -481,15 +481,30 @@ class FalImageProvider(BaseProvider):
         else:
             logger.info(f"🖼️ 非 i2i 模式，不添加图片")
         
+        # 选择 API 端点：img2img 使用同步 API（支持 base64），txt2img 使用异步 API
+        if is_i2i:
+            # img2img 使用同步 API，同步 API 支持 base64 data URL
+            api_url = self.FAL_QUEUE_URL.replace("/queue/", "/sync/")
+            # 同步 API 的模型端点不需要 "va." 前缀
+            sync_model_endpoint = model_endpoint.replace("va.", "") if model_endpoint.startswith("va.") else model_endpoint
+            logger.info(f"🖼️ img2img 使用同步 API: {api_url}")
+            logger.info(f"   模型端点: {sync_model_endpoint}")
+        else:
+            # txt2img 使用异步 API
+            api_url = self.FAL_QUEUE_URL
+            sync_model_endpoint = model_endpoint
+        
         # 构建请求体
         payload = {
-            "model": model_endpoint,
+            "model": sync_model_endpoint,
             "input": input_params,
         }
         
         logger.info(f"🖼️ 提交图片生成任务: model={model_id}, endpoint={model_endpoint}")
         # 打印请求参数（隐藏 base64 数据以保持日志可读性）
-        payload_for_log = payload.copy()
+        # 注意：使用深拷贝避免修改原始 payload
+        import copy
+        payload_for_log = copy.deepcopy(payload)
         if "input" in payload_for_log and "image_urls" in payload_for_log["input"]:
             image_urls_log = []
             for url in payload_for_log["input"]["image_urls"]:
@@ -502,13 +517,17 @@ class FalImageProvider(BaseProvider):
         
         try:
             response = requests.post(
-                self.FAL_QUEUE_URL,
+                api_url,
                 headers=self._get_headers(),
                 json=payload,
-                timeout=60,
+                timeout=180 if is_i2i else 60,  # 同步模式需要更长超时
             )
             response.raise_for_status()
             data = response.json()
+            
+            # img2img 使用同步 API，直接返回结果
+            if is_i2i:
+                return self._parse_sync_response(data, task_id, model_id)
             
             logger.debug(f"   提交响应: {data}")
             
@@ -544,6 +563,98 @@ class FalImageProvider(BaseProvider):
             )
         except Exception as e:
             return self._error_result(str(e), "UNKNOWN_ERROR")
+    
+    def _parse_sync_response(
+        self, 
+        data: Dict[str, Any], 
+        task_id: str, 
+        model_id: str
+    ) -> MediaGenerationResult:
+        """
+        解析同步 API 响应
+        
+        同步 API 直接返回完整结果，格式：
+        {
+            "id": "xxx",
+            "model": "...",
+            "status": "SUCCESS",
+            "output": {
+                "images": [{"url": "...", "width": ..., "height": ...}]
+            }
+        }
+        """
+        status = data.get("status", "")
+        request_id = data.get("id", task_id)
+        
+        logger.info(f"🖼️ 同步 API 响应: status={status}, request_id={request_id[:16]}...")
+        
+        if status in ("COMPLETED", "SUCCESS"):
+            # 解析图片
+            images = self._extract_images_from_response(data)
+            
+            if not images:
+                return self._error_result("未返回图片", "NO_IMAGES")
+            
+            # 构建资产列表
+            assets = []
+            for idx, img in enumerate(images):
+                if isinstance(img, dict):
+                    url = img.get("url", "")
+                    width = img.get("width")
+                    height = img.get("height")
+                else:
+                    url = str(img)
+                    width = None
+                    height = None
+                
+                if url:
+                    # 检测文件格式
+                    file_format = "png"
+                    if ".jpg" in url.lower() or ".jpeg" in url.lower():
+                        file_format = "jpg"
+                    elif ".webp" in url.lower():
+                        file_format = "webp"
+                    
+                    assets.append(GeneratedAsset(
+                        id=f"{request_id}_{idx}",
+                        url=url,
+                        media_type=MediaType.IMAGE,
+                        file_format=file_format,
+                        width=width,
+                        height=height,
+                    ))
+            
+            if not assets:
+                return self._error_result("未能解析图片 URL", "PARSE_ERROR")
+            
+            logger.info(f"🖼️ 同步生成完成: request_id={request_id[:16]}..., count={len(assets)}")
+            for asset in assets[:3]:
+                logger.info(f"   └─ {asset.url[:80]}...")
+            
+            return MediaGenerationResult(
+                task_id=task_id,
+                request_id=request_id,
+                status=TaskStatus.GENERATED,
+                success=True,
+                assets=assets,
+                provider=self._build_provider_info(),
+                model=self._build_model_info(model_id),
+            )
+        
+        elif status in ("FAILED", "FAILURE"):
+            error = data.get("error", {})
+            if isinstance(error, dict):
+                error_msg = error.get("message", str(error))
+            else:
+                error_msg = str(error)
+            
+            logger.error(f"🖼️ 同步生成失败: {error_msg}")
+            return self._error_result(f"图片生成失败: {error_msg}")
+        
+        else:
+            # 未知状态
+            logger.warning(f"🖼️ 同步 API 返回未知状态: {status}")
+            return self._error_result(f"未知状态: {status}")
     
     def _do_async_query(self, request_id: str) -> MediaGenerationResult:
         """查询图片生成任务状态"""
