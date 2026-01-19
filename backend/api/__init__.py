@@ -24,6 +24,7 @@ from .drafts import router as drafts_router
 from .public_character_agent import router as public_character_agent_router
 from .jianying_drafts import router as jianying_drafts_router
 from .proxy import router as proxy_router
+from .media_preprocess import router as media_preprocess_router
 
 # TTS Agent 路由（注意：该路由已在内部定义了 /api/tts 前缀，需要特殊处理）
 from backend.doubao_tts_v2.tts_router import router as tts_router
@@ -48,6 +49,7 @@ api_router.include_router(drafts_router, prefix="/drafts", tags=["剪辑草稿"]
 api_router.include_router(jianying_drafts_router, prefix="/jianying-drafts", tags=["剪映草稿"])
 api_router.include_router(public_character_agent_router, prefix="/public-character-agent", tags=["公共角色库助手"])
 api_router.include_router(proxy_router, prefix="/proxy", tags=["代理视频"])
+api_router.include_router(media_preprocess_router, prefix="/media-preprocess", tags=["媒体预处理"])
 api_router.include_router(tts_router, prefix="/tts", tags=["TTS Agent"])
 
 # 角色、场景、分镜管理

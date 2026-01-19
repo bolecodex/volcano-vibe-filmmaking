@@ -150,6 +150,98 @@ export class TimelineController {
   }
   
   /**
+   * 获取最近片段（用于空白区域预览）
+   * 
+   * 策略：
+   * - 如果时间在第一个片段之前，返回第一个片段
+   * - 如果时间在片段之间，返回前一个片段
+   * - 如果时间在最后一个片段之后，返回最后一个片段
+   * - 如果没有片段，返回 null
+   */
+  getNearestClip(timeMs: number): ClipAtTime | null {
+    if (this.clips.length === 0) {
+      return null;
+    }
+    
+    const timeMicros = timeMs * MICROSECONDS_PER_MS;
+    
+    // 如果时间在第一个片段之前，返回第一个片段
+    const firstClip = this.clips[0];
+    if (timeMicros < firstClip.startTime) {
+      return {
+        clip: firstClip,
+        clipIndex: 0,
+        offsetInClip: 0,
+        offsetInSource: (firstClip.inPoint || 0) / MICROSECONDS_PER_MS,
+      };
+    }
+    
+    // 查找时间点所在的片段或前一个片段
+    for (let i = 0; i < this.clips.length; i++) {
+      const clip = this.clips[i];
+      const clipEnd = clip.startTime + clip.duration;
+      
+      // 如果时间在这个片段内，返回这个片段
+      if (timeMicros >= clip.startTime && timeMicros < clipEnd) {
+        const offsetInClipMicros = timeMicros - clip.startTime;
+        const offsetInClipMs = offsetInClipMicros / MICROSECONDS_PER_MS;
+        const inPoint = clip.inPoint || 0;
+        const speed = clip.speed || 1.0;
+        const offsetInSourceMicros = inPoint + (offsetInClipMicros * speed);
+        const offsetInSourceMs = offsetInSourceMicros / MICROSECONDS_PER_MS;
+        
+        return {
+          clip,
+          clipIndex: i,
+          offsetInClip: offsetInClipMs,
+          offsetInSource: offsetInSourceMs,
+        };
+      }
+      
+      // 如果时间在这个片段之前，返回前一个片段（如果有）
+      if (timeMicros < clip.startTime) {
+        if (i > 0) {
+          const prevClip = this.clips[i - 1];
+          const prevClipEnd = prevClip.startTime + prevClip.duration;
+          const durationMs = prevClip.duration / MICROSECONDS_PER_MS;
+          const inPoint = prevClip.inPoint || 0;
+          const speed = prevClip.speed || 1.0;
+          const offsetInSourceMs = (inPoint + prevClip.duration * speed) / MICROSECONDS_PER_MS;
+          
+          return {
+            clip: prevClip,
+            clipIndex: i - 1,
+            offsetInClip: durationMs,
+            offsetInSource: offsetInSourceMs,
+          };
+        }
+        // 没有前一个片段，返回第一个片段
+        return {
+          clip: firstClip,
+          clipIndex: 0,
+          offsetInClip: 0,
+          offsetInSource: (firstClip.inPoint || 0) / MICROSECONDS_PER_MS,
+        };
+      }
+    }
+    
+    // 如果时间超过最后一个片段，返回最后一个片段
+    const lastClip = this.clips[this.clips.length - 1];
+    const lastClipEnd = lastClip.startTime + lastClip.duration;
+    const durationMs = lastClip.duration / MICROSECONDS_PER_MS;
+    const inPoint = lastClip.inPoint || 0;
+    const speed = lastClip.speed || 1.0;
+    const offsetInSourceMs = (inPoint + lastClip.duration * speed) / MICROSECONDS_PER_MS;
+    
+    return {
+      clip: lastClip,
+      clipIndex: this.clips.length - 1,
+      offsetInClip: durationMs,
+      offsetInSource: offsetInSourceMs,
+    };
+  }
+  
+  /**
    * 根据 ID 获取片段
    */
   getClipById(clipId: string): TimelineClip | null {

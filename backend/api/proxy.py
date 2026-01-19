@@ -198,6 +198,60 @@ async def clear_cache(max_age_days: int = 7) -> ApiResponse:
         )
 
 
+@router.get("/video")
+async def get_proxy_video(path: str):
+    """
+    获取代理视频文件（支持流式播放）
+    
+    如果代理不存在，返回原始视频
+    
+    Args:
+        path: 源文件路径（查询参数）
+    """
+    from fastapi.responses import FileResponse, StreamingResponse
+    from ..api.files import file_iterator, parse_range_header
+    from fastapi import Request
+    import mimetypes
+    
+    try:
+        service = get_proxy_service()
+        info = await service.get_proxy_status(path)
+        
+        # 确定要返回的文件路径
+        if info.status == "ready" and info.proxy_path and Path(info.proxy_path).exists():
+            file_path = Path(info.proxy_path)
+            is_proxy = True
+        elif Path(path).exists():
+            file_path = Path(path)
+            is_proxy = False
+        else:
+            raise HTTPException(status_code=404, detail="文件不存在")
+        
+        file_size = file_path.stat().st_size
+        mime_type = "video/mp4"
+        
+        # 返回带 Range 支持的响应
+        headers = {
+            "Accept-Ranges": "bytes",
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, X-Proxy-Status",
+            "Cache-Control": "public, max-age=3600",
+            "X-Proxy-Status": "ready" if is_proxy else "pending",
+        }
+        
+        headers["Content-Length"] = str(file_size)
+        return FileResponse(
+            path=str(file_path),
+            media_type=mime_type,
+            headers=headers,
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/cache-size")
 async def get_cache_size() -> ApiResponse:
     """

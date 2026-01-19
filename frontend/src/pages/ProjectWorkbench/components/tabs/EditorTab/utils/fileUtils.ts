@@ -3,9 +3,14 @@
  * 
  * 支持：
  * - 从拖拽事件获取文件
- * - 创建 Object URL
+ * - 调用后端 API 生成缩略图（推荐）
+ * - 前端 Canvas 后备方案
  * - 获取视频时长和音频信息
- * - 生成缩略图
+ * 
+ * 优化说明（参考剪映等专业软件）：
+ * - 本地拖入的视频会调用后端 ffmpeg 生成持久化缩略图
+ * - 不再依赖前端 Canvas 截取（不稳定）
+ * - 缩略图保存到本地缓存目录，可复用
  */
 
 // 支持的文件类型
@@ -17,6 +22,7 @@ export interface ProcessedFile {
   type: 'image' | 'video';
   objectUrl: string;
   thumbnailUrl: string;
+  localPath?: string;     // Electron 环境下的本地文件路径
   duration?: number;      // 秒
   hasAudio?: boolean;
   width?: number;
@@ -177,7 +183,62 @@ async function processVideo(file: File): Promise<{
 }
 
 /**
+ * 调用后端 API 生成缩略图（推荐方式）
+ * 
+ * 使用 ffmpeg 生成持久化缩略图，比前端 Canvas 更可靠
+ */
+async function preprocessWithBackend(
+  localPath: string,
+  mediaType: 'image' | 'video'
+): Promise<{
+  thumbnailUrl?: string;
+  thumbnailBlur?: string;
+  durationMs?: number;
+  width?: number;
+  height?: number;
+  hasAudio?: boolean;
+} | null> {
+  try {
+    const response = await fetch('/api/media-preprocess/preprocess', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source_path: localPath,
+        media_type: mediaType,
+        generate_frames: false,
+        generate_proxy: false,
+      }),
+    });
+    
+    if (response.ok) {
+      const data = await response.json();
+      if (data.success && data.thumbnail_url) {
+        return {
+          thumbnailUrl: data.thumbnail_url,
+          thumbnailBlur: data.thumbnail_blur,
+          durationMs: data.duration_ms,
+          width: data.width,
+          height: data.height,
+          hasAudio: data.has_audio,
+        };
+      }
+    }
+    
+    console.warn('[fileUtils] 后端预处理失败，使用前端方案');
+    return null;
+  } catch (error) {
+    console.warn('[fileUtils] 后端预处理请求失败:', error);
+    return null;
+  }
+}
+
+/**
  * 处理本地文件，返回可用于编辑器的数据
+ * 
+ * 优化流程：
+ * 1. 尝试获取 Electron 环境下的本地文件路径
+ * 2. 如有本地路径，调用后端 API 生成缩略图（更可靠）
+ * 3. 如无本地路径或后端失败，使用前端 Canvas 方案（后备）
  */
 export async function processLocalFile(file: File): Promise<ProcessedFile | null> {
   const type = getMediaType(file);
@@ -185,13 +246,38 @@ export async function processLocalFile(file: File): Promise<ProcessedFile | null
   
   const objectUrl = URL.createObjectURL(file);
   
+  // Electron 环境下，File 对象有 path 属性
+  const localPath = (file as any).path as string | undefined;
+  
   try {
+    // 优先使用后端预处理（如有本地路径）
+    if (localPath && type === 'video') {
+      const backendResult = await preprocessWithBackend(localPath, type);
+      
+      if (backendResult?.thumbnailUrl) {
+        // 后端成功生成缩略图
+        return {
+          file,
+          type: 'video',
+          objectUrl,
+          localPath,
+          thumbnailUrl: backendResult.thumbnailUrl,
+          duration: backendResult.durationMs ? backendResult.durationMs / 1000 : undefined,
+          hasAudio: backendResult.hasAudio,
+          width: backendResult.width,
+          height: backendResult.height,
+        };
+      }
+    }
+    
+    // 后备方案：使用前端处理
     if (type === 'image') {
       const thumbnailUrl = await generateImageThumbnail(file);
       return {
         file,
         type: 'image',
         objectUrl,
+        localPath,
         thumbnailUrl,
       };
     } else {
@@ -200,6 +286,7 @@ export async function processLocalFile(file: File): Promise<ProcessedFile | null
         file,
         type: 'video',
         objectUrl,
+        localPath,
         thumbnailUrl: videoInfo.thumbnailUrl,
         duration: videoInfo.duration,
         hasAudio: videoInfo.hasAudio,
@@ -214,6 +301,7 @@ export async function processLocalFile(file: File): Promise<ProcessedFile | null
       file,
       type,
       objectUrl,
+      localPath,
       thumbnailUrl: type === 'image' ? objectUrl : '',
       duration: type === 'video' ? 5 : undefined,
     };

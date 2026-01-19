@@ -375,8 +375,8 @@ function extractVideoFrames(
   video.src = videoUrl;
 }
 
-// 片段项 - 帧缩略图渲染（参考剪映：上下留空间展示文字）
-const ClipItem: React.FC<{
+// ClipItem Props 类型
+interface ClipItemProps {
   clip: TimelineClip;
   index: number;
   pixelsPerSecond: number;
@@ -385,15 +385,29 @@ const ClipItem: React.FC<{
   isFirst: boolean;
   onClick: () => void;
   onDoubleClick: () => void;
-}> = ({ clip, index, pixelsPerSecond, scrollX, isSelected, isFirst, onClick, onDoubleClick }) => {
+}
+
+// 片段项 - 帧缩略图渲染（参考剪映：上下留空间展示文字）
+// 使用 React.memo 防止不必要的重渲染
+const ClipItem = React.memo(function ClipItem({ 
+  clip, 
+  index, 
+  pixelsPerSecond, 
+  scrollX, 
+  isSelected, 
+  isFirst, 
+  onClick, 
+  onDoubleClick 
+}: ClipItemProps) {
   const x = timeToPixels(clip.startTime, pixelsPerSecond, scrollX);
   const rawWidth = (clip.duration / MICROSECONDS_PER_SECOND) * pixelsPerSecond;
   // 素材之间留出间隙：位置精确对齐刻度，宽度减少产生视觉间隙
   const actualX = x;  // 位置精确对齐时间刻度
   const width = rawWidth - CLIP_GAP;  // 右侧留出间隙
   
-  // 虚拟化：不在视口内则不渲染
-  if (actualX + width < -100 || actualX > 3000) return null;
+  // 虚拟化：不在视口内用 CSS 隐藏（而非条件返回 null）
+  // 这样避免 React 18 并发渲染时的 Fiber 节点标记问题
+  const isOutOfView = actualX + width < -100 || actualX > 3000;
   
   // 计算需要显示的帧数（基于帧高度，因为是正方形）
   const frameSize = FRAME_HEIGHT;
@@ -404,19 +418,40 @@ const ClipItem: React.FC<{
   const [videoFrames, setVideoFrames] = useState<string[]>([]);
   const frameExtractionRef = useRef(false);
   
-  // 提取视频帧（只在组件首次渲染时执行）
+  // 提取视频帧（防止内存泄漏）
   useEffect(() => {
     if (!isVideo || !clip.sourceUrl || frameExtractionRef.current) return;
     frameExtractionRef.current = true;
     
+    // 组件卸载标志
+    let isMounted = true;
+    
     extractVideoFrames(clip.sourceUrl, frameCount, (frames) => {
-      setVideoFrames(frames);
+      // 只在组件仍然挂载时更新状态
+      if (isMounted) {
+        setVideoFrames(frames);
+      }
     });
+    
+    return () => {
+      isMounted = false;
+    };
   }, [isVideo, clip.sourceUrl, frameCount]);
   
   // 垂直位置：在轨道内垂直居中
   const totalClipHeight = INFO_HEIGHT + FRAME_HEIGHT + INFO_HEIGHT;
   const topOffset = (TRACK_HEIGHT - totalClipHeight) / 2;
+  
+  // 使用 useCallback 稳定事件处理函数
+  const handleClick = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    onClick();
+  }, [onClick]);
+  
+  const handleDoubleClick = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    onDoubleClick();
+  }, [onDoubleClick]);
   
   return (
     <div
@@ -432,15 +467,12 @@ const ClipItem: React.FC<{
         width: Math.max(width, 40),
         top: topOffset,
         height: totalClipHeight,
+        // 用 visibility 控制可见性，避免条件返回 null
+        visibility: isOutOfView ? 'hidden' : 'visible',
+        pointerEvents: isOutOfView ? 'none' : 'auto',
       }}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        onDoubleClick();
-      }}
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
     >
       {/* 顶部信息区域：左侧场景信息，右侧格式和时长 */}
       <div 
@@ -467,17 +499,17 @@ const ClipItem: React.FC<{
         className="flex-1 flex overflow-hidden bg-[#1a1a28]"
         style={{ height: FRAME_HEIGHT }}
       >
-        {Array.from({ length: frameCount }).map((_, index) => (
+        {Array.from({ length: frameCount }).map((_, frameIdx) => (
           <div 
-            key={index}
+            key={frameIdx}
             className="flex-shrink-0"
             style={{ width: frameSize, height: FRAME_HEIGHT }}
           >
             {isVideo ? (
               // 视频：使用提取的帧或缩略图
-              videoFrames[index] ? (
+              videoFrames[frameIdx] ? (
                 <img
-                  src={videoFrames[index]}
+                  src={videoFrames[frameIdx]}
                   alt=""
                   className="w-full h-full object-cover"
                   draggable={false}
@@ -535,7 +567,18 @@ const ClipItem: React.FC<{
       </div>
     </div>
   );
-};
+}, (prevProps, nextProps) => {
+  // 自定义比较函数：只在关键 props 变化时重渲染
+  return (
+    prevProps.clip.id === nextProps.clip.id &&
+    prevProps.clip.startTime === nextProps.clip.startTime &&
+    prevProps.clip.duration === nextProps.clip.duration &&
+    prevProps.isSelected === nextProps.isSelected &&
+    prevProps.pixelsPerSecond === nextProps.pixelsPerSecond &&
+    prevProps.scrollX === nextProps.scrollX &&
+    prevProps.index === nextProps.index
+  );
+});
 
 // 空状态
 const EmptyState: React.FC = () => (

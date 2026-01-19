@@ -1,9 +1,8 @@
 /**
  * EditorTabContent - 编辑器内容组件
  * 
- * 使用统一状态管理架构：
- * - EditorStateContext: 播放状态管理（单一真相来源）
- * - VideoPoolContext: 视频元素池化管理
+ * 使用 Canvas 播放引擎架构：
+ * - CanvasPlaybackContext: 统一播放状态管理（单一真相来源）
  * - JianyingDraftContext: 草稿数据管理
  */
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
@@ -20,23 +19,22 @@ import type {
 
 // 子组件
 import AssetPanel from './components/AssetPanel';
-import UnifiedPlayer from './components/UnifiedPlayer';
+import CanvasPlayer from './components/CanvasPlayer';
 import TimelinePanel from './components/TimelinePanel';
 import ExportToJianyingModal from './components/ExportToJianyingModal';
 
 // Context
 import { useJianyingDraft, type ImportAssetData, type LocalFileData } from './context/JianyingDraftContext';
-import { EditorStateProvider, useEditorPlayback } from './context/EditorStateContext';
-import { VideoPoolProvider, useVideoPool } from './context/VideoPoolContext';
+import { CanvasPlaybackProvider, useCanvasPlayback } from './context/CanvasPlaybackContext';
+
+// Engine 类型
+import type { TimelineClip } from './engine';
 
 // 工具
 import { processLocalFiles, type ProcessedFile } from './utils/fileUtils';
-import { preloadAllResources, type PreloadState } from './utils/resourcePreloader';
 
 // 时间常量
 const MICROSECONDS_PER_SECOND = 1_000_000;
-const DEFAULT_IMAGE_DURATION_MS = 5000;
-const DEFAULT_VIDEO_DURATION_MS = 5000;
 
 // 微秒转毫秒
 function microsecondsToMilliseconds(microseconds: number): number {
@@ -86,15 +84,74 @@ interface SelectedAsset {
 }
 
 // ========== 主组件（包装器）==========
+/**
+ * 延迟挂载 Provider 直到数据稳定
+ */
 export default function EditorTabContent(props: EditorTabProps) {
-  const { clips } = useJianyingDraft();
+  const { clips, isLoading: isDraftLoading } = useJianyingDraft();
+  const [hasInitialized, setHasInitialized] = useState(false);
+  const initTimerRef = useRef<number | null>(null);
   
+  // 等待初始加载完成
+  useEffect(() => {
+    if (hasInitialized) return;
+    
+    if (initTimerRef.current) {
+      window.clearTimeout(initTimerRef.current);
+      initTimerRef.current = null;
+    }
+    
+    if (isDraftLoading) return;
+    
+    // 延迟 100ms 确认数据稳定
+    initTimerRef.current = window.setTimeout(() => {
+      console.log('[EditorTab] Provider 初始化完成，clips:', clips.length);
+      setHasInitialized(true);
+    }, 100);
+    
+    return () => {
+      if (initTimerRef.current) {
+        window.clearTimeout(initTimerRef.current);
+      }
+    };
+  }, [clips, isDraftLoading, hasInitialized]);
+  
+  // 未初始化时显示加载状态
+  if (!hasInitialized) {
+    return (
+      <div className="h-full flex items-center justify-center bg-[#08080c]">
+        <div className="text-center">
+          <Loader2 size={32} className="text-cyan-500 animate-spin mx-auto mb-4" />
+          <p className="text-white/40 text-sm">初始化编辑器...</p>
+        </div>
+      </div>
+    );
+  }
+  
+  // 转换 clips 为 TimelineClip 格式
+  const engineClips: TimelineClip[] = clips.map(clip => ({
+    id: clip.id,
+    assetId: clip.assetId,
+    assetType: clip.assetType,
+    startTime: clip.startTime,
+    duration: clip.duration,
+    thumbnailUrl: clip.thumbnailUrl,
+    sourceUrl: clip.sourceUrl,
+    shotId: clip.shotId,
+    sceneId: clip.sceneId,
+    shotNumber: clip.shotNumber,
+    hasAudio: clip.hasAudio,
+    inPoint: clip.inPoint,
+    outPoint: clip.outPoint,
+    speed: clip.speed,
+    volume: clip.volume,
+  }));
+  
+  // 使用新的 CanvasPlaybackProvider
   return (
-    <EditorStateProvider clips={clips}>
-      <VideoPoolProvider>
-        <EditorTabContentInner {...props} />
-      </VideoPoolProvider>
-    </EditorStateProvider>
+    <CanvasPlaybackProvider clips={engineClips}>
+      <EditorTabContentInner {...props} />
+    </CanvasPlaybackProvider>
   );
 }
 
@@ -128,7 +185,7 @@ function EditorTabContentInner({
     clearError,
   } = useJianyingDraft();
   
-  // ========== 使用统一状态管理 ==========
+  // ========== 使用 Canvas 播放引擎 ==========
   const {
     currentTimeMs,
     isPlaying,
@@ -138,11 +195,7 @@ function EditorTabContentInner({
     play,
     pause,
     togglePlayPause,
-    setEditorReady,
-    setResourceLoadProgress,
-  } = useEditorPlayback();
-  
-  const { preloadAll, preloadClips } = useVideoPool();
+  } = useCanvasPlayback();
   
   // ========== 预览状态 ==========
   const [previewMode, setPreviewMode] = useState<PreviewMode>('asset');
@@ -192,9 +245,6 @@ function EditorTabContentInner({
     hasAudio?: boolean;
   }>>([]);
   const [isLoadingAssets, setIsLoadingAssets] = useState(false);
-  const [isPreloadingResources, setIsPreloadingResources] = useState(false);
-  const [resourcesPreloaded, setResourcesPreloaded] = useState(false);
-  const [preloadProgress, setPreloadProgress] = useState(0);
   
   // 加载镜头资源
   const [assetsLoaded, setAssetsLoaded] = useState(false);
@@ -224,16 +274,13 @@ function EditorTabContentInner({
   // ========== 初始化草稿 ==========
   useEffect(() => {
     if (!analysisId || !projectName || draftInitialized) return;
-    // 等待资源加载完成
     if (!assetsLoaded) return;
     
     const initDraft = async () => {
-      // 1. 筛选有效素材（全量素材库，包含历史版本）
       const validAssets = shotAssets.filter(
         a => (a.file_url || a.file_path)
       );
       
-      // 2. 转换为 API 需要的格式（带 is_current 供后端选择初始轨道）
       const apiAssets = validAssets.map(a => ({
         asset_id: a.asset_id,
         shot_id: a.shot_id,
@@ -255,138 +302,10 @@ function EditorTabContentInner({
     initDraft();
   }, [analysisId, projectName, shotAssets, assetsLoaded, draftInitialized, loadDraft]);
 
-  // ========== 资源预加载和音频检测 ==========
-  // 优化：添加超时机制，避免卡在预加载中
-  useEffect(() => {
-    if (shotAssets.length === 0) return;
-    if (resourcesPreloaded) return;
-    
-    const currentAssets = shotAssets.filter(
-      asset => asset.is_current && (asset.file_url || asset.file_path)
-    );
-    
-    if (currentAssets.length === 0) {
-      setResourcesPreloaded(true);
-      return;
-    }
-    
-    setIsPreloadingResources(true);
-    setPreloadProgress(0);
-    
-    const PRELOAD_TIMEOUT = 3000; // 每个资源最多等待 3 秒
-    
-    const preloadResources = async () => {
-      const updates: { 
-        asset_id: string; 
-        duration?: number; 
-        hasAudio?: boolean;
-      }[] = [];
-      
-      let completed = 0;
-      const total = currentAssets.length;
-      
-      await Promise.all(
-        currentAssets.map(asset => 
-          new Promise<void>((resolve) => {
-            const url = asset.file_url || asset.file_path || '';
-            let resolved = false;
-            
-            const finish = () => {
-              if (resolved) return;
-              resolved = true;
-              completed++;
-              setPreloadProgress(Math.round((completed / total) * 100));
-              resolve();
-            };
-            
-            // 超时机制
-            const timeout = setTimeout(() => {
-              console.log(`[Preload] 超时: ${asset.asset_id}`);
-              finish();
-            }, PRELOAD_TIMEOUT);
-            
-            if (asset.asset_type === 'video') {
-              // 如果后端已经返回了时长，跳过视频预加载
-              if (asset.duration_seconds && asset.duration_seconds > 0) {
-                clearTimeout(timeout);
-                finish();
-                return;
-              }
-              
-              const video = document.createElement('video');
-              video.preload = 'metadata';
-              
-              video.onloadedmetadata = () => {
-                clearTimeout(timeout);
-                const hasAudio = (video as any).webkitAudioDecodedByteCount > 0 ||
-                                 (video as any).mozHasAudio ||
-                                 !!(video as any).audioTracks?.length;
-                
-                updates.push({
-                  asset_id: asset.asset_id,
-                  duration: video.duration,
-                  hasAudio: hasAudio,
-                });
-                
-                // 清理 video 元素
-                video.src = '';
-                video.load();
-                
-                finish();
-              };
-              
-              video.onerror = () => {
-                clearTimeout(timeout);
-                finish();
-              };
-              
-              video.src = url;
-            } else {
-              const img = new Image();
-              img.onload = () => {
-                clearTimeout(timeout);
-                finish();
-              };
-              img.onerror = () => {
-                clearTimeout(timeout);
-                finish();
-              };
-              img.src = url;
-            }
-          })
-        )
-      );
-      
-      if (updates.length > 0) {
-        setShotAssets(prev => prev.map(asset => {
-          const update = updates.find(u => u.asset_id === asset.asset_id);
-          if (update) {
-            return {
-              ...asset,
-              duration_seconds: update.duration ?? asset.duration_seconds,
-              hasAudio: update.hasAudio ?? asset.hasAudio,
-            };
-          }
-          return asset;
-        }));
-      }
-      
-      setIsPreloadingResources(false);
-      setResourcesPreloaded(true);
-    };
-    
-    preloadResources();
-  }, [shotAssets, resourcesPreloaded]);
-  
   // ========== 计算属性 ==========
   
-  // 时间轴总时长（微秒）
   const duration = totalDuration;
   
-  // currentClip 现在由 EditorStateContext 提供（单一真相来源）
-  // 不再需要本地计算
-  
-  // 项目统计
   const projectStats = useMemo(() => {
     const imageCount = clips.filter(c => c.assetType === 'image').length;
     const videoCount = clips.filter(c => c.assetType === 'video').length;
@@ -395,36 +314,29 @@ function EditorTabContentInner({
   
   // ========== 拖拽处理 ==========
   
-  // 处理资源拖拽到时间轴
   const handleDropAsset = useCallback((data: any, insertIndex?: number) => {
-    // 兼容两种数据格式：
-    // 1. AssetPanel 拖拽格式: { shot: {...}, type: 'image'|'video' }
-    // 2. 直接素材格式: { assetId, assetType, ... }
-    
     let assetData: ImportAssetData;
     
     if (data.shot) {
-      // AssetPanel 拖拽格式
       const { shot, type } = data;
       assetData = {
         assetId: `${shot.shotId}-${type}`,
         assetType: type,
         thumbnailUrl: shot.imageUrl || '',
         sourceUrl: type === 'video' ? (shot.videoUrl || '') : (shot.imageUrl || ''),
-        filePath: shot.filePath,  // 本地文件路径（用于导出到剪映）
+        filePath: shot.filePath,
         shotId: shot.shotId,
         sceneId: shot.sceneId,
         shotNumber: shot.shotNumber,
         duration: shot.defaultDuration,
       };
     } else {
-      // 直接素材格式
       assetData = {
         assetId: data.assetId,
         assetType: data.assetType,
         thumbnailUrl: data.thumbnailUrl || '',
         sourceUrl: data.sourceUrl || '',
-        filePath: data.filePath,  // 本地文件路径
+        filePath: data.filePath,
         shotId: data.shotId,
         sceneId: data.sceneId,
         shotNumber: data.shotNumber,
@@ -434,12 +346,9 @@ function EditorTabContentInner({
     }
 
     addClip(assetData, insertIndex);
-
-    // 切换到时间轴预览
     setPreviewMode('timeline');
   }, [addClip]);
   
-  // 处理本地文件拖放
   const handleDropLocalFiles = useCallback(async (files: FileList, insertIndex?: number) => {
     const processedFiles = await processLocalFiles(files);
     
@@ -474,7 +383,7 @@ function EditorTabContentInner({
     sceneId?: number;
   }) => {
     setSelectedAsset(asset);
-    selectClip(null);  // 清除轨道片段选择
+    selectClip(null);
     setPreviewMode('asset');
   }, [selectClip]);
   
@@ -484,22 +393,19 @@ function EditorTabContentInner({
     selectClip(clipId);
     
     if (clipId) {
-      setSelectedAsset(null);  // 清除素材选择，切换到轨道预览
+      setSelectedAsset(null);
       setPreviewMode('timeline');
-      // 参考剪映：单击选中片段时保持指针位置不变，不自动跳转
-      // 双击跳转逻辑已在 TimelinePanel 的 onDoubleClick 中实现
     }
   }, [selectClip]);
   
   // ========== 轨道区域点击处理 ==========
   
   const handleTrackAreaClick = useCallback(() => {
-    // 点击轨道区域时切换到轨道播放模式
     setSelectedAsset(null);
     setPreviewMode('timeline');
   }, []);
   
-  // ========== 播放控制（使用统一状态管理）==========
+  // ========== 播放控制 ==========
   
   const handlePlay = useCallback(() => {
     play();
@@ -509,10 +415,6 @@ function EditorTabContentInner({
     pause();
   }, [pause]);
   
-  // 播放时间更新现在由 EditorStateContext 内部处理
-  // 不再需要这里的 interval
-  
-  // 处理导出
   const handleExport = useCallback(() => {
     console.log('导出视频', { clips, duration });
     alert('导出功能开发中...');
@@ -581,25 +483,6 @@ function EditorTabContentInner({
       </div>
     );
   }
-  
-  // 预加载中
-  if (isPreloadingResources && shotAssets.length > 0) {
-    return (
-      <div className="h-full flex items-center justify-center bg-[#08080c]">
-        <div className="text-center">
-          <Loader2 size={32} className="text-cyan-500 animate-spin mx-auto mb-4" />
-          <p className="text-white/40 text-sm mb-2">预加载资源中...</p>
-          <div className="w-48 h-1 bg-white/10 rounded-full overflow-hidden">
-            <div 
-              className="h-full bg-cyan-500 transition-all duration-300"
-              style={{ width: `${preloadProgress}%` }}
-            />
-          </div>
-          <p className="text-white/30 text-xs mt-2">{preloadProgress}%</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="h-full flex flex-col bg-[#08080c] overflow-hidden">
@@ -613,8 +496,6 @@ function EditorTabContentInner({
             isCollapsed={false}
             onToggleCollapse={() => {}}
             onAssetDragStart={(asset, type) => {
-              // 拖拽开始时只记录，不添加片段
-              // 实际添加片段的逻辑在 TimelinePanel 的 onDropAsset 中处理
               console.log('[EditorTab] 开始拖拽素材:', asset.asset_id, type);
             }}
             onAssetDoubleClick={() => {}}
@@ -634,9 +515,9 @@ function EditorTabContentInner({
           />
         </div>
         
-        {/* 中间：预览区 - 使用统一播放器 */}
+        {/* 中间：预览区 - 使用 Canvas 播放器 */}
         <div className="flex-1 min-w-0 min-h-[300px] overflow-hidden flex flex-col">
-          <UnifiedPlayer selectedAsset={selectedAsset} />
+          <CanvasPlayer selectedAsset={selectedAsset} />
         </div>
         
         {/* 右侧：草稿参数面板 */}
@@ -651,7 +532,6 @@ function EditorTabContentInner({
                   if (!confirm('确定要重置草稿吗？这将删除当前草稿并重新初始化。')) {
                     return;
                   }
-                  // 构建 API 格式的素材列表
                   const apiAssets = shotAssets
                     .filter(a => a.file_url || a.file_path)
                     .map(a => ({

@@ -602,15 +602,42 @@ class DownloadWorker:
         task: DownloadTask
     ) -> None:
         """
-        生成多尺寸缩略图 (新版)
+        生成多尺寸缩略图 (新版 - 使用 MediaPreprocessor)
         
         结果直接设置到 task 的 thumbnail_* 字段
         """
         try:
+            # 优先使用 MediaPreprocessor（统一的缩略图生成服务）
+            from backend.services.media_preprocessor import get_media_preprocessor
+            
+            preprocessor = get_media_preprocessor()
+            
+            if media_type == MediaDownloadType.VIDEO:
+                cache_info = await preprocessor.process_video(str(file_path))
+                if cache_info.thumbnail_path:
+                    task.thumbnail_path = cache_info.thumbnail_path
+                    task.thumbnail_blur = cache_info.thumbnail_blur
+                    logger.debug(f"✅ 视频缩略图已生成（预处理器）: {file_path.name}")
+                else:
+                    # 回退到旧方法
+                    task.thumbnail_path = await self._generate_video_thumbnail(file_path)
+                    
+            elif media_type == MediaDownloadType.IMAGE:
+                cache_info = await preprocessor.process_image(str(file_path))
+                if cache_info.thumbnail_path:
+                    task.thumbnail_path = cache_info.thumbnail_path
+                    task.thumbnail_blur = cache_info.thumbnail_blur
+                    logger.debug(f"✅ 图片缩略图已生成（预处理器）: {file_path.name}")
+                else:
+                    # 回退到旧方法
+                    await self._generate_image_thumbnails(file_path, task)
+                    
+        except ImportError:
+            # MediaPreprocessor 不可用，回退到旧方法
+            logger.debug("MediaPreprocessor 不可用，使用旧方法生成缩略图")
             if media_type == MediaDownloadType.IMAGE:
                 await self._generate_image_thumbnails(file_path, task)
             elif media_type == MediaDownloadType.VIDEO:
-                # 视频仍使用旧方式，只生成一个缩略图
                 task.thumbnail_path = await self._generate_video_thumbnail(file_path)
         except Exception as e:
             logger.warning(f"⚠️ 生成多尺寸缩略图失败: {e}")

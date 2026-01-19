@@ -9,7 +9,7 @@
  * - 支持拖拽到时间轴
  * - 支持本地文件拖入
  */
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   FolderOpen,
@@ -19,6 +19,93 @@ import {
   Upload,
 } from 'lucide-react';
 import type { AssetPanelProps } from '../types';
+import { getFileServeUrl } from '@/utils/imageUrl';
+
+// 视频帧缓存（避免重复提取）
+const videoFrameCache = new Map<string, string>();
+
+/**
+ * 使用 Canvas 提取视频第一帧（与轨道渲染方式统一）
+ * 这种方式比直接用 video 元素渲染更可靠
+ */
+function extractVideoFrame(
+  videoUrl: string,
+  onFrameReady: (frame: string | null) => void
+): void {
+  // 检查缓存
+  if (videoFrameCache.has(videoUrl)) {
+    onFrameReady(videoFrameCache.get(videoUrl)!);
+    return;
+  }
+
+  const video = document.createElement('video');
+  video.crossOrigin = 'anonymous';
+  video.preload = 'metadata';
+  video.muted = true;
+  video.playsInline = true;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;  // 缩略图宽度
+  canvas.height = 90;  // 16:9 比例
+  const ctx = canvas.getContext('2d');
+
+  let timeoutId: number | null = null;
+  let cleaned = false;
+
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (timeoutId) clearTimeout(timeoutId);
+    video.src = '';
+    video.load();
+    video.remove();
+  };
+
+  video.onloadedmetadata = () => {
+    if (cleaned) return;
+    if (!video.duration || !isFinite(video.duration)) {
+      cleanup();
+      onFrameReady(null);
+      return;
+    }
+    // 定位到 0.1 秒处（避免黑帧）
+    video.currentTime = Math.min(0.1, video.duration * 0.1);
+  };
+
+  video.onseeked = () => {
+    if (cleaned) return;
+    if (ctx) {
+      try {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const frame = canvas.toDataURL('image/jpeg', 0.7);
+        videoFrameCache.set(videoUrl, frame);
+        cleanup();
+        onFrameReady(frame);
+      } catch (e) {
+        cleanup();
+        onFrameReady(null);
+      }
+    } else {
+      cleanup();
+      onFrameReady(null);
+    }
+  };
+
+  video.onerror = () => {
+    cleanup();
+    onFrameReady(null);
+  };
+
+  // 超时处理（5秒）
+  timeoutId = window.setTimeout(() => {
+    if (!cleaned) {
+      cleanup();
+      onFrameReady(null);
+    }
+  }, 5000);
+
+  video.src = videoUrl;
+}
 
 // 筛选类型
 type FilterType = 'all' | 'image' | 'video';
@@ -62,6 +149,7 @@ interface ShotGroup {
 }
 
 // 资源卡片组件
+// 优化：统一使用 Canvas 提取帧渲染（与轨道方式一致）
 const AssetCard = ({
   item,
   onClick,
@@ -69,38 +157,61 @@ const AssetCard = ({
   isSelected = false,
 }: {
   item: MediaItem;
-  onClick: () => void;
+  onClick: (processedItem: MediaItem) => void;  // 返回处理后的 item
   onDragStart: (e: React.DragEvent) => void;
   isSelected?: boolean;
 }) => {
   const isVideo = item.type === 'video';
-  const [videoDuration, setVideoDuration] = React.useState<number | undefined>(item.duration);
-  const videoRef = React.useRef<HTMLVideoElement>(null);
-
-  // 动态获取视频时长
-  React.useEffect(() => {
-    if (!isVideo || item.duration) return;
-    
-    const video = videoRef.current;
-    if (!video) return;
-    
-    const handleLoadedMetadata = () => {
-      if (video.duration && isFinite(video.duration)) {
-        setVideoDuration(video.duration);
-      }
-    };
-    
-    video.addEventListener('loadedmetadata', handleLoadedMetadata);
-    
-    // 如果已经加载了元数据
-    if (video.readyState >= 1 && video.duration && isFinite(video.duration)) {
-      setVideoDuration(video.duration);
+  const [imageError, setImageError] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [extractedFrame, setExtractedFrame] = useState<string | null>(null);
+  const frameExtractionRef = useRef(false);
+  
+  // 确保 URL 正确转换（本地路径需要通过 API 访问）
+  const processedUrl = useMemo(() => {
+    const rawUrl = item.url;
+    if (!rawUrl) return '';
+    // 如果已经是 HTTP URL，直接返回
+    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://') || rawUrl.startsWith('data:')) {
+      return rawUrl;
     }
+    // 本地路径，通过文件服务 API 转换
+    return getFileServeUrl(rawUrl) || '';
+  }, [item.url]);
+
+  const processedThumbnailUrl = useMemo(() => {
+    const rawUrl = item.thumbnailUrl;
+    if (!rawUrl) return '';
+    // 如果已经是 HTTP URL 或 data URL，直接返回
+    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://') || rawUrl.startsWith('data:')) {
+      return rawUrl;
+    }
+    // 本地路径，通过文件服务 API 转换
+    return getFileServeUrl(rawUrl) || '';
+  }, [item.thumbnailUrl]);
+  
+  // 获取最终显示的 URL
+  // 优先级：1. 提取的帧 2. 处理后的缩略图 3. 图片的处理后 URL
+  const displayUrl = extractedFrame || processedThumbnailUrl || (item.type === 'image' ? processedUrl : '');
+  
+  // 视频没有缩略图时，需要提取帧
+  const needsFrameExtraction = isVideo && !processedThumbnailUrl && !extractedFrame;
+
+  // 视频帧提取（使用 Canvas，与轨道渲染方式统一）
+  useEffect(() => {
+    if (!needsFrameExtraction || !processedUrl || frameExtractionRef.current) return;
+    frameExtractionRef.current = true;
     
-    return () => {
-      video.removeEventListener('loadedmetadata', handleLoadedMetadata);
-    };
-  }, [isVideo, item.duration, item.url]);
+    extractVideoFrame(processedUrl, (frame) => {
+      if (frame) {
+        setExtractedFrame(frame);
+        setIsLoading(false);
+      } else {
+        setIsLoading(false);
+        setImageError(true);
+      }
+    });
+  }, [needsFrameExtraction, processedUrl]);
 
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData('application/json', JSON.stringify({
@@ -109,15 +220,34 @@ const AssetCard = ({
         sceneId: item.sceneId,
         shotNumber: item.shotNumber,
         sceneName: `场景${item.sceneId}`,
-        imageUrl: item.type === 'image' ? item.url : item.thumbnailUrl,
-        videoUrl: item.type === 'video' ? item.url : null,
-        filePath: item.filePath,  // 本地文件路径（用于导出到剪映）
-        defaultDuration: videoDuration || item.duration || 5,
+        imageUrl: item.type === 'image' ? processedUrl : processedThumbnailUrl,
+        videoUrl: item.type === 'video' ? processedUrl : null,
+        filePath: item.filePath,
+        defaultDuration: item.duration || 5,
       },
       type: item.type,
     }));
     e.dataTransfer.effectAllowed = 'copy';
     onDragStart(e);
+  };
+
+  const handleImageLoad = () => {
+    setIsLoading(false);
+    setImageError(false);
+  };
+
+  const handleImageError = () => {
+    setIsLoading(false);
+    setImageError(true);
+  };
+
+  // 点击时传递处理后的 item（包含正确的 HTTP URL）
+  const handleClick = () => {
+    onClick({
+      ...item,
+      url: processedUrl,
+      thumbnailUrl: processedThumbnailUrl || displayUrl,
+    });
   };
 
   return (
@@ -127,37 +257,44 @@ const AssetCard = ({
       className={`relative aspect-video rounded overflow-hidden cursor-pointer bg-[#1a1a24] ${
         isSelected ? 'ring-2 ring-cyan-400' : ''
       }`}
-      onClick={onClick}
+      onClick={handleClick}
       draggable
       onDragStart={handleDragStart}
     >
-      {/* 媒体内容 */}
-      {isVideo && item.url ? (
-        <video
-          ref={videoRef}
-          src={item.url}
-          className="w-full h-full object-cover"
-          muted
-          preload="metadata"
-        />
-      ) : item.thumbnailUrl ? (
-        <img
-          src={item.thumbnailUrl}
-          alt=""
-          className="w-full h-full object-cover"
-          loading="lazy"
-        />
-      ) : (
-        <div className="w-full h-full flex items-center justify-center">
-          <ImageIcon size={14} className="text-white/20" />
+      {/* 媒体内容 - 统一使用 img 渲染 */}
+      {isLoading && (
+        <div className="absolute inset-0 bg-[#1a1a24] flex items-center justify-center z-10">
+          <div className="w-4 h-4 border-2 border-cyan-400/30 border-t-cyan-400 rounded-full animate-spin" />
         </div>
       )}
+      {displayUrl && !imageError ? (
+        // 有可显示的 URL：使用 img 渲染（包括提取的帧、缩略图、原图）
+        <img
+          src={displayUrl}
+          alt=""
+          className={`w-full h-full object-cover transition-opacity duration-200 ${
+            isLoading ? 'opacity-0' : 'opacity-100'
+          }`}
+          loading="lazy"
+          onLoad={handleImageLoad}
+          onError={handleImageError}
+        />
+      ) : !isLoading ? (
+        // 加载完成但没有可显示的内容
+        <div className="w-full h-full flex items-center justify-center">
+          {isVideo ? (
+            <Video size={14} className="text-white/20" />
+          ) : (
+            <ImageIcon size={14} className="text-white/20" />
+          )}
+        </div>
+      ) : null}
 
-      {/* 右上角标识 - 视频显示真实时长，图片显示图标 */}
+      {/* 右上角标识 - 视频显示时长，图片显示图标 */}
       <div className="absolute top-0.5 right-0.5 px-1 py-0.5 rounded bg-black/60 backdrop-blur-sm">
         {isVideo ? (
           <span className="text-[8px] text-white/90 font-medium">
-            {videoDuration ? `${videoDuration.toFixed(1)}s` : (item.duration ? `${item.duration.toFixed(1)}s` : '...')}
+            {item.duration ? `${item.duration.toFixed(1)}s` : '视频'}
           </span>
         ) : (
           <ImageIcon size={8} className="text-white/70" />
@@ -214,7 +351,7 @@ const ShotGroupSection = ({
           <AssetCard
             key={item.id}
             item={item}
-            onClick={() => onAssetClick(item)}
+            onClick={(processedItem) => onAssetClick(processedItem)}
             onDragStart={(e) => onAssetDragStart(item, e)}
             isSelected={selectedAssetId === item.id}
           />
