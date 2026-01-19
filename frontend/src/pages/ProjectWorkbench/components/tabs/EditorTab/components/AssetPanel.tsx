@@ -440,9 +440,9 @@ export default function AssetPanel({
       const url = getImageUrl(asset.file_url, asset.file_path);
       if (!url) return;
       
-      // 缩略图也需要转换
+      // 缩略图也需要转换 - 统一使用 getFileServeUrl（与轨道处理方式一致）
       const thumbnailUrl = asset.thumbnail_url 
-        ? getImageUrl(asset.thumbnail_url, null) || url
+        ? getFileServeUrl(asset.thumbnail_url) || url
         : url;
       
       let group = groupMap.get(asset.shot_id);
