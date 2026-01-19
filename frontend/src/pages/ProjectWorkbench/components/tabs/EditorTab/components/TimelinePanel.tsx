@@ -723,41 +723,16 @@ const Toolbar: React.FC<{
         <div className="w-px h-4 bg-white/10 mx-1" />
         
         <button
-          onClick={onSplit}
-          disabled={!hasSelection}
+          disabled={true}
           className="p-1.5 rounded hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          title="分割"
+          title="功能火速研发中..."
         >
-          <Scissors size={14} className="text-white/60" />
-        </button>
-        <button
-          onClick={onDelete}
-          disabled={!hasSelection}
-          className="p-1.5 rounded hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          title="删除 (Delete)"
-        >
-          <Trash2 size={14} className="text-white/60" />
+          <Scissors size={14} className="text-white/30" />
         </button>
       </div>
       
-      {/* 中间：当前时间 */}
-      <span className="text-xs font-mono text-white/70">
-        {formatTime(currentTime)}
-      </span>
-      
       {/* 右侧：缩放控件 */}
       <div className="flex items-center gap-1">
-        {/* 适配内容按钮 */}
-        <button
-          onClick={onFitToContent}
-          className="p-1.5 rounded hover:bg-white/[0.08] transition-colors"
-          title="适配内容 (Ctrl+0)"
-        >
-          <Maximize2 size={14} className="text-white/50 hover:text-white/80" />
-        </button>
-        
-        {/* 分隔线 */}
-        <div className="w-px h-4 bg-white/10 mx-1" />
         
         {/* 缩小按钮 */}
         <button

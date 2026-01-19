@@ -624,7 +624,7 @@ function CanvasPlayer({ selectedAsset }: CanvasPlayerProps) {
     <div className="flex-1 flex flex-col bg-[#0a0a10] min-h-0">
       {/* 标题栏 */}
       <div className="flex-shrink-0 h-8 flex items-center justify-center ...">
-        <span>{isAssetMode ? '素材预览' : '统一播放器'}</span>
+        <span>播放器</span>
       </div>
       
       {/* 预览区域 */}
