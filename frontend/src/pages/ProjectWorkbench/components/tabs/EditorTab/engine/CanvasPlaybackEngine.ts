@@ -354,6 +354,9 @@ export class CanvasPlaybackEngine {
       const offsetInClipMs = clampedTime - clipStartMs;
       const offsetSeconds = Math.max(0, offsetInClipMs / 1000);
       
+      // 确保视频资源开始加载（避免长期停留在缩略图）
+      this.assetManager.requestLoad(newClip.id, 'proxy');
+      
       this.assetManager.seekVideo(newClip.id, offsetSeconds);
       
       // 如果正在播放，继续播放
@@ -623,8 +626,7 @@ export class CanvasPlaybackEngine {
       case 'proxy':
         // 视频帧
         if (resource.video) {
-          // 在非播放状态下，确保视频 seek 到正确位置（空白区域显示边缘帧）
-          // 只有视频已加载（readyState >= 1）时才能安全 seek
+          // 在非播放状态下，确保视频 seek 到正确位置
           if (!this.state.isPlaying && displayClip.assetType === 'video' && resource.video.readyState >= 1) {
             const targetSeconds = this.state.displayOffsetInClip / 1000;
             const currentSeconds = resource.video.currentTime;
@@ -632,14 +634,18 @@ export class CanvasPlaybackEngine {
             
             // 只有差异大于阈值且视频时长有效时才 seek
             if (Math.abs(currentSeconds - targetSeconds) > 0.05 && duration > 0 && isFinite(duration)) {
-              // 确保不超过视频边界
-              const safeTarget = Math.max(0, Math.min(targetSeconds, duration - 0.01));
-              try {
-                resource.video.currentTime = safeTarget;
-              } catch (e) {
-                // seek 失败时静默忽略（可能是 CORS 或其他问题）
-                console.warn('[CanvasPlaybackEngine] seek 失败:', e);
-              }
+              // 需要 seek：异步 seek 并等待帧就绪后再渲染
+              this.assetManager.seekVideoAndWait(displayClip.id, targetSeconds).then((success) => {
+                if (!this.isDestroyed && success) {
+                  // seek 完成后重新渲染（此时不会再进入这个分支，因为时间差 < 0.05）
+                  this.renderer.renderVideoFrame(resource.video!);
+                  this.notifyStateChange();
+                }
+              });
+              // 当前渲染暂时用现有帧（可能是旧帧，但马上会被更新）
+              this.renderer.renderVideoFrame(resource.video);
+              this.state.isBuffering = false;
+              return; // 提前返回，等待异步 seek 完成后再渲染正确帧
             }
           }
           
@@ -655,6 +661,10 @@ export class CanvasPlaybackEngine {
           this.renderer.renderImage(resource.image);
         } else if (resource.bitmap) {
           this.renderer.renderImage(resource.bitmap);
+        }
+        // 精确模式下如果是视频，主动请求更高层级资源
+        if (isExactMode && displayClip.assetType === 'video') {
+          this.assetManager.requestLoad(displayClip.id, 'proxy');
         }
         // 只有在精确模式下播放视频时才标记 buffering
         // 空白区域（nearest 模式）不触发 buffering
@@ -730,7 +740,19 @@ export class CanvasPlaybackEngine {
     const isCurrentClip = clipId === this.state.currentClip?.id;
     
     if (isDisplayClip) {
-      this.renderCurrentFrame();
+      // 资源就绪后，若处于暂停状态，补一次 seek 并等待帧就绪后再渲染
+      if (!this.state.isPlaying && this.state.displayClip?.assetType === 'video' && level !== 'thumbnail') {
+        const targetSeconds = this.state.displayOffsetInClip / 1000;
+        // 使用异步 seek 并等待帧就绪
+        this.assetManager.seekVideoAndWait(clipId, targetSeconds).then((success) => {
+          if (!this.isDestroyed) {
+            this.renderCurrentFrame();
+            this.notifyStateChange();
+          }
+        });
+      } else {
+        this.renderCurrentFrame();
+      }
     }
     
     // 如果是当前播放片段（精确模式），且视频加载完成，开始播放

@@ -354,13 +354,79 @@ export class AssetManager {
   }
   
   /**
-   * Seek 视频
+   * Seek 视频（同步，不等待帧就绪）
    */
   seekVideo(clipId: string, timeSeconds: number): void {
     const video = this.getVideoElement(clipId);
     if (video && video.readyState >= 1) {
       video.currentTime = Math.max(0, Math.min(timeSeconds, video.duration || 0));
     }
+  }
+  
+  /**
+   * Seek 视频并等待帧就绪（异步）
+   * 解决：video.currentTime 设置后帧数据异步更新的问题
+   * @returns Promise<boolean> - seek 是否成功
+   */
+  seekVideoAndWait(clipId: string, timeSeconds: number): Promise<boolean> {
+    const info = this.assets.get(clipId);
+    if (!info) return Promise.resolve(false);
+    
+    // 获取可用的视频元素（优先 proxy，不严格要求 readyState >= 2）
+    const video = info.proxyElement || info.sourceElement;
+    if (!video || video.readyState < 1) return Promise.resolve(false);
+    
+    const duration = video.duration || 0;
+    if (!duration || !isFinite(duration)) return Promise.resolve(false);
+    
+    const targetTime = Math.max(0, Math.min(timeSeconds, duration - 0.01));
+    
+    // 如果时间差很小，不需要 seek
+    if (Math.abs(video.currentTime - targetTime) < 0.05) {
+      return Promise.resolve(true);
+    }
+    
+    return new Promise((resolve) => {
+      let resolved = false;
+      
+      const onSeeked = () => {
+        if (resolved) return;
+        resolved = true;
+        video.removeEventListener('seeked', onSeeked);
+        resolve(true);
+      };
+      
+      video.addEventListener('seeked', onSeeked, { once: true });
+      video.currentTime = targetTime;
+      
+      // 超时保护（500ms）
+      setTimeout(() => {
+        if (!resolved) {
+          resolved = true;
+          video.removeEventListener('seeked', onSeeked);
+          resolve(false);
+        }
+      }, 500);
+    });
+  }
+  
+  /**
+   * 获取视频元素（宽松版，用于 seek 操作）
+   * 不严格要求 readyState >= 2
+   */
+  getVideoElementForSeek(clipId: string): HTMLVideoElement | null {
+    const info = this.assets.get(clipId);
+    if (!info || info.assetType !== 'video') return null;
+    
+    // 优先返回高层级，但只要求 readyState >= 1
+    if (info.sourceElement && info.sourceElement.readyState >= 1) {
+      return info.sourceElement;
+    }
+    if (info.proxyElement && info.proxyElement.readyState >= 1) {
+      return info.proxyElement;
+    }
+    
+    return null;
   }
   
   /**
