@@ -1777,6 +1777,15 @@ class ProjectDatabase:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
         
+        # 导入 TTS 模型，确保它们在 create_all 之前注册到 metadata
+        # 注意：TTS 模型也继承自 ProjectBase，需要在这里导入才能创建表
+        try:
+            from backend.doubao_tts_v2.tts_db_models import (
+                TTSSession, TTSDialogueItem, TTSVoiceMapping
+            )
+        except ImportError:
+            pass  # TTS 模块可能不存在，忽略
+        
         # 创建所有表
         ProjectBase.metadata.create_all(self.engine)
         

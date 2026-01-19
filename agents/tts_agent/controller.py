@@ -390,6 +390,32 @@ class TTSPipelineController:
             "dialogue_list": self.dialogue_list,
         }
     
+    def stage1_confirm(self) -> Dict[str, Any]:
+        """
+        阶段一：确认对话列表
+        
+        确认当前的对话列表，更新状态为 DIALOGUE_READY，
+        为进入音色匹配阶段做准备。
+        
+        Returns:
+            确认结果
+        """
+        if not self.dialogue_list:
+            return {"success": False, "error": "对话列表为空"}
+        
+        # 确保状态是 DIALOGUE_READY（_update_status 会同时更新内存和数据库）
+        if self.status != SessionStatus.DIALOGUE_READY:
+            logger.info(f"📋 对话确认，状态从 {self.status.value} 更新为 DIALOGUE_READY: {self.session_id}")
+            self._update_status(SessionStatus.DIALOGUE_READY)
+        
+        return {
+            "success": True,
+            "session_id": self.session_id,
+            "message": "对话列表已确认，可以进行音色匹配",
+            "dialogue_count": len(self.dialogue_list),
+            "status": self.status.value,
+        }
+    
     # ========================================================================
     # 阶段二：音色匹配
     # ========================================================================

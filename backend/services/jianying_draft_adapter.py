@@ -449,8 +449,8 @@ class JianyingDraftAdapter:
                 start_time = target_range.get('start', 0)
                 duration = target_range.get('duration', 0)
                 
-                # 判断类型
-                material_type = material.get('material_type', 'video')
+                # 判断类型：优先使用 'type' 字段，兼容旧的 'material_type' 字段
+                material_type = material.get('type') or material.get('material_type', 'video')
                 clip_type = 'image' if material_type == 'photo' else 'video'
                 
                 # 解析路径

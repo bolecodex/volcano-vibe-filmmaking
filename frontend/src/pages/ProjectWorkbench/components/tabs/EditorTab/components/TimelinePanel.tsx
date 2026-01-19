@@ -414,13 +414,14 @@ const ClipItem = React.memo(function ClipItem({
   const frameCount = Math.max(1, Math.min(Math.ceil(width / frameSize), 10)); // 限制最大帧数
   const isVideo = clip.assetType === 'video';
   
-  // 视频帧提取状态
+  // 视频帧提取状态 - Hooks 必须在 early return 之前调用
   const [videoFrames, setVideoFrames] = useState<string[]>([]);
   const frameExtractionRef = useRef(false);
   
   // 提取视频帧（防止内存泄漏）
   useEffect(() => {
-    if (!isVideo || !clip.sourceUrl || frameExtractionRef.current) return;
+    // 不在视口内时跳过提取
+    if (isOutOfView || !isVideo || !clip.sourceUrl || frameExtractionRef.current) return;
     frameExtractionRef.current = true;
     
     // 组件卸载标志
@@ -436,7 +437,7 @@ const ClipItem = React.memo(function ClipItem({
     return () => {
       isMounted = false;
     };
-  }, [isVideo, clip.sourceUrl, frameCount]);
+  }, [isOutOfView, isVideo, clip.sourceUrl, frameCount]);
   
   // 垂直位置：在轨道内垂直居中
   const totalClipHeight = INFO_HEIGHT + FRAME_HEIGHT + INFO_HEIGHT;

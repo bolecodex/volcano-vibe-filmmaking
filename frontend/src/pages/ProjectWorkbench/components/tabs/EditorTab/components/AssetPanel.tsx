@@ -19,7 +19,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { AssetPanelProps } from '../types';
-import { getFileServeUrl } from '@/utils/imageUrl';
+import { getFileServeUrl, getImageUrl } from '@/utils/imageUrl';
 
 // 视频帧缓存（避免重复提取）
 const videoFrameCache = new Map<string, string>();
@@ -434,8 +434,16 @@ export default function AssetPanel({
     // 按 shot_id 分组
     shotAssets.forEach(asset => {
       // 只处理有 URL 的资源
-      const url = asset.file_url || asset.file_path;
+      if (!asset.file_url && !asset.file_path) return;
+      
+      // 使用 getImageUrl 转换路径为可访问的 HTTP URL
+      const url = getImageUrl(asset.file_url, asset.file_path);
       if (!url) return;
+      
+      // 缩略图也需要转换
+      const thumbnailUrl = asset.thumbnail_url 
+        ? getImageUrl(asset.thumbnail_url, null) || url
+        : url;
       
       let group = groupMap.get(asset.shot_id);
       if (!group) {
@@ -457,7 +465,7 @@ export default function AssetPanel({
         shotNumber: asset.shot_number,
         type: asset.asset_type,
         url: url,
-        thumbnailUrl: asset.thumbnail_url || url,
+        thumbnailUrl: thumbnailUrl,
         duration: asset.duration_seconds || undefined,
         filePath: asset.file_path || undefined,  // 保存本地文件路径
       };

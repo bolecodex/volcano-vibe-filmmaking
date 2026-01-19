@@ -562,19 +562,16 @@ async def stage1_confirm(session_id: str):
     """
     阶段一：确认对话列表
     
-    确认当前的对话列表，进入音色匹配阶段。
+    确认当前的对话列表，更新状态为 DIALOGUE_READY，进入音色匹配阶段。
     """
     pipeline = _get_session(session_id)
     
-    if not pipeline.dialogue_list:
-        raise HTTPException(status_code=400, detail="对话列表为空")
+    result = pipeline.stage1_confirm()
     
-    return {
-        "success": True,
-        "session_id": session_id,
-        "message": "对话列表已确认，可以进行音色匹配",
-        "dialogue_count": len(pipeline.dialogue_list),
-    }
+    if not result.get("success"):
+        raise HTTPException(status_code=400, detail=result.get("error", "确认失败"))
+    
+    return result
 
 
 # ============================================================================

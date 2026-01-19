@@ -37,6 +37,9 @@ tos>=2.6.0
 # 加密
 cryptography>=42.0.0
 
+# 数据库 ORM
+SQLAlchemy>=2.0.0
+
 # 音频解析
 mutagen>=1.47.0
 
@@ -44,4 +47,10 @@ mutagen>=1.47.0
 Pillow>=10.0.0
 moviepy>=1.0.3
 ffmpeg-python>=0.2.0
+pymediainfo>=6.0.0
+imageio>=2.31.0
+imageio-ffmpeg>=0.4.9
+
+# 剪映控制 (Windows UI 自动化，仅 Windows 需要)
+# uiautomation>=2.0.0
 langgraph-checkpoint-sqlite>=3.0.0
