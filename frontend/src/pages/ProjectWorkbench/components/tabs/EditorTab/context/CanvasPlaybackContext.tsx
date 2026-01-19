@@ -97,6 +97,7 @@ const initialState: CanvasPlaybackState = {
   displayClip: null,
   displayClipIndex: -1,
   displayMode: 'exact',
+  displayOffsetInClip: 0,
   volume: 1.0,
   isMuted: false,
   playbackRate: 1.0,

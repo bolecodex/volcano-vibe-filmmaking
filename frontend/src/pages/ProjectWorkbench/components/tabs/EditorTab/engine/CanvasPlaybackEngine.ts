@@ -44,6 +44,7 @@ export interface CanvasPlaybackState {
   displayClip: TimelineClip | null;
   displayClipIndex: number;
   displayMode: DisplayMode;
+  displayOffsetInClip: number;  // 应该显示的片段内时间点（毫秒）
   
   volume: number;
   isMuted: boolean;
@@ -92,6 +93,7 @@ export class CanvasPlaybackEngine {
     displayClip: null,
     displayClipIndex: -1,
     displayMode: 'exact',
+    displayOffsetInClip: 0,
     volume: 1.0,
     isMuted: false,
     playbackRate: 1.0,
@@ -482,6 +484,7 @@ export class CanvasPlaybackEngine {
       this.state.displayClip = clipInfo.clip;
       this.state.displayClipIndex = clipInfo.clipIndex;
       this.state.displayMode = 'exact';
+      this.state.displayOffsetInClip = clipInfo.offsetInClip;  // 保存片段内偏移
       
       // 同步视频时间
       if (clipInfo.clip.assetType === 'video' && this.state.isPlaying) {
@@ -498,6 +501,7 @@ export class CanvasPlaybackEngine {
         this.state.displayClip = nearestInfo.clip;
         this.state.displayClipIndex = nearestInfo.clipIndex;
         this.state.displayMode = 'nearest';
+        this.state.displayOffsetInClip = nearestInfo.offsetInClip;  // 保存边缘帧位置
       }
     }
     
@@ -619,6 +623,26 @@ export class CanvasPlaybackEngine {
       case 'proxy':
         // 视频帧
         if (resource.video) {
+          // 在非播放状态下，确保视频 seek 到正确位置（空白区域显示边缘帧）
+          // 只有视频已加载（readyState >= 1）时才能安全 seek
+          if (!this.state.isPlaying && displayClip.assetType === 'video' && resource.video.readyState >= 1) {
+            const targetSeconds = this.state.displayOffsetInClip / 1000;
+            const currentSeconds = resource.video.currentTime;
+            const duration = resource.video.duration || 0;
+            
+            // 只有差异大于阈值且视频时长有效时才 seek
+            if (Math.abs(currentSeconds - targetSeconds) > 0.05 && duration > 0 && isFinite(duration)) {
+              // 确保不超过视频边界
+              const safeTarget = Math.max(0, Math.min(targetSeconds, duration - 0.01));
+              try {
+                resource.video.currentTime = safeTarget;
+              } catch (e) {
+                // seek 失败时静默忽略（可能是 CORS 或其他问题）
+                console.warn('[CanvasPlaybackEngine] seek 失败:', e);
+              }
+            }
+          }
+          
           this.renderer.renderVideoFrame(resource.video);
           // 只有在精确模式下播放且视频未完全就绪时才 buffering
           this.state.isBuffering = isExactMode && this.state.isPlaying && resource.video.readyState < 3;
@@ -658,6 +682,7 @@ export class CanvasPlaybackEngine {
    * 
    * - currentClip: 播放头实际所在的片段（可能为 null）
    * - displayClip: 当前应显示的片段（除非没有片段，否则不为 null）
+   * - displayOffsetInClip: 应该显示的片段内时间点（毫秒）
    */
   private updateCurrentClip(): void {
     const clipInfo = this.timeline.getClipAtTime(this.state.currentTimeMs);
@@ -669,6 +694,7 @@ export class CanvasPlaybackEngine {
       this.state.displayClip = clipInfo.clip;
       this.state.displayClipIndex = clipInfo.clipIndex;
       this.state.displayMode = 'exact';
+      this.state.displayOffsetInClip = clipInfo.offsetInClip;  // 保存片段内偏移
     } else {
       // 播放头在空白区域
       this.state.currentClip = null;
@@ -680,6 +706,7 @@ export class CanvasPlaybackEngine {
         this.state.displayClip = nearestInfo.clip;
         this.state.displayClipIndex = nearestInfo.clipIndex;
         this.state.displayMode = 'nearest';
+        this.state.displayOffsetInClip = nearestInfo.offsetInClip;  // 关键：保存边缘帧位置
         
         // 预加载最近片段的资源
         this.assetManager.prioritize(nearestInfo.clip.id);
@@ -687,6 +714,7 @@ export class CanvasPlaybackEngine {
         this.state.displayClip = null;
         this.state.displayClipIndex = -1;
         this.state.displayMode = 'exact';
+        this.state.displayOffsetInClip = 0;
       }
     }
   }
