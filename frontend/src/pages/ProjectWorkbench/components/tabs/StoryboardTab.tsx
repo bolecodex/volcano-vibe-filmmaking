@@ -515,6 +515,12 @@ export default function StoryboardTab({
             return prev;
           });
 
+          // ⭐ 同步 is_current 到后端，确保刷新后仍然选中最新版本
+          if (asset_id && analysisId) {
+            api.setEntityImageCurrent(analysisId, 'shot', entity_id, asset_id)
+              .catch(err => console.warn('设置视频当前版本失败:', err));
+          }
+
           // 更新本地状态
           setScenes((prev) => prev.map(scene => ({
             ...scene,
@@ -599,6 +605,12 @@ export default function StoryboardTab({
             
             return prev;
           });
+
+          // ⭐ 同步 is_current 到后端，确保刷新后仍然选中最新版本
+          if (asset_id && analysisId) {
+            api.setEntityImageCurrent(analysisId, 'shot', entity_id, asset_id)
+              .catch(err => console.warn('设置图片当前版本失败:', err));
+          }
 
           // 直接更新本地状态，不调用 onRefresh 避免刷新其他 Tab 数据
           setScenes((prev) => prev.map(scene => ({

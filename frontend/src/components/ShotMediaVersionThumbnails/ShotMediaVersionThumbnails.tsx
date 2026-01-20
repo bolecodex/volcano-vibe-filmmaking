@@ -117,13 +117,14 @@ export default function ShotMediaVersionThumbnails({
   // 优先使用本地路径（通过文件服务 API 访问），避免远程 URL 超时
   const getDisplayUrl = (version: MediaVersionItem) => {
     if (mediaType === 'video') {
-      // 视频缩略图：优先使用本地缩略图路径，其次使用视频文件本地路径
+      // 视频缩略图：优先使用本地缩略图路径
       // thumbnail_url 实际上是本地路径，需要通过 getImageUrl 转换为可访问的文件服务 URL
       if (version.thumbnail_url) {
         return getImageUrl(null, version.thumbnail_url);
       }
-      // 回退：使用视频文件路径（优先本地路径）
-      return getImageUrl(null, version.file_path) || getImageUrl(version.file_url, null);
+      // ⭐ 视频没有缩略图时返回 null，由组件显示占位图标
+      // 不再 fallback 到视频文件路径，因为浏览器无法将视频文件作为图片展示
+      return null;
     }
     // 图片：优先使用本地路径
     return getImageUrl(null, version.file_path) || getImageUrl(version.file_url, null);

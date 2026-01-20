@@ -285,9 +285,17 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   useEffect(() => {
     stateManagerRef.current = new TimelineStateManager(
       () => clipsRef.current,
-      (newClips) => setClips(newClips),
+      (newClips) => {
+        // 同步更新 ref（避免异步 useEffect 导致的数据不一致）
+        clipsRef.current = newClips;
+        setClips(newClips);
+      },
       () => selectedClipIdRef.current,
-      (id) => setSelectedClipId(id),
+      (id) => {
+        // 同步更新 ref
+        selectedClipIdRef.current = id;
+        setSelectedClipId(id);
+      },
     );
   }, []);
   

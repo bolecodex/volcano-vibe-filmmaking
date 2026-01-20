@@ -383,6 +383,8 @@ interface ClipItemProps {
   scrollX: number;
   isSelected: boolean;
   isFirst: boolean;
+  isLast: boolean;
+  nextClipStartTime: number | null;  // 下一个片段的开始时间（用于防止重叠）
   onClick: () => void;
   onDoubleClick: () => void;
 }
@@ -395,7 +397,9 @@ const ClipItem = React.memo(function ClipItem({
   pixelsPerSecond, 
   scrollX, 
   isSelected, 
-  isFirst, 
+  isFirst,
+  isLast,
+  nextClipStartTime,
   onClick, 
   onDoubleClick 
 }: ClipItemProps) {
@@ -403,7 +407,17 @@ const ClipItem = React.memo(function ClipItem({
   const rawWidth = (clip.duration / MICROSECONDS_PER_SECOND) * pixelsPerSecond;
   // 素材之间留出间隙：位置精确对齐刻度，宽度减少产生视觉间隙
   const actualX = x;  // 位置精确对齐时间刻度
-  const width = rawWidth - CLIP_GAP;  // 右侧留出间隙
+  
+  // 计算最大允许宽度（防止与下一个片段重叠）
+  let maxAllowedWidth = rawWidth - CLIP_GAP;
+  if (nextClipStartTime !== null) {
+    const nextClipX = timeToPixels(nextClipStartTime, pixelsPerSecond, scrollX);
+    // 最大宽度 = 下一个片段的开始位置 - 当前位置 - 间隙
+    maxAllowedWidth = Math.max(4, nextClipX - actualX - CLIP_GAP);
+  }
+  
+  // 宽度 = 计算宽度，但不超过最大允许宽度，且至少 4px 保证可见
+  const width = Math.min(Math.max(rawWidth - CLIP_GAP, 4), maxAllowedWidth);
   
   // 虚拟化：不在视口内用 CSS 隐藏（而非条件返回 null）
   // 这样避免 React 18 并发渲染时的 Fiber 节点标记问题
@@ -465,7 +479,7 @@ const ClipItem = React.memo(function ClipItem({
       `}
       style={{ 
         left: actualX, 
-        width: Math.max(width, 40),
+        width: width,  // 使用已计算好的宽度（已包含最小值和最大值限制）
         top: topOffset,
         height: totalClipHeight,
         // 用 visibility 控制可见性，避免条件返回 null
@@ -1335,6 +1349,8 @@ export default function TimelinePanel({
                   scrollX={scrollX}
                   isSelected={clip.id === selectedClipId}
                   isFirst={index === 0}
+                  isLast={index === clips.length - 1}
+                  nextClipStartTime={index < clips.length - 1 ? clips[index + 1].startTime : null}
                   onClick={() => selectClip(clip.id)}
                   onDoubleClick={() => onSeek(clip.startTime)}
                 />

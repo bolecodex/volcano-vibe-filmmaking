@@ -618,6 +618,26 @@ class DownloadWorker:
                     task.thumbnail_path = cache_info.thumbnail_path
                     task.thumbnail_blur = cache_info.thumbnail_blur
                     logger.debug(f"✅ 视频缩略图已生成（预处理器）: {file_path.name}")
+                    
+                    # ⭐ 对视频缩略图生成多尺寸版本，保持与图片一致的处理方式
+                    try:
+                        from backend.services.thumbnail_service import ThumbnailService
+                        
+                        def create_video_thumbnails():
+                            return ThumbnailService.generate_all(Path(cache_info.thumbnail_path))
+                        
+                        loop = asyncio.get_event_loop()
+                        result = await loop.run_in_executor(None, create_video_thumbnails)
+                        
+                        task.thumbnail_small = result.small
+                        task.thumbnail_medium = result.medium
+                        task.thumbnail_large = result.large
+                        # 如果 blur 生成成功，优先使用新生成的
+                        if result.blur:
+                            task.thumbnail_blur = result.blur
+                        logger.debug(f"✅ 视频多尺寸缩略图已生成: {file_path.name}")
+                    except Exception as e:
+                        logger.warning(f"⚠️ 生成视频多尺寸缩略图失败: {e}")
                 else:
                     # 回退到旧方法
                     task.thumbnail_path = await self._generate_video_thumbnail(file_path)
