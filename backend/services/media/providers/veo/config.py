@@ -75,6 +75,7 @@ VEO_CONFIG = {
             "is_default": False,
             "api_type": "async",
             "supported_modes": ["t2v", "i2v"],
+            "supports_end_frame": True,  # 支持首尾帧模式
             
             # 尺寸选项
             "supported_sizes": ["1600x900", "900x1600"],

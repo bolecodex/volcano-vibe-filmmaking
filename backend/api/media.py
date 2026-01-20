@@ -24,10 +24,13 @@
 import json
 import asyncio
 import uuid
+import logging
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Query, Path
 from fastapi.responses import StreamingResponse
+
+logger = logging.getLogger(__name__)
 from pydantic import BaseModel, Field
 
 from backend.services.media import (
@@ -279,9 +282,12 @@ async def unified_generate(request: UnifiedGenerateRequest):
     if request.camera_fixed is not None:
         extra_params["camera_fixed"] = request.camera_fixed
     
-    # ⭐ end_frame 尾帧参数 (Seedance 首尾帧模式)
+    # ⭐ end_frame 尾帧参数 (首尾帧模式：Seedance, Veo3.1)
     if request.end_frame:
+        logger.info(f"📍 收到尾帧参数: {request.end_frame[:100] if len(request.end_frame) > 100 else request.end_frame}")
         extra_params["end_image_url"] = request.end_frame
+    else:
+        logger.debug(f"📍 无尾帧参数 (end_frame={request.end_frame})")
     
     media_request = MediaGenerationRequest(
         prompt=request.prompt,

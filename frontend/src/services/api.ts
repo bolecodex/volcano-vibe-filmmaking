@@ -3329,6 +3329,10 @@ class ApiService {
     if (isVideoMode) {
       requestBody.duration = request.duration || '5';
       requestBody.resolution = request.resolution || '720p';
+      // ⭐ 尾帧参数（首尾帧模式：Seedance, Veo3.1）
+      if (request.end_frame) {
+        requestBody.end_frame = request.end_frame;
+      }
     }
 
     // 可选参数：只在有值时传递

@@ -134,12 +134,16 @@ class VeoProvider(BaseProvider):
             form_data["size"] = (None, size)
         
         # 收集所有输入图片
-        # 优先使用 input_images（多图：首尾帧/多图参考），其次使用 input_image（单图：首帧）
+        # 优先使用 input_images（多图参考），其次使用 input_image + end_image（首尾帧模式）
         input_image_list = []
         if request.input_images and len(request.input_images) > 0:
             input_image_list = request.input_images
         elif request.input_image:
             input_image_list = [request.input_image]
+            # ⭐ 首尾帧模式：如果有 end_image_url，添加为第二张图片
+            end_image_url = request.extra_params.get("end_image_url")
+            if end_image_url:
+                input_image_list.append(end_image_url)
         
         # 验证图片数量限制
         max_images = model_config.get("max_input_images")

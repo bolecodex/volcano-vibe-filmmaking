@@ -2319,9 +2319,18 @@ export default function StoryboardTab({
       // ⭐ 获取尾帧图片路径（支持首尾帧模式的模型）
       const currentVideoModelInfo = videoModels.find(m => m.model_id === effectiveVideoModel);
       const supportsEndFrame = currentVideoModelInfo?.supports_end_frame ?? false;
+      // 确保 null 转为 undefined，避免后端收到 null 而不处理
       const endFrameInputImage = (supportsEndFrame && useVideoEndFrame && endFrameImage) 
-        ? (endFrameImage.path || endFrameImage.url) 
+        ? (endFrameImage.path || endFrameImage.url || undefined) 
         : undefined;
+      
+      // 调试日志：检查尾帧参数
+      console.log('🎬 尾帧参数检查:', {
+        supportsEndFrame,
+        useVideoEndFrame,
+        endFrameImage,
+        endFrameInputImage,
+      });
       
       const response = await api.generateMedia({
         prompt: videoPrompt || 'Cinematic video, smooth camera movement, high quality',
