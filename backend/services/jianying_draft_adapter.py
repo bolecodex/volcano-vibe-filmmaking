@@ -843,7 +843,7 @@ class JianyingDraftAdapter:
             segments = track.get('segments', [])
             seg_map = {seg['id']: seg for seg in segments}
             
-            # 按新顺序重排
+            # 按新顺序重排，只保留在 clip_ids 中的片段（支持撤销删除）
             new_segments = []
             current_time = 0
             
@@ -855,14 +855,7 @@ class JianyingDraftAdapter:
                     new_segments.append(seg)
                     current_time += duration
             
-            # 添加未在列表中的片段（保持原有顺序放在最后）
-            for seg in segments:
-                if seg['id'] not in clip_ids:
-                    duration = seg.get('target_timerange', {}).get('duration', 0)
-                    seg['target_timerange']['start'] = current_time
-                    new_segments.append(seg)
-                    current_time += duration
-            
+            # 不在 clip_ids 列表中的片段将被删除（支持 undo 操作同步到后端）
             track['segments'] = new_segments
         
         # 更新总时长

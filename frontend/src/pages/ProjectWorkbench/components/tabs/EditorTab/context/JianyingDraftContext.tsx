@@ -5,7 +5,7 @@
  * - 管理草稿数据状态（与后端同步）
  * - 提供 CRUD 操作方法
  * - 实现乐观更新策略
- * - 支持撤销/重做
+ * - 支持撤销/重做（基于 Command Pattern）
  * - 管理导出功能
  */
 
@@ -16,6 +16,7 @@ import React, {
   useCallback,
   useRef,
   useMemo,
+  useEffect,
   ReactNode,
 } from 'react';
 import {
@@ -25,6 +26,18 @@ import {
   ShotAsset,
 } from '../services/jianyingDraftApi';
 import { getFileServeUrl } from '@/utils/imageUrl';
+
+// 撤销系统导入
+import { UndoManager } from '../undo/UndoManager';
+import { TimelineStateManager } from '../undo/TimelineStateManager';
+import { BackendSyncService } from '../undo/BackendSyncService';
+import {
+  AddClipCommand,
+  AddLocalFileCommand,
+  DeleteClipCommand,
+  MoveClipCommand,
+  ResizeClipCommand,
+} from '../undo/commands';
 
 // ============================================================================
 //                              常量
@@ -227,59 +240,67 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
-  // 历史记录
-  const historyRef = useRef<HistoryEntry[]>([]);
-  const historyIndexRef = useRef<number>(-1);
-  const [historyVersion, setHistoryVersion] = useState(0);
-
-  // 后台同步队列（防止频繁调用 API）
-  const syncTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const pendingSyncRef = useRef<boolean>(false);
-
-  // 保存历史记录
-  const saveHistory = useCallback((currentClips: TimelineClip[]) => {
-    // 截断 redo 栈
-    historyRef.current = historyRef.current.slice(0, historyIndexRef.current + 1);
-    
-    // 添加新记录
-    historyRef.current.push({
-      clips: JSON.parse(JSON.stringify(currentClips)),
-      timestamp: Date.now(),
-    });
-    
-    // 限制历史长度
-    if (historyRef.current.length > MAX_HISTORY_LENGTH) {
-      historyRef.current.shift();
-    } else {
-      historyIndexRef.current++;
-    }
-    
-    setHistoryVersion(v => v + 1);
-  }, []);
-
-  // 后台同步到后端（防抖）
-  const syncToBackend = useCallback(() => {
-    if (!draftView) return;
-    
-    pendingSyncRef.current = true;
-    
-    if (syncTimeoutRef.current) {
-      clearTimeout(syncTimeoutRef.current);
-    }
-    
-    syncTimeoutRef.current = setTimeout(async () => {
-      if (!pendingSyncRef.current) return;
-      pendingSyncRef.current = false;
+  // ========================================================================
+  //                    撤销系统（基于 Command Pattern）
+  // ========================================================================
+  
+  // 版本号（用于触发 canUndo/canRedo 更新）
+  const [undoVersion, setUndoVersion] = useState(0);
+  
+  // Refs 用于保持最新值（供 Command 使用）
+  const clipsRef = useRef(clips);
+  const selectedClipIdRef = useRef(selectedClipId);
+  
+  // 更新 refs
+  useEffect(() => {
+    clipsRef.current = clips;
+  }, [clips]);
+  
+  useEffect(() => {
+    selectedClipIdRef.current = selectedClipId;
+  }, [selectedClipId]);
+  
+  // 撤销管理器实例
+  const undoManagerRef = useRef<UndoManager | null>(null);
+  const stateManagerRef = useRef<TimelineStateManager | null>(null);
+  const backendSyncRef = useRef<BackendSyncService | null>(null);
+  
+  // 初始化 UndoManager（只创建一次）
+  useEffect(() => {
+    if (!undoManagerRef.current) {
+      undoManagerRef.current = new UndoManager({
+        maxHistoryLength: MAX_HISTORY_LENGTH,
+        mergeWindowMs: 300,
+        autoRollbackOnError: true,
+      });
       
-      try {
-        // 重排片段顺序
-        const clipIds = clips.map(c => c.id);
-        await jianyingDraftApi.reorderClips(draftView.draft_id, clipIds);
-      } catch (err) {
-        console.error('后台同步失败:', err);
+      // 订阅变化以触发重渲染
+      undoManagerRef.current.subscribe(() => {
+        setUndoVersion(v => v + 1);
+      });
+    }
+  }, []);
+  
+  // 创建/更新 StateManager 和 BackendSyncService
+  useEffect(() => {
+    stateManagerRef.current = new TimelineStateManager(
+      () => clipsRef.current,
+      (newClips) => setClips(newClips),
+      () => selectedClipIdRef.current,
+      (id) => setSelectedClipId(id),
+    );
+  }, []);
+  
+  // 更新 BackendSyncService 的 draftId
+  useEffect(() => {
+    if (draftView?.draft_id) {
+      if (backendSyncRef.current) {
+        backendSyncRef.current.setDraftId(draftView.draft_id);
+      } else {
+        backendSyncRef.current = new BackendSyncService(draftView.draft_id);
       }
-    }, 500);
-  }, [draftView, clips]);
+    }
+  }, [draftView?.draft_id]);
 
   // ========================================================================
   //                              草稿操作
@@ -307,10 +328,8 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
         const timelineClips = response.data.clips.map(simplifiedToTimeline);
         setClips(timelineClips);
         
-        // 重置历史
-        historyRef.current = [];
-        historyIndexRef.current = -1;
-        setHistoryVersion(v => v + 1);
+        // 重置撤销历史
+        undoManagerRef.current?.clear();
         
         return true;
       } else {
@@ -352,10 +371,8 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
         const timelineClips = response.data.clips.map(simplifiedToTimeline);
         setClips(timelineClips);
         
-        // 重置历史
-        historyRef.current = [];
-        historyIndexRef.current = -1;
-        setHistoryVersion(v => v + 1);
+        // 重置撤销历史
+        undoManagerRef.current?.clear();
         
         return true;
       } else {
@@ -391,263 +408,20 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   // ========================================================================
 
   const addClip = useCallback(async (asset: ImportAssetData, insertIndex?: number) => {
-    // 1. 先乐观更新前端 UI
-    const tempId = generateClipId();
-    
-    setClips(prev => {
-      saveHistory(prev);
-      
-      const durationMicros = asset.duration 
-        ? Math.round(asset.duration * MICROSECONDS_PER_SECOND)
-        : (asset.assetType === 'video' ? DEFAULT_VIDEO_DURATION_MICROS : DEFAULT_IMAGE_DURATION_MICROS);
-      
-      const newClip: TimelineClip = {
-        id: tempId,
-        assetId: asset.assetId,
-        assetType: asset.assetType,
-        startTime: 0,
-        duration: durationMicros,
-        thumbnailUrl: asset.thumbnailUrl,
-        sourceUrl: asset.sourceUrl,
-        shotId: asset.shotId,
-        sceneId: asset.sceneId,
-        shotNumber: asset.shotNumber,
-        hasAudio: asset.hasAudio,
-      };
-      
-      const newClips = [...prev];
-      if (insertIndex !== undefined && insertIndex >= 0 && insertIndex <= prev.length) {
-        newClips.splice(insertIndex, 0, newClip);
-      } else {
-        newClips.push(newClip);
-      }
-      
-      return recalculateStartTimes(newClips);
-    });
-    
-    // 2. 同步到后端（关键：调用 addClip API）
-    if (draftView) {
-      try {
-        const durationMicros = asset.duration 
-          ? Math.round(asset.duration * MICROSECONDS_PER_SECOND)
-          : undefined;
-        
-        // 优先使用本地文件路径，其次使用 URL（后端需要本地路径来复制素材）
-        const sourcePath = asset.filePath || asset.sourceUrl;
-        
-        const response = await jianyingDraftApi.addClip(draftView.draft_id, {
-          type: asset.assetType,
-          source_path: sourcePath,
-          duration: durationMicros,
-          insert_index: insertIndex ?? -1,
-          shot_id: asset.shotId,
-          scene_id: asset.sceneId,
-          shot_number: asset.shotNumber,
-          thumbnail_url: asset.thumbnailUrl,
-        });
-        
-        if (response.success && response.data) {
-          // 3. 用后端返回的真实数据更新前端（确保 ID 同步）
-          const serverClips = response.data.clips.map(simplifiedToTimeline);
-          setClips(serverClips);
-          console.log('[JianyingDraft] 片段已同步到后端，共', serverClips.length, '个片段');
-        } else {
-          console.error('[JianyingDraft] 添加片段到后端失败:', response.message);
-        }
-      } catch (err) {
-        console.error('[JianyingDraft] 添加片段到后端异常:', err);
-      }
-    }
-  }, [saveHistory, draftView]);
-
-  const addLocalFile = useCallback((fileData: LocalFileData, insertIndex?: number) => {
-    setClips(prev => {
-      saveHistory(prev);
-      
-      const durationMicros = fileData.duration 
-        ? Math.round(fileData.duration * MICROSECONDS_PER_SECOND)
-        : (fileData.type === 'video' ? DEFAULT_VIDEO_DURATION_MICROS : DEFAULT_IMAGE_DURATION_MICROS);
-      
-      const newClip: TimelineClip = {
-        id: generateClipId(),
-        assetId: `local-${Date.now()}`,
-        assetType: fileData.type,
-        startTime: 0,
-        duration: durationMicros,
-        thumbnailUrl: fileData.thumbnailUrl,
-        sourceUrl: fileData.objectUrl,
-        shotId: -1,
-        sceneId: -1,
-        shotNumber: -1,
-        hasAudio: fileData.hasAudio,
-        isLocal: true,
-        localFile: fileData.file,
-      };
-      
-      const newClips = [...prev];
-      if (insertIndex !== undefined && insertIndex >= 0 && insertIndex <= prev.length) {
-        newClips.splice(insertIndex, 0, newClip);
-      } else {
-        newClips.push(newClip);
-      }
-      
-      return recalculateStartTimes(newClips);
-    });
-  }, [saveHistory]);
-
-  const removeClip = useCallback(async (clipId: string) => {
-    // 先清除选中状态（避免嵌套状态更新）
-    if (selectedClipId === clipId) {
-      setSelectedClipId(null);
-    }
-    
-    // 1. 先乐观更新前端 UI
-    setClips(prev => {
-      const index = prev.findIndex(c => c.id === clipId);
-      if (index === -1) {
-        console.warn('[JianyingDraft] 尝试删除不存在的片段:', clipId);
-        return prev;
-      }
-      
-      saveHistory(prev);
-      
-      const newClips = prev.filter(c => c.id !== clipId);
-      console.log('[JianyingDraft] 删除片段:', clipId, '剩余片段数:', newClips.length);
-      
-      return recalculateStartTimes(newClips);
-    });
-    
-    // 2. 同步到后端（调用 removeClip API）
-    if (draftView) {
-      try {
-        const response = await jianyingDraftApi.removeClip(draftView.draft_id, clipId);
-        
-        if (response.success && response.data) {
-          // 用后端返回的真实数据更新前端
-          const serverClips = response.data.clips.map(simplifiedToTimeline);
-          setClips(serverClips);
-          console.log('[JianyingDraft] 删除已同步到后端，剩余', serverClips.length, '个片段');
-        } else {
-          console.error('[JianyingDraft] 删除片段后端同步失败:', response.message);
-        }
-      } catch (err) {
-        console.error('[JianyingDraft] 删除片段后端同步异常:', err);
-      }
-    }
-  }, [saveHistory, selectedClipId, draftView]);
-
-  const removeSelectedClip = useCallback(() => {
-    if (selectedClipId) {
-      removeClip(selectedClipId);
-    }
-  }, [selectedClipId, removeClip]);
-
-  const moveClip = useCallback((clipId: string, newIndex: number) => {
-    setClips(prev => {
-      const currentIndex = prev.findIndex(c => c.id === clipId);
-      if (currentIndex === -1 || currentIndex === newIndex) return prev;
-      
-      saveHistory(prev);
-      
-      const newClips = [...prev];
-      const [clip] = newClips.splice(currentIndex, 1);
-      newClips.splice(newIndex, 0, clip);
-      
-      return recalculateStartTimes(newClips);
-    });
-    
-    syncToBackend();
-  }, [saveHistory, syncToBackend]);
-
-  const updateClipDuration = useCallback((clipId: string, duration: number) => {
-    setClips(prev => {
-      const index = prev.findIndex(c => c.id === clipId);
-      if (index === -1) return prev;
-      
-      saveHistory(prev);
-      
-      const newClips = prev.map(clip => 
-        clip.id === clipId ? { ...clip, duration } : clip
-      );
-      
-      return recalculateStartTimes(newClips);
-    });
-    
-    syncToBackend();
-  }, [saveHistory, syncToBackend]);
-
-  // 分割片段：在指定时间点将片段一分为二
-  const splitClip = useCallback((clipId: string, splitTime: number) => {
-    setClips(prev => {
-      const index = prev.findIndex(c => c.id === clipId);
-      if (index === -1) return prev;
-      
-      const clip = prev[index];
-      const clipEndTime = clip.startTime + clip.duration;
-      
-      // 检查分割点是否在片段范围内
-      if (splitTime <= clip.startTime || splitTime >= clipEndTime) {
-        console.warn('[JianyingDraftContext] 分割点不在片段范围内:', splitTime, clip.startTime, clipEndTime);
-        return prev;
-      }
-      
-      saveHistory(prev);
-      
-      // 创建两个新片段
-      const firstDuration = splitTime - clip.startTime;
-      const secondDuration = clipEndTime - splitTime;
-      
-      const firstClip: TimelineClip = {
-        ...clip,
-        duration: firstDuration,
-      };
-      
-      const secondClip: TimelineClip = {
-        ...clip,
-        id: generateClipId(),
-        startTime: splitTime,
-        duration: secondDuration,
-      };
-      
-      // 替换原片段为两个新片段
-      const newClips = [
-        ...prev.slice(0, index),
-        firstClip,
-        secondClip,
-        ...prev.slice(index + 1),
-      ];
-      
-      return recalculateStartTimes(newClips);
-    });
-    
-    // 选中第二个片段（分割后的后半部分）
-    syncToBackend();
-  }, [saveHistory, syncToBackend]);
-
-  // ========================================================================
-  //                              批量操作
-  // ========================================================================
-
-  const addClipsFromAssets = useCallback((assets: ImportAssetData[]) => {
-    if (assets.length === 0) return;
-    
-    setClips(prev => {
-      saveHistory(prev);
-      
-      let currentTime = prev.length > 0 
-        ? prev[prev.length - 1].startTime + prev[prev.length - 1].duration 
-        : 0;
-      
-      const newClips = assets.map(asset => {
+    // 使用 Command Pattern 添加素材
+    if (!stateManagerRef.current || !backendSyncRef.current || !undoManagerRef.current) {
+      console.warn('[JianyingDraft] 撤销系统未初始化，使用回退方案');
+      // 回退方案：直接添加（不支持撤销）
+      setClips(prev => {
         const durationMicros = asset.duration 
           ? Math.round(asset.duration * MICROSECONDS_PER_SECOND)
           : (asset.assetType === 'video' ? DEFAULT_VIDEO_DURATION_MICROS : DEFAULT_IMAGE_DURATION_MICROS);
         
-        const clip: TimelineClip = {
+        const newClip: TimelineClip = {
           id: generateClipId(),
           assetId: asset.assetId,
           assetType: asset.assetType,
-          startTime: currentTime,
+          startTime: 0,
           duration: durationMicros,
           thumbnailUrl: asset.thumbnailUrl,
           sourceUrl: asset.sourceUrl,
@@ -657,15 +431,180 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
           hasAudio: asset.hasAudio,
         };
         
-        currentTime += durationMicros;
-        return clip;
+        const newClips = [...prev];
+        if (insertIndex !== undefined && insertIndex >= 0 && insertIndex <= prev.length) {
+          newClips.splice(insertIndex, 0, newClip);
+        } else {
+          newClips.push(newClip);
+        }
+        return recalculateStartTimes(newClips);
       });
-      
-      return [...prev, ...newClips];
-    });
+      return;
+    }
     
-    syncToBackend();
-  }, [saveHistory, syncToBackend]);
+    const command = new AddClipCommand(
+      asset,
+      insertIndex ?? clipsRef.current.length,
+      stateManagerRef.current,
+      backendSyncRef.current,
+    );
+    
+    await undoManagerRef.current.execute(command);
+  }, []);
+
+  const addLocalFile = useCallback(async (fileData: LocalFileData, insertIndex?: number) => {
+    // 使用 Command Pattern 添加本地文件
+    if (!stateManagerRef.current || !backendSyncRef.current || !undoManagerRef.current) {
+      console.warn('[JianyingDraft] 撤销系统未初始化，使用回退方案');
+      setClips(prev => {
+        const durationMicros = fileData.duration 
+          ? Math.round(fileData.duration * MICROSECONDS_PER_SECOND)
+          : (fileData.type === 'video' ? DEFAULT_VIDEO_DURATION_MICROS : DEFAULT_IMAGE_DURATION_MICROS);
+        
+        const newClip: TimelineClip = {
+          id: generateClipId(),
+          assetId: `local-${Date.now()}`,
+          assetType: fileData.type,
+          startTime: 0,
+          duration: durationMicros,
+          thumbnailUrl: fileData.thumbnailUrl,
+          sourceUrl: fileData.objectUrl,
+          shotId: -1,
+          sceneId: -1,
+          shotNumber: -1,
+          hasAudio: fileData.hasAudio,
+          isLocal: true,
+          localFile: fileData.file,
+        };
+        
+        const newClips = [...prev];
+        if (insertIndex !== undefined && insertIndex >= 0 && insertIndex <= prev.length) {
+          newClips.splice(insertIndex, 0, newClip);
+        } else {
+          newClips.push(newClip);
+        }
+        return recalculateStartTimes(newClips);
+      });
+      return;
+    }
+    
+    const command = new AddLocalFileCommand(
+      fileData,
+      insertIndex ?? clipsRef.current.length,
+      stateManagerRef.current,
+      backendSyncRef.current,
+    );
+    
+    await undoManagerRef.current.execute(command);
+  }, []);
+
+  const removeClip = useCallback(async (clipId: string) => {
+    // 使用 Command Pattern 删除素材
+    if (!stateManagerRef.current || !backendSyncRef.current || !undoManagerRef.current) {
+      console.warn('[JianyingDraft] 撤销系统未初始化，使用回退方案');
+      if (selectedClipId === clipId) {
+        setSelectedClipId(null);
+      }
+      setClips(prev => {
+        const newClips = prev.filter(c => c.id !== clipId);
+        return recalculateStartTimes(newClips);
+      });
+      return;
+    }
+    
+    const command = new DeleteClipCommand(
+      clipId,
+      stateManagerRef.current,
+      backendSyncRef.current,
+    );
+    
+    await undoManagerRef.current.execute(command);
+  }, [selectedClipId]);
+
+  const removeSelectedClip = useCallback(() => {
+    if (selectedClipId) {
+      removeClip(selectedClipId);
+    }
+  }, [selectedClipId, removeClip]);
+
+  const moveClip = useCallback(async (clipId: string, newIndex: number) => {
+    // 使用 Command Pattern 移动素材
+    const currentIndex = clipsRef.current.findIndex(c => c.id === clipId);
+    if (currentIndex === -1 || currentIndex === newIndex) return;
+    
+    if (!stateManagerRef.current || !backendSyncRef.current || !undoManagerRef.current) {
+      console.warn('[JianyingDraft] 撤销系统未初始化，使用回退方案');
+      setClips(prev => {
+        const newClips = [...prev];
+        const [clip] = newClips.splice(currentIndex, 1);
+        newClips.splice(newIndex, 0, clip);
+        return recalculateStartTimes(newClips);
+      });
+      return;
+    }
+    
+    const command = new MoveClipCommand(
+      clipId,
+      currentIndex,
+      newIndex,
+      stateManagerRef.current,
+      backendSyncRef.current,
+    );
+    
+    await undoManagerRef.current.execute(command);
+  }, []);
+
+  const updateClipDuration = useCallback(async (clipId: string, duration: number) => {
+    // 使用 Command Pattern 更新时长
+    if (!stateManagerRef.current || !backendSyncRef.current || !undoManagerRef.current) {
+      console.warn('[JianyingDraft] 撤销系统未初始化，使用回退方案');
+      setClips(prev => {
+        const newClips = prev.map(clip => 
+          clip.id === clipId ? { ...clip, duration } : clip
+        );
+        return recalculateStartTimes(newClips);
+      });
+      return;
+    }
+    
+    const command = new ResizeClipCommand(
+      clipId,
+      duration,
+      stateManagerRef.current,
+      backendSyncRef.current,
+    );
+    
+    await undoManagerRef.current.execute(command);
+  }, []);
+
+  // 分割片段：在指定时间点将片段一分为二
+  // TODO: 未来可以实现 SplitClipCommand
+  const splitClip = useCallback(async (clipId: string, splitTime: number) => {
+    if (!stateManagerRef.current || !backendSyncRef.current) {
+      console.warn('[JianyingDraft] 撤销系统未初始化');
+      return;
+    }
+    
+    const result = stateManagerRef.current.splitClip(clipId, splitTime);
+    if (result) {
+      // 同步到后端
+      const clipIds = clipsRef.current.map(c => c.id);
+      await backendSyncRef.current.syncState(clipIds);
+    }
+  }, []);
+
+  // ========================================================================
+  //                              批量操作
+  // ========================================================================
+
+  const addClipsFromAssets = useCallback(async (assets: ImportAssetData[]) => {
+    if (assets.length === 0) return;
+    
+    // 批量添加：依次执行 addClip
+    for (const asset of assets) {
+      await addClip(asset);
+    }
+  }, [addClip]);
 
   const initializeFromAssets = useCallback((assets: ImportAssetData[]) => {
     let currentTime = 0;
@@ -694,20 +633,22 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     });
     
     setClips(newClips);
-    historyRef.current = [];
-    historyIndexRef.current = -1;
-    setHistoryVersion(v => v + 1);
+    // 清空撤销历史
+    undoManagerRef.current?.clear();
   }, []);
 
-  const clearAllClips = useCallback(() => {
-    setClips(prev => {
-      if (prev.length === 0) return prev;
-      saveHistory(prev);
-      return [];
-    });
+  const clearAllClips = useCallback(async () => {
+    if (clipsRef.current.length === 0) return;
+    
+    // 清空所有片段
+    setClips([]);
     setSelectedClipId(null);
-    syncToBackend();
-  }, [saveHistory, syncToBackend]);
+    
+    // 同步到后端
+    if (backendSyncRef.current) {
+      await backendSyncRef.current.syncState([]);
+    }
+  }, []);
 
   // ========================================================================
   //                              选择操作
@@ -718,44 +659,30 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   }, []);
 
   // ========================================================================
-  //                              历史操作
+  //                              历史操作（使用 UndoManager）
   // ========================================================================
 
-  const canUndo = historyIndexRef.current >= 0;
-  const canRedo = historyIndexRef.current < historyRef.current.length - 1;
+  // 使用 undoVersion 触发重新计算
+  const canUndo = undoManagerRef.current?.canUndo ?? false;
+  const canRedo = undoManagerRef.current?.canRedo ?? false;
 
-  const undo = useCallback(() => {
-    if (!canUndo) return;
-    
-    // 如果是第一次 undo，先保存当前状态
-    if (historyIndexRef.current === historyRef.current.length - 1) {
-      historyRef.current.push({
-        clips: JSON.parse(JSON.stringify(clips)),
-        timestamp: Date.now(),
-      });
+  const undo = useCallback(async () => {
+    if (!undoManagerRef.current) {
+      console.warn('[JianyingDraft] UndoManager 未初始化');
+      return;
     }
     
-    const entry = historyRef.current[historyIndexRef.current];
-    setClips(entry.clips);
-    historyIndexRef.current--;
-    setHistoryVersion(v => v + 1);
-    setSelectedClipId(null);
-    
-    syncToBackend();
-  }, [canUndo, clips, syncToBackend]);
+    await undoManagerRef.current.undo();
+  }, []);
 
-  const redo = useCallback(() => {
-    if (!canRedo) return;
-    
-    historyIndexRef.current++;
-    const entry = historyRef.current[historyIndexRef.current + 1];
-    if (entry) {
-      setClips(entry.clips);
+  const redo = useCallback(async () => {
+    if (!undoManagerRef.current) {
+      console.warn('[JianyingDraft] UndoManager 未初始化');
+      return;
     }
-    setHistoryVersion(v => v + 1);
     
-    syncToBackend();
-  }, [canRedo, syncToBackend]);
+    await undoManagerRef.current.redo();
+  }, []);
 
   // ========================================================================
   //                              导出操作
