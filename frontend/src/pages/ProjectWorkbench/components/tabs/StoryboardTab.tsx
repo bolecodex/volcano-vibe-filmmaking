@@ -517,7 +517,7 @@ export default function StoryboardTab({
 
           // ⭐ 同步 is_current 到后端，确保刷新后仍然选中最新版本
           if (asset_id && analysisId) {
-            api.setEntityImageCurrent(analysisId, 'shot', entity_id, asset_id)
+            api.setEntityAssetCurrent(analysisId, 'shot', entity_id, asset_id, 'video')
               .catch(err => console.warn('设置视频当前版本失败:', err));
           }
 
@@ -608,7 +608,7 @@ export default function StoryboardTab({
 
           // ⭐ 同步 is_current 到后端，确保刷新后仍然选中最新版本
           if (asset_id && analysisId) {
-            api.setEntityImageCurrent(analysisId, 'shot', entity_id, asset_id)
+            api.setEntityAssetCurrent(analysisId, 'shot', entity_id, asset_id, 'image')
               .catch(err => console.warn('设置图片当前版本失败:', err));
           }
 
@@ -1252,12 +1252,13 @@ export default function StoryboardTab({
     const mediaType = mediaTypeTab;
     
     try {
-      // 调用 API 设置当前版本
-      const response = await api.setEntityImageCurrent(
+      // 调用 API 设置当前版本（使用通用接口，支持图片和视频）
+      const response = await api.setEntityAssetCurrent(
         analysisId,
         'shot',
         selectedShot.shot.id,
-        assetId
+        assetId,
+        mediaType  // 'image' 或 'video'
       );
 
       if (response.success) {
