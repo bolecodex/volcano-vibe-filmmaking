@@ -176,9 +176,35 @@ export function useTTSSession(initialSessionId?: string): UseTTSSessionResult {
         {
           onStart: () => {
             setStreamingContent('正在分析...\n');
+            setSession(prev => prev ? {
+              ...prev,
+              status: 'analyzing',
+              user_input: userInput,
+              dialogue_list: [],
+            } : null);
           },
           onChunk: (chunk) => {
             setStreamingContent(prev => prev + chunk);
+          },
+          onDialogue: (dialogue) => {
+            setSession(prev => {
+              if (!prev) return prev;
+              const existing = prev.dialogue_list || [];
+              const index = existing.findIndex(item => item.index === dialogue.index);
+              let nextList = [...existing];
+              if (index >= 0) {
+                nextList[index] = { ...nextList[index], ...dialogue };
+              } else {
+                nextList.push(dialogue);
+              }
+              nextList = nextList.sort((a, b) => a.index - b.index);
+              return {
+                ...prev,
+                status: 'analyzing',
+                user_input: userInput,
+                dialogue_list: nextList,
+              };
+            });
           },
           onComplete: (response) => {
             setSession(prev => prev ? {

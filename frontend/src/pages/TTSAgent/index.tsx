@@ -296,7 +296,14 @@ export default function TTSAgentPage() {
                     >
                       {/* 主内容 */}
                       <div className="flex-1 overflow-auto min-h-0">
-                        {!session.dialogue_list.length || isAnalyzing ? (
+                        {isAnalyzing && session.dialogue_list.length > 0 ? (
+                          <DialogueList
+                            dialogues={session.dialogue_list}
+                            onUpdate={updateDialogue}
+                            readonly
+                            isStreaming
+                          />
+                        ) : !session.dialogue_list.length || isAnalyzing ? (
                           <InputPanel
                             onSubmit={handleAnalyze}
                             onCancel={cancelAnalyze}
@@ -408,6 +415,7 @@ export default function TTSAgentPage() {
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -20 }}
+                      className="flex flex-col flex-1 min-h-0 overflow-auto"
                     >
                       {session.status === 'synthesizing' || isStreaming ? (
                         <SynthesisProgress

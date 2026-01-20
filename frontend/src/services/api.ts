@@ -3964,6 +3964,15 @@ class ApiService {
     callbacks: {
       onStart?: () => void;
       onChunk?: (chunk: string) => void;
+      onDialogue?: (dialogue: {
+        id?: number;
+        index: number;
+        character: string;
+        character_desc?: string;
+        text: string;
+        instruction?: string;
+        context?: string;
+      }) => void;
       onComplete?: (result: {
         success: boolean;
         session_id: string;
@@ -3989,7 +3998,7 @@ class ApiService {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Accept': 'text/event-stream',
+            'Accept': 'application/x-ndjson',
           },
           body: JSON.stringify({ user_input: userInput }),
           signal: abortController.signal,
@@ -4007,6 +4016,19 @@ class ApiService {
 
         const decoder = new TextDecoder();
         let buffer = '';
+        
+        // 收集流式返回的对话列表
+        const dialogueList: Array<{
+          id?: number;
+          index: number;
+          character: string;
+          character_desc?: string;
+          text: string;
+          instruction?: string;
+          context?: string;
+        }> = [];
+        let inputType: string | undefined;
+        let hasStarted = false;
 
         while (true) {
           const { done, value } = await reader.read();
@@ -4017,37 +4039,80 @@ class ApiService {
           buffer = lines.pop() || '';
 
           for (const line of lines) {
-            if (line.startsWith('event:')) {
-              continue;
-            }
+            const trimmed = line.trim();
+            if (!trimmed) continue;
 
-            if (line.startsWith('data:')) {
-              const dataStr = line.slice(5).trim();
-              if (!dataStr) continue;
+            try {
+              const eventData = JSON.parse(trimmed);
 
-              try {
-                const eventData = JSON.parse(dataStr);
-
-                if (eventData.chunk) {
-                  callbacks.onChunk?.(eventData.chunk);
-                } else if (eventData.dialogue_list) {
-                  callbacks.onComplete?.({
-                    success: true,
-                    session_id: eventData.session_id,
-                    input_type: eventData.input_type,
-                    dialogue_list: eventData.dialogue_list,
-                  });
-                } else if (eventData.error) {
-                  callbacks.onError?.(eventData.error);
-                  return;
-                } else if (eventData.message?.includes('开始')) {
-                  callbacks.onStart?.();
+              // 处理 json-render patch 格式
+              if (eventData.op === 'add' && eventData.path === '/root/children/-') {
+                const component = eventData.value;
+                
+                if (component.type === 'StatusMessage') {
+                  const props = component.props || {};
+                  // 发送开始事件
+                  if (props.message?.includes('开始') && !hasStarted) {
+                    hasStarted = true;
+                    callbacks.onStart?.();
+                  }
+                  // 发送状态消息作为 chunk
+                  if (props.message) {
+                    callbacks.onChunk?.(`[${props.type || 'info'}] ${props.message}\n`);
+                  }
+                  // 处理错误
+                  if (props.type === 'error') {
+                    callbacks.onError?.(props.message || '分析失败');
+                  }
+                } else if (component.type === 'ThinkingBlock') {
+                  // 思考过程作为 chunk
+                  const content = component.props?.content;
+                  if (content) {
+                    callbacks.onChunk?.(content);
+                  }
+                } else if (component.type === 'DialogueItem') {
+                  // 收集对话条目
+                  const props = component.props || {};
+                  const dialogueItem = {
+                    index: props.index ?? dialogueList.length + 1,
+                    character: props.character || '',
+                    character_desc: props.characterDesc || '',
+                    text: props.text || '',
+                    instruction: props.instruction || '',
+                    context: props.context || '',
+                  };
+                  dialogueList.push(dialogueItem);
+                  callbacks.onDialogue?.(dialogueItem);
+                  // 发送进度提示
+                  callbacks.onChunk?.(`📝 识别对话 #${dialogueList.length}: ${props.character}\n`);
                 }
-              } catch {
-                // 忽略解析错误
+              } else if (eventData.done === true) {
+                // 完成事件
+                const summary = eventData.summary || {};
+                inputType = summary.inputType;
+                
+                // 发送完成回调
+                callbacks.onComplete?.({
+                  success: true,
+                  session_id: summary.sessionId || sessionId,
+                  input_type: inputType,
+                  dialogue_list: dialogueList,
+                });
               }
+            } catch {
+              // 忽略解析错误
             }
           }
+        }
+        
+        // 如果没有收到 done 事件但有对话数据，也发送完成
+        if (dialogueList.length > 0 && !inputType) {
+          callbacks.onComplete?.({
+            success: true,
+            session_id: sessionId,
+            input_type: inputType,
+            dialogue_list: dialogueList,
+          });
         }
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {

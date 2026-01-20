@@ -17,7 +17,14 @@ from typing import Optional, Union
 
 import httpx
 
-from .models import TTSConfig, TTSResult, AudioEncoding, detect_voice_version, get_resource_id
+from .models import (
+    TTSConfig,
+    TTSResult,
+    AudioEncoding,
+    detect_voice_version,
+    get_resource_id,
+    get_resource_id_for_voice,
+)
 from .config import DOUBAO_TTS_APP_ID, DOUBAO_TTS_ACCESS_TOKEN, DOUBAO_TTS_CLUSTER
 
 logger = logging.getLogger(__name__)
@@ -346,7 +353,7 @@ class DoubaoTTSService:
         """
         # 自动检测版本
         version = config.api_version or detect_voice_version(config.voice_type)
-        resource_id = get_resource_id(version)
+        resource_id = get_resource_id_for_voice(config.voice_type)
         
         req_id = str(uuid.uuid4())
         

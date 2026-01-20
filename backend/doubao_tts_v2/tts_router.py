@@ -2,7 +2,12 @@
 """
 🎤 TTS API 路由器
 
-基于 FastAPI 的 TTS Agent API 端点，支持 SSE 流式交互
+基于 FastAPI 的 TTS Agent API 端点，支持 JSONL 流式交互
+
+JSONL 格式：每行一个 JSON 对象，兼容 json-render 前端框架
+- {"component": "StatusMessage", "props": {...}}
+- {"component": "DialogueItem", "props": {...}}
+- {"done": true, "summary": {...}}
 """
 
 import json
@@ -15,8 +20,25 @@ from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Query
 from fastapi.responses import StreamingResponse, FileResponse
-from sse_starlette.sse import EventSourceResponse
 from pydantic import BaseModel, Field
+from sse_starlette.sse import EventSourceResponse
+
+# JSONL 渲染器 (json-render patch 格式)
+from .jsonl_renderer import (
+    render_root,
+    render_component,
+    render_info,
+    render_success,
+    render_warning,
+    render_error,
+    render_thinking,
+    render_dialogue,
+    render_voice_mapping,
+    render_audio,
+    render_progress,
+    render_chunk,
+    render_done,
+)
 
 from .tts_api_models import (
     CreateSessionRequest,
@@ -298,6 +320,30 @@ async def delete_session(session_id: str):
     return {"success": True, "message": f"会话 {session_id} 已删除"}
 
 
+@router.post("/sessions/{session_id}/reload")
+async def reload_session(session_id: str):
+    """
+    重新从数据库加载会话（刷新内存缓存）
+    
+    当通过脚本或其他方式直接修改数据库后，调用此接口刷新内存中的会话数据。
+    """
+    # 从内存中移除旧的
+    if session_id in _sessions:
+        del _sessions[session_id]
+    
+    # 重新加载（会自动从数据库恢复）
+    try:
+        pipeline = _get_session(session_id)
+        return {
+            "success": True,
+            "message": f"会话 {session_id} 已重新加载",
+            "audio_files_count": len(pipeline.audio_files),
+            "dialogue_count": len(pipeline.dialogue_list),
+        }
+    except HTTPException:
+        return {"success": False, "message": f"会话 {session_id} 不存在"}
+
+
 # ============================================================================
 # SSE 事件流
 # ============================================================================
@@ -368,56 +414,81 @@ async def session_stream(session_id: str):
 @router.post("/sessions/{session_id}/analyze")
 async def stage1_analyze(session_id: str, request: AnalyzeRequest):
     """
-    阶段一：分析输入（SSE 流式响应）
+    阶段一：分析输入（JSONL 流式响应）
     
     分析用户输入的文本，自动识别输入类型（主题/长文/对话），
     生成标准化的对话列表和语音指令。
     
-    返回 SSE 事件流：
-    - tts:analyze:start: 开始分析
-    - tts:analyze:chunk: 流式内容片段
-    - tts:analyze:complete: 分析完成，包含完整结果
-    - tts:error: 分析失败
+    返回 JSONL 流（兼容 json-render）：
+    - {"component": "StatusMessage", "props": {"type": "info", ...}}
+    - {"component": "ThinkingBlock", "props": {"content": ...}}
+    - {"component": "DialogueItem", "props": {...}}
+    - {"done": true, "summary": {...}}
     """
     pipeline = _get_session(session_id)
     user_input = request.user_input
     
-    async def analyze_stream_generator():
-        # 使用线程安全的 queue.Queue 收集 chunk（供同步线程和异步生成器通信）
+    async def analyze_jsonl_generator():
+        # 使用线程安全的 queue.Queue 收集事件（供同步线程和异步生成器通信）
         event_queue: queue.Queue = queue.Queue()
         loop = asyncio.get_running_loop()
         
-        # 发送开始事件
-        yield {
-            "event": "tts:analyze:start",
-            "data": json.dumps({
-                "session_id": session_id,
-                "message": "开始分析对话",
-            }, ensure_ascii=False),
-        }
+        # 初始化根节点（json-render patch 格式）
+        yield render_root()
         
-        def handle_chunk(chunk: str):
-            """同步回调，在线程中调用"""
-            if chunk:
-                logger.debug(f"📝 收到 chunk: {repr(chunk[:50] if len(chunk) > 50 else chunk)}")
-                event_queue.put({"type": "chunk", "data": chunk})
+        # 发送开始事件
+        yield render_info("开始分析对话内容...")
+        
+        # 收集最终结果
+        dialogue_list_holder: List[Dict[str, Any]] = []
+        input_type_holder: List[str] = ["unknown"]
+        
+        def handle_dialogue(dialogue_item: Dict[str, Any]):
+            """对话回调 - 每识别出一条对话就调用"""
+            dialogue_list_holder.append(dialogue_item)
+            event_queue.put({"type": "dialogue", "data": dialogue_item})
+        
+        def handle_thinking(content: str):
+            """思考过程回调"""
+            if content:
+                event_queue.put({"type": "thinking", "data": content})
         
         def _run_analyze_in_thread():
             """在线程池中运行同步的 LLM 分析"""
             try:
-                # 使用同步版本的 analyze 方法，带 chunk 回调
-                # 由于 stage1_analyze 内部调用了 analyze_stream，
-                # 而 analyze_stream 实际是同步迭代的（虽然标记为 async），
-                # 我们直接在线程中运行整个分析流程
                 import asyncio as _asyncio
                 
                 # 创建新的事件循环运行 async 代码
                 new_loop = _asyncio.new_event_loop()
                 _asyncio.set_event_loop(new_loop)
                 try:
+                    # 使用真正的流式分析方法
                     result = new_loop.run_until_complete(
-                        pipeline.stage1_analyze(user_input, on_chunk=handle_chunk)
+                        pipeline.dialogue_analyzer.analyze_stream_jsonl(
+                            user_input=user_input,
+                            on_dialogue=handle_dialogue,
+                            on_thinking=handle_thinking,
+                        )
                     )
+                    
+                    # 保存结果到 pipeline
+                    if result.get("success"):
+                        input_type_holder[0] = result.get("input_type", "unknown")
+                        pipeline.user_input = user_input
+                        pipeline.input_type = input_type_holder[0]
+                        pipeline.dialogue_list = result.get("dialogue_list", [])
+                        
+                        # 保存到数据库
+                        from backend.doubao_tts_v2.tts_db_models import SessionStatus
+                        pipeline._update_status(SessionStatus.DIALOGUE_READY)
+                        if pipeline.persist and pipeline._service:
+                            pipeline._service.repo.update_user_input(pipeline.session_id, user_input)
+                            pipeline._service.save_stage1_result(
+                                pipeline.session_id,
+                                input_type_holder[0],
+                                pipeline.dialogue_list,
+                            )
+                    
                     event_queue.put({"type": "result", "data": result})
                 finally:
                     new_loop.close()
@@ -447,20 +518,26 @@ async def stage1_analyze(session_id: str, request: AnalyzeRequest):
                 
                 event_type = event.get("type")
                 
-                if event_type == "chunk":
-                    yield {
-                        "event": "tts:analyze:chunk",
-                        "data": json.dumps({
-                            "session_id": session_id,
-                            "chunk": event.get("data", ""),
-                        }, ensure_ascii=False),
-                    }
+                if event_type == "thinking":
+                    # 思考过程
+                    yield render_thinking(event.get("data", ""))
+                elif event_type == "dialogue":
+                    # 🎯 真正的流式：每识别出一条对话就立即发送
+                    item = event.get("data", {})
+                    yield render_dialogue(
+                        index=item.get("index", 0),
+                        character=item.get("character", ""),
+                        text=item.get("text", ""),
+                        instruction=item.get("instruction", ""),
+                        character_desc=item.get("character_desc", ""),
+                        context=item.get("context", ""),
+                    )
                 elif event_type == "result":
                     result_holder["result"] = event.get("data", {})
                 elif event_type == "error":
                     result_holder["error"] = event.get("data", "未知错误")
             
-            # 等待线程完成（应该已经完成了）
+            # 等待线程完成
             await analyze_future
             
         except asyncio.CancelledError:
@@ -470,46 +547,45 @@ async def stage1_analyze(session_id: str, request: AnalyzeRequest):
         
         # 发送最终结果
         if "error" in result_holder:
-            yield {
-                "event": "tts:error",
-                "data": json.dumps({
-                    "session_id": session_id,
-                    "error": result_holder["error"],
-                }, ensure_ascii=False),
-            }
+            yield render_error(result_holder["error"])
         else:
             result = result_holder.get("result", {})
             if result.get("success"):
-                # 同时推送到全局事件队列（供其他 SSE 连接使用）
-                _publish_event_nowait(session_id, "tts:analyze:complete", {
-                    "session_id": session_id,
-                    "dialogue_count": len(result.get("dialogue_list", [])),
-                    "input_type": result.get("input_type"),
+                dialogue_count = len(result.get("dialogue_list", []))
+                
+                # 发送成功消息
+                yield render_success(f"分析完成，共识别 {dialogue_count} 条对话")
+                
+                # 发送完成标记
+                yield render_done({
+                    "sessionId": session_id,
+                    "inputType": result.get("input_type"),
+                    "dialogueCount": dialogue_count,
                 })
                 
-                yield {
-                    "event": "tts:analyze:complete",
-                    "data": json.dumps({
-                        "success": True,
-                        "session_id": session_id,
-                        "input_type": result.get("input_type"),
-                        "dialogue_list": result.get("dialogue_list", []),
-                    }, ensure_ascii=False),
-                }
+                # 同时推送到全局事件队列（供其他连接使用）
+                _publish_event_nowait(session_id, "tts:analyze:complete", {
+                    "session_id": session_id,
+                    "dialogue_count": dialogue_count,
+                    "input_type": result.get("input_type"),
+                })
             else:
+                yield render_error(result.get("error", "分析失败"))
                 _publish_event_nowait(session_id, "tts:error", {
                     "session_id": session_id,
                     "error": result.get("error", "分析失败"),
                 })
-                yield {
-                    "event": "tts:error",
-                    "data": json.dumps({
-                        "session_id": session_id,
-                        "error": result.get("error", "分析失败"),
-                    }, ensure_ascii=False),
-                }
     
-    return EventSourceResponse(analyze_stream_generator())
+    return StreamingResponse(
+        analyze_jsonl_generator(),
+        media_type="application/x-ndjson",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "X-Accel-Buffering": "no",  # 禁用 nginx 缓冲
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Connection": "keep-alive",
+        }
+    )
 
 
 @router.post("/sessions/{session_id}/dialogue/refine", response_model=DialogueListResponse)
@@ -581,31 +657,25 @@ async def stage1_confirm(session_id: str):
 @router.post("/sessions/{session_id}/match")
 async def stage2_match(session_id: str):
     """
-    阶段二：匹配音色（SSE 流式响应）
+    阶段二：匹配音色（JSONL 流式响应）
     
     为每个角色匹配最佳音色。
     
-    返回 SSE 事件流：
-    - tts:match:start: 开始匹配
-    - tts:match:chunk: 流式内容片段
-    - tts:match:complete: 匹配完成，包含完整结果
-    - tts:error: 匹配失败
+    返回 JSONL 流（兼容 json-render）：
+    - {"component": "StatusMessage", "props": {...}}
+    - {"component": "ThinkingBlock", "props": {...}}
+    - {"component": "VoiceMapping", "props": {...}}
+    - {"done": true, "summary": {...}}
     """
     pipeline = _get_session(session_id)
     
-    async def match_stream_generator():
+    async def match_jsonl_generator():
         # 使用线程安全的 queue.Queue 收集 chunk
         event_queue: queue.Queue = queue.Queue()
         loop = asyncio.get_running_loop()
         
         # 发送开始事件
-        yield {
-            "event": "tts:match:start",
-            "data": json.dumps({
-                "session_id": session_id,
-                "message": "开始匹配音色",
-            }, ensure_ascii=False),
-        }
+        yield render_info("开始匹配音色...")
         
         def handle_chunk(chunk: str):
             """同步回调，在线程中调用"""
@@ -651,13 +721,8 @@ async def stage2_match(session_id: str):
                 event_type = event.get("type")
                 
                 if event_type == "chunk":
-                    yield {
-                        "event": "tts:match:chunk",
-                        "data": json.dumps({
-                            "session_id": session_id,
-                            "chunk": event.get("data", ""),
-                        }, ensure_ascii=False),
-                    }
+                    # 流式文本片段作为思考过程展示
+                    yield render_thinking(event.get("data", ""))
                 elif event_type == "result":
                     result_holder["result"] = event.get("data", {})
                 elif event_type == "error":
@@ -671,43 +736,46 @@ async def stage2_match(session_id: str):
         
         # 发送最终结果
         if "error" in result_holder:
-            yield {
-                "event": "tts:error",
-                "data": json.dumps({
-                    "session_id": session_id,
-                    "error": result_holder["error"],
-                }, ensure_ascii=False),
-            }
+            yield render_error(result_holder["error"])
         else:
             result = result_holder.get("result", {})
             if result.get("success"):
-                _publish_event_nowait(session_id, "tts:match:complete", {
-                    "session_id": session_id,
-                    "count": len(result.get("voice_mapping", [])),
+                # 逐条发送音色匹配结果
+                voice_mapping = result.get("voice_mapping", [])
+                for mapping in voice_mapping:
+                    yield render_voice_mapping(
+                        character=mapping.get("character", ""),
+                        voice_id=mapping.get("voice_id", ""),
+                        voice_name=mapping.get("voice_name", ""),
+                        reason=mapping.get("reason", ""),
+                        preview_audio=mapping.get("preview_audio", ""),
+                    )
+                
+                # 发送成功消息
+                yield render_success(f"音色匹配完成，共匹配 {len(voice_mapping)} 个角色")
+                
+                # 发送完成标记
+                yield render_done({
+                    "sessionId": session_id,
+                    "voiceMappingCount": len(voice_mapping),
                 })
                 
-                yield {
-                    "event": "tts:match:complete",
-                    "data": json.dumps({
-                        "success": True,
-                        "session_id": session_id,
-                        "voice_mapping": result.get("voice_mapping", []),
-                    }, ensure_ascii=False),
-                }
+                _publish_event_nowait(session_id, "tts:match:complete", {
+                    "session_id": session_id,
+                    "count": len(voice_mapping),
+                })
             else:
+                yield render_error(result.get("error", "匹配失败"))
                 _publish_event_nowait(session_id, "tts:error", {
                     "session_id": session_id,
                     "error": result.get("error", "匹配失败"),
                 })
-                yield {
-                    "event": "tts:error",
-                    "data": json.dumps({
-                        "session_id": session_id,
-                        "error": result.get("error", "匹配失败"),
-                    }, ensure_ascii=False),
-                }
     
-    return EventSourceResponse(match_stream_generator())
+    return StreamingResponse(
+        match_jsonl_generator(),
+        media_type="application/x-ndjson",
+        headers={"X-Content-Type-Options": "nosniff"}
+    )
 
 
 @router.post("/sessions/{session_id}/voice/rematch", response_model=VoiceMappingResponse)
@@ -788,12 +856,158 @@ async def stage2_confirm(session_id: str):
 # 阶段三：批量合成 API
 # ============================================================================
 
-@router.post("/sessions/{session_id}/synthesize", response_model=SynthesisResultResponse)
+@router.post("/sessions/{session_id}/synthesize")
 async def stage3_synthesize(session_id: str):
     """
-    阶段三：批量合成
+    阶段三：批量合成（JSONL 流式响应）
     
     根据对话列表和音色映射，批量合成所有语音并合并。
+    
+    返回 JSONL 流（兼容 json-render）：
+    - {"component": "StatusMessage", "props": {...}}
+    - {"component": "Progress", "props": {...}}
+    - {"component": "AudioPlayer", "props": {...}}
+    - {"done": true, "summary": {...}}
+    """
+    pipeline = _get_session(session_id)
+    
+    async def synthesize_jsonl_generator():
+        # 使用线程安全的 queue.Queue 收集进度事件
+        event_queue: queue.Queue = queue.Queue()
+        loop = asyncio.get_running_loop()
+        
+        total_items = len(pipeline.dialogue_list)
+        
+        # 发送开始事件
+        yield render_info(f"开始批量合成，共 {total_items} 条对话...")
+        yield render_progress(0, total_items, "准备中...")
+        
+        def _run_synthesize_in_thread():
+            """在线程池中运行合成任务"""
+            try:
+                import asyncio as _asyncio
+                
+                new_loop = _asyncio.new_event_loop()
+                _asyncio.set_event_loop(new_loop)
+                try:
+                    result = new_loop.run_until_complete(
+                        pipeline.stage3_synthesize()
+                    )
+                    event_queue.put({"type": "result", "data": result})
+                finally:
+                    new_loop.close()
+            except Exception as e:
+                logger.exception("合成任务执行失败")
+                event_queue.put({"type": "error", "data": str(e)})
+            finally:
+                event_queue.put(_STREAM_END)
+        
+        # 在线程池中启动合成任务
+        synth_future = loop.run_in_executor(_tts_executor, _run_synthesize_in_thread)
+        
+        result_holder: Dict[str, Any] = {}
+        
+        try:
+            while True:
+                try:
+                    event = event_queue.get_nowait()
+                except queue.Empty:
+                    await asyncio.sleep(0.1)
+                    continue
+                
+                if event is _STREAM_END:
+                    break
+                
+                event_type = event.get("type")
+                
+                if event_type == "progress":
+                    # 进度更新
+                    current = event.get("current", 0)
+                    yield render_progress(current, total_items, f"合成第 {current}/{total_items} 条...")
+                elif event_type == "audio":
+                    # 单条音频完成
+                    data = event.get("data", {})
+                    yield render_audio(
+                        index=data.get("index", 0),
+                        path=data.get("path", ""),
+                        duration=data.get("duration", 0),
+                        character=data.get("character", ""),
+                        text=data.get("text", ""),
+                    )
+                elif event_type == "result":
+                    result_holder["result"] = event.get("data", {})
+                elif event_type == "error":
+                    result_holder["error"] = event.get("data", "未知错误")
+            
+            await synth_future
+            
+        except asyncio.CancelledError:
+            synth_future.cancel()
+            return
+        
+        # 发送最终结果
+        if "error" in result_holder:
+            yield render_error(result_holder["error"])
+        else:
+            result = result_holder.get("result", {})
+            if result.get("success"):
+                audio_files = result.get("audio_files", [])
+                succeeded = result.get("succeeded", len(audio_files))
+                failed = result.get("failed", 0)
+                
+                # 逐条发送音频结果
+                dialogue_list = pipeline.dialogue_list
+                for i, audio_path in enumerate(audio_files):
+                    dialogue = dialogue_list[i] if i < len(dialogue_list) else {}
+                    yield render_audio(
+                        index=i,
+                        path=audio_path,
+                        character=dialogue.get("character", ""),
+                        text=dialogue.get("text", ""),
+                    )
+                    yield render_progress(i + 1, total_items, f"已完成 {i + 1}/{total_items}")
+                
+                # 发送成功消息
+                yield render_success(f"合成完成！成功 {succeeded} 条，失败 {failed} 条")
+                
+                # 发送完成标记
+                yield render_done({
+                    "sessionId": session_id,
+                    "audioFiles": audio_files,
+                    "mergedAudio": result.get("merged_audio"),
+                    "outputDir": result.get("output_dir"),
+                    "total": total_items,
+                    "succeeded": succeeded,
+                    "failed": failed,
+                })
+                
+                _publish_event_nowait(session_id, "tts:synth:complete", {
+                    "session_id": session_id,
+                    "total": total_items,
+                    "succeeded": succeeded,
+                    "failed": failed,
+                })
+            else:
+                yield render_error(result.get("error", "合成失败"))
+                _publish_event_nowait(session_id, "tts:error", {
+                    "session_id": session_id,
+                    "error": result.get("error", "合成失败"),
+                })
+    
+    return StreamingResponse(
+        synthesize_jsonl_generator(),
+        media_type="application/x-ndjson",
+        headers={"X-Content-Type-Options": "nosniff"}
+    )
+
+
+@router.post("/sessions/{session_id}/synthesize/sync", response_model=SynthesisResultResponse)
+async def stage3_synthesize_sync(session_id: str):
+    """
+    阶段三：批量合成（同步响应，非流式）
+    
+    根据对话列表和音色映射，批量合成所有语音并合并。
+    返回标准 JSON 响应。
     """
     pipeline = _get_session(session_id)
     
