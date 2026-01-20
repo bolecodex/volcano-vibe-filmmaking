@@ -79,6 +79,7 @@ class UnifiedGenerateRequest(BaseModel):
     # === img2img / img2video 参数 ===
     input_image: Optional[str] = Field(None, description="输入图片 URL (i2i/i2v 模式)")
     input_images: List[str] = Field(default_factory=list, description="多输入图片列表")
+    end_frame: Optional[str] = Field(None, description="尾帧图片路径或 URL (首尾帧模式，如 Seedance)")
     strength: float = Field(default=0.6, ge=0.0, le=1.0, description="img2img 强度 (0-1, 越高变化越大)")
     
     # === 关联信息（可选）===
@@ -277,6 +278,10 @@ async def unified_generate(request: UnifiedGenerateRequest):
     # camera_fixed 参数 (Seedance 模型专用)
     if request.camera_fixed is not None:
         extra_params["camera_fixed"] = request.camera_fixed
+    
+    # ⭐ end_frame 尾帧参数 (Seedance 首尾帧模式)
+    if request.end_frame:
+        extra_params["end_image_url"] = request.end_frame
     
     media_request = MediaGenerationRequest(
         prompt=request.prompt,

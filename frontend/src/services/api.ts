@@ -3263,6 +3263,7 @@ class ApiService {
     resolution?: string;
     input_image?: string;
     input_images?: string[];
+    end_frame?: string;  // 尾帧图片路径（首尾帧模式）
     strength?: number;
     project_id?: string;
     entity_type?: 'character' | 'scene' | 'shot' | 'prop';

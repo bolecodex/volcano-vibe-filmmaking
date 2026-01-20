@@ -20,11 +20,12 @@ from .sora2 import Sora2Provider
 from .veo import VeoProvider
 
 # 所有可用供应商类
+# 视频模型顺序: Sora2 -> Veo -> Seedance
 ALL_PROVIDERS = [
     FalImageProvider,
-    SeedanceProvider,
     Sora2Provider,
     VeoProvider,
+    SeedanceProvider,
 ]
 
 __all__ = [

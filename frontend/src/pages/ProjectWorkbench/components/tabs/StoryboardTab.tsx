@@ -48,6 +48,7 @@ import type {
   ShotReferencesData,
 } from '@/types/novelAnalyzer';
 import BatchGenerateModal, { type BatchGenerateStatus } from '@/components/BatchGenerateModal';
+import { ShotImageSelector, type ShotImageItem } from '@/components/ShotImageSelector';
 import ConfirmModal from '@/components/ConfirmModal';
 import ShotMediaVersionThumbnails, { type MediaVersionItem } from '@/components/ShotMediaVersionThumbnails';
 
@@ -240,23 +241,51 @@ export default function StoryboardTab({
   // 视频生成：是否使用尾帧
   const [useVideoEndFrame, setUseVideoEndFrame] = useState<boolean>(false);
   
-  // R2V 多图参考状态
+  // ⭐ 参考图片通用数据结构
+  interface RefImageData {
+    path: string | null;
+    url: string | null;
+    shotId?: number;      // 来源分镜 ID
+    assetId?: string;     // 来源版本 ID
+    label?: string;       // 来源标签（如 "S1-镜头2"）
+  }
+  
+  // ⭐ 首帧图片状态（用户删除默认图片后选择的自定义图片）
+  const [startFrameImage, setStartFrameImage] = useState<RefImageData | null>(null);
+  
+  // ⭐ 尾帧图片状态
+  const [endFrameImage, setEndFrameImage] = useState<RefImageData | null>(null);
+  
+  // ⭐ 单图参考图片状态（用于 i2v 模式，用户删除默认图片后选择的自定义图片）
+  const [singleRefImage, setSingleRefImage] = useState<RefImageData | null>(null);
+  
+  // ⭐ 图片选择悬浮窗状态
+  type ImageSelectorType = 'startFrame' | 'endFrame' | 'singleRef' | 'r2v' | null;
+  const [showImageSelector, setShowImageSelector] = useState<ImageSelectorType>(null);
+  
+  // R2V 多图参考状态（简化版：直接存储图片引用）
   interface R2VReference {
     id: string;
-    type: 'current_frame' | 'character' | 'scene' | 'prop';
-    entityId?: number;
-    entityName: string;
-    imagePath: string;
-    imageUrl: string;
+    shotId?: number;
+    assetId?: string;
+    label: string;        // 显示标签
+    path: string | null;
+    url: string | null;
+    isCurrentFrame?: boolean;  // 是否为当前帧
   }
   const [r2vReferences, setR2vReferences] = useState<R2VReference[]>([]);
-  const [showR2VSelector, setShowR2VSelector] = useState<'character' | 'scene' | 'prop' | null>(null);
   // R2V 模式：是否使用当前帧作为参考（默认 true，用户删除后变为 false）
   const [r2vUseCurrentFrame, setR2vUseCurrentFrame] = useState<boolean>(true);
 
   // 批量生成下拉菜单状态
   const [showBatchMenu, setShowBatchMenu] = useState(false);
   const batchMenuRef = useRef<HTMLDivElement>(null);
+  
+  // ⭐ 首帧/尾帧/单图参考按钮引用（用于定位悬浮窗）
+  const startFrameButtonRef = useRef<HTMLDivElement>(null);
+  const endFrameButtonRef = useRef<HTMLDivElement>(null);
+  const singleRefButtonRef = useRef<HTMLDivElement>(null);
+  const r2vAddButtonRef = useRef<HTMLDivElement>(null);
 
   // 尺寸设置
   const [selectedSize, setSelectedSize] = useState<'2K' | '4K'>('2K');
@@ -903,10 +932,39 @@ export default function StoryboardTab({
         // 重置视频参考图设置
         setUseVideoReferenceImage(true);
         setUseVideoStartFrame(true);
-        setUseVideoEndFrame(false);
+        setStartFrameImage(null);  // ⭐ 重置首帧自定义图片
+        setSingleRefImage(null);   // ⭐ 重置单图参考自定义图片
+        
+        // ⭐ 计算尾帧默认值：下一个分镜的当前选中图片
+        const currentIndex = allShots.findIndex(
+          item => item.scene.id === selectedShot.scene.id && item.shot.id === selectedShot.shot.id
+        );
+        if (currentIndex >= 0 && currentIndex < allShots.length - 1) {
+          // 不是最后一个分镜，获取下一个分镜的图片
+          const nextShotItem = allShots[currentIndex + 1];
+          const nextShot = nextShotItem.shot;
+          if (nextShot.image_path || nextShot.image_url) {
+            setEndFrameImage({
+              path: nextShot.image_path || null,
+              url: nextShot.image_url || null,
+              shotId: nextShot.id,
+              label: `S${nextShotItem.scene.scene_id}-镜头${nextShot.shot_number}`,
+            });
+            setUseVideoEndFrame(true);
+          } else {
+            setEndFrameImage(null);
+            setUseVideoEndFrame(false);
+          }
+        } else {
+          // 最后一个分镜，不默认选中尾帧
+          setEndFrameImage(null);
+          setUseVideoEndFrame(false);
+        }
+        
+        // 重置图片选择悬浮窗
+        setShowImageSelector(null);
         // 重置 R2V 多图参考
         setR2vReferences([]);
-        setShowR2VSelector(null);
         setR2vUseCurrentFrame(true);
       }
     } else {
@@ -916,8 +974,10 @@ export default function StoryboardTab({
       setEnabledReferenceIds({ characters: new Set(), scenes: new Set(), props: new Set() });
       setImageVersions([]);
       setVideoVersions([]);
+      setEndFrameImage(null);
+      setShowImageSelector(null);
     }
-  }, [selectedShot, analysisId]);
+  }, [selectedShot, analysisId, allShots]);
 
   // 切换 Tab 时加载对应的版本列表
   useEffect(() => {
@@ -1342,6 +1402,94 @@ export default function StoryboardTab({
       console.error('❌ handleSetCurrentVersion: 调用 API 失败', err);
     }
   };
+
+  // ⭐ 处理首帧图片选择
+  const handleSelectStartFrameImage = useCallback((image: ShotImageItem) => {
+    setStartFrameImage({
+      path: image.path,
+      url: image.url,
+      shotId: image.shotId,
+      assetId: image.assetId,
+      label: image.label,
+    });
+    setUseVideoStartFrame(true);
+    setShowImageSelector(null);
+  }, []);
+
+  // ⭐ 处理尾帧图片选择
+  const handleSelectEndFrameImage = useCallback((image: ShotImageItem) => {
+    setEndFrameImage({
+      path: image.path,
+      url: image.url,
+      shotId: image.shotId,
+      assetId: image.assetId,
+      label: image.label,
+    });
+    setUseVideoEndFrame(true);
+    setShowImageSelector(null);
+  }, []);
+
+  // ⭐ 处理单图参考选择
+  const handleSelectSingleRefImage = useCallback((image: ShotImageItem) => {
+    setSingleRefImage({
+      path: image.path,
+      url: image.url,
+      shotId: image.shotId,
+      assetId: image.assetId,
+      label: image.label,
+    });
+    setUseVideoReferenceImage(true);
+    setShowImageSelector(null);
+  }, []);
+
+  // ⭐ 处理多图参考选择（R2V）
+  const handleSelectR2VImage = useCallback((image: ShotImageItem) => {
+    setR2vReferences(prev => {
+      // 检查是否已存在
+      if (prev.some(r => r.id === image.id)) return prev;
+      return [...prev, {
+        id: image.id,
+        shotId: image.shotId,
+        assetId: image.assetId,
+        label: image.label,
+        path: image.path,
+        url: image.url,
+      }];
+    });
+    setShowImageSelector(null);
+  }, []);
+
+  // ⭐ 加载指定分镜的图片历史版本（用于图片选择器）
+  const loadShotImageVersionsForSelector = useCallback(async (shotId: number) => {
+    if (!analysisId) return [];
+    
+    try {
+      const response = await api.getEntityImageHistory(
+        analysisId,
+        'shot',
+        shotId,
+        {}  // 不传 view_type，返回所有图片
+      );
+      
+      // 注意：API 返回的是 response.images，不是 response.data
+      if (response.success && response.images) {
+        return response.images
+          .filter((item: any) => item.status === 'completed' || !item.status)  // 只返回成功的图片
+          .map((item: any) => ({
+            asset_id: item.asset_id || item.id,
+            file_path: item.file_path,
+            file_url: item.file_url,
+            thumbnail_url: item.thumbnail_url || item.thumbnail_small,
+            status: item.status,
+            is_current: item.is_current,
+          }));
+      }
+    } catch (err) {
+      console.warn('加载分镜图片版本失败:', err);
+    }
+    
+    return [];
+  }, [analysisId]);
 
   // 处理添加本地文件（桌面应用专用）
   const handleAddLocalFile = async (filePath: string) => {
@@ -2167,6 +2315,14 @@ export default function StoryboardTab({
       const effectiveOrientation = shotLocalOrientation || videoOrientation;
       // 检测是否是 Sora2 模型，传递专用参数
       const isSora2 = effectiveVideoModel.startsWith('sora2');
+      
+      // ⭐ 获取尾帧图片路径（支持首尾帧模式的模型）
+      const currentVideoModelInfo = videoModels.find(m => m.model_id === effectiveVideoModel);
+      const supportsEndFrame = currentVideoModelInfo?.supports_end_frame ?? false;
+      const endFrameInputImage = (supportsEndFrame && useVideoEndFrame && endFrameImage) 
+        ? (endFrameImage.path || endFrameImage.url) 
+        : undefined;
+      
       const response = await api.generateMedia({
         prompt: videoPrompt || 'Cinematic video, smooth camera movement, high quality',
         model: effectiveVideoModel,
@@ -2175,6 +2331,7 @@ export default function StoryboardTab({
         duration: effectiveDuration,
         resolution: effectiveResolution,
         input_image: useI2V ? inputImage : undefined,
+        end_frame: endFrameInputImage,  // ⭐ 尾帧图片
         project_id: analysisId,
         entity_type: 'shot',
         entity_id: shotId,
@@ -3771,52 +3928,68 @@ export default function StoryboardTab({
                         
                         // 判断是否支持首帧+尾帧模式（如 Seedance）
                         if (supportsEndFrame) {
+                          // 获取首帧显示的图片（优先自定义选择，其次当前分镜图片）
+                          // 优先使用本地路径转换为 http 链接，避免使用远程 URL（会失效）
+                          const startFrameDisplayUrl = startFrameImage 
+                            ? getImageUrl(startFrameImage.url, startFrameImage.path)
+                            : getCurrentImage();
+                          const startFrameDisplayLabel = startFrameImage?.label;
+                          
                           return (
                             <div className="flex gap-3">
                               {/* 首帧 */}
                               <div className="flex-1 space-y-1.5">
                                 <div className="text-[10px] text-white/40">首帧</div>
-                                <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
-                                  {useVideoStartFrame && getCurrentImage() ? (
+                                <div 
+                                  ref={startFrameButtonRef}
+                                  className={`aspect-video rounded-lg overflow-hidden relative group cursor-pointer transition-all ${
+                                    useVideoStartFrame && startFrameDisplayUrl
+                                      ? 'bg-white/[0.03] border border-white/[0.06]'
+                                      : 'bg-white/[0.02] border border-dashed border-white/[0.12] hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5'
+                                  }`}
+                                  onClick={() => {
+                                    if (useVideoStartFrame && startFrameDisplayUrl) {
+                                      // 已有首帧，点击预览
+                                      setZoomImageUrl(startFrameDisplayUrl);
+                                    } else {
+                                      // 无首帧，弹出悬浮窗选择当前分镜图片
+                                      setShowImageSelector('startFrame');
+                                    }
+                                  }}
+                                >
+                                  {useVideoStartFrame && startFrameDisplayUrl ? (
                                     <>
                                       <img
-                                        src={getCurrentImage()!}
+                                        src={startFrameDisplayUrl}
                                         alt="首帧"
                                         className="w-full h-full object-cover"
-                                        onClick={() => setZoomImageUrl(getCurrentImage())}
                                       />
-                                      {/* 删除按钮 - 悬浮在图片右上角 */}
+                                      {/* 来源标签（如果是自定义选择的） */}
+                                      {startFrameDisplayLabel && (
+                                        <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/60 rounded text-[8px] text-white/70 truncate max-w-[90%]">
+                                          {startFrameDisplayLabel}
+                                        </div>
+                                      )}
+                                      {/* 删除按钮 */}
                                       <button
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           setUseVideoStartFrame(false);
+                                          setStartFrameImage(null);
+                                          setShowImageSelector('startFrame');
                                         }}
                                         className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white/70 hover:bg-red-500/80 hover:text-white transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
-                                        title="移除首帧"
+                                        title="更换首帧"
                                       >
                                         <X size={12} />
                                       </button>
                                     </>
                                   ) : (
-                                    <div 
-                                      className="w-full h-full flex flex-col items-center justify-center hover:bg-fuchsia-500/5 transition-colors"
-                                      onClick={() => {
-                                        if (!useVideoStartFrame && getCurrentImage()) {
-                                          setUseVideoStartFrame(true);
-                                        }
-                                      }}
-                                    >
-                                      {!useVideoStartFrame && getCurrentImage() ? (
-                                        <>
-                                          <Plus size={14} className="text-white/30 mb-1" />
-                                          <span className="text-[9px] text-white/30">点击恢复</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <ImageIcon size={16} className="text-white/20 mb-1" />
-                                          <span className="text-[9px] text-white/30">无图片</span>
-                                        </>
-                                      )}
+                                    <div className="w-full h-full flex flex-col items-center justify-center">
+                                      <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
+                                        <Plus size={12} className="text-white/40" />
+                                      </div>
+                                      <span className="text-[9px] text-white/30">选择首帧</span>
                                     </div>
                                   )}
                                 </div>
@@ -3825,24 +3998,60 @@ export default function StoryboardTab({
                               <div className="flex-1 space-y-1.5">
                                 <div className="flex items-center justify-between">
                                   <div className="text-[10px] text-white/40">尾帧 (可选)</div>
-                                  {useVideoEndFrame && (
-                                    <button
-                                      onClick={() => setUseVideoEndFrame(false)}
-                                      className="text-[9px] text-white/30 hover:text-red-400 transition-colors cursor-pointer"
-                                      title="移除尾帧"
-                                    >
-                                      <X size={10} />
-                                    </button>
-                                  )}
                                 </div>
                                 <div 
-                                  className="aspect-video rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all"
-                                  onClick={() => setUseVideoEndFrame(true)}
+                                  ref={endFrameButtonRef}
+                                  className={`aspect-video rounded-lg overflow-hidden relative group cursor-pointer transition-all ${
+                                    useVideoEndFrame && endFrameImage 
+                                      ? 'bg-white/[0.03] border border-white/[0.06]' 
+                                      : 'bg-white/[0.02] border border-dashed border-white/[0.12] hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5'
+                                  }`}
+                                  onClick={() => {
+                                    if (useVideoEndFrame && endFrameImage) {
+                                      // 已有尾帧，点击预览（优先使用本地路径转 http）
+                                      const url = getImageUrl(endFrameImage.url, endFrameImage.path);
+                                      if (url) setZoomImageUrl(url);
+                                    } else {
+                                      // 无尾帧，弹出选择窗口
+                                      setShowImageSelector('endFrame');
+                                    }
+                                  }}
                                 >
-                                  <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
-                                    <span className="text-white/40 text-sm">+</span>
-                                  </div>
-                                  <span className="text-[9px] text-white/30">添加尾帧</span>
+                                  {useVideoEndFrame && endFrameImage ? (
+                                    <>
+                                      <img
+                                        src={getImageUrl(endFrameImage.url, endFrameImage.path) || ''}
+                                        alt="尾帧"
+                                        className="w-full h-full object-cover"
+                                      />
+                                      {/* 来源标签 */}
+                                      {endFrameImage.label && (
+                                        <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/60 rounded text-[8px] text-white/70 truncate max-w-[90%]">
+                                          {endFrameImage.label}
+                                        </div>
+                                      )}
+                                      {/* 删除按钮 */}
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setUseVideoEndFrame(false);
+                                          setEndFrameImage(null);
+                                          setShowImageSelector('endFrame');
+                                        }}
+                                        className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white/70 hover:bg-red-500/80 hover:text-white transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                                        title="更换尾帧"
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <div className="w-full h-full flex flex-col items-center justify-center">
+                                      <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
+                                        <span className="text-white/40 text-sm">+</span>
+                                      </div>
+                                      <span className="text-[9px] text-white/30">添加尾帧</span>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -3851,13 +4060,13 @@ export default function StoryboardTab({
                         
                         // 判断是否支持多图参考模式（R2V）
                         if (supportsR2V && maxRefImages > 1) {
-                          // 当前帧参考（默认选中，用户可删除）
+                          // 当前帧参考
                           const currentFrameRef: R2VReference | null = (getCurrentImage() && r2vUseCurrentFrame) ? {
                             id: 'current-frame',
-                            type: 'current_frame',
-                            entityName: '当前帧',
-                            imagePath: getCurrentImagePath() || '',
-                            imageUrl: getCurrentImage() || '',
+                            label: '当前帧',
+                            path: getCurrentImagePath() || null,
+                            url: getCurrentImage() || null,
+                            isCurrentFrame: true,
                           } : null;
 
                           // 组合显示的参考图列表：当前帧（如果启用）+ 用户添加的参考图
@@ -3865,6 +4074,9 @@ export default function StoryboardTab({
                             ...(currentFrameRef ? [currentFrameRef] : []),
                             ...r2vReferences
                           ];
+                          
+                          // 是否已达到上限
+                          const isAtLimit = displayRefs.length >= maxRefImages;
 
                           return (
                             <div className="space-y-2">
@@ -3875,261 +4087,74 @@ export default function StoryboardTab({
                                 </div>
                               </div>
 
-                              {/* 来源选择按钮 - 使用相对定位容器 */}
-                              <div className="flex gap-1.5 flex-wrap relative">
-                                {/* 当前帧切换 */}
-                                {getCurrentImage() && (
-                                  <button
-                                    onClick={() => setR2vUseCurrentFrame(!r2vUseCurrentFrame)}
-                                    className={`px-2 py-1 text-[9px] rounded transition-all cursor-pointer ${
-                                      r2vUseCurrentFrame
-                                        ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
-                                        : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                    }`}
-                                  >
-                                    当前帧
-                                  </button>
-                                )}
-                                {/* 角色选择器 */}
-                                <div className="relative">
-                                  <button
-                                    onClick={() => setShowR2VSelector(showR2VSelector === 'character' ? null : 'character')}
-                                    disabled={displayRefs.length >= maxRefImages && showR2VSelector !== 'character'}
-                                    className={`px-2 py-1 text-[9px] rounded transition-all cursor-pointer flex items-center gap-1 ${
-                                      showR2VSelector === 'character'
-                                        ? 'bg-violet-500/30 text-violet-300 border border-violet-500/40'
-                                        : displayRefs.length >= maxRefImages
-                                          ? 'bg-white/[0.02] text-white/20 cursor-not-allowed'
-                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                    }`}
-                                  >
-                                    + 角色
-                                    <ChevronDown size={10} className={`transition-transform ${showR2VSelector === 'character' ? 'rotate-180' : ''}`} />
-                                  </button>
-                                  {/* 角色悬浮选择窗 */}
-                                  <AnimatePresence>
-                                    {showR2VSelector === 'character' && shotReferences && (
-                                      <motion.div
-                                        initial={{ opacity: 0, y: -5, scale: 0.95 }}
-                                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                                        exit={{ opacity: 0, y: -5, scale: 0.95 }}
-                                        transition={{ duration: 0.12 }}
-                                        className="absolute left-0 top-full mt-1 w-48 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl z-50 overflow-hidden"
-                                      >
-                                        <div className="px-3 py-2 border-b border-white/[0.06] bg-gradient-to-r from-violet-500/10 to-transparent">
-                                          <span className="text-[10px] font-medium text-white/70">选择角色</span>
-                                        </div>
-                                        <div className="max-h-40 overflow-y-auto storyboard-scrollbar">
-                                          {shotReferences.characters
-                                            .filter(c => c.has_image && !r2vReferences.some(r => r.type === 'character' && r.entityId === c.id))
-                                            .map(char => (
-                                              <button
-                                                key={char.id}
-                                                onClick={() => {
-                                                  if (displayRefs.length < maxRefImages) {
-                                                    const displayUrl = char.image_url || (char.image_path ? getDisplayImageUrl(null, char.image_path) : '');
-                                                    setR2vReferences(prev => [...prev, {
-                                                      id: `char-${char.id}`,
-                                                      type: 'character',
-                                                      entityId: char.id,
-                                                      entityName: char.name,
-                                                      imagePath: char.image_path || '',
-                                                      imageUrl: displayUrl,
-                                                    }]);
-                                                    setShowR2VSelector(null);
-                                                  }
-                                                }}
-                                                className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-violet-500/10 transition-colors cursor-pointer border-b border-white/[0.04] last:border-b-0"
-                                              >
-                                                {(char.image_url || char.image_path) && (
-                                                  <img src={char.image_url || getDisplayImageUrl(null, char.image_path)} alt={char.name} className="w-8 h-8 rounded object-cover flex-shrink-0" />
-                                                )}
-                                                <span className="text-[11px] text-white/70 truncate">{char.name}</span>
-                                              </button>
-                                            ))}
-                                          {shotReferences.characters.filter(c => c.has_image && !r2vReferences.some(r => r.type === 'character' && r.entityId === c.id)).length === 0 && (
-                                            <div className="text-[10px] text-white/30 text-center py-4">暂无可添加的角色</div>
-                                          )}
-                                        </div>
-                                      </motion.div>
-                                    )}
-                                  </AnimatePresence>
-                                </div>
-                                {/* 场景选择器 */}
-                                <div className="relative">
-                                  <button
-                                    onClick={() => setShowR2VSelector(showR2VSelector === 'scene' ? null : 'scene')}
-                                    disabled={displayRefs.length >= maxRefImages && showR2VSelector !== 'scene'}
-                                    className={`px-2 py-1 text-[9px] rounded transition-all cursor-pointer flex items-center gap-1 ${
-                                      showR2VSelector === 'scene'
-                                        ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40'
-                                        : displayRefs.length >= maxRefImages
-                                          ? 'bg-white/[0.02] text-white/20 cursor-not-allowed'
-                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                    }`}
-                                  >
-                                    + 场景
-                                    <ChevronDown size={10} className={`transition-transform ${showR2VSelector === 'scene' ? 'rotate-180' : ''}`} />
-                                  </button>
-                                  {/* 场景悬浮选择窗 */}
-                                  <AnimatePresence>
-                                    {showR2VSelector === 'scene' && shotReferences && (
-                                      <motion.div
-                                        initial={{ opacity: 0, y: -5, scale: 0.95 }}
-                                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                                        exit={{ opacity: 0, y: -5, scale: 0.95 }}
-                                        transition={{ duration: 0.12 }}
-                                        className="absolute left-0 top-full mt-1 w-48 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl z-50 overflow-hidden"
-                                      >
-                                        <div className="px-3 py-2 border-b border-white/[0.06] bg-gradient-to-r from-emerald-500/10 to-transparent">
-                                          <span className="text-[10px] font-medium text-white/70">选择场景</span>
-                                        </div>
-                                        <div className="max-h-40 overflow-y-auto storyboard-scrollbar">
-                                          {shotReferences.scenes
-                                            .filter(s => s.has_image && !r2vReferences.some(r => r.type === 'scene' && r.entityId === s.id))
-                                            .map(scene => (
-                                              <button
-                                                key={scene.id}
-                                                onClick={() => {
-                                                  if (displayRefs.length < maxRefImages) {
-                                                    const displayUrl = scene.image_url || (scene.image_path ? getDisplayImageUrl(null, scene.image_path) : '');
-                                                    setR2vReferences(prev => [...prev, {
-                                                      id: `scene-${scene.id}`,
-                                                      type: 'scene',
-                                                      entityId: scene.id,
-                                                      entityName: scene.scene_name,
-                                                      imagePath: scene.image_path || '',
-                                                      imageUrl: displayUrl,
-                                                    }]);
-                                                    setShowR2VSelector(null);
-                                                  }
-                                                }}
-                                                className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-emerald-500/10 transition-colors cursor-pointer border-b border-white/[0.04] last:border-b-0"
-                                              >
-                                                {(scene.image_url || scene.image_path) && (
-                                                  <img src={scene.image_url || getDisplayImageUrl(null, scene.image_path)} alt={scene.scene_name} className="w-8 h-8 rounded object-cover flex-shrink-0" />
-                                                )}
-                                                <span className="text-[11px] text-white/70 truncate">{scene.scene_name}</span>
-                                              </button>
-                                            ))}
-                                          {shotReferences.scenes.filter(s => s.has_image && !r2vReferences.some(r => r.type === 'scene' && r.entityId === s.id)).length === 0 && (
-                                            <div className="text-[10px] text-white/30 text-center py-4">暂无可添加的场景</div>
-                                          )}
-                                        </div>
-                                      </motion.div>
-                                    )}
-                                  </AnimatePresence>
-                                </div>
-                                {/* 道具选择器 */}
-                                <div className="relative">
-                                  <button
-                                    onClick={() => setShowR2VSelector(showR2VSelector === 'prop' ? null : 'prop')}
-                                    disabled={displayRefs.length >= maxRefImages && showR2VSelector !== 'prop'}
-                                    className={`px-2 py-1 text-[9px] rounded transition-all cursor-pointer flex items-center gap-1 ${
-                                      showR2VSelector === 'prop'
-                                        ? 'bg-amber-500/30 text-amber-300 border border-amber-500/40'
-                                        : displayRefs.length >= maxRefImages
-                                          ? 'bg-white/[0.02] text-white/20 cursor-not-allowed'
-                                          : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
-                                    }`}
-                                  >
-                                    + 道具
-                                    <ChevronDown size={10} className={`transition-transform ${showR2VSelector === 'prop' ? 'rotate-180' : ''}`} />
-                                  </button>
-                                  {/* 道具悬浮选择窗 - 使用 right-0 避免被遮挡 */}
-                                  <AnimatePresence>
-                                    {showR2VSelector === 'prop' && shotReferences && (
-                                      <motion.div
-                                        initial={{ opacity: 0, y: -5, scale: 0.95 }}
-                                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                                        exit={{ opacity: 0, y: -5, scale: 0.95 }}
-                                        transition={{ duration: 0.12 }}
-                                        className="absolute right-0 top-full mt-1 w-48 bg-[#1a1a1f]/95 backdrop-blur-md border border-white/[0.1] rounded-lg shadow-xl z-50 overflow-hidden"
-                                      >
-                                        <div className="px-3 py-2 border-b border-white/[0.06] bg-gradient-to-r from-amber-500/10 to-transparent">
-                                          <span className="text-[10px] font-medium text-white/70">选择道具</span>
-                                        </div>
-                                        <div className="max-h-40 overflow-y-auto storyboard-scrollbar">
-                                          {shotReferences.props
-                                            .filter(p => p.has_image && !r2vReferences.some(r => r.type === 'prop' && r.entityId === p.id))
-                                            .map(prop => (
-                                              <button
-                                                key={prop.id}
-                                                onClick={() => {
-                                                  if (displayRefs.length < maxRefImages) {
-                                                    const displayUrl = prop.image_url || (prop.image_path ? getDisplayImageUrl(null, prop.image_path) : '');
-                                                    setR2vReferences(prev => [...prev, {
-                                                      id: `prop-${prop.id}`,
-                                                      type: 'prop',
-                                                      entityId: prop.id,
-                                                      entityName: prop.name,
-                                                      imagePath: prop.image_path || '',
-                                                      imageUrl: displayUrl,
-                                                    }]);
-                                                    setShowR2VSelector(null);
-                                                  }
-                                                }}
-                                                className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-amber-500/10 transition-colors cursor-pointer border-b border-white/[0.04] last:border-b-0"
-                                              >
-                                                {(prop.image_url || prop.image_path) && (
-                                                  <img src={prop.image_url || getDisplayImageUrl(null, prop.image_path)} alt={prop.name} className="w-8 h-8 rounded object-cover flex-shrink-0" />
-                                                )}
-                                                <span className="text-[11px] text-white/70 truncate">{prop.name}</span>
-                                              </button>
-                                            ))}
-                                          {shotReferences.props.filter(p => p.has_image && !r2vReferences.some(r => r.type === 'prop' && r.entityId === p.id)).length === 0 && (
-                                            <div className="text-[10px] text-white/30 text-center py-4">暂无可添加的道具</div>
-                                          )}
-                                        </div>
-                                      </motion.div>
-                                    )}
-                                  </AnimatePresence>
-                                </div>
-                              </div>
+                              {/* 当前帧切换按钮 */}
+                              {getCurrentImage() && (
+                                <button
+                                  onClick={() => !isAtLimit && setR2vUseCurrentFrame(!r2vUseCurrentFrame)}
+                                  disabled={isAtLimit && !r2vUseCurrentFrame}
+                                  className={`px-2 py-1 text-[9px] rounded transition-all ${
+                                    r2vUseCurrentFrame
+                                      ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40 cursor-pointer'
+                                      : isAtLimit
+                                        ? 'bg-white/[0.02] text-white/20 cursor-not-allowed'
+                                        : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08] cursor-pointer'
+                                  }`}
+                                >
+                                  当前帧
+                                </button>
+                              )}
 
                               {/* 已选参考图网格 */}
                               <div className="grid grid-cols-4 gap-1.5">
-                                {displayRefs.map((ref) => (
-                                  <div
-                                    key={ref.id}
-                                    className="aspect-square rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer"
-                                  >
-                                    <img
-                                      src={ref.imageUrl}
-                                      alt={ref.entityName}
-                                      className="w-full h-full object-cover"
-                                      onClick={() => setZoomImageUrl(ref.imageUrl)}
-                                    />
-                                    {/* 类型标签 */}
-                                    <div className={`absolute bottom-0 left-0 right-0 px-1 py-0.5 text-[7px] truncate ${
-                                      ref.type === 'current_frame' ? 'bg-fuchsia-500/80 text-white' :
-                                      ref.type === 'character' ? 'bg-violet-500/80 text-white' :
-                                      ref.type === 'scene' ? 'bg-emerald-500/80 text-white' :
-                                      'bg-amber-500/80 text-white'
-                                    }`}>
-                                      {ref.entityName}
-                                    </div>
-                                    {/* 删除按钮 */}
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (ref.type === 'current_frame') {
-                                          setR2vUseCurrentFrame(false);
-                                        } else {
-                                          setR2vReferences(prev => prev.filter(r => r.id !== ref.id));
-                                        }
-                                      }}
-                                      className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer hover:bg-red-500/80"
+                                {displayRefs.map((ref) => {
+                                  // 优先使用本地路径转换为 http 链接，避免使用远程 URL（会失效）
+                                  const refDisplayUrl = getImageUrl(ref.url, ref.path);
+                                  return (
+                                    <div
+                                      key={ref.id}
+                                      className="aspect-square rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer"
                                     >
-                                      <X size={8} className="text-white" />
-                                    </button>
-                                  </div>
-                                ))}
-                                {/* 添加更多占位 */}
-                                {displayRefs.length < maxRefImages && (
+                                      {refDisplayUrl ? (
+                                        <img
+                                          src={refDisplayUrl}
+                                          alt={ref.label}
+                                          className="w-full h-full object-cover"
+                                          onClick={() => setZoomImageUrl(refDisplayUrl)}
+                                        />
+                                      ) : (
+                                        <div className="w-full h-full flex items-center justify-center">
+                                          <ImageIcon size={16} className="text-white/20" />
+                                        </div>
+                                      )}
+                                      {/* 标签 */}
+                                      <div className={`absolute bottom-0 left-0 right-0 px-1 py-0.5 text-[7px] truncate ${
+                                        ref.isCurrentFrame ? 'bg-fuchsia-500/80 text-white' : 'bg-black/60 text-white/80'
+                                      }`}>
+                                        {ref.label}
+                                      </div>
+                                      {/* 删除按钮 */}
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (ref.isCurrentFrame) {
+                                            setR2vUseCurrentFrame(false);
+                                          } else {
+                                            setR2vReferences(prev => prev.filter(r => r.id !== ref.id));
+                                          }
+                                        }}
+                                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer hover:bg-red-500/80"
+                                      >
+                                        <X size={8} className="text-white" />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                                {/* 添加更多占位 - 点击弹出悬浮窗选择所有分镜图片 */}
+                                {!isAtLimit && (
                                   <div
+                                    ref={r2vAddButtonRef}
                                     className="aspect-square rounded-lg bg-white/[0.02] border border-dashed border-white/[0.12] overflow-hidden flex flex-col items-center justify-center cursor-pointer hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5 transition-all"
-                                    onClick={() => setShowR2VSelector('character')}
+                                    onClick={() => setShowImageSelector('r2v')}
                                   >
                                     <Plus size={12} className="text-white/30" />
                                   </div>
@@ -4141,53 +4166,69 @@ export default function StoryboardTab({
                         
                         // 单图参考模式（Sora2 等）或 I2V 模式
                         if (supportsI2V) {
+                          // 获取显示的参考图（优先自定义选择，其次当前分镜图片）
+                          // 优先使用本地路径转换为 http 链接，避免使用远程 URL（会失效）
+                          const singleRefDisplayUrl = singleRefImage 
+                            ? getImageUrl(singleRefImage.url, singleRefImage.path)
+                            : getCurrentImage();
+                          const singleRefDisplayLabel = singleRefImage?.label;
+                          
                           return (
                             <div className="space-y-2">
                               <div className="flex gap-3">
                                 {/* 参考图 */}
                                 <div className="flex-1 space-y-1.5">
                                   <div className="text-[10px] text-white/40">参考图</div>
-                                  <div className="aspect-video rounded-lg bg-white/[0.03] border border-white/[0.06] overflow-hidden relative group cursor-pointer">
-                                    {useVideoReferenceImage && getCurrentImage() ? (
+                                  <div 
+                                    ref={singleRefButtonRef}
+                                    className={`aspect-video rounded-lg overflow-hidden relative group cursor-pointer transition-all ${
+                                      useVideoReferenceImage && singleRefDisplayUrl
+                                        ? 'bg-white/[0.03] border border-white/[0.06]'
+                                        : 'bg-white/[0.02] border border-dashed border-white/[0.12] hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5'
+                                    }`}
+                                    onClick={() => {
+                                      if (useVideoReferenceImage && singleRefDisplayUrl) {
+                                        // 已有参考图，点击预览
+                                        setZoomImageUrl(singleRefDisplayUrl);
+                                      } else {
+                                        // 无参考图，弹出悬浮窗选择当前分镜图片
+                                        setShowImageSelector('singleRef');
+                                      }
+                                    }}
+                                  >
+                                    {useVideoReferenceImage && singleRefDisplayUrl ? (
                                       <>
                                         <img
-                                          src={getCurrentImage()!}
+                                          src={singleRefDisplayUrl}
                                           alt="参考图"
                                           className="w-full h-full object-cover"
-                                          onClick={() => setZoomImageUrl(getCurrentImage())}
                                         />
-                                        {/* 删除按钮 - 悬浮在图片右上角 */}
+                                        {/* 来源标签（如果是自定义选择的） */}
+                                        {singleRefDisplayLabel && (
+                                          <div className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/60 rounded text-[8px] text-white/70 truncate max-w-[90%]">
+                                            {singleRefDisplayLabel}
+                                          </div>
+                                        )}
+                                        {/* 删除按钮 */}
                                         <button
                                           onClick={(e) => {
                                             e.stopPropagation();
                                             setUseVideoReferenceImage(false);
+                                            setSingleRefImage(null);
+                                            setShowImageSelector('singleRef');
                                           }}
                                           className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white/70 hover:bg-red-500/80 hover:text-white transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
-                                          title="移除参考图"
+                                          title="更换参考图"
                                         >
                                           <X size={12} />
                                         </button>
                                       </>
                                     ) : (
-                                      <div 
-                                        className="w-full h-full flex flex-col items-center justify-center hover:bg-fuchsia-500/5 transition-colors"
-                                        onClick={() => {
-                                          if (!useVideoReferenceImage && getCurrentImage()) {
-                                            setUseVideoReferenceImage(true);
-                                          }
-                                        }}
-                                      >
-                                        {!useVideoReferenceImage && getCurrentImage() ? (
-                                          <>
-                                            <Plus size={14} className="text-white/30 mb-1" />
-                                            <span className="text-[9px] text-white/30">点击恢复</span>
-                                          </>
-                                        ) : (
-                                          <>
-                                            <ImageIcon size={16} className="text-white/20 mb-1" />
-                                            <span className="text-[9px] text-white/30">无图片</span>
-                                          </>
-                                        )}
+                                      <div className="w-full h-full flex flex-col items-center justify-center">
+                                        <div className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center mb-1">
+                                          <Plus size={12} className="text-white/40" />
+                                        </div>
+                                        <span className="text-[9px] text-white/30">选择参考图</span>
                                       </div>
                                     )}
                                   </div>
@@ -4195,8 +4236,8 @@ export default function StoryboardTab({
                                 {/* 模式说明 */}
                                 <div className="flex-1 flex items-center">
                                   <div className="text-[9px] text-white/30 leading-relaxed">
-                                    {useVideoReferenceImage && getCurrentImage() 
-                                      ? '使用当前图片作为参考' 
+                                    {useVideoReferenceImage && singleRefDisplayUrl 
+                                      ? '使用选中图片作为参考' 
                                       : '将使用纯文字生成视频'}
                                   </div>
                                 </div>
@@ -5135,6 +5176,58 @@ export default function StoryboardTab({
           setShowBatchConfirm(false);
           setPendingBatchType(null);
         }}
+      />
+
+      {/* ⭐ 首帧图片选择悬浮窗（当前分镜图片） */}
+      <ShotImageSelector
+        visible={showImageSelector === 'startFrame'}
+        onClose={() => setShowImageSelector(null)}
+        onSelect={handleSelectStartFrameImage}
+        title="选择首帧"
+        scope="currentShot"
+        currentShotId={selectedShot?.shot.id}
+        allShots={allShots}
+        currentShotVersions={imageVersions.filter(v => v.status === 'completed' || !v.status)}
+        anchorRef={startFrameButtonRef}
+      />
+
+      {/* ⭐ 尾帧图片选择悬浮窗（所有分镜图片） */}
+      <ShotImageSelector
+        visible={showImageSelector === 'endFrame'}
+        onClose={() => setShowImageSelector(null)}
+        onSelect={handleSelectEndFrameImage}
+        title="选择尾帧"
+        scope="allShots"
+        currentShotId={selectedShot?.shot.id}
+        allShots={allShots}
+        loadShotVersions={loadShotImageVersionsForSelector}
+        anchorRef={endFrameButtonRef}
+      />
+
+      {/* ⭐ 单图参考选择悬浮窗（当前分镜图片） */}
+      <ShotImageSelector
+        visible={showImageSelector === 'singleRef'}
+        onClose={() => setShowImageSelector(null)}
+        onSelect={handleSelectSingleRefImage}
+        title="选择参考图"
+        scope="currentShot"
+        currentShotId={selectedShot?.shot.id}
+        allShots={allShots}
+        currentShotVersions={imageVersions.filter(v => v.status === 'completed' || !v.status)}
+        anchorRef={singleRefButtonRef}
+      />
+
+      {/* ⭐ 多图参考选择悬浮窗（所有分镜图片） */}
+      <ShotImageSelector
+        visible={showImageSelector === 'r2v'}
+        onClose={() => setShowImageSelector(null)}
+        onSelect={handleSelectR2VImage}
+        title="添加参考图"
+        scope="allShots"
+        currentShotId={selectedShot?.shot.id}
+        allShots={allShots}
+        loadShotVersions={loadShotImageVersionsForSelector}
+        anchorRef={r2vAddButtonRef}
       />
 
       {/* 简单图片放大弹窗 - 使用 Portal 确保不被遮挡 */}

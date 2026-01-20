@@ -72,7 +72,7 @@ VEO_CONFIG = {
         {
             "model_id": "veo3.1",
             "model_name": "Veo3.1 首尾帧",
-            "is_default": True,
+            "is_default": False,
             "api_type": "async",
             "supported_modes": ["t2v", "i2v"],
             
@@ -102,7 +102,7 @@ VEO_CONFIG = {
             "model_name": "Veo3.1 多图参考",
             "is_default": False,
             "api_type": "async",
-            "supported_modes": ["t2v", "i2v"],
+            "supported_modes": ["t2v", "r2v"],  # 多图参考模式
             
             # 尺寸选项 - 多图参考模式只支持 16:9
             "supported_sizes": ["1600x900"],
@@ -116,8 +116,9 @@ VEO_CONFIG = {
             "supported_qualities": ["standard"],
             "default_quality": "standard",
             
-            # 多图参考限制：最多 3 张图片
-            "max_input_images": 3,
+            # 多图参考配置（与 Seedance R2V 保持一致）
+            "min_reference_images": 1,
+            "max_reference_images": 3,
             
             # 元信息
             "quality_tier": "high",

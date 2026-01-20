@@ -46,7 +46,7 @@ SEEDANCE_CONFIG = {
             "model_name": "Seedance 1.5 Pro",
             "description": "Generate videos with audio with Seedance 1.5 (supports start & end frame)",
             "tags": ["bytedance", "seedance", "audio"],
-            "is_default": True,
+            "is_default": False,
             "supports_end_frame": True,  # i2v 模式支持 end_image_url
             "api_type": "async",
             "supported_modes": ["t2v", "i2v"],
