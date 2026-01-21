@@ -564,6 +564,134 @@ class DialogueAnalyzerAgent:
         
         response_text = "".join(response_parts)
         return self._parse_json_result(response_text)
+
+    async def analyze_stream_jsonl(
+        self,
+        user_input: str,
+        on_dialogue: Optional[Callable[[Dict[str, Any]], None]] = None,
+        on_thinking: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """
+        分析用户输入（真正的流式输出，逐条对话）
+        
+        使用 JSONL 格式让 LLM 逐条输出对话，每识别出一条就立即回调。
+        实现真正的流式渲染效果。
+        
+        Args:
+            user_input: 用户输入的文本
+            on_dialogue: 每条对话的回调，接收 DialogueItem 字典
+            on_thinking: 思考过程的回调（用于流式展示推理过程）
+        
+        Returns:
+            结构化结果（包含完整的 dialogue_list）
+        """
+        # 使用 JSONL 格式的 prompt，让 LLM 逐行输出
+        prompt = f"""请分析以下输入，逐条生成对话。
+
+## 输入内容
+{user_input}
+
+## 输出要求
+请按照以下 JSONL 格式输出，**每行一个 JSON 对象**，便于流式处理：
+
+1. 首先输出一行元信息：
+{{"type": "meta", "input_type": "topic|article|dialogue"}}
+
+2. 然后逐条输出对话，每条一行：
+{{"type": "dialogue", "index": 1, "character": "角色名", "character_desc": "角色描述", "text": "台词内容", "instruction": "[#语音指令]", "context": "场景上下文"}}
+{{"type": "dialogue", "index": 2, "character": "角色名", "character_desc": "角色描述", "text": "台词内容", "instruction": "[#语音指令]", "context": "场景上下文"}}
+...
+
+3. 最后输出完成标记：
+{{"type": "done", "total": 对话总数}}
+
+注意：
+- 每行必须是完整的 JSON 对象
+- 不要输出多余的文字、解释或代码块标记
+- 识别出一条对话就立即输出一行，不要等到最后一起输出
+- 确保每条对话的 instruction 字段包含合适的语音指令"""
+        
+        # 开启新会话 ID（用于日志追踪）
+        self.new_session()
+        
+        dialogue_list: List[Dict[str, Any]] = []
+        input_type: str = "unknown"
+        buffer = ""
+        
+        # 使用直接 LLM 流式输出
+        for chunk in self._stream_direct(prompt):
+            buffer += chunk
+            
+            # 尝试逐行解析
+            while "\n" in buffer:
+                line, buffer = buffer.split("\n", 1)
+                line = line.strip()
+                
+                if not line:
+                    continue
+                
+                # 尝试解析 JSON
+                try:
+                    data = json.loads(line)
+                    item_type = data.get("type")
+                    
+                    if item_type == "meta":
+                        input_type = data.get("input_type", "unknown")
+                        logger.info(f"📋 识别输入类型: {input_type}")
+                    elif item_type == "dialogue":
+                        dialogue_item = {
+                            "index": data.get("index", len(dialogue_list) + 1),
+                            "character": data.get("character", ""),
+                            "character_desc": data.get("character_desc", ""),
+                            "text": data.get("text", ""),
+                            "instruction": data.get("instruction", ""),
+                            "context": data.get("context", ""),
+                        }
+                        dialogue_list.append(dialogue_item)
+                        logger.info(f"📝 识别对话 #{dialogue_item['index']}: {dialogue_item['character']}")
+                        
+                        # 立即回调
+                        if on_dialogue:
+                            on_dialogue(dialogue_item)
+                    elif item_type == "done":
+                        logger.info(f"✅ 分析完成，共 {len(dialogue_list)} 条对话")
+                except json.JSONDecodeError:
+                    # 可能是思考过程或其他文本
+                    if on_thinking and line:
+                        on_thinking(line)
+        
+        # 处理缓冲区中剩余的内容
+        if buffer.strip():
+            try:
+                data = json.loads(buffer.strip())
+                if data.get("type") == "dialogue":
+                    dialogue_item = {
+                        "index": data.get("index", len(dialogue_list) + 1),
+                        "character": data.get("character", ""),
+                        "character_desc": data.get("character_desc", ""),
+                        "text": data.get("text", ""),
+                        "instruction": data.get("instruction", ""),
+                        "context": data.get("context", ""),
+                    }
+                    dialogue_list.append(dialogue_item)
+                    if on_dialogue:
+                        on_dialogue(dialogue_item)
+            except json.JSONDecodeError:
+                pass
+        
+        if dialogue_list:
+            self._last_result = {
+                "success": True,
+                "input_type": input_type,
+                "dialogue_list": dialogue_list,
+            }
+            return self._last_result
+        else:
+            logger.error("❌ 未能解析出任何对话")
+            return {
+                "success": False,
+                "error": "未能解析出任何对话",
+            }
     
     def _parse_json_result(self, response_text: str) -> Dict[str, Any]:
         """

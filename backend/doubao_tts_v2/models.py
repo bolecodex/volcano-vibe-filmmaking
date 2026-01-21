@@ -245,16 +245,19 @@ def detect_voice_version(voice_type: str) -> str:
         "1.0" 或 "2.0"
         
     规则:
-        - *_uranus_bigtts: 豆包2.0音色
-        - saturn_*: 声音复刻2.0音色
+        - 含 uranus: 豆包2.0音色
+        - saturn_ 前缀: 2.0 角色扮演音色
+        - 含 _saturn_bigtts: 2.0 音色
         - 其他: 豆包1.0音色
     """
-    if "_uranus_bigtts" in voice_type:
+    voice_lower = (voice_type or "").lower()
+    if "uranus" in voice_lower:
         return "2.0"
-    elif voice_type.startswith("saturn_"):
+    if voice_lower.startswith("saturn_"):
         return "2.0"
-    else:
-        return "1.0"
+    if "_saturn_bigtts" in voice_lower:
+        return "2.0"
+    return "1.0"
 
 
 def get_resource_id(version: str, is_clone: bool = False) -> str:
@@ -272,3 +275,25 @@ def get_resource_id(version: str, is_clone: bool = False) -> str:
         return "seed-icl-2.0" if version == "2.0" else "seed-icl-1.0"
     else:
         return "seed-tts-2.0" if version == "2.0" else "seed-tts-1.0"
+
+
+def get_resource_id_for_voice(voice_type: str) -> str:
+    """
+    根据音色 ID 自动选择正确的资源 ID
+
+    规则:
+        - ICL_ 前缀: seed-icl-1.0
+        - 含 uranus / saturn 前缀 / _saturn_bigtts: seed-tts-2.0
+        - 其他: seed-tts-1.0
+    """
+    voice_lower = (voice_type or "").lower()
+
+    if voice_lower.startswith("icl_"):
+        return "seed-icl-1.0"
+    if "uranus" in voice_lower:
+        return "seed-tts-2.0"
+    if voice_lower.startswith("saturn_"):
+        return "seed-tts-2.0"
+    if "_saturn_bigtts" in voice_lower:
+        return "seed-tts-2.0"
+    return "seed-tts-1.0"

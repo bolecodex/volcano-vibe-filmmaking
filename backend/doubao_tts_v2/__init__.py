@@ -13,7 +13,15 @@ TTS Agent 相关组件：
 
 # 核心服务（始终可用）
 from .service import DoubaoTTSService, MultiTurnTTSSession, TTSSynthesisItem
-from .models import TTSConfig, TTSResult, AudioEncoding, VoicePresets, detect_voice_version, get_resource_id
+from .models import (
+    TTSConfig,
+    TTSResult,
+    AudioEncoding,
+    VoicePresets,
+    detect_voice_version,
+    get_resource_id,
+    get_resource_id_for_voice,
+)
 
 __all__ = [
     # 核心服务
@@ -25,6 +33,7 @@ __all__ = [
     # 版本检测工具
     "detect_voice_version",
     "get_resource_id",
+    "get_resource_id_for_voice",
     # 多轮对话
     "MultiTurnTTSSession",
     "TTSSynthesisItem",

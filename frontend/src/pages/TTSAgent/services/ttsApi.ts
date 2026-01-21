@@ -94,6 +94,7 @@ export const ttsApi = {
     data: AnalyzeRequest,
     callbacks: {
       onChunk?: (chunk: string) => void;
+      onDialogue?: (dialogue: DialogueItem) => void;
       onComplete?: (result: DialogueListResponse) => void;
       onError?: (error: string) => void;
       onStart?: () => void;
@@ -102,6 +103,7 @@ export const ttsApi = {
     const { abort, promise } = api.streamTTSAnalyze(sessionId, data.user_input, {
       onStart: callbacks.onStart,
       onChunk: callbacks.onChunk,
+      onDialogue: callbacks.onDialogue,
       onComplete: (result) => {
         const dialogueResponse: DialogueListResponse = {
           success: result.success,

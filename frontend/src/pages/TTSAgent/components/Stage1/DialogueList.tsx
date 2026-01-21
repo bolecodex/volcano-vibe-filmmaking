@@ -19,14 +19,22 @@ import type { DialogueItem } from '../../types/tts';
 interface DialogueListProps {
   dialogues: DialogueItem[];
   onUpdate: (dialogues: DialogueItem[]) => Promise<void>;
+  readonly?: boolean;
+  isStreaming?: boolean;
 }
 
-export default function DialogueList({ dialogues, onUpdate }: DialogueListProps) {
+export default function DialogueList({
+  dialogues,
+  onUpdate,
+  readonly = false,
+  isStreaming = false,
+}: DialogueListProps) {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<Partial<DialogueItem>>({});
 
   // 开始编辑
   const handleEdit = (index: number) => {
+    if (readonly) return;
     const dialogue = dialogues[index];
     setEditingIndex(index);
     setEditForm({
@@ -59,6 +67,7 @@ export default function DialogueList({ dialogues, onUpdate }: DialogueListProps)
 
   // 删除对话
   const handleDelete = async (index: number) => {
+    if (readonly) return;
     const updated = dialogues.filter((_, i) => i !== index);
     // 重新编号
     updated.forEach((item, i) => {
@@ -69,6 +78,7 @@ export default function DialogueList({ dialogues, onUpdate }: DialogueListProps)
 
   // 添加对话
   const handleAdd = async () => {
+    if (readonly) return;
     const newDialogue: DialogueItem = {
       index: dialogues.length + 1,
       character: '新角色',
@@ -93,16 +103,24 @@ export default function DialogueList({ dialogues, onUpdate }: DialogueListProps)
           <User size={16} className="text-blue-400" />
           <span className="text-gray-400">{characters.length} 个角色</span>
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            onClick={handleAdd}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-400 
-                     hover:text-white hover:bg-white/5 rounded-lg transition-colors"
-          >
-            <Plus size={16} />
-            添加对话
-          </button>
-        </div>
+        {isStreaming && (
+          <div className="flex items-center gap-2 text-sm text-pink-400">
+            <div className="w-2 h-2 rounded-full bg-pink-500 animate-pulse" />
+            <span>正在接收...</span>
+          </div>
+        )}
+        {!readonly && !isStreaming && (
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              onClick={handleAdd}
+              className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-400 
+                       hover:text-white hover:bg-white/5 rounded-lg transition-colors"
+            >
+              <Plus size={16} />
+              添加对话
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 对话列表 */}
@@ -224,20 +242,22 @@ export default function DialogueList({ dialogues, onUpdate }: DialogueListProps)
                   </div>
 
                   {/* 操作按钮 */}
-                  <div className="flex-shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-4">
-                    <button
-                      onClick={() => handleEdit(index)}
-                      className="p-2 text-gray-500 hover:text-white hover:bg-white/5 rounded-lg transition-colors"
-                    >
-                      <Edit3 size={14} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(index)}
-                      className="p-2 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
+                  {!readonly && !isStreaming && (
+                    <div className="flex-shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-4">
+                      <button
+                        onClick={() => handleEdit(index)}
+                        className="p-2 text-gray-500 hover:text-white hover:bg-white/5 rounded-lg transition-colors"
+                      >
+                        <Edit3 size={14} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(index)}
+                        className="p-2 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </motion.div>
