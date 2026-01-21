@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { HelpCircle, Settings, Sparkles } from 'lucide-react';
+import { FileText, Settings, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import UpdateModal from '@/components/UpdateModal';
 
@@ -10,8 +10,8 @@ interface TopBarProps {
 export default function TopBar({ onSettingsClick }: TopBarProps) {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
 
-  const handleHelpClick = () => {
-    window.electron?.shell?.openExternal?.('https://help.example.com');
+  const handleDocsClick = () => {
+    window.electron?.shell?.openExternal?.('https://dcnhbt3frs1a.feishu.cn/wiki/Ckcgw781niHIxbk5DOfcnJHsn2C?from=from_copylink');
   };
 
   return (
@@ -40,16 +40,16 @@ export default function TopBar({ onSettingsClick }: TopBarProps) {
             <span>发现新版本</span>
           </motion.button>
 
-          {/* 帮助中心 */}
+          {/* 文档 */}
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            onClick={handleHelpClick}
+            onClick={handleDocsClick}
             className="p-2 text-gray-500 hover:text-gray-300 hover:bg-white/5 
                       rounded-lg transition-all cursor-pointer"
-            title="帮助中心"
+            title="文档"
           >
-            <HelpCircle size={18} />
+            <FileText size={18} />
           </motion.button>
 
           {/* 设置 */}

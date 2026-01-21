@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, FolderOpen, Cpu, Check, AlertCircle, Loader2, Plus, Trash2, TestTube, HardDrive, RefreshCw, Video, Search } from 'lucide-react';
+import { X, FolderOpen, Cpu, Check, AlertCircle, Loader2, Plus, Trash2, TestTube, HardDrive, RefreshCw, Video, Search, ExternalLink } from 'lucide-react';
 import { api } from '@/services/api';
 
 interface SettingsModalProps {
@@ -478,24 +478,48 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
 
                     {/* API 密钥 */}
                     <div className="space-y-1.5">
-                      <label className="text-sm text-gray-400">API 密钥</label>
-                      <div className="relative">
-                        <input
-                          type={showApiKey ? 'text' : 'password'}
-                          value={apiKey}
-                          onChange={(e) => setApiKey(e.target.value)}
-                          className="w-full px-3 py-2 pr-20 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
-                                     text-sm text-gray-200 placeholder-gray-500
-                                     focus:outline-none focus:border-[#2dd4bf]/50 transition-all"
-                          placeholder="sk-..."
-                        />
-                        <button
-                          onClick={() => setShowApiKey(!showApiKey)}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-gray-400 
-                                     hover:text-white transition-all"
+                      <div className="flex items-center justify-between">
+                        <label className="text-sm text-gray-400">API 密钥</label>
+                        <a
+                          href="https://dcnhbt3frs1a.feishu.cn/wiki/Ckcgw781niHIxbk5DOfcnJHsn2C?from=from_copylink"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 text-xs text-gray-500 hover:text-[#2dd4bf] transition-colors"
                         >
-                          {showApiKey ? '隐藏' : '显示'}
-                        </button>
+                          使用文档
+                          <ExternalLink size={10} />
+                        </a>
+                      </div>
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type={showApiKey ? 'text' : 'password'}
+                            value={apiKey}
+                            onChange={(e) => setApiKey(e.target.value)}
+                            className="w-full px-3 py-2 pr-14 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                       text-sm text-gray-200 placeholder-gray-500
+                                       focus:outline-none focus:border-[#2dd4bf]/50 transition-all"
+                            placeholder="sk-..."
+                          />
+                          <button
+                            onClick={() => setShowApiKey(!showApiKey)}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs text-gray-400 
+                                       hover:text-white transition-all"
+                          >
+                            {showApiKey ? '隐藏' : '显示'}
+                          </button>
+                        </div>
+                        <a
+                          href="https://api.sora2.pub/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 
+                                     text-xs text-gray-400 hover:text-[#2dd4bf] hover:border-[#2dd4bf]/30 
+                                     transition-all whitespace-nowrap"
+                        >
+                          获取密钥
+                          <ExternalLink size={12} />
+                        </a>
                       </div>
                     </div>
 
