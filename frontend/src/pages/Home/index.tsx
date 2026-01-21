@@ -32,6 +32,7 @@ import StatusBar from '@/components/StatusBar';
 import CreateDraftModal from '@/components/CreateDraftModal';
 import SettingsModal from '@/components/SettingsModal';
 import ConfirmModal from '@/components/ConfirmModal';
+import { useOnboarding } from '@/components/Onboarding';
 import { api } from '@/services/api';
 import type { ProjectItem } from '@/types/novelAnalyzer';
 import { getImageUrl } from '@/utils/imageUrl';
@@ -77,10 +78,14 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateDraftModal, setShowCreateDraftModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'llm' | 'storage'>('llm');
   const [showCleanupModal, setShowCleanupModal] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
   const [isCleaningUp, setIsCleaningUp] = useState(false);
   const [cleanupDays, setCleanupDays] = useState(7);
+
+  // 新手引导
+  const { registerAction } = useOnboarding();
 
   // 下拉菜单状态
   const [showViewMenu, setShowViewMenu] = useState(false);
@@ -107,6 +112,23 @@ export default function HomePage() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // 注册新手引导回调
+  useEffect(() => {
+    registerAction('openSettings', () => {
+      setSettingsTab('llm');
+      setShowSettingsModal(true);
+    });
+    registerAction('closeSettings', () => {
+      setShowSettingsModal(false);
+    });
+    registerAction('switchToStorageTab', () => {
+      setSettingsTab('storage');
+    });
+    registerAction('switchToLLMTab', () => {
+      setSettingsTab('llm');
+    });
+  }, [registerAction]);
 
   // 加载项目列表
   const loadProjects = useCallback(async () => {
@@ -572,6 +594,8 @@ export default function HomePage() {
         {showSettingsModal && (
           <SettingsModal
             onClose={() => setShowSettingsModal(false)}
+            initialTab={settingsTab}
+            onTabChange={setSettingsTab}
           />
         )}
       </AnimatePresence>

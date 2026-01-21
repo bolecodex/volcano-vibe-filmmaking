@@ -11,6 +11,7 @@ const TTSAgentPage = lazy(() => import('./pages/TTSAgent'));
 import { NotificationProvider } from './contexts/NotificationContext';
 import { PageContextProvider, usePageContextOptional } from './contexts/PageContext';
 import { PublicCharacterAgentProvider } from './contexts/PublicCharacterAgentContext';
+import { OnboardingProvider } from './components/Onboarding';
 import { SSEMonitor } from './components/DevTools/SSEMonitor';
 import { TaskQueueMonitor } from './components/DevTools/TaskQueueMonitor';
 
@@ -46,35 +47,37 @@ function DevToolsContainer() {
 
 function App() {
   return (
-    <NotificationProvider>
-      <PageContextProvider>
-        <BrowserRouter>
-          <Suspense fallback={<LoadingFallback />}>
-            <PublicCharacterAgentProvider>
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                {/* 统一工作台页面 */}
-                <Route path="/project/live" element={<ProjectWorkbenchPage />} />
-                <Route path="/project/:projectId" element={<ProjectWorkbenchPage />} />
-                {/* 角色库 - 共享智能体会话 */}
-                <Route path="/character-library" element={<CharacterLibraryPage />} />
-                <Route path="/character-library/:characterId" element={<CharacterDetailPage />} />
-                {/* 场景库 */}
-                <Route path="/scene-library" element={<SceneLibraryPage />} />
-                {/* 道具库 */}
-                <Route path="/prop-library" element={<PropLibraryPage />} />
-                {/* TTS Agent - 语音合成 */}
-                <Route path="/tts-agent" element={<TTSAgentPage />} />
-                <Route path="/tts-agent/:sessionId" element={<TTSAgentPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </PublicCharacterAgentProvider>
-          </Suspense>
-        </BrowserRouter>
-        {/* 开发者工具 - 仅在开发模式下显示，editor tab 时隐藏 */}
-        {SHOW_DEV_TOOLS && <DevToolsContainer />}
-      </PageContextProvider>
-    </NotificationProvider>
+    <OnboardingProvider>
+      <NotificationProvider>
+        <PageContextProvider>
+          <BrowserRouter>
+            <Suspense fallback={<LoadingFallback />}>
+              <PublicCharacterAgentProvider>
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  {/* 统一工作台页面 */}
+                  <Route path="/project/live" element={<ProjectWorkbenchPage />} />
+                  <Route path="/project/:projectId" element={<ProjectWorkbenchPage />} />
+                  {/* 角色库 - 共享智能体会话 */}
+                  <Route path="/character-library" element={<CharacterLibraryPage />} />
+                  <Route path="/character-library/:characterId" element={<CharacterDetailPage />} />
+                  {/* 场景库 */}
+                  <Route path="/scene-library" element={<SceneLibraryPage />} />
+                  {/* 道具库 */}
+                  <Route path="/prop-library" element={<PropLibraryPage />} />
+                  {/* TTS Agent - 语音合成 */}
+                  <Route path="/tts-agent" element={<TTSAgentPage />} />
+                  <Route path="/tts-agent/:sessionId" element={<TTSAgentPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </PublicCharacterAgentProvider>
+            </Suspense>
+          </BrowserRouter>
+          {/* 开发者工具 - 仅在开发模式下显示，editor tab 时隐藏 */}
+          {SHOW_DEV_TOOLS && <DevToolsContainer />}
+        </PageContextProvider>
+      </NotificationProvider>
+    </OnboardingProvider>
   );
 }
 

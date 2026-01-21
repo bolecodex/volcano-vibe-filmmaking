@@ -5,6 +5,8 @@ import { api } from '@/services/api';
 
 interface SettingsModalProps {
   onClose: () => void;
+  initialTab?: 'llm' | 'storage';
+  onTabChange?: (tab: 'llm' | 'storage') => void;
 }
 
 type TabType = 'llm' | 'storage';
@@ -23,9 +25,9 @@ interface PathInfo {
   };
 }
 
-export default function SettingsModal({ onClose }: SettingsModalProps) {
+export default function SettingsModal({ onClose, initialTab = 'llm', onTabChange }: SettingsModalProps) {
   // 当前选中的标签
-  const [activeTab, setActiveTab] = useState<TabType>('llm');
+  const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   
   // LLM 设置
   const [llmLoading, setLlmLoading] = useState(false);
@@ -66,6 +68,18 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
     message: string;
   } | null>(null);
   const [jianyingDetecting, setJianyingDetecting] = useState(false);
+
+  // 响应外部 Tab 切换（用于新手引导）
+  useEffect(() => {
+    setActiveTab(initialTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTab]);
+
+  // 处理 Tab 切换
+  const handleTabChange = (tab: TabType) => {
+    setActiveTab(tab);
+    onTabChange?.(tab);
+  };
 
   // 加载 LLM 设置
   useEffect(() => {
@@ -407,7 +421,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
         {/* 标签栏 */}
         <div className="flex border-b border-white/[0.06]">
           <button
-            onClick={() => setActiveTab('llm')}
+            onClick={() => handleTabChange('llm')}
             className={`flex-1 py-3 text-sm font-medium transition-all ${
               activeTab === 'llm'
                 ? 'text-[#2dd4bf] border-b-2 border-[#2dd4bf]'
@@ -418,7 +432,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
             AI 模型
           </button>
           <button
-            onClick={() => setActiveTab('storage')}
+            onClick={() => handleTabChange('storage')}
             className={`flex-1 py-3 text-sm font-medium transition-all ${
               activeTab === 'storage'
                 ? 'text-[#2dd4bf] border-b-2 border-[#2dd4bf]'
@@ -477,7 +491,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                     </div>
 
                     {/* API 密钥 */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5" data-onboarding="api-key-section">
                       <div className="flex items-center justify-between">
                         <label className="text-sm text-gray-400">API 密钥</label>
                         <a
@@ -778,7 +792,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                     <div className="border-t border-white/[0.06] my-4" />
 
                     {/* 剪映草稿路径 */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5" data-onboarding="jianying-path-section">
                       <div className="flex items-center gap-2">
                         <Video size={14} className="text-[#2dd4bf]" />
                         <label className="text-sm text-gray-400">剪映草稿路径</label>
@@ -877,6 +891,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                       text-sm text-black font-medium rounded-md transition-all
                       disabled:opacity-50 disabled:cursor-not-allowed
                       flex items-center justify-center gap-2"
+            data-onboarding="save-button"
           >
             {(llmSaving || storageSaving) && <Loader2 size={16} className="animate-spin" />}
             保存

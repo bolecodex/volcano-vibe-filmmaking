@@ -48,6 +48,7 @@ export default function TopBar({ onSettingsClick }: TopBarProps) {
             className="p-2 text-gray-500 hover:text-gray-300 hover:bg-white/5 
                       rounded-lg transition-all cursor-pointer"
             title="文档"
+            data-onboarding="docs-button"
           >
             <FileText size={18} />
           </motion.button>
@@ -61,6 +62,7 @@ export default function TopBar({ onSettingsClick }: TopBarProps) {
             className="p-2 text-gray-500 hover:text-gray-300 hover:bg-white/5 
                       rounded-lg transition-colors cursor-pointer"
             title="设置"
+            data-onboarding="settings-button"
           >
             <Settings size={18} />
           </motion.button>
