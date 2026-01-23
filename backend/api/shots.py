@@ -74,6 +74,9 @@ class UpdateShotRequest(BaseModel):
     image_prompt: Optional[str] = None
     video_prompt: Optional[str] = None
     duration_seconds: Optional[float] = None
+    # 模型配置（保存到 extra_data）
+    image_model: Optional[str] = None
+    video_model: Optional[str] = None
 
 
 class ReorderShotsRequest(BaseModel):
@@ -842,6 +845,8 @@ async def update_shot(
         "image_prompt": request.image_prompt,
         "video_prompt": request.video_prompt,
         "duration_seconds": request.duration_seconds,
+        "image_model": request.image_model,
+        "video_model": request.video_model,
     })
     
     success = result.startswith("✅")

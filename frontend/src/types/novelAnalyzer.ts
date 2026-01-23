@@ -496,6 +496,12 @@ export interface StoryboardShotDetail {
   video_path: string | null;
   characters: string[];
   dialogues: StoryboardShotDialogue[];
+  // 扩展数据（包含单个分镜的模型配置等）
+  extra_data?: {
+    image_model?: string;  // 图片模型 ID
+    video_model?: string;  // 视频模型 ID
+    [key: string]: any;
+  };
 }
 
 /**
@@ -1242,6 +1248,9 @@ export interface ShotUpdateRequest {
   video_prompt?: string;
   characters?: string[];
   dialogues?: ShotDialogueInput[];
+  // 模型配置（保存到分镜的 extra_data）
+  image_model?: string;
+  video_model?: string;
 }
 
 /**

@@ -185,28 +185,57 @@ export default function StoryboardTab({
   // SSE 通知订阅
   const { subscribe } = useNotificationContext();
 
-  // 图片模型列表和选择状态
+  // ========== localStorage 持久化 key ==========
+  const STORAGE_KEYS = {
+    IMAGE_MODEL: 'storyboard_global_image_model',
+    VIDEO_MODEL: 'storyboard_global_video_model',
+    VIDEO_DURATION: 'storyboard_global_video_duration',
+    VIDEO_RESOLUTION: 'storyboard_global_video_resolution',
+    VIDEO_QUALITY: 'storyboard_global_video_quality',
+    VIDEO_ORIENTATION: 'storyboard_global_video_orientation',
+    GENERATE_AUDIO: 'storyboard_global_generate_audio',
+    IMAGE_ASPECT_RATIO: 'storyboard_global_image_aspect_ratio',
+    IMAGE_SIZE: 'storyboard_global_image_size',
+  };
+
+  // 图片模型列表和选择状态（从 localStorage 读取，默认 seedream-4.5）
   const [models, setModels] = useState<ModelInfo[]>([]);
-  const [selectedModel, setSelectedModel] = useState<string>('seedream-4.5');
+  const [selectedModel, setSelectedModel] = useState<string>(() => {
+    return localStorage.getItem(STORAGE_KEYS.IMAGE_MODEL) || 'seedream-4.5';
+  });
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [showModelDropdown, setShowModelDropdown] = useState(false);
   const modelDropdownRef = useRef<HTMLDivElement>(null);
 
-  // 视频模型列表和选择状态
+  // 视频模型列表和选择状态（从 localStorage 读取，默认 sora2）
   const [videoModels, setVideoModels] = useState<ModelInfo[]>([]);
-  const [selectedVideoModel, setSelectedVideoModel] = useState<string>('seedance-1.5-pro');
+  const [selectedVideoModel, setSelectedVideoModel] = useState<string>(() => {
+    return localStorage.getItem(STORAGE_KEYS.VIDEO_MODEL) || 'sora2';
+  });
   const [isLoadingVideoModels, setIsLoadingVideoModels] = useState(false);
   const [showVideoModelDropdown, setShowVideoModelDropdown] = useState(false);
   const videoModelDropdownRef = useRef<HTMLDivElement>(null);
 
-  // 视频生成参数
-  const [videoDuration, setVideoDuration] = useState<string>('10');
-  const [videoResolution, setVideoResolution] = useState<string>('720p');
-  const [generateAudio, setGenerateAudio] = useState<boolean>(true);
+  // 视频生成参数（从 localStorage 读取）
+  const [videoDuration, setVideoDuration] = useState<string>(() => {
+    return localStorage.getItem(STORAGE_KEYS.VIDEO_DURATION) || '10';
+  });
+  const [videoResolution, setVideoResolution] = useState<string>(() => {
+    return localStorage.getItem(STORAGE_KEYS.VIDEO_RESOLUTION) || '720p';
+  });
+  const [generateAudio, setGenerateAudio] = useState<boolean>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.GENERATE_AUDIO);
+    return saved !== null ? saved === 'true' : true;
+  });
 
-  // Sora2/Veo 专用参数
-  const [videoOrientation, setVideoOrientation] = useState<'portrait' | 'landscape'>('portrait');
-  const [videoQuality, setVideoQuality] = useState<string>('sd');
+  // Sora2/Veo 专用参数（从 localStorage 读取）
+  const [videoOrientation, setVideoOrientation] = useState<'portrait' | 'landscape'>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.VIDEO_ORIENTATION);
+    return (saved === 'landscape' || saved === 'portrait') ? saved : 'portrait';
+  });
+  const [videoQuality, setVideoQuality] = useState<string>(() => {
+    return localStorage.getItem(STORAGE_KEYS.VIDEO_QUALITY) || 'sd';
+  });
 
   // 视频生成状态
   const [isUpdating, setIsUpdating] = useState(false);
@@ -389,6 +418,35 @@ export default function StoryboardTab({
     // 保持原有的 480p/720p/1080p 等格式
     return resolution;
   };
+
+  // ========== 全局设置变更时保存到 localStorage ==========
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.IMAGE_MODEL, selectedModel);
+  }, [selectedModel]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.VIDEO_MODEL, selectedVideoModel);
+  }, [selectedVideoModel]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.VIDEO_DURATION, videoDuration);
+  }, [videoDuration]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.VIDEO_RESOLUTION, videoResolution);
+  }, [videoResolution]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.VIDEO_QUALITY, videoQuality);
+  }, [videoQuality]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.VIDEO_ORIENTATION, videoOrientation);
+  }, [videoOrientation]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.GENERATE_AUDIO, String(generateAudio));
+  }, [generateAudio]);
 
   // ========== 加载图片模型列表 ==========
   useEffect(() => {
@@ -919,9 +977,10 @@ export default function StoryboardTab({
         // 重置版本选中状态
         setSelectedImageAssetId(null);
         setSelectedVideoAssetId(null);
-        // 重置本地模型设置（切换分镜时恢复使用全局设置）
-        setShotLocalModel(null);
-        setShotLocalVideoModel(null);
+        // ✅ 从 extra_data 读取分镜的模型配置（如果有的话）
+        const extraData = selectedShot.shot.extra_data;
+        setShotLocalModel(extraData?.image_model || null);
+        setShotLocalVideoModel(extraData?.video_model || null);
         // 重置本地参数设置（切换分镜时恢复使用全局设置）
         setShotLocalDuration(null);
         setShotLocalResolution(null);
@@ -1177,6 +1236,33 @@ export default function StoryboardTab({
     const linkedIds = new Set(shotReferences.props.map(p => p.id));
     return projectProps.filter(p => !linkedIds.has(p.id));
   };
+
+  // ========== 保存分镜模型配置到后端 ==========
+  const saveShotModelConfig = useCallback(async (shotId: number, config: { image_model?: string; video_model?: string }) => {
+    if (!analysisId) return;
+    
+    try {
+      await api.updateShot(analysisId, shotId, config);
+    } catch (err) {
+      console.error('保存分镜模型配置失败:', err);
+    }
+  }, [analysisId]);
+
+  // 设置单个分镜的图片模型（同时保存到后端）
+  const handleSetShotImageModel = useCallback((modelId: string) => {
+    setShotLocalModel(modelId);
+    if (selectedShot) {
+      saveShotModelConfig(selectedShot.shot.id, { image_model: modelId });
+    }
+  }, [selectedShot, saveShotModelConfig]);
+
+  // 设置单个分镜的视频模型（同时保存到后端）
+  const handleSetShotVideoModel = useCallback((modelId: string) => {
+    setShotLocalVideoModel(modelId);
+    if (selectedShot) {
+      saveShotModelConfig(selectedShot.shot.id, { video_model: modelId });
+    }
+  }, [selectedShot, saveShotModelConfig]);
 
   // 加载项目道具列表
   useEffect(() => {
@@ -3414,7 +3500,7 @@ export default function StoryboardTab({
                                       key={model.model_id}
                                       whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
                                       onClick={() => {
-                                        setShotLocalModel(model.model_id);
+                                        handleSetShotImageModel(model.model_id);
                                         setShowModelDropdown(false);
                                       }}
                                       className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${(shotLocalModel || selectedModel) === model.model_id
@@ -3879,7 +3965,7 @@ export default function StoryboardTab({
                                       key={model.model_id}
                                       whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
                                       onClick={() => {
-                                        setShotLocalVideoModel(model.model_id);
+                                        handleSetShotVideoModel(model.model_id);
                                         if (model.default_duration) setVideoDuration(model.default_duration);
                                         if (model.default_resolution) setVideoResolution(model.default_resolution);
                                         if (model.default_quality) setVideoQuality(model.default_quality);

@@ -148,7 +148,7 @@ async def lifespan(app: FastAPI):
     
     # 启动统一媒体 Worker
     worker_enabled = os.environ.get("MEDIA_WORKER_ENABLED", "true").lower() == "true"
-    worker_concurrency = int(os.environ.get("MEDIA_WORKER_CONCURRENCY", "3"))
+    worker_concurrency = int(os.environ.get("MEDIA_WORKER_CONCURRENCY", "6"))
     
     # 支持通过环境变量配置要处理的任务类型
     # 例如: MEDIA_WORKER_TYPES=image,video

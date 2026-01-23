@@ -185,7 +185,9 @@ def update_shot(
     dialogue_type: Optional[str] = None,
     image_prompt: Optional[str] = None,
     video_prompt: Optional[str] = None,
-    duration_seconds: Optional[float] = None
+    duration_seconds: Optional[float] = None,
+    image_model: Optional[str] = None,
+    video_model: Optional[str] = None
 ) -> str:
     """
     更新分镜信息
@@ -203,6 +205,8 @@ def update_shot(
         image_prompt: 图片提示词（可选）
         video_prompt: 视频提示词（可选）
         duration_seconds: 时长（可选）
+        image_model: 图片模型ID（可选，保存到 extra_data）
+        video_model: 视频模型ID（可选，保存到 extra_data）
         
     Returns:
         更新结果
@@ -249,6 +253,20 @@ def update_shot(
             updated = True
         if duration_seconds is not None:
             shot.duration_seconds = duration_seconds
+            updated = True
+        
+        # 处理模型配置（保存到 extra_data）
+        if image_model is not None or video_model is not None:
+            # 获取现有的 extra_data
+            extra_data = shot.extra_data or {}
+            
+            if image_model is not None:
+                extra_data['image_model'] = image_model
+            if video_model is not None:
+                extra_data['video_model'] = video_model
+            
+            # 保存回去
+            shot.extra_data = extra_data
             updated = True
         
         if not updated:

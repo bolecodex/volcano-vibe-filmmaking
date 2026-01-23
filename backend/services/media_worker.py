@@ -1305,9 +1305,9 @@ class MediaWorker:
     
     def __init__(
         self,
-        max_workers: int = 3,
+        max_workers: int = 6,
         poll_interval: float = 2.0,
-        batch_size: int = 3,
+        batch_size: int = 6,
         task_types: List[str] = None,
     ):
         """
@@ -2052,7 +2052,7 @@ def get_media_worker() -> MediaWorker:
 
 
 def start_media_worker(
-    max_workers: int = 3,
+    max_workers: int = 6,
     task_types: List[str] = None,
     auto_start: bool = True
 ) -> MediaWorker:
@@ -2096,7 +2096,7 @@ def stop_media_worker(wait: bool = True):
 #                              兼容性函数（逐步迁移用）
 # ============================================================================
 
-def start_image_worker_compat(max_workers: int = 3, auto_start: bool = True):
+def start_image_worker_compat(max_workers: int = 6, auto_start: bool = True):
     """
     兼容旧的 start_image_worker 接口
     
