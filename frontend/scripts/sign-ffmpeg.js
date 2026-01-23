@@ -42,9 +42,13 @@ async function signBinaries(context) {
 
   // 需要签名的二进制文件路径
   const binaryPaths = [
-    // FFmpeg 二进制文件
+    // FFmpeg 二进制文件 (支持多种命名)
+    path.join(resourcesPath, 'ffmpeg/ffmpeg'),
+    path.join(resourcesPath, 'ffmpeg/ffprobe'),
     path.join(resourcesPath, 'ffmpeg/ffmpeg-darwin'),
     path.join(resourcesPath, 'ffmpeg/ffprobe-darwin'),
+    // MPV 播放器
+    path.join(resourcesPath, 'mpv/mpv'),
     // Python 后端二进制文件
     path.join(resourcesPath, 'ai-movie-backend/ai-movie-backend'),
   ];
@@ -141,10 +145,14 @@ function fixPermissions(resourcesPath) {
 
   // 修复 FFmpeg 可执行文件
   const ffmpegExecutables = [
+    path.join(resourcesPath, 'ffmpeg', 'ffmpeg'),
+    path.join(resourcesPath, 'ffmpeg', 'ffprobe'),
     path.join(resourcesPath, 'ffmpeg', 'ffmpeg-darwin'),
     path.join(resourcesPath, 'ffmpeg', 'ffprobe-darwin'),
     path.join(resourcesPath, 'ffmpeg', 'ffmpeg-linux'),
-    path.join(resourcesPath, 'ffmpeg', 'ffprobe-linux')
+    path.join(resourcesPath, 'ffmpeg', 'ffprobe-linux'),
+    // MPV
+    path.join(resourcesPath, 'mpv', 'mpv'),
   ];
 
   const allExecutables = [...pyExecutables, ...ffmpegExecutables];

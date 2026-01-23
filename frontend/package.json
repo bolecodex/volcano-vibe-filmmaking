@@ -121,9 +121,11 @@
     "package:linux": "electron-builder --linux",
     "build:py": "cd .. && pyinstaller --noconfirm --clean --distpath frontend/resources/python_dist --workpath build/pyinstaller backend.spec",
     "prepare:mpv": "node scripts/download-mpv.js",
-    "dist": "npm run prepare:mpv && npm run build:py && npm run build && npm run package",
-    "dist:mac": "npm run prepare:mpv && npm run build:py && npm run build && npm run package:mac",
-    "dist:win": "npm run prepare:mpv && npm run build:py && npm run build && npm run package:win"
+    "prepare:ffmpeg": "node scripts/download-ffmpeg.js",
+    "prepare:all": "npm run prepare:mpv && npm run prepare:ffmpeg",
+    "dist": "npm run prepare:all && npm run build:py && npm run build && npm run package",
+    "dist:mac": "npm run prepare:all && npm run build:py && npm run build && npm run package:mac",
+    "dist:win": "npm run prepare:all && npm run build:py && npm run build && npm run package:win"
   },
   "dependencies": {
     "@json-render/core": "^0.2.0",

@@ -205,8 +205,10 @@ export default function ScenesTab({
 
       // 只处理场景类型的事件
       if (entity_type === 'scene') {
+        // ✅ 检查是否为角度图（角度图有专门的 ANGLE_COMPLETED 事件处理）
+        const isAngleImage = view_type && view_type.startsWith('angle_');
 
-        // 从重绘中集合移除
+        // 从重绘中集合移除（不管是主图还是角度图都要移除）
         setRedrawingIds((prev) => {
           const next = new Set(prev);
           next.delete(entity_id);
@@ -220,35 +222,35 @@ export default function ScenesTab({
           return next;
         });
 
-        // 更新场景图片和状态
-        setScenes((prev) =>
-          prev.map((s) =>
-            s.id === entity_id
-              ? {
-                ...s,
-                image_path: image_path || (s as any).image_path,
-                image_url: image_url || (s as any).image_url,
-                image_status: 'completed' as const,
-                images: image_path || image_url
-                  ? [
-                    {
-                      id: Date.now(),
-                      path: image_path || '',
-                      url: image_url || '',
-                      is_current: true,
-                      created_at: new Date().toISOString(),
-                    },
-                  ]
-                  : s.images,
-              }
-              : s
-          )
-        );
+        // ✅ 只有主图才更新场景的 image_path、image_url，避免角度图覆盖主图
+        if (!isAngleImage) {
+          setScenes((prev) =>
+            prev.map((s) =>
+              s.id === entity_id
+                ? {
+                  ...s,
+                  image_path: image_path || (s as any).image_path,
+                  image_url: image_url || (s as any).image_url,
+                  image_status: 'completed' as const,
+                  images: image_path || image_url
+                    ? [
+                      {
+                        id: Date.now(),
+                        path: image_path || '',
+                        url: image_url || '',
+                        is_current: true,
+                        created_at: new Date().toISOString(),
+                      },
+                    ]
+                    : s.images,
+                }
+                : s
+            )
+          );
+        }
 
-        // 如果是角度图，也可能需要更新角度状态
-        if (view_type && view_type.startsWith('angle_')) {
-          // 角度图生成完成，从 generatingAngleIds 中移除对应的角度 ID
-          // 只刷新场景数据，不影响其他 Tab
+        // 如果是角度图，刷新数据获取最新状态
+        if (isAngleImage) {
           onRefresh('scenes');
         }
       }
@@ -969,7 +971,7 @@ export default function ScenesTab({
                 variants={cardVariants}
                 whileHover={{ y: -4 }}
                 onClick={handleSceneFocus}
-                className={focusedSceneId === scene.id ? 'ring-2 ring-purple-500/50 rounded-xl' : ''}
+                className=""
               >
                 {/* 大图区域 - 独立的 group 控制悬浮操作按钮显示 */}
                 <div

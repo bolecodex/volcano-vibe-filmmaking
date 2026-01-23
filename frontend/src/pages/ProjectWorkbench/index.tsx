@@ -915,71 +915,77 @@ export default function ProjectWorkbenchPage() {
   const handleAssetGenerated = useCallback((payload: AssetGeneratedPayload) => {
     const { entity_type, entity_id, image_url, image_path } = payload;
     
-    
     // 根据 entity_type 更新对应的状态
+    // ✅ 修复：始终更新数据（包含 image_status），确保切换 Tab 时状态正确
     if (entity_type === 'character') {
-      if (activeTab === 'characters') {
-        // 当前在角色 Tab，直接更新数据
-        setCharacters(prev => prev.map(c => 
-          c.id === entity_id
-            ? {
-                ...c,
-                front_image_path: image_path || (c as any).front_image_path,
-                front_image_url: image_url || (c as any).front_image_url,
-              }
-            : c
-        ));
-      } else {
-        // 不在当前 Tab，标记数据为脏
+      // 始终更新 characters 数据，包含 image_status
+      setCharacters(prev => prev.map(c => 
+        c.id === entity_id
+          ? {
+              ...c,
+              front_image_path: image_path || (c as any).front_image_path,
+              front_image_url: image_url || (c as any).front_image_url,
+              image_status: 'completed',  // ✅ 关键：更新 image_status
+            }
+          : c
+      ));
+      // 不在当前 Tab 时，额外标记脏数据用于获取其他可能变更的字段
+      if (activeTab !== 'characters') {
         setStaleData(prev => ({ ...prev, characters: true }));
       }
     } else if (entity_type === 'prop') {
-      if (activeTab === 'props') {
-        // 当前在道具 Tab，直接更新数据
-        setProps(prev => prev.map(p =>
-          p.id === entity_id
-            ? {
-                ...p,
-                image_path: image_path || p.image_path,
-                image_url: image_url || p.image_url,
-              }
-            : p
-        ));
-      } else {
+      // 始终更新 props 数据，包含 image_status
+      setProps(prev => prev.map(p =>
+        p.id === entity_id
+          ? {
+              ...p,
+              image_path: image_path || p.image_path,
+              image_url: image_url || p.image_url,
+              image_status: 'completed',  // ✅ 关键：更新 image_status
+            }
+          : p
+      ));
+      if (activeTab !== 'props') {
         setStaleData(prev => ({ ...prev, props: true }));
       }
     } else if (entity_type === 'scene') {
-      if (activeTab === 'scenes') {
-        // 当前在场景 Tab，直接更新
+      // ✅ 检查是否为角度图（角度图有专门的 ANGLE_COMPLETED 事件处理）
+      const view_type = (payload as any).view_type;
+      const isAngleImage = view_type && view_type.startsWith('angle_');
+
+      // ✅ 只有主图才更新场景的 image_path、image_url，避免角度图覆盖主图
+      if (!isAngleImage) {
         setScenes(prev => prev.map(s =>
           s.id === entity_id
             ? {
                 ...s,
                 image_path: image_path || (s as any).image_path,
                 image_url: image_url || (s as any).image_url,
+                image_status: 'completed',
               }
             : s
         ));
-      } else {
+      }
+
+      if (activeTab !== 'scenes') {
         setStaleData(prev => ({ ...prev, scenes: true }));
       }
     } else if (entity_type === 'shot') {
-      if (activeTab === 'storyboard') {
-        // 当前在分镜 Tab，更新对应分镜数据
-        setStoryboardScenes(prev => prev.map(scene => ({
-          ...scene,
-          shots: scene.shots.map(shot =>
-            shot.id === entity_id
-              ? {
-                  ...shot,
-                  image_path: image_path || shot.image_path,
-                  image_url: image_url || shot.image_url,
-                  image_status: 'completed',
-                }
-              : shot
-          ),
-        })));
-      } else {
+      // 始终更新 storyboard 数据
+      setStoryboardScenes(prev => prev.map(scene => ({
+        ...scene,
+        shots: scene.shots.map(shot =>
+          shot.id === entity_id
+            ? {
+                ...shot,
+                image_path: image_path || shot.image_path,
+                image_url: image_url || shot.image_url,
+                image_status: 'completed',
+              }
+            : shot
+        ),
+      })));
+      if (activeTab !== 'storyboard') {
         setStaleData(prev => ({ ...prev, shots: true }));
       }
     }
