@@ -148,7 +148,7 @@ export default function LogPanel({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             ref={logScrollRef}
-            className="h-36 overflow-y-auto px-5 pb-4 font-mono text-xs custom-scrollbar"
+            className="h-56 overflow-y-auto px-5 pb-4 font-mono text-xs custom-scrollbar"
           >
             {logs.length === 0 ? (
               <div className="flex items-center justify-center h-full text-white/20">

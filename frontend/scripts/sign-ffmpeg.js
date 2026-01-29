@@ -31,6 +31,12 @@ async function signBinaries(context) {
     return;
   }
 
+  // 检查是否跳过签名
+  if (process.env.CSC_IDENTITY_AUTO_DISCOVERY === 'false' || process.env.SKIP_SIGN === 'true') {
+    console.log('⏭️  跳过二进制签名：CSC_IDENTITY_AUTO_DISCOVERY=false 或 SKIP_SIGN=true');
+    return;
+  }
+
   console.log('🔐 开始对二进制文件进行签名...');
 
   const appPath = path.join(
