@@ -10,7 +10,7 @@
   "build": {
     "appId": "com.sutui.aimovie",
     "productName": "速推AI",
-    "artifactName": "${productName}-${version}-${platform}-${arch}.${ext}",
+    "artifactName": "${productName}-${platform}-${arch}.${ext}",
     "directories": {
       "buildResources": "build",
       "output": "../release"
