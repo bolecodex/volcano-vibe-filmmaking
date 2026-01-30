@@ -281,7 +281,7 @@ app.whenReady().then(async () => {
             "img-src 'self' data: file: https: http://localhost:* http://127.0.0.1:*; " +
             "media-src 'self' file: http://localhost:* http://127.0.0.1:* https:; " +
             "font-src 'self' data: https://fonts.gstatic.com; " +
-            "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:*;"
+            "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* https://*.aliyuncs.com;"
         ]
       }
     });

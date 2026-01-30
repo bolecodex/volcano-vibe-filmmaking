@@ -1,19 +1,19 @@
 {
   "latestVersion": {
     "mac": {
-      "version": "1.0.5",
+      "version": "1.0.7",
       "downloadUrl": "https://ts-web.oss-cn-hongkong.aliyuncs.com/novel_split/%E9%80%9F%E6%8E%A8AI-mac-arm64.dmg"
     },
     "win": {
-      "version": "1.0.5",
+      "version": "1.0.7",
       "downloadUrl": "https://ts-web.oss-cn-hongkong.aliyuncs.com/novel_split/%E9%80%9F%E6%8E%A8AI-win32-x64.exe"
     }
   },
   "updateInfo": {
-    "title": "速推AI 1.0.5 最新版来啦！",
+    "title": "速推AI 1.0.7 最新版来啦！",
     "notes": [
-      "- 🚀 新功能：xxx",
-      "- 🔧 修复：xxx"
+      "- 🚀 新功能：增加版本更新提示功能",
+      "- 🔧 修复：修复了版本更新提示功能"
     ]
   }
 }
