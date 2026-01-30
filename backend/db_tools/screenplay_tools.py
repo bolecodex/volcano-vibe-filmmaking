@@ -60,7 +60,7 @@ def get_screenplay(
             
             if include_stats and scene.source_text:
                 char_count = len(scene.source_text)
-                output += f"\n\n---\n📊 字数: {char_count}"
+                output += f"\n\n---\n[CHART] 字数: {char_count}"
             
             return output
         else:
@@ -105,7 +105,7 @@ def get_screenplay(
                     Scene.project_id == db_id
                 ).count()
                 
-                output += f"\n\n---\n📊 统计:\n"
+                output += f"\n\n---\n[CHART] 统计:\n"
                 output += f"   总字数: {total_chars}\n"
                 output += f"   场景覆盖: {scenes_with_text}/{total_scenes}"
             
@@ -141,7 +141,7 @@ def get_source_content(
             return "❌ 项目不存在"
         
         if not project.source_content:
-            return f"📖 项目「{project.name}」暂无原文内容\n\n💡 提示: 原文通常在创建项目时通过 source_content 字段设置"
+            return f"📖 项目「{project.name}」暂无原文内容\n\n[TIP] 提示: 原文通常在创建项目时通过 source_content 字段设置"
         
         content = project.source_content
         total_length = len(content)
@@ -165,7 +165,7 @@ def get_source_content(
                     start = max(0, pos - 500)
                     end = min(len(content), pos + len(scene_name) + 1000)
                     content = content[start:end]
-                    output += f"💡 已定位到场景「{scene_name}」相关段落:\n\n"
+                    output += f"[TIP] 已定位到场景「{scene_name}」相关段落:\n\n"
                     if start > 0:
                         output += "...\n"
         
@@ -176,7 +176,7 @@ def get_source_content(
         else:
             output += content
         
-        output += f"\n\n---\n📊 原文总字数: {total_length}"
+        output += f"\n\n---\n[CHART] 原文总字数: {total_length}"
         
         return output
     finally:
@@ -225,9 +225,9 @@ def update_screenplay(
         new_length = len(project.screenplay)
         
         if append:
-            return f"✅ 剧本追加成功！\n   原字数: {old_length} → 新字数: {new_length}"
+            return f"[OK] 剧本追加成功！\n   原字数: {old_length} → 新字数: {new_length}"
         else:
-            return f"✅ 剧本更新成功！\n   字数: {new_length}"
+            return f"[OK] 剧本更新成功！\n   字数: {new_length}"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -272,7 +272,7 @@ def update_scene_source_text(
         
         new_length = len(source_text) if source_text else 0
         
-        return f"✅ 场景「{scene.name}」剧本片段更新成功！\n   字数: {old_length} → {new_length}"
+        return f"[OK] 场景「{scene.name}」剧本片段更新成功！\n   字数: {old_length} → {new_length}"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -401,7 +401,7 @@ def rewrite_screenplay(
         target = f"场景「{scene_name}」" if scene_id else "整体剧本"
         ref_hint = "（参考了原文）" if reference_original and original_content else ""
         
-        output = f"📝 {target}改写完成！{ref_hint}\n"
+        output = f"[LOG] {target}改写完成！{ref_hint}\n"
         output += "=" * 50 + "\n\n"
         output += f"**改写指令**: {instruction}\n"
         if style_hint:
@@ -410,8 +410,8 @@ def rewrite_screenplay(
         output += "## 改写后的内容\n\n"
         output += rewritten_content
         output += "\n\n---\n"
-        output += f"📊 原字数: {len(current_screenplay)} → 新字数: {len(rewritten_content)}\n\n"
-        output += "💡 **如满意请确认保存**:\n"
+        output += f"[CHART] 原字数: {len(current_screenplay)} → 新字数: {len(rewritten_content)}\n\n"
+        output += "[TIP] **如满意请确认保存**:\n"
         if scene_id:
             output += f"   调用 `update_scene_source_text(scene_id={scene_id}, source_text=\"上述内容\")`"
         else:
@@ -465,7 +465,7 @@ def get_screenplay_stats() -> str:
         
         scene_chars_total = sum(len(s.source_text) if s.source_text else 0 for s in scenes)
         
-        output = f"📊 项目「{project.name}」剧本统计\n"
+        output = f"[CHART] 项目「{project.name}」剧本统计\n"
         output += "=" * 50 + "\n\n"
         
         output += "## 📜 剧本内容\n"
@@ -486,10 +486,10 @@ def get_screenplay_stats() -> str:
             output += f"   覆盖率: {coverage:.1f}%\n"
         
         if scenes:
-            output += "\n## 📋 各场景详情\n"
+            output += "\n## [QUEUE] 各场景详情\n"
             for scene in scenes:
                 chars = len(scene.source_text) if scene.source_text else 0
-                status = "✅" if chars > 0 else "⬜"
+                status = "[OK]" if chars > 0 else "⬜"
                 output += f"   {status} 场景 {scene.scene_number}: {scene.name} ({chars:,} 字)\n"
         
         return output
@@ -581,7 +581,7 @@ def batch_sync_scene_source_text() -> str:
                 scene.source_text = segment
                 scene.updated_at = now_datetime()
                 synced += 1
-                details.append(f"✅ 场景 {scene.scene_number}: {scene_name} - 已同步 ({len(segment)} 字)")
+                details.append(f"[OK] 场景 {scene.scene_number}: {scene_name} - 已同步 ({len(segment)} 字)")
             else:
                 skipped += 1
                 details.append(f"⬜ 场景 {scene.scene_number}: {scene_name} - 内容为空")
@@ -590,7 +590,7 @@ def batch_sync_scene_source_text() -> str:
         
         output = "📤 剧本同步完成\n"
         output += "=" * 50 + "\n\n"
-        output += f"✅ 成功同步: {synced} 个场景\n"
+        output += f"[OK] 成功同步: {synced} 个场景\n"
         output += f"⬜ 跳过: {skipped} 个场景\n\n"
         output += "## 详情\n"
         for detail in details:

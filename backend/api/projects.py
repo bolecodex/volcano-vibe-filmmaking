@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📁 项目管理 API
+[FILE] 项目管理 API
 
 基于 db_tools.project_tools 提供 RESTful API 接口
 """
@@ -510,7 +510,7 @@ async def update_project(project_id: str, request: UpdateProjectRequest):
         
         result = db_update_project.invoke(params)
         
-        success = result.startswith("✅")
+        success = result.startswith("[OK]")
         
         return ApiResponse(
             success=success,
@@ -566,7 +566,7 @@ async def update_project_meta(project_id: str, request: UpdateProjectMetaRequest
         
         result = db_update_project_meta.invoke(params)
         
-        success = result.startswith("✅")
+        success = result.startswith("[OK]")
         
         return ApiResponse(
             success=success,
@@ -658,7 +658,7 @@ async def delete_project(
     - **project_id**: 项目 UUID
     - **confirm**: 确认删除标志，必须设置为 True 才能执行删除
     
-    ⚠️ 此操作不可逆！
+    [WARN]️ 此操作不可逆！
     """
     try:
         result = db_delete_project.invoke({
@@ -666,7 +666,7 @@ async def delete_project(
             "confirm": confirm
         })
         
-        success = result.startswith("✅")
+        success = result.startswith("[OK]")
         
         return ApiResponse(
             success=success,
@@ -1322,7 +1322,7 @@ async def delete_project_prop(
         "confirm": True,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -1554,7 +1554,7 @@ async def delete_project_scene(
         "confirm": True,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -2184,7 +2184,7 @@ async def update_prop(
         "significance": request.significance,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return PropOperationResponse(
         success=success,
         message=result,

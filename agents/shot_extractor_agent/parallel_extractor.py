@@ -898,10 +898,10 @@ def extract_shot_worker(state: WorkerState) -> Dict:
                     if "not supported" in error_msg.lower() or "does not support" in error_msg.lower():
                         # API 不支持结构化输出，永久降级
                         use_structured_output = False
-                        print(f"   ⚠️ API 不支持结构化输出，降级为传统 JSON 解析")
+                        print(f"   [WARN]️ API 不支持结构化输出，降级为传统 JSON 解析")
                     else:
                         # 其他错误，本次降级
-                        print(f"   ⚠️ 结构化输出失败: {error_msg[:100]}，降级为传统解析")
+                        print(f"   [WARN]️ 结构化输出失败: {error_msg[:100]}，降级为传统解析")
             
             # 策略 2: 降级为传统 JSON 解析
             if not shots:
@@ -931,7 +931,7 @@ def extract_shot_worker(state: WorkerState) -> Dict:
             
             if attempt < MAX_RETRIES:
                 delay = RETRY_DELAYS[attempt] if attempt < len(RETRY_DELAYS) else RETRY_DELAYS[-1]
-                print(f"   ⚠️ 场景 {scene_number} 提取失败，{delay}s 后重试 ({attempt + 2}/{MAX_RETRIES + 1}): {last_error[:50]}...")
+                print(f"   [WARN]️ 场景 {scene_number} 提取失败，{delay}s 后重试 ({attempt + 2}/{MAX_RETRIES + 1}): {last_error[:50]}...")
                 time.sleep(delay)
                 continue
             
@@ -949,7 +949,7 @@ def extract_shot_worker(state: WorkerState) -> Dict:
             
             if attempt < MAX_RETRIES:
                 delay = RETRY_DELAYS[attempt] if attempt < len(RETRY_DELAYS) else RETRY_DELAYS[-1]
-                print(f"   ⚠️ 场景 {scene_number} 异常，{delay}s 后重试 ({attempt + 2}/{MAX_RETRIES + 1}): {last_error[:50]}...")
+                print(f"   [WARN]️ 场景 {scene_number} 异常，{delay}s 后重试 ({attempt + 2}/{MAX_RETRIES + 1}): {last_error[:50]}...")
                 time.sleep(delay)
                 continue
             

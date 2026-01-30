@@ -151,7 +151,7 @@ def convert_to_screenplay(adaptation_requirements: str = "按照电影剧本风�
     novel_content = ctx.novel_content
     if len(novel_content) > max_chars:
         novel_content = novel_content[:max_chars] + "\n\n... [内容过长已截断] ..."
-        ctx.log(f"   ⚠️ 内容已截断至 {max_chars} 字符")
+        ctx.log(f"   [WARN]️ 内容已截断至 {max_chars} 字符")
     
     # 构建 prompt
     prompt = SCREENPLAY_CONVERSION_PROMPT.format(
@@ -189,7 +189,7 @@ def convert_to_screenplay(adaptation_requirements: str = "按照电影剧本风�
     except Exception as e:
         return f"LLM 调用失败: {str(e)}"
     
-    ctx.log(f"✅ 剧本生成完成，共 {len(ctx.screenplay)} 字符")
+    ctx.log(f"[OK] 剧本生成完成，共 {len(ctx.screenplay)} 字符")
     
     return f"剧本改编完成，共 {len(ctx.screenplay)} 字符"
 
@@ -245,7 +245,7 @@ def save_screenplay_to_database() -> str:
         project.updated_at = datetime.utcnow()
         session.commit()
         
-        ctx.log(f"💾 剧本已保存到项目 [{project.name}]")
+        ctx.log(f"[SAVE] 剧本已保存到项目 [{project.name}]")
         
         return f"剧本已成功保存到项目 [{project.name}]"
     except Exception as e:
@@ -387,7 +387,7 @@ def create_screenplay_agent(
     )
     
     if verbose:
-        print("✅ ScreenplayAgent 创建成功 (LangChain v1 模式)")
+        print("[OK] ScreenplayAgent 创建成功 (LangChain v1 模式)")
     
     return agent
 
@@ -699,7 +699,7 @@ def convert_novel_to_screenplay_stream(
     content = ctx.novel_content
     if len(content) > max_chars:
         content = content[:max_chars] + "\n\n... [内容过长已截断] ..."
-        ctx.log(f"   ⚠️ 内容已截断至 {max_chars} 字符")
+        ctx.log(f"   [WARN]️ 内容已截断至 {max_chars} 字符")
     
     # 构建 prompt
     prompt = SCREENPLAY_CONVERSION_PROMPT.format(
@@ -729,7 +729,7 @@ def convert_novel_to_screenplay_stream(
                 yield chunk.content
         
         ctx.screenplay = "".join(collected_content).strip()
-        ctx.log(f"✅ 剧本生成完成，共 {len(ctx.screenplay)} 字符")
+        ctx.log(f"[OK] 剧本生成完成，共 {len(ctx.screenplay)} 字符")
         
         result = {
             "success": True,
@@ -790,7 +790,7 @@ def convert_content_to_screenplay_stream(
     if len(content) > max_chars:
         content = content[:max_chars] + "\n\n... [内容过长已截断] ..."
         if verbose:
-            print(f"   ⚠️ 内容已截断至 {max_chars} 字符")
+            print(f"   [WARN]️ 内容已截断至 {max_chars} 字符")
     
     # 构建 prompt
     prompt = SCREENPLAY_CONVERSION_PROMPT.format(
@@ -822,7 +822,7 @@ def convert_content_to_screenplay_stream(
         
         ctx.screenplay = "".join(collected_content).strip()
         if verbose:
-            print(f"\n✅ 剧本生成完成，共 {len(ctx.screenplay)} 字符")
+            print(f"\n[OK] 剧本生成完成，共 {len(ctx.screenplay)} 字符")
     except Exception as e:
         if verbose:
             print(f"\n❌ LLM 调用失败: {str(e)}")

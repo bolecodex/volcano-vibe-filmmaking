@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📸 素材管理工具
+[PHOTO] 素材管理工具
 
 素材的创建、查询、状态管理、版本控制
 """
@@ -256,12 +256,12 @@ def update_asset(
             updated = True
         
         if not updated:
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         asset.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 素材 {asset_id[:8]}... 更新成功"
+        return f"[OK] 素材 {asset_id[:8]}... 更新成功"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -292,12 +292,12 @@ def delete_asset(asset_id: str, confirm: bool = False) -> str:
             return f"❌ 未找到ID为 {asset_id} 的素材"
         
         if not confirm:
-            return f"⚠️ 确认删除素材 {asset_id[:8]}...？请设置 confirm=True"
+            return f"[WARN]️ 确认删除素材 {asset_id[:8]}...？请设置 confirm=True"
         
         session.delete(asset)
         session.commit()
         
-        return f"✅ 素材已删除"
+        return f"[OK] 素材已删除"
     except Exception as e:
         session.rollback()
         return f"❌ 删除失败: {str(e)}"
@@ -426,8 +426,8 @@ def get_entity_assets(
         if not results:
             return f"📭 {owner_type} #{owner_id} 暂无素材"
         
-        type_emoji = {"image": "🖼️", "video": "🎬", "audio": "🔊"}
-        status_emoji = {"completed": "✅", "generating": "⏳", "pending": "⏸", "failed": "❌"}
+        type_emoji = {"image": "[IMG]", "video": "🎬", "audio": "🔊"}
+        status_emoji = {"completed": "[OK]", "generating": "⏳", "pending": "⏸", "failed": "❌"}
         
         output = f"📦 素材列表 ({owner_type} #{owner_id})\n"
         output += "=" * 50 + "\n\n"
@@ -542,7 +542,7 @@ def set_asset_status(
         asset.updated_at = now_datetime()
         session.commit()
         
-        status_emoji = {"completed": "✅", "generating": "⏳", "generated": "📦", "pending": "⏸", "failed": "❌"}
+        status_emoji = {"completed": "[OK]", "generating": "⏳", "generated": "📦", "pending": "⏸", "failed": "❌"}
         return f"{status_emoji.get(status, '')} 素材状态已更新为: {status}"
     except Exception as e:
         session.rollback()
@@ -686,7 +686,7 @@ def rollback_asset_version(asset_id: str, target_version: int) -> str:
         
         session.commit()
         
-        return f"✅ 已回滚到版本 v{target_version} (ID: {target_asset.id[:8]}...)"
+        return f"[OK] 已回滚到版本 v{target_version} (ID: {target_asset.id[:8]}...)"
     except Exception as e:
         session.rollback()
         return f"❌ 回滚失败: {str(e)}"
@@ -731,7 +731,7 @@ def get_asset_versions(
         if not results:
             return "📭 暂无版本历史"
         
-        status_emoji = {"completed": "✅", "generating": "⏳", "pending": "⏸", "failed": "❌"}
+        status_emoji = {"completed": "[OK]", "generating": "⏳", "pending": "⏸", "failed": "❌"}
         
         output = f"📜 版本历史 ({owner_type}#{owner_id} - {asset_type})\n"
         output += "=" * 50 + "\n\n"
@@ -743,7 +743,7 @@ def get_asset_versions(
             output += f"   ID: {asset.id[:8]}...\n"
             output += f"   创建: {asset.created_at}\n"
             if asset.file_path:
-                output += f"   📁 {asset.file_path}\n"
+                output += f"   [FILE] {asset.file_path}\n"
             output += "\n"
         
         return output
@@ -786,9 +786,9 @@ def get_pending_assets(
         results = query.all()
         
         if not results:
-            return "✅ 没有待生成的素材"
+            return "[OK] 没有待生成的素材"
         
-        type_emoji = {"image": "🖼️", "video": "🎬", "audio": "🔊"}
+        type_emoji = {"image": "[IMG]", "video": "🎬", "audio": "🔊"}
         
         output = f"⏸ 待生成素材 (共 {len(results)} 个)\n"
         output += "=" * 50 + "\n\n"
@@ -856,28 +856,28 @@ def get_asset_stats() -> str:
         
         total = sum(owner_dict.values())
         
-        output = "📊 素材统计\n"
+        output = "[CHART] 素材统计\n"
         output += "=" * 50 + "\n\n"
         output += f"📦 总素材数: {total}\n\n"
         
-        output += "🖼️ 图片素材:\n"
-        output += f"   ✅ 已完成: {type_status_dict.get('image_completed', 0)}\n"
+        output += "[IMG] 图片素材:\n"
+        output += f"   [OK] 已完成: {type_status_dict.get('image_completed', 0)}\n"
         output += f"   ⏳ 生成中: {type_status_dict.get('image_generating', 0)}\n"
         output += f"   ⏸ 待生成: {type_status_dict.get('image_pending', 0)}\n"
         output += f"   ❌ 失败: {type_status_dict.get('image_failed', 0)}\n"
         
         output += "\n🎬 视频素材:\n"
-        output += f"   ✅ 已完成: {type_status_dict.get('video_completed', 0)}\n"
+        output += f"   [OK] 已完成: {type_status_dict.get('video_completed', 0)}\n"
         output += f"   ⏳ 生成中: {type_status_dict.get('video_generating', 0)}\n"
         output += f"   ⏸ 待生成: {type_status_dict.get('video_pending', 0)}\n"
         
         output += "\n🔊 音频素材:\n"
-        output += f"   ✅ 已完成: {type_status_dict.get('audio_completed', 0)}\n"
+        output += f"   [OK] 已完成: {type_status_dict.get('audio_completed', 0)}\n"
         output += f"   ⏸ 待生成: {type_status_dict.get('audio_pending', 0)}\n"
         
         output += "\n📂 按实体类型:\n"
         output += f"   🎭 角色: {owner_dict.get('character', 0)}\n"
-        output += f"   🔧 道具: {owner_dict.get('prop', 0)}\n"
+        output += f"   [TOOL] 道具: {owner_dict.get('prop', 0)}\n"
         output += f"   🎬 场景: {owner_dict.get('scene', 0)}\n"
         output += f"   🎞️ 分镜: {owner_dict.get('shot', 0)}\n"
         

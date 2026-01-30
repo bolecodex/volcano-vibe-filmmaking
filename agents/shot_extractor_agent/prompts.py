@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📝 分镜提取 Prompt 模板
+[LOG] 分镜提取 Prompt 模板
 
 定义 ShotExtractorAgent 使用的所有 Prompt 模板
 输入源：场景数据（来自 SceneExtractorAgent）

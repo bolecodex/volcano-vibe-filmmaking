@@ -1959,7 +1959,7 @@ class ProjectDatabase:
             
             if created_count > 0:
                 session.commit()
-                print(f"✅ 已初始化 {created_count} 个内置风格模版")
+                print(f"[OK] 已初始化 {created_count} 个内置风格模版")
             
         except Exception as e:
             session.rollback()
@@ -2130,7 +2130,7 @@ class ProjectDatabase:
             
             if created_count > 0:
                 session.commit()
-                print(f"✅ 已初始化 {created_count} 个系统配置项")
+                print(f"[OK] 已初始化 {created_count} 个系统配置项")
             
         except Exception as e:
             session.rollback()

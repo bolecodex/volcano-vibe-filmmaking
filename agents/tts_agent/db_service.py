@@ -174,7 +174,7 @@ class TTSSessionService:
         
         self.repo.update_status(new_session.id, new_status)
         
-        logger.info(f"📋 克隆会话: {session_uuid} -> {new_session.session_id}")
+        logger.info(f"[QUEUE] 克隆会话: {session_uuid} -> {new_session.session_id}")
         
         return {
             "session_id": new_session.session_id,
@@ -252,7 +252,7 @@ class TTSSessionService:
         finally:
             session.close()
         
-        logger.info(f"✅ 保存阶段一结果: {session_uuid}, {len(dialogue_list)} 条对话")
+        logger.info(f"[OK] 保存阶段一结果: {session_uuid}, {len(dialogue_list)} 条对话")
         return True
     
     def save_stage2_result(
@@ -287,7 +287,7 @@ class TTSSessionService:
         # 更新状态
         self.repo.update_status(tts_session.id, SessionStatus.VOICE_READY.value)
         
-        logger.info(f"✅ 保存阶段二结果: {session_uuid}, {len(voice_mapping)} 个映射")
+        logger.info(f"[OK] 保存阶段二结果: {session_uuid}, {len(voice_mapping)} 个映射")
         return True
 
     def clear_stage3_result(self, session_uuid: str) -> bool:
@@ -375,7 +375,7 @@ class TTSSessionService:
         # 更新状态
         self.repo.update_status(tts_session.id, SessionStatus.COMPLETED.value)
         
-        logger.info(f"✅ 保存阶段三结果: {session_uuid}, {len(audio_files)} 个音频")
+        logger.info(f"[OK] 保存阶段三结果: {session_uuid}, {len(audio_files)} 个音频")
         return True
     
     # ========================================================================

@@ -46,14 +46,14 @@ def interactive_mode(stream: bool = True):
     
     thread_id = f"character_session_{uuid.uuid4().hex[:8]}"
     config = {"configurable": {"thread_id": thread_id}}
-    print(f"📝 对话 ID: {thread_id}")
+    print(f"[LOG] 对话 ID: {thread_id}")
     
     while True:
         try:
             query = input("\n🧑 你: ").strip()
             
             if query.lower() in ['exit', 'quit', '退出']:
-                print("👋 再见!")
+                print("[BYE] 再见!")
                 break
             
             if query.lower() in ['clear', '清空']:
@@ -82,7 +82,7 @@ def interactive_mode(stream: bool = True):
                 print(response)
             
         except KeyboardInterrupt:
-            print("\n👋 再见!")
+            print("\n[BYE] 再见!")
             break
         except Exception as e:
             import traceback

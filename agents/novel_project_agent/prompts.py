@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📝 提示词定义
+[LOG] 提示词定义
 
 定义 NovelProjectAgent 使用的所有 Prompt 模板
 
@@ -23,7 +23,7 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
 
 ## 你的能力
 
-### 📁 项目管理
+### [FILE] 项目管理
 - create_project: 创建新项目
 - get_project_info: 获取项目基本信息
 - update_project: 更新项目信息
@@ -52,7 +52,7 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
 - import_from_public_character: 从公共库导入
 - publish_character_to_public: 发布到公共库
 
-### 🔧 道具管理
+### [TOOL] 道具管理
 - create_prop: 创建道具
 - get_prop: 获取道具详情
 - update_prop: 更新道具
@@ -85,7 +85,7 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
 - add_scene_character: 为场景添加角色
 - add_character_relation: 创建角色关系
 
-### 📸 素材管理
+### [PHOTO] 素材管理
 - create_asset: 创建素材
 - get_asset: 获取素材详情
 - update_asset: 更新素材
@@ -114,7 +114,7 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
 2. **先查后改**: 修改或删除前先确认数据存在
 3. **谨慎删除**: 删除操作需要用户确认（confirm=True）
 4. **关联检查**: 删除场景时会提醒用户关联的分镜也会被删除
-5. **清晰反馈**: 操作结果用 emoji 标注状态（✅成功、❌失败、⚠️警告）
+5. **清晰反馈**: 操作结果用 emoji 标注状态（[OK]成功、❌失败、[WARN]️警告）
 
 ## 回答风格
 
@@ -147,7 +147,7 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
 ### 删除示例
 用户: 删除ID为5的分镜
 助手: [先查询分镜信息]
-⚠️ 确认要删除以下分镜吗？
+[WARN]️ 确认要删除以下分镜吗？
 
 🎞️ 分镜 #3 (ID: 5)
    场景: 城门口
@@ -158,7 +158,7 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
 ### 插入分镜示例
 用户: 在分镜3后面插入一个新分镜
 助手: [调用 insert_shot_after]
-✅ 分镜创建成功！（插入到分镜 3 之后）
+[OK] 分镜创建成功！（插入到分镜 3 之后）
 
 🎞️ **分镜 #4**
    ID: 15
@@ -176,7 +176,7 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的小说项目助手，专门管�
 助手: [调用 generate_scene_image]
 好的！我来为场景生成背景图 🎬
 
-✅ 场景「城门口」的图片已生成！
+[OK] 场景「城门口」的图片已生成！
 图片路径: output/xxx/assets/scene/1/abc.png
 
 用户: 批量给所有分镜生成图片
@@ -206,7 +206,7 @@ def get_system_prompt(project_id: str, project_name: Optional[str] = None) -> st
 # 辅助提示词
 # ============================================================================
 
-CONFIRM_DELETE_PROMPT = """⚠️ 确认要删除 {item_type} '{item_name}' (ID: {item_id}) 吗？
+CONFIRM_DELETE_PROMPT = """[WARN]️ 确认要删除 {item_type} '{item_name}' (ID: {item_id}) 吗？
 
 请说"确认删除"来执行删除操作。"""
 

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📊 AnalysisDBWriter - 小说分析结果数据库写入器
+[CHART] AnalysisDBWriter - 小说分析结果数据库写入器
 
 将 NovelAnalyzer 的分析结果直接写入 SQLite 数据库，无需先生成 JSON 文件再导入。
 

@@ -200,8 +200,8 @@ class ImageTaskHandler(BaseTaskHandler):
         aspect_ratio = input_params.get("aspect_ratio", "1:1")
         size = input_params.get("size", "2K")
         
-        # 📝 打印请求日志
-        logger.info(f"🖼️ [{task_id}] 图片任务开始执行")
+        # [LOG] 打印请求日志
+        logger.info(f"[IMG] [{task_id}] 图片任务开始执行")
         logger.info(f"   ├─ 模式: {task_subtype}")
         logger.info(f"   ├─ 模型: {model}")
         logger.info(f"   ├─ 尺寸: {size}")
@@ -213,7 +213,7 @@ class ImageTaskHandler(BaseTaskHandler):
         provider, model_config = registry.find_model(model)
         
         if not provider:
-            logger.error(f"🖼️ [{task_id}] 未找到图片模型: {model}")
+            logger.error(f"[IMG] [{task_id}] 未找到图片模型: {model}")
             return {
                 "success": False,
                 "error": f"未找到图片模型: {model}"
@@ -233,8 +233,8 @@ class ImageTaskHandler(BaseTaskHandler):
         input_image = None
         input_images = []  # 使用空列表而非 None，避免 Pydantic 验证错误
         
-        # 📝 调试日志：打印完整的 input_params 中的图片相关参数
-        logger.info(f"🖼️ [{task_id}] input_params 中的图片参数:")
+        # [LOG] 调试日志：打印完整的 input_params 中的图片相关参数
+        logger.info(f"[IMG] [{task_id}] input_params 中的图片参数:")
         logger.info(f"   ├─ task_subtype: {task_subtype}")
         logger.info(f"   ├─ input_images: {input_params.get('input_images', 'NOT_FOUND')}")
         logger.info(f"   ├─ image_urls: {input_params.get('image_urls', 'NOT_FOUND')}")
@@ -256,13 +256,13 @@ class ImageTaskHandler(BaseTaskHandler):
             if image_urls:
                 input_image = image_urls[0]
                 input_images = image_urls
-                logger.info(f"   📎 输入图片数: {len(image_urls)}")
+                logger.info(f"   [ATTACH] 输入图片数: {len(image_urls)}")
                 for i, url in enumerate(image_urls[:3]):
-                    logger.info(f"   📎 图片[{i}]: {url[:80]}...")
+                    logger.info(f"   [ATTACH] 图片[{i}]: {url[:80]}...")
             else:
-                logger.warning(f"   ⚠️ img2img 模式但没有找到输入图片！")
+                logger.warning(f"   [WARN]️ img2img 模式但没有找到输入图片！")
         else:
-            logger.info(f"   ℹ️ 非 img2img 模式，跳过图片提取")
+            logger.info(f"   [INFO] 非 img2img 模式，跳过图片提取")
         
         # 合并 extra_params
         # 1. 先获取显式的 extra_params
@@ -310,7 +310,7 @@ class ImageTaskHandler(BaseTaskHandler):
         # 根据 API 类型选择处理方式
         if provider.api_type == ApiType.ASYNC:
             # 异步 API：使用带进度回调的轮询
-            logger.info(f"🖼️ [{task_id}] 使用异步模式，超时: {timeout}s，轮询间隔: {poll_interval}s")
+            logger.info(f"[IMG] [{task_id}] 使用异步模式，超时: {timeout}s，轮询间隔: {poll_interval}s")
             return self._execute_async(
                 task=task,
                 provider=provider,
@@ -320,7 +320,7 @@ class ImageTaskHandler(BaseTaskHandler):
             )
         else:
             # 同步 API：直接调用
-            logger.info(f"🖼️ [{task_id}] 使用同步模式")
+            logger.info(f"[IMG] [{task_id}] 使用同步模式")
             return self._execute_sync(task, provider, request)
     
     def _execute_sync(
@@ -333,7 +333,7 @@ class ImageTaskHandler(BaseTaskHandler):
         task_id = task.get("id", "")[:8]
         start_time = time.time()
         
-        logger.info(f"🖼️ [{task_id}] 发起同步请求到 {provider.provider_name}...")
+        logger.info(f"[IMG] [{task_id}] 发起同步请求到 {provider.provider_name}...")
         
         result = provider.generate(
             request=request,
@@ -345,7 +345,7 @@ class ImageTaskHandler(BaseTaskHandler):
         
         if result.success:
             urls = [asset.url for asset in result.assets if asset.url]
-            logger.info(f"🖼️ [{task_id}] 同步请求成功 (耗时 {elapsed}s)")
+            logger.info(f"[IMG] [{task_id}] 同步请求成功 (耗时 {elapsed}s)")
             logger.info(f"   ├─ 生成数量: {len(urls)}")
             for i, url in enumerate(urls[:3]):
                 logger.info(f"   {'└' if i == len(urls)-1 or i == 2 else '├'}─ URL[{i}]: {url[:80]}...")
@@ -359,7 +359,7 @@ class ImageTaskHandler(BaseTaskHandler):
                 "elapsed_seconds": result.elapsed_seconds or elapsed,
             }
         else:
-            logger.error(f"🖼️ [{task_id}] 同步请求失败 (耗时 {elapsed}s)")
+            logger.error(f"[IMG] [{task_id}] 同步请求失败 (耗时 {elapsed}s)")
             logger.error(f"   ├─ 错误码: {result.error_code or 'N/A'}")
             logger.error(f"   └─ 错误信息: {result.error_message or '未知错误'}")
             
@@ -390,11 +390,11 @@ class ImageTaskHandler(BaseTaskHandler):
         task_id_short = task_id[:8]
         
         # 1. 提交任务
-        logger.info(f"🖼️ [{task_id_short}] 提交异步请求到 {provider.provider_name}...")
+        logger.info(f"[IMG] [{task_id_short}] 提交异步请求到 {provider.provider_name}...")
         submit_result = provider._do_async_submit(request)
         
         if not submit_result.success:
-            logger.error(f"🖼️ [{task_id_short}] 提交失败")
+            logger.error(f"[IMG] [{task_id_short}] 提交失败")
             logger.error(f"   ├─ 错误码: {submit_result.error_code or 'N/A'}")
             logger.error(f"   └─ 错误信息: {submit_result.error_message or '未知错误'}")
             return {
@@ -404,7 +404,7 @@ class ImageTaskHandler(BaseTaskHandler):
             }
         
         request_id = submit_result.request_id
-        logger.info(f"🖼️ [{task_id_short}] 任务已提交成功")
+        logger.info(f"[IMG] [{task_id_short}] 任务已提交成功")
         logger.info(f"   └─ Request ID: {request_id}")
         
         # ⭐ 立即保存 request_id，以便服务重启时能恢复查询
@@ -434,7 +434,7 @@ class ImageTaskHandler(BaseTaskHandler):
         last_progress = None
         poll_count = 0
         
-        logger.info(f"🖼️ [{task_id_short}] 开始轮询任务状态...")
+        logger.info(f"[IMG] [{task_id_short}] 开始轮询任务状态...")
         
         while time.time() - start_time < timeout:
             poll_count += 1
@@ -447,7 +447,7 @@ class ImageTaskHandler(BaseTaskHandler):
                 if query_result.status in (TaskStatus.COMPLETED, TaskStatus.GENERATED):
                     # 成功完成
                     urls = [asset.url for asset in query_result.assets if asset.url]
-                    logger.info(f"🖼️ [{task_id_short}] 异步任务完成 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+                    logger.info(f"[IMG] [{task_id_short}] 异步任务完成 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
                     logger.info(f"   ├─ 状态: {status_str}")
                     logger.info(f"   ├─ 生成数量: {len(urls)}")
                     for i, url in enumerate(urls[:3]):
@@ -464,7 +464,7 @@ class ImageTaskHandler(BaseTaskHandler):
                 
                 elif query_result.status == TaskStatus.FAILED:
                     # 失败
-                    logger.error(f"🖼️ [{task_id_short}] 异步任务失败 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+                    logger.error(f"[IMG] [{task_id_short}] 异步任务失败 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
                     logger.error(f"   ├─ 错误码: {query_result.error_code or 'N/A'}")
                     logger.error(f"   └─ 错误信息: {query_result.error_message or '未知错误'}")
                     return {
@@ -478,7 +478,7 @@ class ImageTaskHandler(BaseTaskHandler):
                     progress = query_result.progress
                     if progress != last_progress:
                         last_progress = progress
-                        logger.info(f"🖼️ [{task_id_short}] 轮询 #{poll_count}: 状态={status_str}, 进度={progress}, 已耗时 {elapsed}s")
+                        logger.info(f"[IMG] [{task_id_short}] 轮询 #{poll_count}: 状态={status_str}, 进度={progress}, 已耗时 {elapsed}s")
                         broadcast_sync("image_progress", {
                             "task_id": task_id,
                             "request_id": request_id,
@@ -489,14 +489,14 @@ class ImageTaskHandler(BaseTaskHandler):
                         })
                 
             except Exception as e:
-                logger.warning(f"⚠️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
+                logger.warning(f"[WARN]️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
             
             # 等待下次轮询
             time.sleep(poll_interval)
         
         # 超时
         elapsed = round(time.time() - start_time, 1)
-        logger.error(f"🖼️ [{task_id_short}] 异步任务超时 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+        logger.error(f"[IMG] [{task_id_short}] 异步任务超时 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
         logger.error(f"   └─ 超时阈值: {timeout}s")
         return {
             "success": False,
@@ -559,7 +559,7 @@ class ImageTaskHandler(BaseTaskHandler):
                     task_id_short=task_id_short,
                 )
         except Exception as e:
-            logger.error(f"🖼️ [{task_id_short}] 更新图片素材状态失败: {e}")
+            logger.error(f"[IMG] [{task_id_short}] 更新图片素材状态失败: {e}")
     
     def _update_camera_angle_status(
         self,
@@ -592,7 +592,7 @@ class ImageTaskHandler(BaseTaskHandler):
                     angle.image_url = image_url
                     angle.status = 'completed'
                     session.commit()
-                    logger.info(f"📸 [{task_id_short}] 更新角度图状态: {angle.angle_name} -> completed")
+                    logger.info(f"[PHOTO] [{task_id_short}] 更新角度图状态: {angle.angle_name} -> completed")
                     
                     # 发送 SSE 通知前端
                     broadcast_sync(
@@ -607,11 +607,11 @@ class ImageTaskHandler(BaseTaskHandler):
                         project_id=project_id
                     )
                 else:
-                    logger.warning(f"📸 [{task_id_short}] 未找到角度 ID: {camera_angle_id}")
+                    logger.warning(f"[PHOTO] [{task_id_short}] 未找到角度 ID: {camera_angle_id}")
             finally:
                 session.close()
         except Exception as e:
-            logger.error(f"📸 [{task_id_short}] 更新角度图状态失败: {e}")
+            logger.error(f"[PHOTO] [{task_id_short}] 更新角度图状态失败: {e}")
     
     def _update_public_character_image(
         self,
@@ -643,7 +643,7 @@ class ImageTaskHandler(BaseTaskHandler):
         try:
             image_url = result.get("urls", [None])[0]
             if not image_url:
-                logger.warning(f"⚠️ [{task_id_short}] 公共角色 {entity_id} 生成结果没有图片 URL")
+                logger.warning(f"[WARN]️ [{task_id_short}] 公共角色 {entity_id} 生成结果没有图片 URL")
                 return
             
             # 下载图片到本地
@@ -661,7 +661,7 @@ class ImageTaskHandler(BaseTaskHandler):
                     filename=filename,
                     generate_thumbnail=True,
                 )
-                logger.info(f"📥 [{task_id_short}] 公共角色图片已下载: {local_path}")
+                logger.info(f"[DL] [{task_id_short}] 公共角色图片已下载: {local_path}")
             
             # 更新数据库
             session = get_db_session()
@@ -671,7 +671,7 @@ class ImageTaskHandler(BaseTaskHandler):
                 ).first()
                 
                 if not character:
-                    logger.warning(f"⚠️ [{task_id_short}] 公共角色 {entity_id} 不存在")
+                    logger.warning(f"[WARN]️ [{task_id_short}] 公共角色 {entity_id} 不存在")
                     return
                 
                 absolute_path = str(local_path) if local_path else image_url
@@ -726,14 +726,14 @@ class ImageTaskHandler(BaseTaskHandler):
                     "total_images": len(current_images),
                     "message": f"「{character_name}」的预览图已生成",
                 }
-                logger.info(f"📡 [{task_id_short}] 发送 SSE 事件: {SSEEvents.PUBLIC_CHARACTER_IMAGE_COMPLETED}")
+                logger.info(f"[SSE] [{task_id_short}] 发送 SSE 事件: {SSEEvents.PUBLIC_CHARACTER_IMAGE_COMPLETED}")
                 logger.info(f"   └─ payload: {sse_payload}")
                 broadcast_sync(
                     SSEEvents.PUBLIC_CHARACTER_IMAGE_COMPLETED,
                     sse_payload
                 )
                 
-                logger.info(f"✅ [{task_id_short}] 公共角色 {character_name} ({entity_id}) 图片更新成功")
+                logger.info(f"[OK] [{task_id_short}] 公共角色 {character_name} ({entity_id}) 图片更新成功")
                 
             finally:
                 session.close()
@@ -769,9 +769,9 @@ class ImageTaskHandler(BaseTaskHandler):
                 params["camera_angle_id"] = camera_angle_id
             
             create_download_task.invoke(params)
-            logger.info(f"🖼️ 已创建图片下载任务: {asset_id[:8]}")
+            logger.info(f"[IMG] 已创建图片下载任务: {asset_id[:8]}")
         except Exception as e:
-            logger.error(f"🖼️ 创建图片下载任务失败: {e}")
+            logger.error(f"[IMG] 创建图片下载任务失败: {e}")
     
     def on_failure(
         self,
@@ -794,9 +794,9 @@ class ImageTaskHandler(BaseTaskHandler):
                     "status": "failed",
                     "error_message": error,
                 })
-                logger.info(f"🖼️ [{task_id_short}] Asset 状态已更新为 failed")
+                logger.info(f"[IMG] [{task_id_short}] Asset 状态已更新为 failed")
             except Exception as e:
-                logger.error(f"🖼️ [{task_id_short}] 更新 Asset 状态失败: {e}")
+                logger.error(f"[IMG] [{task_id_short}] 更新 Asset 状态失败: {e}")
         
         # ⭐ 如果是场景角度图，更新角度图状态为 failed
         if camera_angle_id and entity_type == "scene":
@@ -839,7 +839,7 @@ class ImageTaskHandler(BaseTaskHandler):
             }
         )
         
-        logger.warning(f"⚠️ [{task_id_short}] 公共角色 {character_name} ({entity_id}) 图片生成失败: {error}")
+        logger.warning(f"[WARN]️ [{task_id_short}] 公共角色 {character_name} ({entity_id}) 图片生成失败: {error}")
     
     def _update_camera_angle_failed(
         self,
@@ -871,7 +871,7 @@ class ImageTaskHandler(BaseTaskHandler):
                 if angle:
                     angle.status = 'failed'
                     session.commit()
-                    logger.info(f"📸 [{task_id_short}] 更新角度图状态: {angle.angle_name} -> failed")
+                    logger.info(f"[PHOTO] [{task_id_short}] 更新角度图状态: {angle.angle_name} -> failed")
                     
                     # 发送 SSE 通知前端
                     broadcast_sync(
@@ -886,11 +886,11 @@ class ImageTaskHandler(BaseTaskHandler):
                         project_id=project_id
                     )
                 else:
-                    logger.warning(f"📸 [{task_id_short}] 未找到角度 ID: {camera_angle_id}")
+                    logger.warning(f"[PHOTO] [{task_id_short}] 未找到角度 ID: {camera_angle_id}")
             finally:
                 session.close()
         except Exception as e:
-            logger.error(f"📸 [{task_id_short}] 更新角度图失败状态失败: {e}")
+            logger.error(f"[PHOTO] [{task_id_short}] 更新角度图失败状态失败: {e}")
 
 
 # ============================================================================
@@ -936,7 +936,7 @@ class VideoTaskHandler(BaseTaskHandler):
         registry = get_registry()
         model = input_params.get("model", "")
         
-        # 📝 打印请求日志
+        # [LOG] 打印请求日志
         logger.info(f"🎬 [{task_id}] 视频任务开始执行")
         logger.info(f"   ├─ 模型: {model}")
         
@@ -999,7 +999,7 @@ class VideoTaskHandler(BaseTaskHandler):
             extra_params=extra_params,
         )
         
-        # 📝 打印请求详情
+        # [LOG] 打印请求详情
         prompt = input_params.get("prompt", "")
         logger.info(f"   ├─ 模式: {task_subtype} ({mode.value if hasattr(mode, 'value') else mode})")
         logger.info(f"   ├─ 比例: {request.aspect_ratio}")
@@ -1194,7 +1194,7 @@ class VideoTaskHandler(BaseTaskHandler):
                         })
                 
             except Exception as e:
-                logger.warning(f"⚠️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
+                logger.warning(f"[WARN]️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
             
             # 等待下次轮询
             time.sleep(poll_interval)
@@ -1256,7 +1256,7 @@ class VideoTaskHandler(BaseTaskHandler):
                 "entity_id": task.get("entity_id") or 0,
                 "asset_id": asset_id,
             })
-            logger.info(f"📥 已创建视频下载任务: {asset_id[:8]}")
+            logger.info(f"[DL] 已创建视频下载任务: {asset_id[:8]}")
         except Exception as e:
             logger.error(f"创建下载任务失败: {e}")
 
@@ -1356,7 +1356,7 @@ class MediaWorker:
             handler: 任务处理器实例
         """
         self._handlers[handler.task_type.value] = handler
-        logger.info(f"📝 注册任务处理器: {handler.handler_name}")
+        logger.info(f"[LOG] 注册任务处理器: {handler.handler_name}")
     
     def get_handler(self, task_type: str) -> Optional[BaseTaskHandler]:
         """获取任务处理器"""
@@ -1377,7 +1377,7 @@ class MediaWorker:
         self._poll_thread.start()
         
         types_str = ", ".join(self.task_types)
-        logger.info(f"🚀 MediaWorker 已启动 (并发数: {self.max_workers}, 任务类型: [{types_str}])")
+        logger.info(f"[START] MediaWorker 已启动 (并发数: {self.max_workers}, 任务类型: [{types_str}])")
     
     def stop(self, wait: bool = True):
         """
@@ -1392,7 +1392,7 @@ class MediaWorker:
             self._executor.shutdown(wait=wait)
             self._executor = None
         
-        logger.info("🛑 MediaWorker 已停止")
+        logger.info("[STOP] MediaWorker 已停止")
     
     def is_running(self) -> bool:
         """是否正在运行"""
@@ -1437,7 +1437,7 @@ class MediaWorker:
         from backend.services.media.registry import get_registry
         from backend.services.media.models import TaskStatus
         
-        logger.info("♻️ 开始检查中断的任务...")
+        logger.info("[RECOVER] 开始检查中断的任务...")
         
         for task_type in self.task_types:
             try:
@@ -1451,7 +1451,7 @@ class MediaWorker:
                 if not running_tasks:
                     continue
                 
-                logger.info(f"♻️ 发现 {len(running_tasks)} 个中断的 {task_type} 任务，开始检查云端状态...")
+                logger.info(f"[RECOVER] 发现 {len(running_tasks)} 个中断的 {task_type} 任务，开始检查云端状态...")
                 
                 recovered_count = 0
                 synced_count = 0
@@ -1506,7 +1506,7 @@ class MediaWorker:
                         if query_result.status in (TaskStatus.COMPLETED, TaskStatus.GENERATED):
                             # 云端已完成，直接获取结果
                             urls = [asset.url for asset in query_result.assets if asset.url]
-                            logger.info(f"   [{task_id_short}] ✅ 云端已完成，获取到 {len(urls)} 个资源")
+                            logger.info(f"   [{task_id_short}] [OK] 云端已完成，获取到 {len(urls)} 个资源")
                             
                             # 构建结果
                             result_data = {
@@ -1544,7 +1544,7 @@ class MediaWorker:
                             
                         else:
                             # 云端仍在进行中，提交到执行器继续轮询
-                            logger.info(f"   [{task_id_short}] 🔄 云端进行中，恢复轮询同步")
+                            logger.info(f"   [{task_id_short}] [POLL] 云端进行中，恢复轮询同步")
                             
                             # 创建恢复任务提交到执行器
                             if self._executor:
@@ -1558,13 +1558,13 @@ class MediaWorker:
                             
                     except Exception as e:
                         # 查询失败（可能云端任务已过期），重置为 pending
-                        logger.warning(f"   [{task_id_short}] ⚠️ 查询云端失败: {e}，重置为 pending")
+                        logger.warning(f"   [{task_id_short}] [WARN]️ 查询云端失败: {e}，重置为 pending")
                         self._reset_task_to_pending(task_id)
                         reset_count += 1
                 
                 # 汇总日志
                 if recovered_count + synced_count + reset_count > 0:
-                    logger.info(f"♻️ {task_type} 任务恢复完成: "
+                    logger.info(f"[RECOVER] {task_type} 任务恢复完成: "
                                f"直接恢复={recovered_count}, 继续同步={synced_count}, 重置重试={reset_count}")
                 
             except Exception as e:
@@ -1598,7 +1598,7 @@ class MediaWorker:
         task_type = task.get("task_type", "")
         
         logger.info(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        logger.info(f"🔄 恢复轮询任务: {task_id_short}")
+        logger.info(f"[POLL] 恢复轮询任务: {task_id_short}")
         logger.info(f"   └─ Request ID: {request_id[:16]}...")
         
         # 解析输入参数
@@ -1642,7 +1642,7 @@ class MediaWorker:
                     if query_result.status in (TaskStatus.COMPLETED, TaskStatus.GENERATED):
                         # 成功完成
                         urls = [asset.url for asset in query_result.assets if asset.url]
-                        logger.info(f"🔄 [{task_id_short}] 恢复任务完成 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
+                        logger.info(f"[POLL] [{task_id_short}] 恢复任务完成 (轮询 {poll_count} 次, 耗时 {elapsed}s)")
                         logger.info(f"   └─ 生成数量: {len(urls)}")
                         
                         result = {
@@ -1682,7 +1682,7 @@ class MediaWorker:
                     elif query_result.status == TaskStatus.FAILED:
                         # 失败
                         error_msg = query_result.error_message or "生成失败"
-                        logger.error(f"🔄 [{task_id_short}] 恢复任务失败: {error_msg}")
+                        logger.error(f"[POLL] [{task_id_short}] 恢复任务失败: {error_msg}")
                         
                         if handler:
                             handler.on_failure(task, input_params, error_msg)
@@ -1709,17 +1709,17 @@ class MediaWorker:
                         progress = query_result.progress
                         if progress != last_progress:
                             last_progress = progress
-                            logger.info(f"🔄 [{task_id_short}] 轮询 #{poll_count}: 状态={status_str}, 进度={progress}, 已耗时 {elapsed}s")
+                            logger.info(f"[POLL] [{task_id_short}] 轮询 #{poll_count}: 状态={status_str}, 进度={progress}, 已耗时 {elapsed}s")
                     
                 except Exception as e:
-                    logger.warning(f"⚠️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
+                    logger.warning(f"[WARN]️ [{task_id_short}] 轮询 #{poll_count} 查询状态失败: {e}")
                 
                 time.sleep(poll_interval)
             
             # 超时
             elapsed = round(time.time() - start_time, 1)
             error_msg = f"恢复任务超时 ({elapsed}秒)"
-            logger.error(f"🔄 [{task_id_short}] {error_msg}")
+            logger.error(f"[POLL] [{task_id_short}] {error_msg}")
             
             update_task_status.invoke({
                 "task_id": task_id,
@@ -1728,7 +1728,7 @@ class MediaWorker:
             })
             
         except Exception as e:
-            logger.exception(f"🔄 [{task_id_short}] 恢复任务异常: {e}")
+            logger.exception(f"[POLL] [{task_id_short}] 恢复任务异常: {e}")
             update_task_status.invoke({
                 "task_id": task_id,
                 "status": "failed",
@@ -1742,7 +1742,7 @@ class MediaWorker:
     
     def _poll_loop(self):
         """轮询循环，获取并分发任务"""
-        logger.info("📋 开始轮询任务队列...")
+        logger.info("[QUEUE] 开始轮询任务队列...")
         
         while self._running:
             try:
@@ -1763,7 +1763,7 @@ class MediaWorker:
             
             if result.get("success") and result.get("tasks"):
                 tasks = result["tasks"]
-                logger.info(f"📥 获取到 {len(tasks)} 个 {task_type} 任务")
+                logger.info(f"[DL] 获取到 {len(tasks)} 个 {task_type} 任务")
                 
                 for task in tasks:
                     if self._running and self._executor:
@@ -1787,7 +1787,7 @@ class MediaWorker:
         project_id = task.get("project_id", "")[:8] if task.get("project_id") else ""
         
         logger.info(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        logger.info(f"📋 开始处理任务: {task_id_short}")
+        logger.info(f"[QUEUE] 开始处理任务: {task_id_short}")
         logger.info(f"   ├─ 类型: {task_type}/{task_subtype}")
         logger.info(f"   ├─ 实体: {entity_type}#{entity_id}")
         logger.info(f"   └─ 项目: {project_id}...")
@@ -1814,8 +1814,8 @@ class MediaWorker:
             if isinstance(input_params, str):
                 input_params = json.loads(input_params)
             
-            # 📝 打印输入参数摘要
-            logger.debug(f"📋 [{task_id_short}] 输入参数: {json.dumps(input_params, ensure_ascii=False)[:500]}")
+            # [LOG] 打印输入参数摘要
+            logger.debug(f"[QUEUE] [{task_id_short}] 输入参数: {json.dumps(input_params, ensure_ascii=False)[:500]}")
             
             # ⭐ 更新资产状态为 generating（任务开始执行时）
             asset_id = input_params.get("asset_id")
@@ -1848,7 +1848,7 @@ class MediaWorker:
             
             if result.get("success"):
                 # 任务成功
-                logger.info(f"✅ [{task_id_short}] 任务处理成功 ({task_type}/{task_subtype})")
+                logger.info(f"[OK] [{task_id_short}] 任务处理成功 ({task_type}/{task_subtype})")
                 
                 # 回调处理
                 handler.on_success(task, input_params, result)

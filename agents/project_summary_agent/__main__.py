@@ -1,5 +1,5 @@
 """
-📋 ProjectSummaryAgent 命令行入口
+[QUEUE] ProjectSummaryAgent 命令行入口
 
 使用方法:
     python -m agents.project_summary_agent <project_id>
@@ -101,7 +101,7 @@ def main():
         print(json.dumps(output, ensure_ascii=False, indent=2))
     else:
         print("\n" + "=" * 60)
-        print("📋 提取结果")
+        print("[QUEUE] 提取结果")
         print("=" * 60)
         print(result.get("formatted_output", ""))
 

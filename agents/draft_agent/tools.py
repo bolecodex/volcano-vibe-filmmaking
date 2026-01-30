@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-🔧 剪映草稿工具
+[TOOL] 剪映草稿工具
 
 基于 backend.services.jianying_draft 的 Agent 工具定义
 
-⚠️ 功能说明：
+[WARN]️ 功能说明：
 - 创建模式：create_draft 后可以添加各种素材
 - 模板模式：load_draft 后只能替换素材和文本（pyJianYingDraft 的限制）
 """

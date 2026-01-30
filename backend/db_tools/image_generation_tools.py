@@ -340,7 +340,7 @@ def _generate_single(
         name = entity_info.get("name", f"{entity_type}#{entity_id}")
         display_name = _get_entity_display_name(entity_type)
         if sync:
-            response["message"] = f"✅ {display_name}「{name}」的图片已生成！"
+            response["message"] = f"[OK] {display_name}「{name}」的图片已生成！"
         else:
             response["message"] = f"⏳ {display_name}「{name}」的图片生成任务已创建，正在后台处理"
         
@@ -739,7 +739,7 @@ def get_entity_image_status(
             "pending": "⏸",
             "generating": "⏳",
             "running": "⏳",
-            "completed": "✅",
+            "completed": "[OK]",
             "failed": "❌"
         }
         
@@ -861,7 +861,7 @@ def regenerate_image(
             response["urls"] = [asset.url for asset in result.assets if asset.url]
             response["files"] = [asset.local_path for asset in result.assets if asset.local_path]
             response["new_asset_id"] = result.assets[0].id if result.assets else ""
-            response["message"] = "✅ 图片已重新生成！"
+            response["message"] = "[OK] 图片已重新生成！"
         else:
             response["message"] = "⏳ 重新生成任务已创建，正在后台处理"
         

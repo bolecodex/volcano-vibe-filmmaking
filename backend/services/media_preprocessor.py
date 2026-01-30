@@ -108,7 +108,7 @@ class MediaPreprocessor:
         for d in [self.thumbnails_dir, self.frames_dir, self.proxy_dir]:
             d.mkdir(exist_ok=True)
         
-        logger.info(f"📁 MediaPreprocessor 初始化，缓存目录: {cache_dir}")
+        logger.info(f"[FILE] MediaPreprocessor 初始化，缓存目录: {cache_dir}")
     
     def get_cache_id(self, source_path: str) -> str:
         """生成缓存 ID（基于路径 hash）"""
@@ -172,7 +172,7 @@ class MediaPreprocessor:
                         source_path, cache_id, video_info
                     )
             
-            logger.info(f"✅ 视频预处理完成: {source.name}")
+            logger.info(f"[OK] 视频预处理完成: {source.name}")
             
             return MediaCacheInfo(
                 id=cache_id,
@@ -227,7 +227,7 @@ class MediaPreprocessor:
             # 3. 获取图片尺寸
             image_info = await self._get_image_info(source_path)
             
-            logger.info(f"✅ 图片预处理完成: {source.name}")
+            logger.info(f"[OK] 图片预处理完成: {source.name}")
             
             return MediaCacheInfo(
                 id=cache_id,
@@ -318,17 +318,17 @@ class MediaPreprocessor:
             _, stderr = await process.communicate()
             
             if process.returncode == 0 and output_path.exists():
-                logger.debug(f"✅ 视频缩略图已生成: {output_path}")
+                logger.debug(f"[OK] 视频缩略图已生成: {output_path}")
                 return str(output_path)
             else:
-                logger.warning(f"⚠️ 视频缩略图生成失败: {stderr.decode()[:200]}")
+                logger.warning(f"[WARN]️ 视频缩略图生成失败: {stderr.decode()[:200]}")
                 return None
                 
         except FileNotFoundError:
-            logger.warning("⚠️ ffmpeg 未安装，跳过视频缩略图生成")
+            logger.warning("[WARN]️ ffmpeg 未安装，跳过视频缩略图生成")
             return None
         except Exception as e:
-            logger.warning(f"⚠️ 视频缩略图生成异常: {e}")
+            logger.warning(f"[WARN]️ 视频缩略图生成异常: {e}")
             return None
     
     async def _generate_image_thumbnail(
@@ -374,15 +374,15 @@ class MediaPreprocessor:
             await loop.run_in_executor(None, create)
             
             if output_path.exists():
-                logger.debug(f"✅ 图片缩略图已生成: {output_path}")
+                logger.debug(f"[OK] 图片缩略图已生成: {output_path}")
                 return str(output_path)
             return None
             
         except ImportError:
-            logger.warning("⚠️ PIL 未安装，跳过图片缩略图生成")
+            logger.warning("[WARN]️ PIL 未安装，跳过图片缩略图生成")
             return None
         except Exception as e:
-            logger.warning(f"⚠️ 图片缩略图生成失败: {e}")
+            logger.warning(f"[WARN]️ 图片缩略图生成失败: {e}")
             return None
     
     async def _generate_blur_placeholder(
@@ -415,7 +415,7 @@ class MediaPreprocessor:
             return await loop.run_in_executor(None, create)
             
         except Exception as e:
-            logger.warning(f"⚠️ 模糊占位图生成失败: {e}")
+            logger.warning(f"[WARN]️ 模糊占位图生成失败: {e}")
             return None
     
     async def _generate_frame_sequence(
@@ -464,7 +464,7 @@ class MediaPreprocessor:
             frame_files = list(frames_subdir.glob("*.jpg"))
             frame_count = len(frame_files)
             
-            logger.debug(f"✅ 帧序列已生成: {cache_id}, 共 {frame_count} 帧")
+            logger.debug(f"[OK] 帧序列已生成: {cache_id}, 共 {frame_count} 帧")
             
             return {
                 "dir": frames_subdir,
@@ -472,10 +472,10 @@ class MediaPreprocessor:
             }
             
         except FileNotFoundError:
-            logger.warning("⚠️ ffmpeg 未安装，跳过帧序列生成")
+            logger.warning("[WARN]️ ffmpeg 未安装，跳过帧序列生成")
             return {"dir": frames_subdir, "count": 0}
         except Exception as e:
-            logger.warning(f"⚠️ 帧序列生成失败: {e}")
+            logger.warning(f"[WARN]️ 帧序列生成失败: {e}")
             return {"dir": frames_subdir, "count": 0}
     
     async def _generate_proxy(
@@ -533,13 +533,13 @@ class MediaPreprocessor:
             await process.communicate()
             
             if process.returncode == 0 and output_path.exists():
-                logger.info(f"✅ 代理视频已生成: {output_path}")
+                logger.info(f"[OK] 代理视频已生成: {output_path}")
                 return output_path
             
             return None
             
         except Exception as e:
-            logger.warning(f"⚠️ 代理视频生成失败: {e}")
+            logger.warning(f"[WARN]️ 代理视频生成失败: {e}")
             return None
     
     def get_frame_path(self, cache_id: str, frame_index: int) -> Optional[Path]:
@@ -696,12 +696,12 @@ async def batch_ensure_thumbnails(
             clip_id, thumb_path, error = result
             if error:
                 failed += 1
-                logger.warning(f"⚠️ 处理失败 {clip_id}: {error}")
+                logger.warning(f"[WARN]️ 处理失败 {clip_id}: {error}")
             else:
                 processed += 1
                 results[clip_id] = thumb_path
     
-    logger.info(f"✅ 批量预处理完成: 成功 {processed}, 失败 {failed}")
+    logger.info(f"[OK] 批量预处理完成: 成功 {processed}, 失败 {failed}")
     
     return {
         "processed": processed,

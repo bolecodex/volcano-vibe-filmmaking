@@ -109,7 +109,7 @@ class TTSSessionRepository:
             session.add(tts_session)
             session.flush()  # 获取 ID
             
-            logger.info(f"✅ 创建 TTS 会话: {tts_session.session_id}")
+            logger.info(f"[OK] 创建 TTS 会话: {tts_session.session_id}")
             
             # 返回前需要 expunge 以便在会话外使用
             session.expunge(tts_session)
@@ -250,7 +250,7 @@ class TTSSessionRepository:
             if error_stage is not None:
                 tts_session.error_stage = error_stage
             
-            logger.debug(f"📝 更新会话状态: {tts_session.session_id} -> {status}")
+            logger.debug(f"[LOG] 更新会话状态: {tts_session.session_id} -> {status}")
             return True
     
     def update_status_by_uuid(
@@ -409,7 +409,7 @@ class TTSSessionRepository:
             
             session.flush()
             
-            logger.debug(f"💾 保存 {len(items)} 条对话到会话 {session_db_id}")
+            logger.debug(f"[SAVE] 保存 {len(items)} 条对话到会话 {session_db_id}")
             
             # Expunge 以便在会话外使用
             for item in items:
@@ -455,7 +455,7 @@ class TTSSessionRepository:
             
             session.flush()
             
-            logger.debug(f"💾 保存 {len(items)} 条对话到会话 {session_uuid}")
+            logger.debug(f"[SAVE] 保存 {len(items)} 条对话到会话 {session_uuid}")
             return items
     
     def get_dialogue_list(self, session_db_id: int) -> List[Dict[str, Any]]:
@@ -612,7 +612,7 @@ class TTSSessionRepository:
             
             session.flush()
             
-            logger.debug(f"💾 保存 {len(mappings)} 个音色映射到会话 {session_db_id}")
+            logger.debug(f"[SAVE] 保存 {len(mappings)} 个音色映射到会话 {session_db_id}")
             
             for mapping in mappings:
                 session.expunge(mapping)
@@ -655,7 +655,7 @@ class TTSSessionRepository:
             
             session.flush()
             
-            logger.debug(f"💾 保存 {len(mappings)} 个音色映射到会话 {session_uuid}")
+            logger.debug(f"[SAVE] 保存 {len(mappings)} 个音色映射到会话 {session_uuid}")
             return mappings
     
     def get_voice_mapping(self, session_db_id: int) -> List[Dict[str, Any]]:

@@ -111,7 +111,7 @@ class ProjectSummaryAgent:
                 system_prompt=AGENT_SYSTEM_PROMPT,
             )
         except ImportError:
-            self._log("⚠️ DeepAgent 未安装，将使用直接调用模式")
+            self._log("[WARN]️ DeepAgent 未安装，将使用直接调用模式")
             self._agent = None
     
     # ========================================================================
@@ -138,7 +138,7 @@ class ProjectSummaryAgent:
             - formatted_output: 格式化输出
         """
         self._log("\n" + "=" * 60)
-        self._log("📋 项目概要提取 Agent 启动")
+        self._log("[QUEUE] 项目概要提取 Agent 启动")
         self._log(f"📌 项目ID: {project_id}")
         self._log("=" * 60)
         
@@ -166,7 +166,7 @@ class ProjectSummaryAgent:
                 "error": f"分析失败: {extract_result.get('error')}"
             }
         
-        self._log("✅ 分析完成")
+        self._log("[OK] 分析完成")
         
         # 输出结果摘要
         project = extract_result.get("project", {})
@@ -179,7 +179,7 @@ class ProjectSummaryAgent:
         
         # Step 3: 保存到数据库（使用 db_tools）
         if save_to_db:
-            self._log("💾 正在保存到数据库...")
+            self._log("[SAVE] 正在保存到数据库...")
             
             if use_tools:
                 # 使用 db_tools 工具函数
@@ -189,12 +189,12 @@ class ProjectSummaryAgent:
                 save_result = self.extractor.save_to_database()
             
             if not save_result.get("success"):
-                self._log(f"⚠️ 保存失败: {save_result.get('error') or save_result.get('errors')}")
+                self._log(f"[WARN]️ 保存失败: {save_result.get('error') or save_result.get('errors')}")
             else:
-                self._log("✅ 已保存到数据库")
+                self._log("[OK] 已保存到数据库")
         
         self._log("\n" + "=" * 60)
-        self._log("✅ 处理完成")
+        self._log("[OK] 处理完成")
         self._log("=" * 60)
         
         return {
@@ -217,7 +217,7 @@ class ProjectSummaryAgent:
             分析结果
         """
         self._log("\n" + "=" * 60)
-        self._log("📋 项目概要提取 Agent 启动（内容模式）")
+        self._log("[QUEUE] 项目概要提取 Agent 启动（内容模式）")
         self._log("=" * 60)
         
         # 重置状态
@@ -244,10 +244,10 @@ class ProjectSummaryAgent:
                 "error": f"分析失败: {extract_result.get('error')}"
             }
         
-        self._log("✅ 分析完成")
+        self._log("[OK] 分析完成")
         
         self._log("\n" + "=" * 60)
-        self._log("✅ 处理完成")
+        self._log("[OK] 处理完成")
         self._log("=" * 60)
         
         return {
@@ -352,11 +352,11 @@ class ProjectSummaryAgent:
                 - mode="complete": {"mode": "complete", "result": {...}}
         """
         self._log("\n" + "=" * 60)
-        self._log("📋 项目概要提取 Agent 启动 (流式模式)")
+        self._log("[QUEUE] 项目概要提取 Agent 启动 (流式模式)")
         self._log(f"📌 项目ID: {project_id}")
         self._log("=" * 60)
         
-        yield {"mode": "log", "message": "📋 项目概要提取 Agent 启动 (流式模式)"}
+        yield {"mode": "log", "message": "[QUEUE] 项目概要提取 Agent 启动 (流式模式)"}
         
         # 重置状态
         self.extractor.state = ProjectSummaryState()
@@ -404,7 +404,7 @@ class ProjectSummaryAgent:
             # 解析结果
             self.extractor._parse_extraction_result(response_text)
         
-        yield {"mode": "log", "message": "✅ 分析完成"}
+        yield {"mode": "log", "message": "[OK] 分析完成"}
         
         # 获取结果
         project = {
@@ -426,15 +426,15 @@ class ProjectSummaryAgent:
         
         # Step 3: 保存到数据库
         if save_to_db:
-            yield {"mode": "log", "message": "💾 正在保存到数据库..."}
+            yield {"mode": "log", "message": "[SAVE] 正在保存到数据库..."}
             save_result = self.extractor.save_to_database()
             
             if not save_result.get("success"):
-                yield {"mode": "log", "message": f"⚠️ 保存失败: {save_result.get('error')}"}
+                yield {"mode": "log", "message": f"[WARN]️ 保存失败: {save_result.get('error')}"}
             else:
-                yield {"mode": "log", "message": "✅ 已保存到数据库"}
+                yield {"mode": "log", "message": "[OK] 已保存到数据库"}
         
-        yield {"mode": "log", "message": "✅ 处理完成"}
+        yield {"mode": "log", "message": "[OK] 处理完成"}
         
         # 返回完整结果
         yield {

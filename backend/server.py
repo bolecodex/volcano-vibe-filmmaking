@@ -48,7 +48,7 @@ def _init_phoenix():
     phoenix_enabled = os.environ.get("PHOENIX_ENABLED", "false").lower() in ("true", "1", "yes")
     
     if not phoenix_enabled:
-        print("   📊 Phoenix 可观察性已禁用 (设置 PHOENIX_ENABLED=true 启用)")
+        print("   [INFO] Phoenix 可观察性已禁用 (设置 PHOENIX_ENABLED=true 启用)")
         return None
     
     try:
@@ -70,20 +70,20 @@ def _init_phoenix():
         LangChainInstrumentor().instrument(tracer_provider=tracer_provider)
         
         phoenix_url = getattr(phoenix_session, 'url', "http://localhost:6006")
-        print(f"🔭 Phoenix 可观察性已启用")
-        print(f"   📊 追踪界面: {phoenix_url}")
-        print(f"   💾 数据存储: {_phoenix_data_dir}")
-        print(f"   💡 可以看到完整的 Agent 调用链、工具调用、Token 用量")
+        print(f"[Phoenix] 可观察性已启用")
+        print(f"   [INFO] 追踪界面: {phoenix_url}")
+        print(f"   [INFO] 数据存储: {_phoenix_data_dir}")
+        print(f"   [TIP] 可以看到完整的 Agent 调用链、工具调用、Token 用量")
         
         return phoenix_session
         
     except ImportError as e:
-        print(f"⚠️ Phoenix 未安装，跳过可观察性追踪: {e}")
-        print(f"   💡 安装命令: pip install arize-phoenix openinference-instrumentation-langchain")
+        print(f"[WARN] Phoenix 未安装，跳过可观察性追踪: {e}")
+        print(f"   [TIP] 安装命令: pip install arize-phoenix openinference-instrumentation-langchain")
         return None
     except Exception as e:
         import traceback
-        print(f"⚠️ Phoenix 初始化失败: {e}")
+        print(f"[WARN] Phoenix 初始化失败: {e}")
         traceback.print_exc()
         return None
 
@@ -136,13 +136,13 @@ async def lifespan(app: FastAPI):
     reload_mode = os.environ.get("RELOAD_MODE", "false").lower() in ("true", "1", "yes")
     
     # 启动时
-    print("🚀 Novel-to-Anime Backend 启动中...")
+    print("[Server] Novel-to-Anime Backend 启动中...")
     print(f"   工作目录: {os.getcwd()}")
     print(f"   Python 版本: {sys.version}")
     
     # 初始化 Phoenix 可观察性（在工作进程中）
     if reload_mode:
-        print("   🔁 热重载模式：跳过 Phoenix 初始化")
+        print("   [INFO] 热重载模式：跳过 Phoenix 初始化")
     else:
         _phoenix_session = _init_phoenix()
     
@@ -161,21 +161,21 @@ async def lifespan(app: FastAPI):
     
     if worker_enabled:
         types_display = ", ".join(worker_types)
-        print(f"   🎬 统一媒体 Worker 启动中 (并发数: {worker_concurrency}, 类型: [{types_display}])...")
+        print(f"   [MediaWorker] 启动中 (并发数: {worker_concurrency}, 类型: [{types_display}])...")
         start_media_worker(
             max_workers=worker_concurrency,
             task_types=worker_types,
         )
     else:
-        print("   ⚠️ 媒体 Worker 已禁用 (MEDIA_WORKER_ENABLED=false)")
+        print("   [WARN] 媒体 Worker 已禁用 (MEDIA_WORKER_ENABLED=false)")
     
     # 启动下载 Worker（使用数据库队列模式）
     if download_worker_enabled:
-        print("   📥 下载 Worker 启动中...")
+        print("   [DownloadWorker] 启动中...")
         download_worker = get_download_worker(use_db_queue=True)
         download_worker.start()
     else:
-        print("   ⚠️ 下载 Worker 已禁用 (DOWNLOAD_WORKER_ENABLED=false)")
+        print("   [WARN] 下载 Worker 已禁用 (DOWNLOAD_WORKER_ENABLED=false)")
     
     # 重置 shutdown 信号（reload 后重启时需要）
     notification_service.reset_shutdown()
@@ -183,7 +183,7 @@ async def lifespan(app: FastAPI):
     yield
     
     # 关闭时 - 先发送 shutdown 信号让 SSE 连接优雅退出
-    print("   🔔 发送 SSE 关闭信号...")
+    print("   [SSE] 发送关闭信号...")
     notification_service.signal_shutdown()
     
     # 短暂等待让 SSE 连接有机会关闭
@@ -191,14 +191,14 @@ async def lifespan(app: FastAPI):
     await asyncio.sleep(0.5)
     
     if download_worker_enabled and download_worker:
-        print("   🛑 停止下载 Worker...")
+        print("   [DownloadWorker] 停止...")
         download_worker.stop(wait=not reload_mode)
     
     if worker_enabled:
-        print("   🛑 停止媒体 Worker...")
+        print("   [MediaWorker] 停止...")
         stop_media_worker(wait=not reload_mode)
 
-    print("👋 Novel-to-Anime Backend 关闭")
+    print("[Server] Novel-to-Anime Backend 关闭")
 
 
 # ============ 创建应用 ============
@@ -281,29 +281,29 @@ def mount_static_files(app: FastAPI):
     if output_path.exists():
         try:
             app.mount("/static/output", StaticFiles(directory=str(output_path)), name="output_files")
-            print(f"   ✅ 静态文件目录: {output_path}")
+            print(f"   [OK] 静态文件目录: {output_path}")
         except Exception as e:
-            print(f"   ❌ 挂载 output 失败: {e}")
+            print(f"   [ERROR] 挂载 output 失败: {e}")
     else:
         # 尝试创建 output 目录
         try:
             output_path.mkdir(parents=True, exist_ok=True)
             app.mount("/static/output", StaticFiles(directory=str(output_path)), name="output_files")
-            print(f"   ✅ 静态文件目录(已创建): {output_path}")
+            print(f"   [OK] 静态文件目录(已创建): {output_path}")
         except Exception as e:
-            print(f"   ⚠️ 无法创建静态文件目录: {output_path} ({e})")
+            print(f"   [WARN] 无法创建静态文件目录: {output_path} ({e})")
     
     # 挂载 data 目录
     print(f"   检查 data 目录: {data_path} (存在: {data_path.exists()})")
     if data_path.exists():
         try:
             app.mount("/static/data", StaticFiles(directory=str(data_path)), name="data_files")
-            print(f"   ✅ 数据文件目录: {data_path}")
+            print(f"   [OK] 数据文件目录: {data_path}")
         except Exception as e:
-            print(f"   ❌ 挂载 data 失败: {e}")
+            print(f"   [ERROR] 挂载 data 失败: {e}")
 
 # 挂载静态文件服务（模块加载时执行）
-print("📁 初始化静态文件服务...")
+print("[Static] 初始化静态文件服务...")
 mount_static_files(app)
 
 # 健康检查
@@ -407,7 +407,7 @@ app.include_router(api_router, prefix="/api")
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """全局异常处理"""
-    print(f"❌ 错误: {exc}")
+    print(f"[ERROR] 错误: {exc}")
     return JSONResponse(
         status_code=500,
         content={

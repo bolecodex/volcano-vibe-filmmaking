@@ -1,5 +1,5 @@
 """
-🔧 Agent 工具定义 (简化版)
+[TOOL] Agent 工具定义 (简化版)
 
 直接包装 extractor 方法为 LangChain tools
 """

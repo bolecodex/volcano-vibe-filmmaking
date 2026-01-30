@@ -131,7 +131,7 @@ SKILL_REGISTRY: Dict[str, SkillDefinition] = {
         description="项目创建、更新、删除等操作",
         keywords=["项目", "project", "创建项目", "删除项目", "更新项目"],
         tools=PROJECT_TOOLS,
-        prompt="""## 📁 项目管理工具已加载
+        prompt="""## [FILE] 项目管理工具已加载
 
 可用操作:
 - `create_project`: 创建新项目
@@ -142,7 +142,7 @@ SKILL_REGISTRY: Dict[str, SkillDefinition] = {
 - `get_project_stats`: 获取项目统计
 - `update_project_meta`: 更新项目元数据
 
-⚠️ 删除项目会同时删除所有关联数据，请谨慎操作！
+[WARN]️ 删除项目会同时删除所有关联数据，请谨慎操作！
 """,
     ),
     
@@ -245,7 +245,7 @@ close_up(特写), extreme_close(极特写), insert(插入镜头), pov(主观镜�
         description="道具的创建、编辑、分配给角色",
         keywords=["道具", "物品", "prop", "武器", "装备"],
         tools=PROP_TOOLS,
-        prompt="""## 🔧 道具管理工具已加载
+        prompt="""## [TOOL] 道具管理工具已加载
 
 可用操作:
 - `create_prop`: 创建道具
@@ -483,7 +483,7 @@ def load_skill(
     # 检查是否已加载（本地状态）
     if local_state.is_loaded(skill_name):
         tool_names = [t.name for t in skill.tools]
-        message = f"""ℹ️ 技能 [{skill.name}] 已加载，无需重复加载。
+        message = f"""[INFO] 技能 [{skill.name}] 已加载，无需重复加载。
 
 已包含 {len(tool_names)} 个工具，可直接使用。
 
@@ -505,7 +505,7 @@ def load_skill(
     
     tool_names = [t.name for t in skill.tools]
     
-    message = f"""✅ 技能 [{skill.name}] 加载成功！
+    message = f"""[OK] 技能 [{skill.name}] 加载成功！
 
 包含 {len(tool_names)} 个工具:
 {', '.join(tool_names)}
@@ -540,7 +540,7 @@ def list_available_skills() -> str:
     output += "|------|------|------|--------|------|\n"
     
     for skill_name, skill in SKILL_REGISTRY.items():
-        status = "✅ 已加载" if state.is_loaded(skill_name) else "⬜ 未加载"
+        status = "[OK] 已加载" if state.is_loaded(skill_name) else "⬜ 未加载"
         tool_count = len(skill.tools)
         output += f"| `{skill_name}` | {skill.name} | {skill.description} | {tool_count} | {status} |\n"
     
@@ -548,7 +548,7 @@ def list_available_skills() -> str:
     if loaded:
         output += f"\n**已加载的技能**: {', '.join(loaded)}\n"
     else:
-        output += "\n💡 **提示**: 使用 `load_skill(\"技能名\")` 加载需要的技能。\n"
+        output += "\n[TIP] **提示**: 使用 `load_skill(\"技能名\")` 加载需要的技能。\n"
     
     return output
 
@@ -571,7 +571,7 @@ def get_skill_info(skill_name: str) -> str:
     skill = SKILL_REGISTRY[skill_name]
     state = get_skill_state()
     
-    status = "✅ 已加载" if state.is_loaded(skill_name) else "⬜ 未加载"
+    status = "[OK] 已加载" if state.is_loaded(skill_name) else "⬜ 未加载"
     tool_names = [t.name for t in skill.tools]
     
     return f"""## {skill.name} ({skill_name}) {status}

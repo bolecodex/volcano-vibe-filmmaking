@@ -1,5 +1,5 @@
 """
-🔧 NovelAnalyzer 工具函数
+[TOOL] NovelAnalyzer 工具函数
 
 编排Agent的工具集定义。
 """

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📥 媒体下载 Worker 服务
+[DL] 媒体下载 Worker 服务
 
 独立的后台下载服务，支持图片、视频、音频等多种媒体类型的下载。
 
@@ -240,7 +240,7 @@ class DownloadWorker:
     def start(self, worker_count: int = 3) -> None:
         """启动 Worker"""
         if self._running:
-            logger.warning("⚠️ DownloadWorker 已经在运行")
+            logger.warning("[WARN]️ DownloadWorker 已经在运行")
             return
         
         # ⭐ 恢复被中断的下载任务（必须在启动 worker 线程之前）
@@ -257,7 +257,7 @@ class DownloadWorker:
             worker.start()
             self._workers.append(worker)
         
-        logger.info(f"🚀 DownloadWorker 已启动，{worker_count} 个工作线程")
+        logger.info(f"[START] DownloadWorker 已启动，{worker_count} 个工作线程")
     
     def _recover_interrupted_downloads(self) -> None:
         """
@@ -272,7 +272,7 @@ class DownloadWorker:
         """
         from datetime import timedelta
         
-        logger.info("♻️ 检查被中断的下载任务...")
+        logger.info("[RECOVER] 检查被中断的下载任务...")
         
         try:
             from backend.models.project_db import get_project_database, TaskQueue
@@ -287,10 +287,10 @@ class DownloadWorker:
                 ).all()
                 
                 if not stale_tasks:
-                    logger.info("   ✅ 没有被中断的下载任务")
+                    logger.info("   [OK] 没有被中断的下载任务")
                     return
                 
-                logger.info(f"   ⚠️ 发现 {len(stale_tasks)} 个被中断的下载任务，正在恢复...")
+                logger.info(f"   [WARN]️ 发现 {len(stale_tasks)} 个被中断的下载任务，正在恢复...")
                 
                 recovered_count = 0
                 for task in stale_tasks:
@@ -316,10 +316,10 @@ class DownloadWorker:
                             pass
                     
                     recovered_count += 1
-                    logger.info(f"   📥 [{task_id_short}] 已重置为 pending")
+                    logger.info(f"   [DL] [{task_id_short}] 已重置为 pending")
                 
                 session.commit()
-                logger.info(f"♻️ 下载任务恢复完成: 共恢复 {recovered_count} 个任务")
+                logger.info(f"[RECOVER] 下载任务恢复完成: 共恢复 {recovered_count} 个任务")
                 
             finally:
                 session.close()
@@ -329,7 +329,7 @@ class DownloadWorker:
     
     def stop(self, wait: bool = True) -> None:
         """停止 Worker"""
-        logger.info("🛑 正在停止 DownloadWorker...")
+        logger.info("[STOP] 正在停止 DownloadWorker...")
         self._running = False
         
         if wait:
@@ -337,12 +337,12 @@ class DownloadWorker:
                 worker.join(timeout=5.0)
         
         self._workers.clear()
-        logger.info("✅ DownloadWorker 已停止")
+        logger.info("[OK] DownloadWorker 已停止")
     
     def enqueue(self, task: DownloadTask) -> None:
         """添加下载任务到队列"""
         self._queue.put(task)
-        logger.info(f"📥 下载任务入队: {task.id} ({task.media_type.value})")
+        logger.info(f"[DL] 下载任务入队: {task.id} ({task.media_type.value})")
     
     def _worker_loop(self) -> None:
         """Worker 主循环"""
@@ -444,7 +444,7 @@ class DownloadWorker:
             task.completed_at = datetime.now()
             task.progress = 1.0
             
-            logger.info(f"✅ 下载完成: {task.id} -> {local_path}")
+            logger.info(f"[OK] 下载完成: {task.id} -> {local_path}")
             
             self._emit_complete(task)
             
@@ -471,7 +471,7 @@ class DownloadWorker:
                 if attempt < self.config.max_retries:
                     delay = self._calculate_delay(attempt)
                     logger.warning(
-                        f"⚠️ 下载失败，第 {attempt + 1} 次重试，"
+                        f"[WARN]️ 下载失败，第 {attempt + 1} 次重试，"
                         f"等待 {delay:.1f}s: {task.id}"
                     )
                     await asyncio.sleep(delay)
@@ -592,7 +592,7 @@ class DownloadWorker:
                 return await self._generate_video_thumbnail(file_path)
             return None
         except Exception as e:
-            logger.warning(f"⚠️ 生成缩略图失败: {e}")
+            logger.warning(f"[WARN]️ 生成缩略图失败: {e}")
             return None
     
     async def _generate_multi_thumbnails(
@@ -617,7 +617,7 @@ class DownloadWorker:
                 if cache_info.thumbnail_path:
                     task.thumbnail_path = cache_info.thumbnail_path
                     task.thumbnail_blur = cache_info.thumbnail_blur
-                    logger.debug(f"✅ 视频缩略图已生成（预处理器）: {file_path.name}")
+                    logger.debug(f"[OK] 视频缩略图已生成（预处理器）: {file_path.name}")
                     
                     # ⭐ 对视频缩略图生成多尺寸版本，保持与图片一致的处理方式
                     try:
@@ -635,9 +635,9 @@ class DownloadWorker:
                         # 如果 blur 生成成功，优先使用新生成的
                         if result.blur:
                             task.thumbnail_blur = result.blur
-                        logger.debug(f"✅ 视频多尺寸缩略图已生成: {file_path.name}")
+                        logger.debug(f"[OK] 视频多尺寸缩略图已生成: {file_path.name}")
                     except Exception as e:
-                        logger.warning(f"⚠️ 生成视频多尺寸缩略图失败: {e}")
+                        logger.warning(f"[WARN]️ 生成视频多尺寸缩略图失败: {e}")
                 else:
                     # 回退到旧方法
                     task.thumbnail_path = await self._generate_video_thumbnail(file_path)
@@ -647,7 +647,7 @@ class DownloadWorker:
                 if cache_info.thumbnail_path:
                     task.thumbnail_path = cache_info.thumbnail_path
                     task.thumbnail_blur = cache_info.thumbnail_blur
-                    logger.debug(f"✅ 图片缩略图已生成（预处理器）: {file_path.name}")
+                    logger.debug(f"[OK] 图片缩略图已生成（预处理器）: {file_path.name}")
                 else:
                     # 回退到旧方法
                     await self._generate_image_thumbnails(file_path, task)
@@ -660,7 +660,7 @@ class DownloadWorker:
             elif media_type == MediaDownloadType.VIDEO:
                 task.thumbnail_path = await self._generate_video_thumbnail(file_path)
         except Exception as e:
-            logger.warning(f"⚠️ 生成多尺寸缩略图失败: {e}")
+            logger.warning(f"[WARN]️ 生成多尺寸缩略图失败: {e}")
     
     async def _generate_image_thumbnails(self, file_path: Path, task: DownloadTask) -> None:
         """生成多尺寸图片缩略图"""
@@ -682,13 +682,13 @@ class DownloadWorker:
             # 兼容旧版：使用 medium 作为默认缩略图
             task.thumbnail_path = result.medium or result.small or result.large
             
-            logger.debug(f"✅ 多尺寸缩略图已生成: {file_path.stem}")
+            logger.debug(f"[OK] 多尺寸缩略图已生成: {file_path.stem}")
             
         except ImportError as e:
-            logger.warning(f"⚠️ ThumbnailService 导入失败: {e}，回退到旧版")
+            logger.warning(f"[WARN]️ ThumbnailService 导入失败: {e}，回退到旧版")
             task.thumbnail_path = await self._generate_image_thumbnail_legacy(file_path)
         except Exception as e:
-            logger.warning(f"⚠️ 生成多尺寸缩略图失败: {e}")
+            logger.warning(f"[WARN]️ 生成多尺寸缩略图失败: {e}")
     
     async def _generate_image_thumbnail(self, file_path: Path) -> Optional[str]:
         """生成图片缩略图 (兼容旧版调用)"""
@@ -724,7 +724,7 @@ class DownloadWorker:
             return str(thumb_path)
             
         except ImportError:
-            logger.warning("⚠️ PIL 未安装，跳过缩略图生成")
+            logger.warning("[WARN]️ PIL 未安装，跳过缩略图生成")
             return None
     
     async def _generate_video_thumbnail(self, file_path: Path) -> Optional[str]:
@@ -753,11 +753,11 @@ class DownloadWorker:
             if process.returncode == 0 and thumb_path.exists():
                 return str(thumb_path)
             else:
-                logger.warning(f"⚠️ ffmpeg 缩略图生成失败: {stderr.decode()[:200]}")
+                logger.warning(f"[WARN]️ ffmpeg 缩略图生成失败: {stderr.decode()[:200]}")
                 return None
                 
         except FileNotFoundError:
-            logger.warning("⚠️ ffmpeg 未安装，跳过视频缩略图生成")
+            logger.warning("[WARN]️ ffmpeg 未安装，跳过视频缩略图生成")
             return None
     
     def _build_target_dir(self, task: DownloadTask) -> Path:
@@ -894,7 +894,7 @@ class DownloadWorker:
                     "thumbnail_medium": task.thumbnail_medium or "",
                     "thumbnail_large": task.thumbnail_large or "",
                 })
-                logger.info(f"✅ Asset 状态已更新为 completed: {task.asset_id[:8]}")
+                logger.info(f"[OK] Asset 状态已更新为 completed: {task.asset_id[:8]}")
             except Exception as e:
                 logger.error(f"❌ 更新 Asset 状态失败: {e}")
         
@@ -915,7 +915,7 @@ class DownloadWorker:
                         # 更新为本地路径
                         angle.image_url = task.local_path
                         session.commit()
-                        logger.info(f"✅ 角度图本地路径已更新: {angle.angle_name}")
+                        logger.info(f"[OK] 角度图本地路径已更新: {angle.angle_name}")
                         
                         # 发送 SSE 通知前端（使用转换后的静态 URL）
                         static_url = path_service.path_to_static_url(task.local_path)
@@ -983,7 +983,7 @@ class DownloadWorker:
                     },
                     project_id=task.project_id or ""
                 )
-                logger.info(f"📡 已广播 asset:generated 事件: {task.entity_type}#{task.entity_id} ({asset_type})")
+                logger.info(f"[SSE] 已广播 asset:generated 事件: {task.entity_type}#{task.entity_id} ({asset_type})")
             except Exception as e:
                 logger.error(f"❌ 广播 asset:generated 事件失败: {e}")
     
@@ -1009,7 +1009,7 @@ class DownloadWorker:
                     "status": "failed",
                     "error_message": f"下载失败: {str(error)}",
                 })
-                logger.warning(f"⚠️ Asset 状态已更新为 failed: {task.asset_id[:8]}")
+                logger.warning(f"[WARN]️ Asset 状态已更新为 failed: {task.asset_id[:8]}")
             except Exception as e:
                 logger.error(f"❌ 更新 Asset 状态失败: {e}")
         
@@ -1060,13 +1060,13 @@ def start_db_download_worker(worker_count: int = 3) -> DownloadWorker:
     global _db_download_worker
     
     if _db_download_worker is not None:
-        logger.warning("⚠️ 数据库下载 Worker 已在运行")
+        logger.warning("[WARN]️ 数据库下载 Worker 已在运行")
         return _db_download_worker
     
     _db_download_worker = DownloadWorker(use_db_queue=True)
     _db_download_worker.start(worker_count=worker_count)
     
-    logger.info(f"🚀 数据库下载 Worker 已启动，{worker_count} 个工作线程")
+    logger.info(f"[START] 数据库下载 Worker 已启动，{worker_count} 个工作线程")
     return _db_download_worker
 
 

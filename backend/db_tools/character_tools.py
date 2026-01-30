@@ -59,7 +59,7 @@ def create_character(
         ).first()
         
         if existing:
-            return f"⚠️ 角色 '{name}' 已存在，请使用 update_character 更新"
+            return f"[WARN]️ 角色 '{name}' 已存在，请使用 update_character 更新"
         
         now = now_datetime()
         character = Character(
@@ -88,7 +88,7 @@ def create_character(
             "extra": "群演"
         }
         
-        return f"""✅ 角色创建成功！
+        return f"""[OK] 角色创建成功！
 
 🎭 **{name}**
    ID: {character.id}
@@ -96,7 +96,7 @@ def create_character(
    性别: {gender}
    年龄: {age or '未设置'}
 
-💡 提示: 角色已保存，可以为角色生成形象图。
+[TIP] 提示: 角色已保存，可以为角色生成形象图。
 """
     except Exception as e:
         session.rollback()
@@ -229,12 +229,12 @@ def update_character(
             updated = True
         
         if not updated:
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         character.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 角色 '{old_name}' (ID: {character_id}) 更新成功"
+        return f"[OK] 角色 '{old_name}' (ID: {character_id}) 更新成功"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -265,13 +265,13 @@ def delete_character(character_id: int, confirm: bool = False) -> str:
             return f"❌ 未找到ID为 {character_id} 的角色"
         
         if not confirm:
-            return f"⚠️ 确认删除角色 '{character.name}'？请设置 confirm=True"
+            return f"[WARN]️ 确认删除角色 '{character.name}'？请设置 confirm=True"
         
         char_name = character.name
         session.delete(character)
         session.commit()
         
-        return f"✅ 角色 '{char_name}' 已删除"
+        return f"[OK] 角色 '{char_name}' 已删除"
     except Exception as e:
         session.rollback()
         return f"❌ 删除失败: {str(e)}"
@@ -393,7 +393,7 @@ def count_characters(
         
         total = sum(type_dict.values())
         
-        output = f"📊 角色统计\n"
+        output = f"[CHART] 角色统计\n"
         output += "=" * 50 + "\n\n"
         output += f"🎭 总数: {total}\n\n"
         
@@ -438,14 +438,14 @@ def add_character_alias(character_id: int, alias: str) -> str:
         aliases = character.name_aliases or []
         
         if alias in aliases:
-            return f"⚠️ 别名 '{alias}' 已存在"
+            return f"[WARN]️ 别名 '{alias}' 已存在"
         
         aliases.append(alias)
         character.name_aliases = aliases
         character.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 已为角色 '{character.name}' 添加别名 '{alias}'"
+        return f"[OK] 已为角色 '{character.name}' 添加别名 '{alias}'"
     except Exception as e:
         session.rollback()
         return f"❌ 添加失败: {str(e)}"
@@ -488,7 +488,7 @@ def set_character_voice(
         character.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 角色 '{character.name}' 语音信息已更新"
+        return f"[OK] 角色 '{character.name}' 语音信息已更新"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -548,7 +548,7 @@ def import_from_public_character(public_character_id: int) -> str:
         
         session.commit()
         
-        return f"✅ 已从公共库导入角色 '{pub.name}' (新ID: {character.id})"
+        return f"[OK] 已从公共库导入角色 '{pub.name}' (新ID: {character.id})"
     except Exception as e:
         session.rollback()
         return f"❌ 导入失败: {str(e)}"
@@ -608,7 +608,7 @@ def publish_character_to_public(character_id: int, tags: str = "") -> str:
         session.add(pub_char)
         session.commit()
         
-        return f"✅ 角色 '{character.name}' 已发布到公共库 (公共ID: {pub_char.id})"
+        return f"[OK] 角色 '{character.name}' 已发布到公共库 (公共ID: {pub_char.id})"
     except Exception as e:
         session.rollback()
         return f"❌ 发布失败: {str(e)}"

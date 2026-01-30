@@ -524,7 +524,7 @@ class EntityExtractor:
             "weapon": "⚔️",
             "equipment": "🛡️",
             "artifact": "💎",
-            "tool": "🔧",
+            "tool": "[TOOL]",
             "consumable": "🧪",
             "vehicle": "🚗",
             "other": "📦",

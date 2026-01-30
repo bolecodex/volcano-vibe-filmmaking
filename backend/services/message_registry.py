@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📋 SSE 消息注册表 (Message Registry)
+[QUEUE] SSE 消息注册表 (Message Registry)
 
 统一管理所有 SSE 消息类型定义，确保前后端消息一致性。
 

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📝 场景提取 Prompt 模板
+[LOG] 场景提取 Prompt 模板
 
 定义 SceneExtractorAgent 使用的所有 Prompt 模板。
 两阶段架构：

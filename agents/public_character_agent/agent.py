@@ -132,10 +132,10 @@ class PublicCharacterCreatorAgent:
             )
             
             self._log(f"🎭 公共角色库助手 Agent 已启动")
-            self._log(f"   🔧 可用工具: {len(self._tools)}")
+            self._log(f"   [TOOL] 可用工具: {len(self._tools)}")
             
         except ImportError as e:
-            self._log(f"⚠️ 无法导入依赖: {e}")
+            self._log(f"[WARN]️ 无法导入依赖: {e}")
             self._agent = None
     
     @property

@@ -351,7 +351,7 @@ async def create_scene(
         "prompt": request.prompt,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     
     # 尝试从结果中提取 ID
     scene_id = None
@@ -579,7 +579,7 @@ async def reorder_scenes(
         "scene_orders": json.dumps(request.scene_orders),
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -632,7 +632,7 @@ async def update_scene(
         "prompt": request.prompt,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -651,7 +651,7 @@ async def delete_scene(
         "confirm": confirm,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,

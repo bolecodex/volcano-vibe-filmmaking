@@ -170,7 +170,7 @@ class FalImageProvider(BaseProvider):
         try:
             path = Path(file_path)
             if not path.exists():
-                logger.error(f"🖼️ 上传失败：文件不存在 {file_path}")
+                logger.error(f"[IMG] 上传失败：文件不存在 {file_path}")
                 return None
             
             # 读取文件
@@ -196,14 +196,14 @@ class FalImageProvider(BaseProvider):
             
             if response.status_code == 200 and response.text.startswith("https://"):
                 url = response.text.strip()
-                logger.info(f"🖼️ 图片已上传到 catbox: {url}")
+                logger.info(f"[IMG] 图片已上传到 catbox: {url}")
                 return url
             else:
-                logger.error(f"🖼️ catbox 上传失败: status={response.status_code}, body={response.text[:100]}")
+                logger.error(f"[IMG] catbox 上传失败: status={response.status_code}, body={response.text[:100]}")
                 return None
                 
         except Exception as e:
-            logger.error(f"🖼️ 上传图片到 catbox 失败: {e}")
+            logger.error(f"[IMG] 上传图片到 catbox 失败: {e}")
             return None
     
     def _process_image_urls(self, image_urls: List[str]) -> List[str]:
@@ -451,35 +451,35 @@ class FalImageProvider(BaseProvider):
         input_params = self._build_model_params(request, model_id, is_edit=is_i2i)
         
         # 图生图模式 - 添加图片 URLs
-        logger.info(f"🖼️ is_i2i={is_i2i}, input_image={request.input_image}, input_images={request.input_images}")
+        logger.info(f"[IMG] is_i2i={is_i2i}, input_image={request.input_image}, input_images={request.input_images}")
         if is_i2i:
             try:
                 # 优先使用 input_images（多张图片），只有在为空时才回退到 input_image
                 if request.input_images:
                     input_urls = list(request.input_images)
-                    logger.info(f"🖼️ 使用 input_images: {len(input_urls)} 个图片")
+                    logger.info(f"[IMG] 使用 input_images: {len(input_urls)} 个图片")
                     for i, url in enumerate(input_urls[:3]):
                         logger.info(f"   └─ 图片[{i}]: {url[:80]}...")
                 elif request.input_image:
                     input_urls = [request.input_image]
-                    logger.info(f"🖼️ 使用 input_image: {request.input_image[:60]}...")
+                    logger.info(f"[IMG] 使用 input_image: {request.input_image[:60]}...")
                 else:
                     input_urls = []
-                    logger.warning(f"🖼️ img2img 模式但没有找到输入图片！")
+                    logger.warning(f"[IMG] img2img 模式但没有找到输入图片！")
                 
                 # 处理本地路径转 base64
                 processed_urls = self._process_image_urls(input_urls)
                 input_params["image_urls"] = processed_urls
-                logger.info(f"🖼️ 已添加 image_urls 到 input_params，共 {len(processed_urls)} 个")
+                logger.info(f"[IMG] 已添加 image_urls 到 input_params，共 {len(processed_urls)} 个")
                 
             except FileNotFoundError as e:
-                logger.error(f"🖼️ 图片文件不存在: {e}")
+                logger.error(f"[IMG] 图片文件不存在: {e}")
                 return self._error_result(str(e), "FILE_NOT_FOUND")
             except Exception as e:
-                logger.error(f"🖼️ 处理图片失败: {e}")
+                logger.error(f"[IMG] 处理图片失败: {e}")
                 return self._error_result(f"处理图片失败: {str(e)}", "IMAGE_PROCESS_ERROR")
         else:
-            logger.info(f"🖼️ 非 i2i 模式，不添加图片")
+            logger.info(f"[IMG] 非 i2i 模式，不添加图片")
         
         # 选择 API 端点：img2img 使用同步 API（支持 base64），txt2img 使用异步 API
         if is_i2i:
@@ -487,7 +487,7 @@ class FalImageProvider(BaseProvider):
             api_url = self.FAL_QUEUE_URL.replace("/queue/", "/sync/")
             # 同步 API 的模型端点不需要 "va." 前缀
             sync_model_endpoint = model_endpoint.replace("va.", "") if model_endpoint.startswith("va.") else model_endpoint
-            logger.info(f"🖼️ img2img 使用同步 API: {api_url}")
+            logger.info(f"[IMG] img2img 使用同步 API: {api_url}")
             logger.info(f"   模型端点: {sync_model_endpoint}")
         else:
             # txt2img 使用异步 API
@@ -500,7 +500,7 @@ class FalImageProvider(BaseProvider):
             "input": input_params,
         }
         
-        logger.info(f"🖼️ 提交图片生成任务: model={model_id}, endpoint={model_endpoint}")
+        logger.info(f"[IMG] 提交图片生成任务: model={model_id}, endpoint={model_endpoint}")
         # 打印请求参数（隐藏 base64 数据以保持日志可读性）
         # 注意：使用深拷贝避免修改原始 payload
         import copy
@@ -538,7 +538,7 @@ class FalImageProvider(BaseProvider):
             if not request_id:
                 return self._error_result("未获取到 request_id")
             
-            logger.info(f"🖼️ 任务已提交: request_id={request_id}")
+            logger.info(f"[IMG] 任务已提交: request_id={request_id}")
             
             return MediaGenerationResult(
                 task_id=task_id,
@@ -586,7 +586,7 @@ class FalImageProvider(BaseProvider):
         status = data.get("status", "")
         request_id = data.get("id", task_id)
         
-        logger.info(f"🖼️ 同步 API 响应: status={status}, request_id={request_id[:16]}...")
+        logger.info(f"[IMG] 同步 API 响应: status={status}, request_id={request_id[:16]}...")
         
         if status in ("COMPLETED", "SUCCESS"):
             # 解析图片
@@ -627,7 +627,7 @@ class FalImageProvider(BaseProvider):
             if not assets:
                 return self._error_result("未能解析图片 URL", "PARSE_ERROR")
             
-            logger.info(f"🖼️ 同步生成完成: request_id={request_id[:16]}..., count={len(assets)}")
+            logger.info(f"[IMG] 同步生成完成: request_id={request_id[:16]}..., count={len(assets)}")
             for asset in assets[:3]:
                 logger.info(f"   └─ {asset.url[:80]}...")
             
@@ -648,12 +648,12 @@ class FalImageProvider(BaseProvider):
             else:
                 error_msg = str(error)
             
-            logger.error(f"🖼️ 同步生成失败: {error_msg}")
+            logger.error(f"[IMG] 同步生成失败: {error_msg}")
             return self._error_result(f"图片生成失败: {error_msg}")
         
         else:
             # 未知状态
-            logger.warning(f"🖼️ 同步 API 返回未知状态: {status}")
+            logger.warning(f"[IMG] 同步 API 返回未知状态: {status}")
             return self._error_result(f"未知状态: {status}")
     
     def _do_async_query(self, request_id: str) -> MediaGenerationResult:
@@ -668,7 +668,7 @@ class FalImageProvider(BaseProvider):
             response.raise_for_status()
             data = response.json()
             
-            logger.debug(f"🖼️ 查询状态: request_id={request_id[:16]}..., response={data}")
+            logger.debug(f"[IMG] 查询状态: request_id={request_id[:16]}..., response={data}")
             
             status = data.get("status", "")
             
@@ -712,7 +712,7 @@ class FalImageProvider(BaseProvider):
                 if not assets:
                     return self._error_result("未能解析图片 URL", "PARSE_ERROR")
                 
-                logger.info(f"🖼️ 图片生成完成: request_id={request_id[:16]}..., count={len(assets)}")
+                logger.info(f"[IMG] 图片生成完成: request_id={request_id[:16]}..., count={len(assets)}")
                 
                 return MediaGenerationResult(
                     task_id=request_id,
@@ -739,7 +739,7 @@ class FalImageProvider(BaseProvider):
                     error_msg += f": {last_log}"
                 
                 # 打印完整数据以便调试
-                logger.error(f"🖼️ 图片生成失败: request_id={request_id[:16]}..., error={error_msg}")
+                logger.error(f"[IMG] 图片生成失败: request_id={request_id[:16]}..., error={error_msg}")
                 logger.error(f"   └─ 完整返回数据: {data}")
                 
                 return MediaGenerationResult(
@@ -762,7 +762,7 @@ class FalImageProvider(BaseProvider):
                 )
                 
         except Exception as e:
-            logger.warning(f"🖼️ 查询状态失败: request_id={request_id[:16]}..., error={e}")
+            logger.warning(f"[IMG] 查询状态失败: request_id={request_id[:16]}..., error={e}")
             return self._error_result(str(e))
     
     def _extract_images_from_response(self, data: Dict[str, Any]) -> List:

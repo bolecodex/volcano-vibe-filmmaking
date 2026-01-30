@@ -96,7 +96,7 @@ def main():
     config = get_llm_config()
     
     if verbose:
-        print(f"\n📋 当前配置:")
+        print(f"\n[QUEUE] 当前配置:")
         print(f"   Provider: {config.provider}")
         print(f"   Model: {config.get_model_name()}")
         print(f"   文件: {novel_path}")
@@ -124,7 +124,7 @@ def main():
         if args.stream:
             # 流式输出模式
             print("\n" + "=" * 60)
-            print("📋 Agent 回复 (流式输出):")
+            print("[QUEUE] Agent 回复 (流式输出):")
             print("=" * 60)
             
             response_chunks = []
@@ -139,7 +139,7 @@ def main():
             response = run_agent(task_message, agent=agent)
             
             print("\n" + "=" * 60)
-            print("📋 Agent 回复:")
+            print("[QUEUE] Agent 回复:")
             print("=" * 60)
             print(response)
         
@@ -148,9 +148,9 @@ def main():
             output_path = Path(args.output)
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(response, encoding="utf-8")
-            print(f"\n💾 结果已保存到: {args.output}")
+            print(f"\n[SAVE] 结果已保存到: {args.output}")
         
-        print("\n✅ 处理完成!")
+        print("\n[OK] 处理完成!")
         
     except Exception as e:
         print(f"\n❌ Agent 执行失败: {str(e)}")

@@ -1,5 +1,5 @@
 """
-📋 ProjectSummaryAgent - 项目概要提取 Agent
+[QUEUE] ProjectSummaryAgent - 项目概要提取 Agent
 
 功能:
 - 从项目的 source_content 分析小说/剧本内容

@@ -96,9 +96,9 @@ class CharacterCreatorAgent:
                 system_prompt=SYSTEM_PROMPT,
                 checkpointer=self.checkpointer,
             )
-            self._log("🚀 角色创建 Agent 已启动（带记忆功能）")
+            self._log("[START] 角色创建 Agent 已启动（带记忆功能）")
         except ImportError as e:
-            self._log(f"⚠️ 无法导入 deepagents: {e}")
+            self._log(f"[WARN]️ 无法导入 deepagents: {e}")
             self._agent = None
     
     @property
@@ -250,7 +250,7 @@ def create_character_creator_agent(checkpointer=None):
         system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer,
     )
-    print("🚀 角色创建 Agent 已启动（带记忆功能，流式输出已启用）")
+    print("[START] 角色创建 Agent 已启动（带记忆功能，流式输出已启用）")
     return agent, checkpointer
 
 

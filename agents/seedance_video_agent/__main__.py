@@ -44,14 +44,14 @@ def interactive_mode(stream: bool = True):
     # 创建 Agent
     agent = SeedanceVideoAgent(verbose=True)
     
-    print(f"📝 对话 ID: {agent.thread_id}")
+    print(f"[LOG] 对话 ID: {agent.thread_id}")
     
     while True:
         try:
             query = input("\n🧑 你: ").strip()
             
             if query.lower() in ['exit', 'quit', '退出']:
-                print("👋 再见!")
+                print("[BYE] 再见!")
                 break
             
             if query.lower() in ['clear', '清空']:
@@ -84,7 +84,7 @@ def interactive_mode(stream: bool = True):
                 print(response)
             
         except KeyboardInterrupt:
-            print("\n👋 再见!")
+            print("\n[BYE] 再见!")
             break
         except Exception as e:
             print(f"\n❌ 错误: {str(e)}")
@@ -98,7 +98,7 @@ def run_test():
     print("1. 测试创建 Agent:")
     try:
         agent = SeedanceVideoAgent(verbose=True)
-        print(f"   ✅ Agent 创建成功! 对话 ID: {agent.thread_id}")
+        print(f"   [OK] Agent 创建成功! 对话 ID: {agent.thread_id}")
     except Exception as e:
         print(f"   ❌ Agent 创建失败: {e}")
         return
@@ -106,7 +106,7 @@ def run_test():
     print("\n2. 测试对话 (查询模型能力):")
     try:
         response = agent.chat("你好，请简单介绍一下你的视频生成能力。")
-        print(f"   ✅ 回复:\n{response[:500]}...")
+        print(f"   [OK] 回复:\n{response[:500]}...")
     except Exception as e:
         print(f"   ❌ 对话失败: {e}")
     
@@ -116,11 +116,11 @@ def run_test():
         for chunk in agent.chat_stream("用一句话概括你能做什么？"):
             print(chunk, end="", flush=True)
         print()
-        print("   ✅ 流式输出正常")
+        print("   [OK] 流式输出正常")
     except Exception as e:
         print(f"\n   ❌ 流式输出失败: {e}")
     
-    print("\n✅ 测试完成!")
+    print("\n[OK] 测试完成!")
 
 
 def main():
@@ -193,7 +193,7 @@ def main():
     else:
         # 默认显示帮助
         parser.print_help()
-        print("\n💡 快速开始:")
+        print("\n[TIP] 快速开始:")
         print("  python -m agents.seedance_video_agent -i    # 进入交互模式")
         print("  python -m agents.seedance_video_agent --test # 运行测试")
 

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📋 任务队列 API
+[QUEUE] 任务队列 API
 
 提供任务队列的 REST API 接口
 """

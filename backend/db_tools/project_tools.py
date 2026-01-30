@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📁 项目管理工具
+[FILE] 项目管理工具
 
 项目的创建、查询、更新、删除
 """
@@ -127,9 +127,9 @@ def get_project_info(project_id: Optional[str] = None) -> str:
         output = f"📚 项目信息: {project.name}\n"
         output += "=" * 50 + "\n\n"
         output += f"🔑 Project ID: {project.project_id}\n"
-        output += f"📝 描述: {project.description or '无'}\n"
+        output += f"[LOG] 描述: {project.description or '无'}\n"
         output += f"📂 来源: {project.source_type}\n"
-        output += f"📊 状态: {project.status}\n"
+        output += f"[CHART] 状态: {project.status}\n"
         
         output += f"\n📖 元数据:\n"
         if meta:
@@ -209,12 +209,12 @@ def update_project(
             updated = True
         
         if not updated:
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         project.updated_at = now_datetime()
         session.commit()
         
-        return "✅ 项目信息更新成功"
+        return "[OK] 项目信息更新成功"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -245,14 +245,14 @@ def delete_project(project_id: str, confirm: bool = False) -> str:
             return f"❌ 未找到项目: {project_id}"
         
         if not confirm:
-            return f"⚠️ 确认删除项目 '{project.name}'？此操作不可逆！请设置 confirm=True"
+            return f"[WARN]️ 确认删除项目 '{project.name}'？此操作不可逆！请设置 confirm=True"
         
         project_name = project.name
         # 级联删除会自动处理关联表
         session.delete(project)
         session.commit()
         
-        return f"✅ 项目 '{project_name}' 已删除"
+        return f"[OK] 项目 '{project_name}' 已删除"
     except Exception as e:
         session.rollback()
         return f"❌ 删除失败: {str(e)}"
@@ -293,9 +293,9 @@ def list_projects(
         output += "=" * 50 + "\n\n"
         
         status_emoji = {
-            "draft": "📝",
-            "active": "🚀",
-            "completed": "✅",
+            "draft": "[LOG]",
+            "active": "[START]",
+            "completed": "[OK]",
             "archived": "📦"
         }
         
@@ -306,7 +306,7 @@ def list_projects(
             output += f"   状态: {project.status} | 来源: {project.source_type}\n"
             if project.description:
                 desc = project.description[:40] + '...' if len(project.description) > 40 else project.description
-                output += f"   📝 {desc}\n"
+                output += f"   [LOG] {desc}\n"
             output += "\n"
         
         return output
@@ -368,18 +368,18 @@ def get_project_stats() -> str:
             key = f"{asset_type}_{status}"
             asset_dict[key] = count
         
-        output = "📊 项目统计\n"
+        output = "[CHART] 项目统计\n"
         output += "=" * 50 + "\n\n"
         output += f"🎭 角色: {char_count}\n"
-        output += f"🔧 道具: {prop_count}\n"
+        output += f"[TOOL] 道具: {prop_count}\n"
         output += f"🎬 场景: {scene_count}\n"
         output += f"🎞️ 分镜: {shot_count}\n"
-        output += f"\n📸 素材统计:\n"
-        output += f"   图片 ✅完成: {asset_dict.get('image_completed', 0)}\n"
+        output += f"\n[PHOTO] 素材统计:\n"
+        output += f"   图片 [OK]完成: {asset_dict.get('image_completed', 0)}\n"
         output += f"   图片 ⏳生成中: {asset_dict.get('image_generating', 0)}\n"
         output += f"   图片 ⏸待生成: {asset_dict.get('image_pending', 0)}\n"
-        output += f"   视频 ✅完成: {asset_dict.get('video_completed', 0)}\n"
-        output += f"   音频 ✅完成: {asset_dict.get('audio_completed', 0)}\n"
+        output += f"   视频 [OK]完成: {asset_dict.get('video_completed', 0)}\n"
+        output += f"   音频 [OK]完成: {asset_dict.get('audio_completed', 0)}\n"
         
         return output
     finally:
@@ -461,12 +461,12 @@ def update_project_meta(
             updated = True
         
         if not updated:
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         meta.updated_at = now_datetime()
         session.commit()
         
-        return "✅ 项目元数据更新成功"
+        return "[OK] 项目元数据更新成功"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📊 数据模型定义
+[CHART] 数据模型定义
 
 定义 NovelProjectAgent 使用的数据模型
 使用 backend/models/project_db 中的 ORM 模型

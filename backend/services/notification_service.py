@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-🔔 通知服务 (Notification Service)
+[BELL] 通知服务 (Notification Service)
 
 提供 SSE 消息推送能力，让后端可以主动向前端发送消息。
 
@@ -56,7 +56,7 @@ class NotificationService:
         self._lock = asyncio.Lock()
         self._shutdown_event = asyncio.Event()
         self._initialized = True
-        print("🔔 NotificationService 初始化完成")
+        print("[NotificationService] 初始化完成")
     
     @property
     def shutdown_event(self) -> asyncio.Event:
@@ -66,7 +66,7 @@ class NotificationService:
     def signal_shutdown(self):
         """发送关闭信号，让所有 SSE 连接优雅退出"""
         self._shutdown_event.set()
-        print("🔔 NotificationService: 已发送关闭信号")
+        print("[NotificationService] 已发送关闭信号")
     
     def reset_shutdown(self):
         """重置关闭信号（reload 后重新启动时调用）"""
@@ -146,7 +146,7 @@ class NotificationService:
                 # 使用 put_nowait 避免阻塞，如果队列满了就丢弃
                 client.queue.put_nowait(message)
             except asyncio.QueueFull:
-                print(f"⚠️ 客户端 {client.client_id[:8]} 队列已满，消息被丢弃")
+                print(f"[WARN] 客户端 {client.client_id[:8]} 队列已满，消息被丢弃")
         
         # 已禁用广播日志以减少日志噪音
     

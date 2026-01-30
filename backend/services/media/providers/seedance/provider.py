@@ -114,7 +114,7 @@ class SeedanceProvider(BaseProvider):
                 image_data = f.read()
             base64_data = base64.b64encode(image_data).decode("utf-8")
             data_url = f"data:{mime_type};base64,{base64_data}"
-            logger.info(f"🖼️ 本地图片已转换为 base64: {file_path.name} ({len(image_data)} bytes)")
+            logger.info(f"[IMG] 本地图片已转换为 base64: {file_path.name} ({len(image_data)} bytes)")
             return data_url
         except Exception as e:
             logger.error(f"读取本地图片失败: {file_path}, 错误: {e}")
@@ -340,7 +340,7 @@ class SeedanceProvider(BaseProvider):
             if status in ("COMPLETED", "SUCCESS"):
                 # 直接从当前响应中提取结果（无需再次请求）
                 # 提取视频 URL - 兼容多种响应格式
-                # 📝 调试：打印原始响应
+                # [LOG] 调试：打印原始响应
                 logger.info(f"📹 [{request_id[:8]}] 响应数据 keys: {list(data.keys())}")
                 
                 video = data.get("video", {})

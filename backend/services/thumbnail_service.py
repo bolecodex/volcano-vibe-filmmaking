@@ -97,11 +97,11 @@ class ThumbnailService:
         try:
             from PIL import Image
         except ImportError:
-            logger.warning("⚠️ PIL/Pillow 未安装，跳过缩略图生成")
+            logger.warning("[WARN]️ PIL/Pillow 未安装，跳过缩略图生成")
             return ThumbnailResult()
         
         if not source_path.exists():
-            logger.warning(f"⚠️ 源图片不存在: {source_path}")
+            logger.warning(f"[WARN]️ 源图片不存在: {source_path}")
             return ThumbnailResult()
         
         if output_dir is None:
@@ -146,7 +146,7 @@ class ThumbnailService:
                 
                 if result.has_any():
                     generated = [k for k, v in result.to_dict().items() if v]
-                    logger.info(f"✅ 已生成缩略图: {stem} ({', '.join(generated)})")
+                    logger.info(f"[OK] 已生成缩略图: {stem} ({', '.join(generated)})")
                 
         except Exception as e:
             logger.error(f"❌ 生成缩略图失败: {source_path} - {e}")

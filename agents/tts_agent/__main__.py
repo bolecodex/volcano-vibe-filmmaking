@@ -57,14 +57,14 @@ def interactive_mode(stream: bool = True):
         pass
     
     thread_id = f"tts_session_{uuid.uuid4().hex[:8]}"
-    print(f"📝 对话 ID: {thread_id}")
+    print(f"[LOG] 对话 ID: {thread_id}")
     
     while True:
         try:
             query = input("\n🧑 你: ").strip()
             
             if query.lower() in ['exit', 'quit', '退出']:
-                print("👋 再见!")
+                print("[BYE] 再见!")
                 break
             
             if query.lower() in ['clear', '清空']:
@@ -77,9 +77,9 @@ def interactive_mode(stream: bool = True):
                 continue
             
             if query.lower() in ['pipeline', '流水线']:
-                print("\n🔄 启动完整合成流水线...")
+                print("\n[POLL] 启动完整合成流水线...")
                 print("请输入要合成的内容（主题/对话/长文）：")
-                content = input("📝 内容: ").strip()
+                content = input("[LOG] 内容: ").strip()
                 if content:
                     asyncio.run(run_pipeline(content))
                 continue
@@ -98,7 +98,7 @@ def interactive_mode(stream: bool = True):
                 print(response)
             
         except KeyboardInterrupt:
-            print("\n👋 再见!")
+            print("\n[BYE] 再见!")
             break
         except Exception as e:
             import traceback
@@ -116,7 +116,7 @@ async def run_pipeline(user_input: str):
     pipeline = create_tts_pipeline()
     
     print("\n" + "=" * 50)
-    print("📋 阶段一：对话分析")
+    print("[QUEUE] 阶段一：对话分析")
     print("=" * 50)
     
     result = await pipeline.stage1_analyze(user_input)
@@ -125,8 +125,8 @@ async def run_pipeline(user_input: str):
         print(f"❌ 分析失败: {result.get('error')}")
         return
     
-    print(f"✅ 识别输入类型: {result.get('input_type')}")
-    print(f"📝 生成 {len(result.get('dialogue_list', []))} 条对话")
+    print(f"[OK] 识别输入类型: {result.get('input_type')}")
+    print(f"[LOG] 生成 {len(result.get('dialogue_list', []))} 条对话")
     
     # 显示对话列表
     for item in result.get("dialogue_list", []):
@@ -150,7 +150,7 @@ async def run_pipeline(user_input: str):
         print(f"❌ 匹配失败: {result.get('error')}")
         return
     
-    print(f"✅ 已为 {len(result.get('voice_mapping', []))} 个角色匹配音色")
+    print(f"[OK] 已为 {len(result.get('voice_mapping', []))} 个角色匹配音色")
     
     for mapping in result.get("voice_mapping", []):
         print(f"\n  [{mapping.get('character', '?')}]")
@@ -173,7 +173,7 @@ async def run_pipeline(user_input: str):
         print(f"❌ 合成失败: {result.get('error')}")
         return
     
-    print(f"✅ 合成完成!")
+    print(f"[OK] 合成完成!")
     print(f"   成功: {result.get('succeeded', 0)}")
     print(f"   失败: {result.get('failed', 0)}")
     print(f"   输出目录: {result.get('output_dir')}")
@@ -208,7 +208,7 @@ async def test_analyze(query: str):
     result = await agent.analyze(query)
     
     if result.get("success"):
-        print(f"✅ 分析成功!")
+        print(f"[OK] 分析成功!")
         print(f"   输入类型: {result.get('input_type')}")
         print(f"   对话数量: {len(result.get('dialogue_list', []))}")
         

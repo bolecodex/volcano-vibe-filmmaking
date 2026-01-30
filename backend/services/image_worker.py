@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-🖼️ 图片生成 Worker 服务
+[IMG] 图片生成 Worker 服务
 
 后台消费队列任务，调用图片工具生成图片，更新任务和素材状态。
 
@@ -102,7 +102,7 @@ def download_image_to_local(
         with open(file_path, "wb") as f:
             f.write(response.content)
         
-        logger.info(f"📥 图片已下载（原图）: {file_path}")
+        logger.info(f"[DL] 图片已下载（原图）: {file_path}")
         
         # 只生成缩略图用于前端预览，不压缩原图
         if generate_thumbnail:
@@ -146,7 +146,7 @@ def _generate_thumbnail(file_path: Path) -> Optional[str]:
                 # 小图也转成 webp 缩略图
                 img.save(thumb_path, "WEBP", quality=70)
             
-            logger.debug(f"🖼️ 已生成缩略图: {thumb_path}")
+            logger.debug(f"[IMG] 已生成缩略图: {thumb_path}")
             return str(thumb_path)
             
     except Exception as e:
@@ -217,7 +217,7 @@ class ImageWorker:
         self._poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
         self._poll_thread.start()
         
-        logger.info(f"🚀 ImageWorker 已启动 (并发数: {self.max_workers})")
+        logger.info(f"[START] ImageWorker 已启动 (并发数: {self.max_workers})")
     
     def _recover_interrupted_tasks(self):
         """恢复服务重启前被中断的任务"""
@@ -231,11 +231,11 @@ class ImageWorker:
             if result.get("success"):
                 recovered_count = result.get("recovered_count", 0)
                 if recovered_count > 0:
-                    logger.info(f"♻️ 已恢复 {recovered_count} 个中断的任务")
+                    logger.info(f"[RECOVER] 已恢复 {recovered_count} 个中断的任务")
                 else:
-                    logger.info("✅ 没有需要恢复的中断任务")
+                    logger.info("[OK] 没有需要恢复的中断任务")
             else:
-                logger.warning(f"⚠️ 任务恢复失败: {result.get('error')}")
+                logger.warning(f"[WARN]️ 任务恢复失败: {result.get('error')}")
         except Exception as e:
             logger.error(f"❌ 恢复中断任务时出错: {e}")
     
@@ -252,7 +252,7 @@ class ImageWorker:
             self._executor.shutdown(wait=wait)
             self._executor = None
         
-        logger.info("🛑 ImageWorker 已停止")
+        logger.info("[STOP] ImageWorker 已停止")
     
     def is_running(self) -> bool:
         """是否正在运行"""
@@ -299,7 +299,7 @@ class ImageWorker:
     
     def _poll_loop(self):
         """轮询循环，获取并分发任务"""
-        logger.info("📋 开始轮询任务队列...")
+        logger.info("[QUEUE] 开始轮询任务队列...")
         
         while self._running:
             try:
@@ -312,7 +312,7 @@ class ImageWorker:
                 
                 if result.get("success") and result.get("tasks"):
                     tasks = result["tasks"]
-                    logger.info(f"📥 获取到 {len(tasks)} 个任务")
+                    logger.info(f"[DL] 获取到 {len(tasks)} 个任务")
                     
                     for task in tasks:
                         if self._running and self._executor:
@@ -403,7 +403,7 @@ class ImageWorker:
                     image_url = result.get("urls", [None])[0]
                     logger.info(f"🔍 [DEBUG] 角度图条件满足: camera_angle_id={camera_angle_id}, image_url={image_url}")
                     if image_url:
-                        logger.info(f"🔧 开始更新角度图: camera_angle_id={camera_angle_id}")
+                        logger.info(f"[TOOL] 开始更新角度图: camera_angle_id={camera_angle_id}")
                         self._update_camera_angle_image(
                             camera_angle_id, 
                             image_url, 
@@ -411,7 +411,7 @@ class ImageWorker:
                             project_id=project_id,
                         )
                     else:
-                        logger.warning(f"⚠️ 角度图 image_url 为空，跳过更新: camera_angle_id={camera_angle_id}")
+                        logger.warning(f"[WARN]️ 角度图 image_url 为空，跳过更新: camera_angle_id={camera_angle_id}")
                 else:
                     logger.debug(f"🔍 [DEBUG] 角度图条件不满足: camera_angle_id={camera_angle_id}, entity_type={entity_type}")
                 
@@ -464,7 +464,7 @@ class ImageWorker:
                     project_id=project_id
                 )
                 
-                logger.info(f"✅ 任务完成: {task_id[:8]}...")
+                logger.info(f"[OK] 任务完成: {task_id[:8]}...")
             else:
                 # 失败
                 error_msg = result.get("error", "未知错误")
@@ -693,7 +693,7 @@ class ImageWorker:
             if local_path:
                 local_files.append(local_path)
             else:
-                logger.warning(f"⚠️ 下载素材失败: {url}")
+                logger.warning(f"[WARN]️ 下载素材失败: {url}")
         
         return local_files
     
@@ -737,7 +737,7 @@ class ImageWorker:
             })
             
             if files:
-                logger.info(f"✅ 素材已保存到本地（原图）: {files[0]}")
+                logger.info(f"[OK] 素材已保存到本地（原图）: {files[0]}")
         except Exception as e:
             logger.error(f"更新素材状态失败: {e}")
     
@@ -773,7 +773,7 @@ class ImageWorker:
                     angle.image_url = final_url
                     angle.status = 'completed'  # ⭐ 更新状态为已完成
                     session.commit()
-                    logger.info(f"📸 更新角度图 {angle.angle_name} 的 image_url，状态: completed")
+                    logger.info(f"[PHOTO] 更新角度图 {angle.angle_name} 的 image_url，状态: completed")
                     
                     # ⭐ 发送 SSE 通知前端角度图生成完成
                     # 如果是本地路径，转换为静态 URL
@@ -793,7 +793,7 @@ class ImageWorker:
                         project_id=project_id
                     )
                 else:
-                    logger.warning(f"⚠️ 未找到 camera_angle_id={camera_angle_id}")
+                    logger.warning(f"[WARN]️ 未找到 camera_angle_id={camera_angle_id}")
             finally:
                 session.close()
         except Exception as e:
@@ -841,7 +841,7 @@ class ImageWorker:
                         project_id=project_id
                     )
                 else:
-                    logger.warning(f"⚠️ 未找到 camera_angle_id={camera_angle_id}")
+                    logger.warning(f"[WARN]️ 未找到 camera_angle_id={camera_angle_id}")
             finally:
                 session.close()
         except Exception as e:
@@ -865,7 +865,7 @@ class ImageWorker:
         使用每个角度的 prompt 和主图作为参考来生成多角度图片。
         """
         if not main_image_url:
-            logger.warning("⚠️ 无法自动生成多角度图片: 主图 URL 为空")
+            logger.warning("[WARN]️ 无法自动生成多角度图片: 主图 URL 为空")
             return
         
         try:
@@ -898,7 +898,7 @@ class ImageWorker:
                     
                     # 如果没有提示词，跳过
                     if not angle.prompt:
-                        logger.warning(f"⚠️ 角度 {angle.angle_name} 没有提示词，跳过")
+                        logger.warning(f"[WARN]️ 角度 {angle.angle_name} 没有提示词，跳过")
                         continue
                     
                     try:
@@ -951,7 +951,7 @@ class ImageWorker:
                         
                         if task_result.get("success"):
                             created_count += 1
-                            logger.info(f"📸 创建角度图任务: {angle.angle_name}")
+                            logger.info(f"[PHOTO] 创建角度图任务: {angle.angle_name}")
                             
                             # ⭐ 更新角度状态为 generating
                             angle.status = 'generating'
@@ -1006,7 +1006,7 @@ class ImageWorker:
         try:
             image_url = result.get("urls", [None])[0]
             if not image_url:
-                logger.warning(f"⚠️ 公共角色 {character_id} 生成结果没有图片 URL")
+                logger.warning(f"[WARN]️ 公共角色 {character_id} 生成结果没有图片 URL")
                 return
             
             # 下载图片到本地
@@ -1034,7 +1034,7 @@ class ImageWorker:
                 ).first()
                 
                 if not character:
-                    logger.warning(f"⚠️ 公共角色 {character_id} 不存在")
+                    logger.warning(f"[WARN]️ 公共角色 {character_id} 不存在")
                     return
                 
                 absolute_path = str(local_path) if local_path else image_url
@@ -1093,7 +1093,7 @@ class ImageWorker:
                     }
                 )
                 
-                logger.info(f"✅ 公共角色 {character_name} ({character_id}) 图片更新成功")
+                logger.info(f"[OK] 公共角色 {character_name} ({character_id}) 图片更新成功")
                 
             finally:
                 session.close()
@@ -1129,7 +1129,7 @@ class ImageWorker:
                 }
             )
             
-            logger.warning(f"⚠️ 公共角色 {character_name} ({character_id}) 图片生成失败: {error_msg}")
+            logger.warning(f"[WARN]️ 公共角色 {character_name} ({character_id}) 图片生成失败: {error_msg}")
             
         except Exception as e:
             logger.error(f"发送公共角色失败通知失败: {e}")

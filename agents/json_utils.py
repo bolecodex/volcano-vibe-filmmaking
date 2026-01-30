@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-🔧 JSON 工具函数
+[TOOL] JSON 工具函数
 
 提供用于处理 LLM 生成的 JSON 的工具函数。
 LLM 生成的 JSON 常常存在格式问题，本模块提供修复功能。
@@ -85,7 +85,7 @@ def repair_json(json_string: str) -> str:
     # __STRING_X__  __STRING_Y__ -> __STRING_X__, __STRING_Y__
     text = re.sub(r'(__STRING_\d+__)\s+(__STRING_\d+__)', r'\1, \2', text)
     
-    # 🔧 关键修复：修复键值对之间缺少逗号
+    # [TOOL] 关键修复：修复键值对之间缺少逗号
     # 场景: "value"\n    "key": -> "value",\n    "key":
     # 匹配: 字符串占位符(值) + 空白 + 字符串占位符(键) + 冒号
     text = re.sub(r'(__STRING_\d+__)\s*\n(\s*)(__STRING_\d+__)\s*:', r'\1,\n\2\3:', text)
@@ -114,7 +114,7 @@ def repair_json(json_string: str) -> str:
     # 修复 true/false/null 后缺少逗号
     text = re.sub(r'(true|false|null)\s+(__STRING_\d+__|{|\[|\d)', r'\1, \2', text)
     
-    # 🔧 新增：修复数组元素之间缺少逗号的情况（针对长数组）
+    # [TOOL] 新增：修复数组元素之间缺少逗号的情况（针对长数组）
     # 场景：数组中的对象之间换行但缺少逗号
     # }\n        { -> },\n        {
     text = re.sub(r'}\s*\n(\s*){', r'},\n\1{', text)
@@ -126,7 +126,7 @@ def repair_json(json_string: str) -> str:
     # 修复数字元素之间缺少逗号
     text = re.sub(r'(\d+)\s*\n(\s*)(\d+)', r'\1,\n\2\3', text)
     
-    # 🔧 新增：修复嵌套对象中的逗号问题
+    # [TOOL] 新增：修复嵌套对象中的逗号问题
     # 场景：]  "key": -> ], "key":
     text = re.sub(r']\s+(__STRING_\d+__)\s*:', r'], \1:', text)
     
@@ -456,7 +456,7 @@ if __name__ == "__main__":
     
     for test_input, description in test_cases:
         result, error = parse_json_safely(test_input)
-        status = "✅" if result is not None else "❌"
+        status = "[OK]" if result is not None else "❌"
         print(f"\n{status} {description}")
         print(f"   输入: {test_input[:50]}...")
         print(f"   结果: {result}")

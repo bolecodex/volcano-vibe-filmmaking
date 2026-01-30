@@ -861,21 +861,21 @@ class MultiTurnTTSSession:
         # 检查是否超过10分钟
         elapsed = datetime.now() - self._session_start_time
         if elapsed > timedelta(minutes=self.MAX_CONTEXT_MINUTES):
-            logger.info(f"🔄 [多轮] 上下文已过期({elapsed.seconds // 60}分钟)，重置会话")
+            logger.info(f"[POLL] [多轮] 上下文已过期({elapsed.seconds // 60}分钟)，重置会话")
             self.reset_context()
     
     def reset_context(self):
         """重置上下文链（保留历史记录）"""
         self._v2_session_chain = []
         self._session_start_time = datetime.now()
-        logger.info("🔄 [多轮] 上下文已重置")
+        logger.info("[POLL] [多轮] 上下文已重置")
     
     def reset(self):
         """完全重置会话（清除历史和上下文）"""
         self.history = []
         self._v2_session_chain = []
         self._session_start_time = datetime.now()
-        logger.info("🔄 [多轮] 会话已完全重置")
+        logger.info("[POLL] [多轮] 会话已完全重置")
     
     @property
     def turn_count(self) -> int:

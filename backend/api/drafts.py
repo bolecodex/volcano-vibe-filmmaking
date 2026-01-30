@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📋 剪辑草稿 API
+[QUEUE] 剪辑草稿 API
 
 提供剪辑工程文件的 RESTful 接口。
 

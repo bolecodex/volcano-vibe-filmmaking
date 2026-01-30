@@ -287,7 +287,7 @@ def generate_character_portrait(character_id: int) -> str:
         "image_url": image_url,
         "image_path": image_path,
         "prompt_used": prompt[:100] + "..." if len(prompt) > 100 else prompt,
-        "message": f"✅ 角色「{character_name}」的头像已生成！"
+        "message": f"[OK] 角色「{character_name}」的头像已生成！"
     }, ensure_ascii=False, indent=2)
 
 
@@ -387,7 +387,7 @@ def generate_character_full_body(character_id: int) -> str:
         "image_path": image_path,
         "reference_image": portrait_path[:50] + "..." if len(portrait_path) > 50 else portrait_path,
         "prompt_used": prompt[:100] + "..." if len(prompt) > 100 else prompt,
-        "message": f"✅ 角色「{character_name}」的全身照已生成！"
+        "message": f"[OK] 角色「{character_name}」的全身照已生成！"
     }, ensure_ascii=False, indent=2)
 
 
@@ -463,7 +463,7 @@ def regenerate_character_image(
                 "image_url": image_url,
                 "image_path": image_path,
                 "prompt_used": prompt[:100] + "..." if len(prompt) > 100 else prompt,
-                "message": f"✅ 已重新生成角色「{character_name}」的头像！"
+                "message": f"[OK] 已重新生成角色「{character_name}」的头像！"
             }, ensure_ascii=False, indent=2)
         else:
             return json.dumps({
@@ -515,8 +515,8 @@ def get_character_image_status(character_id: int) -> str:
     
     status_emoji = {
         "pending": "⏳",
-        "processing": "🔄",
-        "completed": "✅",
+        "processing": "[POLL]",
+        "completed": "[OK]",
         "failed": "❌"
     }
     
@@ -573,7 +573,7 @@ def preview_character_prompt(character_id: int, image_type: str = "portrait") ->
         "image_type": image_type,
         "prompt": prompt,
         "prompt_length": len(prompt),
-        "message": f"📝 以上是角色「{character_name}」的 {image_type} 提示词，确认无误后可以开始生成图片。"
+        "message": f"[LOG] 以上是角色「{character_name}」的 {image_type} 提示词，确认无误后可以开始生成图片。"
     }, ensure_ascii=False, indent=2)
 
 

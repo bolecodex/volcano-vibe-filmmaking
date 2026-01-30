@@ -451,7 +451,7 @@ def create_style_prompt_agent(
     )
     
     if verbose:
-        print("✅ StylePromptAgent 创建成功 (LangChain v1 模式)")
+        print("[OK] StylePromptAgent 创建成功 (LangChain v1 模式)")
     
     return agent
 

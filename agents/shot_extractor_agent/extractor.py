@@ -804,7 +804,7 @@ class ShotExtractor:
         lines.append("=" * 60)
         
         total_shots = sum(len(shots) for shots in self.state.shots_by_scene.values())
-        lines.append(f"\n📊 统计: {len(self.state.scenes)} 个场景, {total_shots} 个分镜")
+        lines.append(f"\n[CHART] 统计: {len(self.state.scenes)} 个场景, {total_shots} 个分镜")
         
         for scene in self.state.scenes:
             shots = self.state.shots_by_scene.get(scene.scene_number, [])
@@ -835,7 +835,7 @@ class ShotExtractor:
                 lines.append(f"      ... 还有 {len(shots) - 5} 个分镜")
         
         if self.state.warnings:
-            lines.append(f"\n⚠️ 警告 ({len(self.state.warnings)} 条):")
+            lines.append(f"\n[WARN]️ 警告 ({len(self.state.warnings)} 条):")
             for warning in self.state.warnings[:5]:
                 lines.append(f"   - {warning}")
         

@@ -150,8 +150,8 @@ def load_scenes_data(scenes_json: str) -> str:
         
         result = ctx.extractor.load_scenes_from_dict(scenes_data)
         if result.get("success"):
-            ctx.log(f"✅ 已加载 {result['scenes_count']} 个场景")
-            return f"✅ 成功加载 {result['scenes_count']} 个场景"
+            ctx.log(f"[OK] 已加载 {result['scenes_count']} 个场景")
+            return f"[OK] 成功加载 {result['scenes_count']} 个场景"
         else:
             return f"❌ 加载失败: {result.get('error')}"
     except Exception as e:
@@ -243,9 +243,9 @@ def load_scenes_from_db(project_id: str) -> str:
                 ))
             
             ctx.extractor.load_scenes(scenes_list)
-            ctx.log(f"✅ 已加载项目的 {len(scenes_list)} 个场景（含 {total_angles} 个场景角度）")
+            ctx.log(f"[OK] 已加载项目的 {len(scenes_list)} 个场景（含 {total_angles} 个场景角度）")
             
-            return f"✅ 成功加载 {len(scenes_list)} 个场景（含 {total_angles} 个场景角度）"
+            return f"[OK] 成功加载 {len(scenes_list)} 个场景（含 {total_angles} 个场景角度）"
         finally:
             session.close()
             
@@ -279,7 +279,7 @@ def load_project_config(project_id: str) -> str:
         else:
             return f"❌ 项目不存在: {project_id}"
     except ImportError:
-        return f"⚠️ 无法导入数据库工具，使用默认配置"
+        return f"[WARN]️ 无法导入数据库工具，使用默认配置"
     
     loaded_items = []
     
@@ -302,10 +302,10 @@ def load_project_config(project_id: str) -> str:
         loaded_items.append(f"{len(props)} 个道具")
     
     if loaded_items:
-        ctx.log(f"✅ 已加载项目配置: {', '.join(loaded_items)}")
-        return f"✅ 成功加载项目配置:\n- " + "\n- ".join(loaded_items)
+        ctx.log(f"[OK] 已加载项目配置: {', '.join(loaded_items)}")
+        return f"[OK] 成功加载项目配置:\n- " + "\n- ".join(loaded_items)
     else:
-        return "⚠️ 项目配置为空"
+        return "[WARN]️ 项目配置为空"
 
 
 @tool
@@ -338,8 +338,8 @@ def set_shot_options(
         generate_prompts=generate_prompts,
     )
     ctx.extractor.set_options(options)
-    ctx.log(f"✅ 已设置分镜选项: 最大{max_shots_per_scene}镜/场景, 对话策略={dialogue_strategy}")
-    return f"✅ 分镜选项设置成功"
+    ctx.log(f"[OK] 已设置分镜选项: 最大{max_shots_per_scene}镜/场景, 对话策略={dialogue_strategy}")
+    return f"[OK] 分镜选项设置成功"
 
 
 @tool
@@ -374,8 +374,8 @@ def extract_shots_for_scene(scene_number: int) -> str:
     shots = ctx.extractor.extract_shots_for_scene(scene)
     ctx.extractor.state.shots_by_scene[scene_number] = shots
     
-    ctx.log(f"✅ 场景 {scene_number} 提取完成，共 {len(shots)} 个分镜")
-    return f"✅ 场景 {scene_number} ({scene.name}) 提取完成，共 {len(shots)} 个分镜"
+    ctx.log(f"[OK] 场景 {scene_number} 提取完成，共 {len(shots)} 个分镜")
+    return f"[OK] 场景 {scene_number} ({scene.name}) 提取完成，共 {len(shots)} 个分镜"
 
 
 @tool
@@ -397,7 +397,7 @@ def extract_all_shots() -> str:
     result = ctx.extractor.extract(generate_prompts=True)
     
     if result.get("success"):
-        msg = f"✅ 提取完成!\n"
+        msg = f"[OK] 提取完成!\n"
         msg += f"- 场景数: {result['scenes_count']}\n"
         msg += f"- 分镜数: {result['total_shots']}\n"
         msg += f"- 处理耗时: {result.get('processing_time_ms', 0)}ms"
@@ -460,9 +460,9 @@ def save_shots_to_db() -> str:
             shot.save_status = "error"
             errors.append(f"分镜 {shot.shot_number}: {str(e)}")
     
-    msg = f"✅ 保存完成!\n- 分镜: {saved_shots}/{len(all_shots)}"
+    msg = f"[OK] 保存完成!\n- 分镜: {saved_shots}/{len(all_shots)}"
     if errors:
-        msg += f"\n⚠️ 错误 ({len(errors)} 条):\n- " + "\n- ".join(errors[:5])
+        msg += f"\n[WARN]️ 错误 ({len(errors)} 条):\n- " + "\n- ".join(errors[:5])
     
     ctx.log(msg)
     return msg
@@ -482,7 +482,7 @@ def get_shots_summary() -> str:
     
     all_shots = ctx.extractor.get_all_shots()
     if not all_shots:
-        return "📝 尚未提取任何分镜"
+        return "[LOG] 尚未提取任何分镜"
     
     output = ctx.extractor.format_output()
     return output
@@ -925,7 +925,7 @@ def create_shot_extractor_agent(
     )
     
     if verbose:
-        print("✅ ShotExtractorAgent 创建成功 (LangChain v1 模式)")
+        print("[OK] ShotExtractorAgent 创建成功 (LangChain v1 模式)")
     
     return agent
 
@@ -1427,9 +1427,9 @@ def extract_shots_stream(
                             # 直接的 shot 对象
                             all_shots.append(item)
                     elif isinstance(item, str):
-                        ctx.log(f"⚠️ 跳过非字典元素: {item[:50]}...")
+                        ctx.log(f"[WARN]️ 跳过非字典元素: {item[:50]}...")
             
-            ctx.log(f"✅ 提取完成，共 {len(all_shots)} 个分镜")
+            ctx.log(f"[OK] 提取完成，共 {len(all_shots)} 个分镜")
             
             # 将解析的分镜数据存储到 extractor 中，以便后续保存到数据库
             if ctx.extractor and all_shots:
@@ -1476,7 +1476,7 @@ def extract_shots_stream(
                 "total_shots": len(all_shots),
             }
         except json.JSONDecodeError as e:
-            ctx.log(f"⚠️ JSON 解析失败: {str(e)}")
+            ctx.log(f"[WARN]️ JSON 解析失败: {str(e)}")
             result = {
                 "success": False,
                 "error": f"JSON 解析失败: {str(e)}",

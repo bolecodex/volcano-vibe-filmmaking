@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📋 任务队列工具
+[QUEUE] 任务队列工具
 
 提供任务队列的增删改查操作，供 LangChain Agent 和 API 层统一调用。
 

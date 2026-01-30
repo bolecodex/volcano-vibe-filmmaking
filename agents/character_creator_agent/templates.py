@@ -253,7 +253,7 @@ def format_personality_templates() -> str:
 
 def format_all_templates() -> str:
     """格式化所有模板概览"""
-    output = "📋 可用模板概览:\n\n"
+    output = "[QUEUE] 可用模板概览:\n\n"
     
     output += "🎨 **风格**: "
     output += ", ".join([s['name'] for s in STYLE_TEMPLATES]) + "\n\n"

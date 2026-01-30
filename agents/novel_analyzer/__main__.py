@@ -85,7 +85,7 @@ def main():
             print("❌ 创建项目失败")
             sys.exit(1)
         
-        print(f"✅ 项目已创建: {project_id}")
+        print(f"[OK] 项目已创建: {project_id}")
     
     # 流式输出或普通输出
     if args.streaming:
@@ -115,17 +115,17 @@ def main():
                 if in_token_stream:
                     print("\n", flush=True)
                     in_token_stream = False
-                print(f"📊 [{data.get('phase')}] {data.get('progress')}% - {data.get('message')}", flush=True)
+                print(f"[CHART] [{data.get('phase')}] {data.get('progress')}% - {data.get('message')}", flush=True)
             elif event_type == "phase_start":
                 if in_token_stream:
                     print("\n", flush=True)
                     in_token_stream = False
-                print(f"\n🚀 开始阶段: {data.get('phase')} - {data.get('message')}", flush=True)
+                print(f"\n[START] 开始阶段: {data.get('phase')} - {data.get('message')}", flush=True)
             elif event_type == "phase_complete":
                 if in_token_stream:
                     print("\n", flush=True)
                     in_token_stream = False
-                print(f"✅ 阶段完成: {data.get('phase')}", flush=True)
+                print(f"[OK] 阶段完成: {data.get('phase')}", flush=True)
             elif event_type == "log":
                 if not args.quiet:
                     if in_token_stream:
@@ -161,7 +161,7 @@ def main():
         
         print_result_summary(result)
     
-    print("\n✅ 完成!")
+    print("\n[OK] 完成!")
 
 
 def create_project_from_file(file_path: str) -> str:
@@ -208,15 +208,15 @@ def create_project_from_file(file_path: str) -> str:
 def print_result_summary(result: dict):
     """打印结果摘要"""
     print("\n" + "=" * 60)
-    print("📊 分析摘要:")
+    print("[CHART] 分析摘要:")
     print("=" * 60)
     
     summary = result.get("summary") or {}
     entities = result.get("entities") or {}
     scene_shots = result.get("scene_shots") or {}
     
-    print(f"  📋 名称: {summary.get('name', '未知')}")
-    print(f"  📋 类型: {summary.get('genre', '未知')}")
+    print(f"  [QUEUE] 名称: {summary.get('name', '未知')}")
+    print(f"  [QUEUE] 类型: {summary.get('genre', '未知')}")
     print(f"  🎨 基调: {summary.get('tone', '未分析')}")
     print(f"  🕐 时代: {summary.get('era', '未知')}")
     print(f"  👤 角色数: {entities.get('characters_count', 0)}")
@@ -225,7 +225,7 @@ def print_result_summary(result: dict):
     print(f"  📷 分镜数: {scene_shots.get('total_shots', 0)}")
     
     if result.get("errors"):
-        print(f"\n⚠️ 警告: {len(result['errors'])} 个错误")
+        print(f"\n[WARN]️ 警告: {len(result['errors'])} 个错误")
         for err in result["errors"]:
             print(f"  - {err}")
     

@@ -224,7 +224,7 @@ class DraftAgent:
         # 工具调用回调
         def on_tool_call(name: str, args: dict, result: str):
             if self.show_tool_calls:
-                self._log(f"  🔧 调用工具: {name}")
+                self._log(f"  [TOOL] 调用工具: {name}")
                 if args:
                     args_str = ", ".join(f"{k}={v}" for k, v in list(args.items())[:3])
                     self._log(f"     参数: {args_str}")
@@ -238,8 +238,8 @@ class DraftAgent:
             on_tool_call=on_tool_call,
             max_iterations=max_iterations,
         )
-        self._log("🚀 剪映草稿编辑 Agent 已启动（基于 pyJianYingDraft）")
-        self._log(f"   支持多轮对话 ✓ | 自主决策 ✓ | 最大工具轮次: {max_iterations}")
+        self._log("[START] 剪映草稿编辑 Agent 已启动（基于 pyJianYingDraft）")
+        self._log(f"   支持多轮对话 [v] | 自主决策 [v] | 最大工具轮次: {max_iterations}")
 
         # 当前线程 ID - 同一个 thread_id 共享对话历史
         self._thread_id = f"draft_{uuid.uuid4().hex[:8]}"
@@ -362,13 +362,13 @@ def create_draft_agent(
     # 工具调用回调
     def on_tool_call(name: str, args: dict, result: str):
         if show_tool_calls:
-            print(f"  🔧 调用工具: {name}")
+            print(f"  [TOOL] 调用工具: {name}")
 
     agent = create_agent_graph(
         model, ALL_TOOLS, SYSTEM_PROMPT, checkpointer, on_tool_call=on_tool_call
     )
-    print("🚀 剪映草稿编辑 Agent 已启动")
-    print("   支持多轮对话 ✓ | 自主决策 ✓")
+    print("[START] 剪映草稿编辑 Agent 已启动")
+    print("   支持多轮对话 [v] | 自主决策 [v]")
     return agent, checkpointer
 
 

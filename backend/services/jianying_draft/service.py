@@ -5,7 +5,7 @@
 基于 pyJianYingDraft 封装的草稿操作服务
 提供统一的接口供 Agent 和 API 调用
 
-⚠️ 注意：pyJianYingDraft 主要用于生成新草稿，模板模式下支持的修改功能有限：
+[WARN]️ 注意：pyJianYingDraft 主要用于生成新草稿，模板模式下支持的修改功能有限：
 - replace_material_by_name: 根据素材名称替换素材
 - replace_material_by_seg: 根据片段替换素材（可调整时间范围）
 - replace_text: 替换文本内容（保留格式）

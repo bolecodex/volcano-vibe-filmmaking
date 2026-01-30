@@ -212,9 +212,9 @@ async def import_local_file(request: ImportLocalRequest):
         try:
             shutil.copy2(source, target_path)
             final_path = str(target_path)
-            logger.info(f"📁 文件已复制到项目目录: {target_path}")
+            logger.info(f"[FILE] 文件已复制到项目目录: {target_path}")
         except Exception as e:
-            logger.warning(f"⚠️ 复制文件失败，使用原路径: {e}")
+            logger.warning(f"[WARN]️ 复制文件失败，使用原路径: {e}")
             final_path = request.source_path
     else:
         final_path = request.source_path

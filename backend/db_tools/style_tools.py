@@ -50,7 +50,7 @@ def get_style_anchor() -> str:
         output += "=" * 50 + "\n\n"
         output += f"📌 基础风格: {style_anchor.base_style or '未设置'}\n"
         output += f"📌 来源模版: {template_name or '无'}\n"
-        output += f"💡 光影风格: {style_anchor.lighting_style or '未设置'}\n"
+        output += f"[TIP] 光影风格: {style_anchor.lighting_style or '未设置'}\n"
         
         if style_anchor.style_prompt:
             output += f"\n🎯 风格提示词:\n```\n{style_anchor.style_prompt}\n```\n"
@@ -65,7 +65,7 @@ def get_style_anchor() -> str:
                 output += f"\n🎨 色彩方案: {json.dumps(palette, ensure_ascii=False)}\n"
         
         if style_anchor.reference_images:
-            output += f"\n🖼️ 参考图片:\n"
+            output += f"\n[IMG] 参考图片:\n"
             for i, img in enumerate(style_anchor.reference_images[:5], 1):
                 output += f"   {i}. {img}\n"
         
@@ -139,12 +139,12 @@ def update_style_anchor(
             updated = True
         
         if not updated:
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         style_anchor.updated_at = now_datetime()
         session.commit()
         
-        return "✅ 项目风格锚点更新成功"
+        return "[OK] 项目风格锚点更新成功"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -202,7 +202,7 @@ def apply_style_template(template_id: int) -> str:
         
         session.commit()
         
-        return f"✅ 已应用风格模版 '{template.name}'"
+        return f"[OK] 已应用风格模版 '{template.name}'"
     except Exception as e:
         session.rollback()
         return f"❌ 应用失败: {str(e)}"
@@ -265,7 +265,7 @@ def list_style_templates(
             output += f"   分类: {template.category or '未分类'} | 使用次数: {template.usage_count or 0}\n"
             if template.description:
                 desc = template.description[:50] + '...' if len(template.description) > 50 else template.description
-                output += f"   📝 {desc}\n"
+                output += f"   [LOG] {desc}\n"
             output += "\n"
         
         return output
@@ -310,11 +310,11 @@ def get_style_template(template_id: int) -> str:
         output += "=" * 50 + "\n\n"
         output += f"🔑 ID: {template.id}\n"
         output += f"📂 分类: {template.category or '未分类'}\n"
-        output += f"📊 使用次数: {template.usage_count or 0}\n"
+        output += f"[CHART] 使用次数: {template.usage_count or 0}\n"
         output += f"🏷️ 内置: {'是' if template.is_builtin else '否'}\n"
         
         if template.description:
-            output += f"\n📝 描述:\n{template.description}\n"
+            output += f"\n[LOG] 描述:\n{template.description}\n"
         
         if template.style_prompt:
             output += f"\n🎯 风格提示词:\n```\n{template.style_prompt}\n```\n"
@@ -322,7 +322,7 @@ def get_style_template(template_id: int) -> str:
             output += f"\n🚫 负向提示词:\n```\n{template.negative_prompt}\n```\n"
         
         if template.lighting_style:
-            output += f"\n💡 光影风格: {template.lighting_style}\n"
+            output += f"\n[TIP] 光影风格: {template.lighting_style}\n"
         
         if template.color_palette:
             palette = template.color_palette
@@ -333,7 +333,7 @@ def get_style_template(template_id: int) -> str:
             output += f"\n🏷️ 标签: {', '.join(template.tags)}\n"
         
         if template.reference_images:
-            output += f"\n🖼️ 参考图片:\n"
+            output += f"\n[IMG] 参考图片:\n"
             for i, img in enumerate(template.reference_images[:5], 1):
                 output += f"   {i}. {img}\n"
         
@@ -378,7 +378,7 @@ def create_style_template(
         ).first()
         
         if existing:
-            return f"⚠️ 风格模版 '{name}' 已存在"
+            return f"[WARN]️ 风格模版 '{name}' 已存在"
         
         now = now_datetime()
         
@@ -408,7 +408,7 @@ def create_style_template(
         session.add(template)
         session.commit()
         
-        return f"""✅ 风格模版创建成功！
+        return f"""[OK] 风格模版创建成功！
 
 🎨 **{name}**
    ID: {template.id}

@@ -42,8 +42,8 @@ def test_basic_synthesis():
         print("❌ 错误: 未设置 Access Token")
         return False
     
-    print(f"✓ APP ID: {tts.app_id[:8]}...")
-    print(f"✓ Access Token: {tts.access_token[:8]}...")
+    print(f"[v] APP ID: {tts.app_id[:8]}...")
+    print(f"[v] Access Token: {tts.access_token[:8]}...")
     
     # 配置音色 - 使用灿灿
     config = TTSConfig(
@@ -55,7 +55,7 @@ def test_basic_synthesis():
     # 要合成的文本
     text = "你好，这是豆包语音合成测试。如果你能听到这段话，说明配置正确。"
     
-    print(f"\n📝 测试文本: {text}")
+    print(f"\n[LOG] 测试文本: {text}")
     print(f"🎤 音色: {config.voice_type}")
     print(f"🔊 格式: {config.encoding.value}")
     
@@ -64,7 +64,7 @@ def test_basic_synthesis():
     result = tts.synthesize(text, config)
     
     if result.success:
-        print(f"\n✅ 合成成功!")
+        print(f"\n[OK] 合成成功!")
         print(f"   - 音频大小: {len(result.audio_data):,} bytes")
         print(f"   - 音频时长: {result.duration_ms} ms")
         print(f"   - 请求 ID: {result.request_id}")
@@ -77,7 +77,7 @@ def test_basic_synthesis():
         with open(output_path, "wb") as f:
             f.write(result.audio_data)
         
-        print(f"\n💾 音频已保存到: {output_path}")
+        print(f"\n[SAVE] 音频已保存到: {output_path}")
         return True
     else:
         print(f"\n❌ 合成失败!")
@@ -86,11 +86,11 @@ def test_basic_synthesis():
         
         # 常见错误提示
         if result.error_code == 3050:
-            print("\n💡 提示: 音色不存在，请检查 voice_type 是否正确")
+            print("\n[TIP] 提示: 音色不存在，请检查 voice_type 是否正确")
         elif "authenticate" in str(result.error_message).lower():
-            print("\n💡 提示: 认证失败，请检查 APP ID 和 Access Token 是否正确")
+            print("\n[TIP] 提示: 认证失败，请检查 APP ID 和 Access Token 是否正确")
         elif "quota" in str(result.error_message).lower():
-            print("\n💡 提示: 配额不足，可能需要开通正式版或检查并发限制")
+            print("\n[TIP] 提示: 配额不足，可能需要开通正式版或检查并发限制")
         
         return False
 
@@ -120,7 +120,7 @@ def test_different_voices():
         result = tts.synthesize(text, config)
         
         if result.success:
-            print(f"✓ {name}: 成功, 时长 {result.duration_ms}ms")
+            print(f"[v] {name}: 成功, 时长 {result.duration_ms}ms")
         else:
             print(f"✗ {name}: 失败 - {result.error_message}")
 

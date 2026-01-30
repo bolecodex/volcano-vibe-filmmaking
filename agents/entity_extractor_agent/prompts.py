@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📝 Prompt 模板定义
+[LOG] Prompt 模板定义
 
 定义 EntityExtractorAgent 使用的所有 Prompt 模板
 """

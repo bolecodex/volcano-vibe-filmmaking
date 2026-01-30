@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📋 场景列表提取 Agent (Stage 1)
+[QUEUE] 场景列表提取 Agent (Stage 1)
 
 从剧本中识别场景，提取基础信息并保存到数据库。
 使用 create_agent 创建，支持流式输出。
@@ -94,7 +94,7 @@ class SceneListAgent:
         )
         
         if verbose:
-            print(f"✅ SceneListAgent 初始化完成 (项目: {project_id})")
+            print(f"[OK] SceneListAgent 初始化完成 (项目: {project_id})")
     
     def _load_project_config(self):
         """从数据库加载项目配置（角色、风格、道具等）"""
@@ -198,10 +198,10 @@ class SceneListAgent:
                 
         except ImportError:
             if self.verbose:
-                print("⚠️ 无法导入数据库模块，使用默认配置")
+                print("[WARN]️ 无法导入数据库模块，使用默认配置")
         except Exception as e:
             if self.verbose:
-                print(f"⚠️ 加载项目配置失败: {e}")
+                print(f"[WARN]️ 加载项目配置失败: {e}")
     
     def _build_task_prompt(self, screenplay: str) -> str:
         """构建任务 Prompt"""
@@ -236,7 +236,7 @@ class SceneListAgent:
             提取结果 {"success": bool, "scene_ids": [int, ...], ...}
         """
         if self.verbose:
-            print("📋 开始提取场景列表...")
+            print("[QUEUE] 开始提取场景列表...")
         
         # 清理旧场景数据
         clear_result = self._clear_old_scenes()
@@ -255,7 +255,7 @@ class SceneListAgent:
             scene_ids, scene_infos = self._parse_result(result)
             
             if self.verbose:
-                print(f"   ✅ 提取完成，共 {len(scene_ids)} 个场景已保存到数据库")
+                print(f"   [OK] 提取完成，共 {len(scene_ids)} 个场景已保存到数据库")
             
             return {
                 "success": True,
@@ -289,7 +289,7 @@ class SceneListAgent:
             最终结果 {"success": bool, "scene_ids": [int, ...], ...}
         """
         if self.verbose:
-            yield "📋 开始提取场景列表...\n\n"
+            yield "[QUEUE] 开始提取场景列表...\n\n"
         
         # 清理旧场景数据
         clear_result = self._clear_old_scenes()
@@ -320,7 +320,7 @@ class SceneListAgent:
             scene_ids, scene_infos = self._parse_messages(collected_messages)
             
             if self.verbose:
-                yield f"\n\n✅ 提取完成，共 {len(scene_ids)} 个场景已保存到数据库\n"
+                yield f"\n\n[OK] 提取完成，共 {len(scene_ids)} 个场景已保存到数据库\n"
             
             return {
                 "success": True,

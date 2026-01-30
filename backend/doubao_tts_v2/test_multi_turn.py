@@ -99,14 +99,14 @@ def test_with_context():
         )
         
         if result.success:
-            print(f"  ✅ 成功: {result.audio_path}")
+            print(f"  [OK] 成功: {result.audio_path}")
             audio_files.append(result.audio_path)
         else:
             print(f"  ❌ 失败: {result.error_message}")
     
     # 显示会话摘要
-    print(f"\n📊 会话摘要: {session.get_summary()}")
-    print(f"📊 上下文链深度: {session.v2_context_depth}")
+    print(f"\n[CHART] 会话摘要: {session.get_summary()}")
+    print(f"[CHART] 上下文链深度: {session.v2_context_depth}")
     
     # 合并音频
     if audio_files:
@@ -149,7 +149,7 @@ def test_without_context():
         result = tts.synthesize_auto(item["text"], config, output_path=output_path)
         
         if result.success:
-            print(f"  ✅ 成功: {result.audio_path}")
+            print(f"  [OK] 成功: {result.audio_path}")
             audio_files.append(result.audio_path)
         else:
             print(f"  ❌ 失败: {result.error_message}")
@@ -185,17 +185,17 @@ def main():
     
     # 总结
     print("\n" + "=" * 60)
-    print("📋 测试总结")
+    print("[QUEUE] 测试总结")
     print("=" * 60)
     print(f"测试1 (有上下文): {len(files1)} 个音频")
     print(f"测试2 (无上下文): {len(files2)} 个音频")
     
     if files1:
-        print(f"\n📁 有上下文输出目录: backend/doubao_tts_v2/output/test_with_context/")
+        print(f"\n[FILE] 有上下文输出目录: backend/doubao_tts_v2/output/test_with_context/")
     if files2:
-        print(f"📁 无上下文输出目录: backend/doubao_tts_v2/output/test_without_context/")
+        print(f"[FILE] 无上下文输出目录: backend/doubao_tts_v2/output/test_without_context/")
     
-    print("\n💡 对比两个合并后的音频，听听有上下文和无上下文的情感连贯性差异。")
+    print("\n[TIP] 对比两个合并后的音频，听听有上下文和无上下文的情感连贯性差异。")
 
 
 if __name__ == "__main__":

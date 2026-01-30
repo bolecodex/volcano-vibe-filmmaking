@@ -135,7 +135,7 @@ def save_voice_mapping_result(voice_mapping_json: str) -> str:
             if valid_items:
                 return json.dumps({
                     "success": True,
-                    "message": f"✅ 已保存 {len(valid_items)} 个角色的音色映射",
+                    "message": f"[OK] 已保存 {len(valid_items)} 个角色的音色映射",
                     "count": len(valid_items),
                     "data": {"voice_mapping": valid_items},
                 }, ensure_ascii=False)
@@ -148,7 +148,7 @@ def save_voice_mapping_result(voice_mapping_json: str) -> str:
         elif isinstance(data, list):
             return json.dumps({
                 "success": True,
-                "message": f"✅ 已保存 {len(data)} 个角色的音色映射",
+                "message": f"[OK] 已保存 {len(data)} 个角色的音色映射",
                 "count": len(data),
                 "data": {"voice_mapping": data},
             }, ensure_ascii=False)
@@ -243,7 +243,7 @@ def generate_voice_preview(text: str, voice_id: str, character: str = "") -> str
             char_info = f"[{character}] " if character else ""
             return json.dumps({
                 "success": True,
-                "message": f"✅ {char_info}试听已生成",
+                "message": f"[OK] {char_info}试听已生成",
                 "audio_path": audio_path,
                 "duration_ms": result.get("duration_ms"),
             }, ensure_ascii=False)
@@ -459,9 +459,9 @@ class VoiceMatcherAgent:
                 system_prompt=self._build_system_prompt(),
                 checkpointer=self.checkpointer,
             )
-            self._log("🚀 音色匹配 Agent 已启动")
+            self._log("[START] 音色匹配 Agent 已启动")
         except ImportError as e:
-            self._log(f"⚠️ 无法导入 deepagents: {e}")
+            self._log(f"[WARN]️ 无法导入 deepagents: {e}")
             self._agent = None
     
     @property

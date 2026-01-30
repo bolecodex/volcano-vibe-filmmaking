@@ -150,7 +150,7 @@ async def set_jianying_path(request: SetJianyingPathRequest):
     if not success:
         raise HTTPException(status_code=500, detail="保存配置失败")
     
-    logger.info(f"✅ 剪映路径已设置: {path}")
+    logger.info(f"[OK] 剪映路径已设置: {path}")
     
     return {
         "success": True,
@@ -495,7 +495,7 @@ async def export_to_jianying(draft_id: str, request: Optional[ExportRequest] = N
         validation_report = None
         if validate_before_export:
             validation_report = adapter.validate_draft_materials(draft_id, auto_repair=True)
-            logger.info(f"📋 素材验证: 总计 {validation_report['total']}, "
+            logger.info(f"[QUEUE] 素材验证: 总计 {validation_report['total']}, "
                        f"修复 {len(validation_report['repaired'])}, "
                        f"失败 {len(validation_report['failed'])}")
         

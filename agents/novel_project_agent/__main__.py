@@ -51,11 +51,11 @@ def list_projects(limit: int = 20):
             print(f"   🔑 Analysis ID: {row['analysis_id']}")
             print(f"   ✍️ 作者: {row['author'] or '未知'}")
             print(f"   📄 源文件: {row['source_file'] or '无'}")
-            print(f"   📊 状态: {row['import_status']}")
+            print(f"   [CHART] 状态: {row['import_status']}")
             print(f"   🕐 创建: {row['created_at']}")
         
         print("\n" + "=" * 70)
-        print("💡 使用 --analysis-id <UUID> 来操作指定项目")
+        print("[TIP] 使用 --analysis-id <UUID> 来操作指定项目")
         print("   例如: python -m agents.novel_project_agent --analysis-id da89bfc0-eba0-4ac8-9f6f-e9de4d33a0b9 -i")
         
     except Exception as e:
@@ -104,7 +104,7 @@ def interactive_mode(project_id: str, stream: bool = True):
             query = input("\n🧑 你: ").strip()
             
             if query.lower() in ['exit', 'quit', '退出']:
-                print("👋 再见!")
+                print("[BYE] 再见!")
                 break
             
             if query.lower() in ['clear', '清空']:
@@ -130,7 +130,7 @@ def interactive_mode(project_id: str, stream: bool = True):
                     print(f"✍️ 作者: {project_info.get('author') or '未知'}")
                     print(f"📚 类型: {project_info.get('genre') or '未设置'}")
                     print(f"📄 源文件: {project_info.get('source_file') or '无'}")
-                    print(f"📊 状态: {project_info.get('import_status')}")
+                    print(f"[CHART] 状态: {project_info.get('import_status')}")
                 continue
             
             if not query:
@@ -147,7 +147,7 @@ def interactive_mode(project_id: str, stream: bool = True):
                 print(response)
             
         except KeyboardInterrupt:
-            print("\n👋 再见!")
+            print("\n[BYE] 再见!")
             break
         except Exception as e:
             import traceback

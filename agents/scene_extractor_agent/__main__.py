@@ -37,7 +37,7 @@ def test_with_demo_screenplay(project_id: str, stream: bool = False, max_concurr
         )
         
         if stream:
-            print("\n📡 流式输出模式\n")
+            print("\n[SSE] 流式输出模式\n")
             result = None
             try:
                 gen = agent.run_stream(DEMO_SCREENPLAY)
@@ -47,13 +47,13 @@ def test_with_demo_screenplay(project_id: str, stream: bool = False, max_concurr
             except StopIteration as e:
                 result = e.value if hasattr(e, 'value') else None
         else:
-            print("\n🔄 非流式模式\n")
+            print("\n[POLL] 非流式模式\n")
             result = agent.run(DEMO_SCREENPLAY)
         
         elapsed = time.time() - start_time
         
         print("\n" + "=" * 70)
-        print("📊 测试结果")
+        print("[CHART] 测试结果")
         print("=" * 70)
         
         if result:
@@ -98,12 +98,12 @@ def test_graph_structure():
         # 尝试获取图的可视化
         try:
             mermaid = graph.get_graph().draw_mermaid()
-            print("\n📊 Mermaid 图:")
+            print("\n[CHART] Mermaid 图:")
             print(mermaid)
         except Exception as e:
             print(f"无法生成 Mermaid 图: {e}")
         
-        print("\n✅ Graph 结构测试通过")
+        print("\n[OK] Graph 结构测试通过")
         return True
         
     except Exception as e:

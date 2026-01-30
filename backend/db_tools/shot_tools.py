@@ -98,7 +98,7 @@ def create_shot(
         session.add(shot)
         session.commit()
         
-        return f"""✅ 分镜创建成功！
+        return f"""[OK] 分镜创建成功！
 
 🎞️ 分镜 #{shot_number}
    ID: {shot.id}
@@ -145,7 +145,7 @@ def get_shot(shot_id: int) -> str:
         output += f"   运动: {shot.camera_movement or '未设置'}\n"
         
         if shot.composition:
-            output += f"\n🖼️ 构图:\n{shot.composition}\n"
+            output += f"\n[IMG] 构图:\n{shot.composition}\n"
         
         if shot.action_description:
             output += f"\n🎭 动作描述:\n{shot.action_description}\n"
@@ -270,12 +270,12 @@ def update_shot(
             updated = True
         
         if not updated:
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         shot.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 分镜 #{shot.shot_number} (ID: {shot_id}) 更新成功"
+        return f"[OK] 分镜 #{shot.shot_number} (ID: {shot_id}) 更新成功"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -304,7 +304,7 @@ def delete_shot(shot_id: int, confirm: bool = False) -> str:
             return f"❌ 未找到ID为 {shot_id} 的分镜"
         
         if not confirm:
-            return f"⚠️ 确认删除分镜 #{shot.shot_number}？请设置 confirm=True"
+            return f"[WARN]️ 确认删除分镜 #{shot.shot_number}？请设置 confirm=True"
         
         shot_number = shot.shot_number
         scene_id = shot.scene_id
@@ -318,7 +318,7 @@ def delete_shot(shot_id: int, confirm: bool = False) -> str:
         
         session.commit()
         
-        return f"✅ 分镜 #{shot_number} 已删除"
+        return f"[OK] 分镜 #{shot_number} 已删除"
     except Exception as e:
         session.rollback()
         return f"❌ 删除失败: {str(e)}"
@@ -431,7 +431,7 @@ def reorder_shots(scene_id: int, shot_orders: str) -> str:
                 shot.updated_at = now_datetime()
         
         session.commit()
-        return f"✅ 已重排 {len(orders)} 个分镜的顺序"
+        return f"[OK] 已重排 {len(orders)} 个分镜的顺序"
     except json.JSONDecodeError:
         return "❌ shot_orders 格式错误，请使用 JSON 格式"
     except Exception as e:
@@ -494,7 +494,7 @@ def insert_shot_after(
         session.add(shot)
         session.commit()
         
-        return f"✅ 已在分镜 #{after_shot_number} 后插入新分镜 #{new_shot_number} (ID: {shot.id})"
+        return f"[OK] 已在分镜 #{after_shot_number} 后插入新分镜 #{new_shot_number} (ID: {shot.id})"
     except Exception as e:
         session.rollback()
         return f"❌ 插入失败: {str(e)}"
@@ -562,7 +562,7 @@ def batch_create_shots(scene_id: int, shots_json: str) -> str:
         
         session.commit()
         
-        return f"✅ 成功批量创建 {created_count} 个分镜"
+        return f"[OK] 成功批量创建 {created_count} 个分镜"
     except json.JSONDecodeError:
         return "❌ shots_json 格式错误，请使用 JSON 数组格式"
     except Exception as e:
@@ -608,7 +608,7 @@ def set_shot_dialogue(
         shot.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 分镜 #{shot.shot_number} 台词已设置"
+        return f"[OK] 分镜 #{shot.shot_number} 台词已设置"
     except Exception as e:
         session.rollback()
         return f"❌ 设置失败: {str(e)}"
@@ -646,7 +646,7 @@ def set_shot_audio_hints(
         shot.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 分镜 #{shot.shot_number} 音频提示已设置"
+        return f"[OK] 分镜 #{shot.shot_number} 音频提示已设置"
     except Exception as e:
         session.rollback()
         return f"❌ 设置失败: {str(e)}"

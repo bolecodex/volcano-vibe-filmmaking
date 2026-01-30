@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-🔧 动态 SQL 工具包
+[TOOL] 动态 SQL 工具包
 
 基于 LangChain SQLDatabaseToolkit 的兜底方案
 """

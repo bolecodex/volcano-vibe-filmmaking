@@ -59,7 +59,7 @@ def add_shot_character(
         ).first()
         
         if existing:
-            return f"⚠️ 角色 '{character.name}' 已在该分镜中"
+            return f"[WARN]️ 角色 '{character.name}' 已在该分镜中"
         
         shot_char = ShotCharacter(
             shot_id=shot_id,
@@ -72,7 +72,7 @@ def add_shot_character(
         session.add(shot_char)
         session.commit()
         
-        return f"✅ 已将角色 '{character.name}' 添加到分镜 #{shot.shot_number}"
+        return f"[OK] 已将角色 '{character.name}' 添加到分镜 #{shot.shot_number}"
     except Exception as e:
         session.rollback()
         return f"❌ 添加失败: {str(e)}"
@@ -106,7 +106,7 @@ def remove_shot_character(shot_id: int, character_id: int) -> str:
         session.delete(shot_char)
         session.commit()
         
-        return f"✅ 已从分镜中移除角色"
+        return f"[OK] 已从分镜中移除角色"
     except Exception as e:
         session.rollback()
         return f"❌ 移除失败: {str(e)}"
@@ -154,7 +154,7 @@ def add_shot_prop(
         ).first()
         
         if existing:
-            return f"⚠️ 道具 '{prop.name}' 已在该分镜中"
+            return f"[WARN]️ 道具 '{prop.name}' 已在该分镜中"
         
         shot_prop = ShotProp(
             shot_id=shot_id,
@@ -166,7 +166,7 @@ def add_shot_prop(
         session.add(shot_prop)
         session.commit()
         
-        return f"✅ 已将道具 '{prop.name}' 添加到分镜 #{shot.shot_number}"
+        return f"[OK] 已将道具 '{prop.name}' 添加到分镜 #{shot.shot_number}"
     except Exception as e:
         session.rollback()
         return f"❌ 添加失败: {str(e)}"
@@ -200,7 +200,7 @@ def remove_shot_prop(shot_id: int, prop_id: int) -> str:
         session.delete(shot_prop)
         session.commit()
         
-        return f"✅ 已从分镜中移除道具"
+        return f"[OK] 已从分镜中移除道具"
     except Exception as e:
         session.rollback()
         return f"❌ 移除失败: {str(e)}"
@@ -244,7 +244,7 @@ def add_scene_character(
         ).first()
         
         if existing:
-            return f"⚠️ 角色 '{character.name}' 已在该场景中"
+            return f"[WARN]️ 角色 '{character.name}' 已在该场景中"
         
         scene_char = SceneCharacter(
             scene_id=scene_id,
@@ -254,7 +254,7 @@ def add_scene_character(
         session.add(scene_char)
         session.commit()
         
-        return f"✅ 已将角色 '{character.name}' 添加到场景 '{scene.name}'"
+        return f"[OK] 已将角色 '{character.name}' 添加到场景 '{scene.name}'"
     except Exception as e:
         session.rollback()
         return f"❌ 添加失败: {str(e)}"
@@ -288,7 +288,7 @@ def remove_scene_character(scene_id: int, character_id: int) -> str:
         session.delete(scene_char)
         session.commit()
         
-        return f"✅ 已从场景中移除角色"
+        return f"[OK] 已从场景中移除角色"
     except Exception as e:
         session.rollback()
         return f"❌ 移除失败: {str(e)}"
@@ -348,7 +348,7 @@ def add_character_relation(
         ).first()
         
         if existing:
-            return f"⚠️ 角色 '{char1.name}' 和 '{char2.name}' 之间已存在关系"
+            return f"[WARN]️ 角色 '{char1.name}' 和 '{char2.name}' 之间已存在关系"
         
         relation = CharacterRelation(
             project_id=db_id,
@@ -363,7 +363,7 @@ def add_character_relation(
         session.commit()
         
         direction = "双向" if is_bidirectional else "单向"
-        return f"✅ 已创建 '{char1.name}' 和 '{char2.name}' 的{direction}关系: {relation_label or relation_type}"
+        return f"[OK] 已创建 '{char1.name}' 和 '{char2.name}' 的{direction}关系: {relation_label or relation_type}"
     except Exception as e:
         session.rollback()
         return f"❌ 添加失败: {str(e)}"
@@ -429,7 +429,7 @@ def query_character_relations(character_id: Optional[int] = None) -> str:
             
             output += f"{emoji} {char1_name} {direction} {char2_name}: {label}\n"
             if rel.description:
-                output += f"   📝 {rel.description}\n"
+                output += f"   [LOG] {rel.description}\n"
             output += "\n"
         
         return output
@@ -473,12 +473,12 @@ def delete_character_relation(
             return f"❌ 未找到这两个角色之间的关系"
         
         if not confirm:
-            return f"⚠️ 确认删除该角色关系？请设置 confirm=True"
+            return f"[WARN]️ 确认删除该角色关系？请设置 confirm=True"
         
         session.delete(relation)
         session.commit()
         
-        return f"✅ 角色关系已删除"
+        return f"[OK] 角色关系已删除"
     except Exception as e:
         session.rollback()
         return f"❌ 删除失败: {str(e)}"

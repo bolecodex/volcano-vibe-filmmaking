@@ -405,7 +405,7 @@ class TTSPipelineController:
         
         # 确保状态是 DIALOGUE_READY（_update_status 会同时更新内存和数据库）
         if self.status != SessionStatus.DIALOGUE_READY:
-            logger.info(f"📋 对话确认，状态从 {self.status.value} 更新为 DIALOGUE_READY: {self.session_id}")
+            logger.info(f"[QUEUE] 对话确认，状态从 {self.status.value} 更新为 DIALOGUE_READY: {self.session_id}")
             self._update_status(SessionStatus.DIALOGUE_READY)
         
         return {

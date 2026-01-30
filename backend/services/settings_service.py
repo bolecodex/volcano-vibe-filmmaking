@@ -204,7 +204,7 @@ def update_setting(key: str, value: Any) -> bool:
         # 更新缓存
         _settings_cache[key] = value
         
-        logger.info(f"✅ 配置已更新: {key}")
+        logger.info(f"[OK] 配置已更新: {key}")
         return True
         
     except Exception as e:
@@ -248,7 +248,7 @@ def update_settings_batch(updates: Dict[str, Any]) -> Dict[str, bool]:
             _settings_cache[key] = value
         
         session.commit()
-        logger.info(f"✅ 批量更新配置完成: {sum(results.values())}/{len(updates)} 成功")
+        logger.info(f"[OK] 批量更新配置完成: {sum(results.values())}/{len(updates)} 成功")
         return results
         
     except Exception as e:
@@ -315,7 +315,7 @@ def create_setting(
         # 更新缓存
         _settings_cache[key] = value
         
-        logger.info(f"✅ 配置已创建: {key}")
+        logger.info(f"[OK] 配置已创建: {key}")
         return True
         
     except Exception as e:
@@ -354,7 +354,7 @@ def delete_setting(key: str) -> bool:
         # 清除缓存
         _settings_cache.pop(key, None)
         
-        logger.info(f"✅ 配置已删除: {key}")
+        logger.info(f"[OK] 配置已删除: {key}")
         return True
         
     except Exception as e:

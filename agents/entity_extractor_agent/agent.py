@@ -72,7 +72,7 @@ def load_novel_content(content: str) -> str:
         加载结果
     """
     _agent_state["content"] = content
-    return f"✅ 已加载小说内容，共 {len(content)} 字符"
+    return f"[OK] 已加载小说内容，共 {len(content)} 字符"
 
 
 @tool
@@ -93,7 +93,7 @@ def set_style_context(style_prompt: str, negative_prompt: str = "", style_name: 
     if negative_prompt:
         context += f"负向提示词: {negative_prompt}\n"
     _agent_state["style_context"] = context
-    return f"✅ 已设置风格: {style_name or '自定义风格'}"
+    return f"[OK] 已设置风格: {style_name or '自定义风格'}"
 
 
 @tool
@@ -167,7 +167,7 @@ def save_extracted_character(
         prompt=prompt,
     )
     _agent_state["characters"].append(char)
-    return f"✅ 已保存角色: {name}"
+    return f"[OK] 已保存角色: {name}"
 
 
 @tool
@@ -217,7 +217,7 @@ def save_extracted_item(
         )
         _agent_state["relationships"].append(rel)
     
-    return f"✅ 已保存道具: {name}" + (f" (持有者: {owner_name})" if owner_name else "")
+    return f"[OK] 已保存道具: {name}" + (f" (持有者: {owner_name})" if owner_name else "")
 
 
 @tool
@@ -230,7 +230,7 @@ def save_to_database() -> str:
     """
     project_id = _agent_state.get("project_id")
     if not project_id:
-        return "⚠️ 未设置项目ID，跳过数据库保存"
+        return "[WARN]️ 未设置项目ID，跳过数据库保存"
     
     try:
         from backend.db_tools.base_tools import set_project_context
@@ -296,7 +296,7 @@ def save_to_database() -> str:
             except Exception as e:
                 pass
         
-        return f"✅ 数据库保存完成: {saved_chars} 个角色, {saved_items} 个道具"
+        return f"[OK] 数据库保存完成: {saved_chars} 个角色, {saved_items} 个道具"
         
     except ImportError as e:
         return f"❌ 导入失败: {str(e)}"
@@ -316,7 +316,7 @@ def get_extraction_summary() -> str:
     items = _agent_state.get("items", [])
     rels = _agent_state.get("relationships", [])
     
-    summary = f"📊 提取结果摘要\n"
+    summary = f"[CHART] 提取结果摘要\n"
     summary += "=" * 50 + "\n\n"
     
     summary += f"🎭 角色 ({len(chars)} 个):\n"
@@ -538,21 +538,21 @@ class EntityExtractorAgent:
         if self._agent is not None:
             return
         
-        self._log(f"\n🔧 创建 Agent (模式: {self.mode})...")
+        self._log(f"\n[TOOL] 创建 Agent (模式: {self.mode})...")
         
         if self.mode == "deep":
             try:
                 self._agent, self._agent_type = create_deep_agent(self.llm)
-                self._log(f"   ✅ 使用 create_deep_agent (复杂多步骤任务)")
+                self._log(f"   [OK] 使用 create_deep_agent (复杂多步骤任务)")
             except ImportError:
-                self._log(f"   ⚠️ deepagents 不可用，回退到 simple 模式")
+                self._log(f"   [WARN]️ deepagents 不可用，回退到 simple 模式")
                 self._agent, self._agent_type = create_simple_agent(self.llm)
         else:
             try:
                 self._agent, self._agent_type = create_simple_agent(self.llm)
-                self._log(f"   ✅ 使用 create_agent (快速批量提取)")
+                self._log(f"   [OK] 使用 create_agent (快速批量提取)")
             except ImportError as e:
-                self._log(f"   ⚠️ create_agent 不可用: {e}")
+                self._log(f"   [WARN]️ create_agent 不可用: {e}")
                 # 回退到直接 LLM 调用
                 self._agent = None
                 self._agent_type = "direct"
@@ -585,7 +585,7 @@ class EntityExtractorAgent:
         
         db_id = self._resolve_project_id()
         if db_id:
-            self._log(f"✅ 项目上下文已设置: {project_id}")
+            self._log(f"[OK] 项目上下文已设置: {project_id}")
             try:
                 from backend.db_tools.base_tools import set_project_context
                 set_project_context(project_id)
@@ -694,7 +694,7 @@ class EntityExtractorAgent:
             # Step 1: 加载内容
             self._log("\n📖 Step 1: 加载小说内容...")
             _agent_state["content"] = content
-            self._log(f"   ✅ 已加载 {len(content)} 字符")
+            self._log(f"   [OK] 已加载 {len(content)} 字符")
             
             # Step 2: 加载风格
             self._log("\n🎨 Step 2: 加载风格设定...")
@@ -711,10 +711,10 @@ class EntityExtractorAgent:
                         style_data.get("style_description", ""),
                     )
                 else:
-                    self._log(f"   ⚠️ 项目未设置风格，使用默认风格")
+                    self._log(f"   [WARN]️ 项目未设置风格，使用默认风格")
                     _agent_state["style_context"] = DEFAULT_STYLE_CONTEXT
             else:
-                self._log(f"   ⚠️ 未设置项目，使用默认风格")
+                self._log(f"   [WARN]️ 未设置项目，使用默认风格")
                 _agent_state["style_context"] = DEFAULT_STYLE_CONTEXT
             
             # Step 3: 创建并运行 Agent
@@ -730,7 +730,7 @@ class EntityExtractorAgent:
             
             # 执行 Agent
             if self._agent and self._agent_type in ("simple", "deep"):
-                self._log(f"   📡 使用 {self._agent_type} Agent 执行提取...")
+                self._log(f"   [SSE] 使用 {self._agent_type} Agent 执行提取...")
                 
                 input_messages = {"messages": [("user", task_prompt)]}
                 
@@ -767,7 +767,7 @@ class EntityExtractorAgent:
                 self._parse_extraction_result(response_text)
             else:
                 # 直接 LLM 调用（回退模式）
-                self._log(f"   📡 使用直接 LLM 调用...")
+                self._log(f"   [SSE] 使用直接 LLM 调用...")
                 from langchain_core.messages import HumanMessage, SystemMessage
                 
                 messages = [
@@ -789,23 +789,23 @@ class EntityExtractorAgent:
                 
                 self._parse_extraction_result(response_text)
             
-            self._log(f"   ✅ 提取到 {len(_agent_state['characters'])} 个角色")
-            self._log(f"   ✅ 提取到 {len(_agent_state['items'])} 个道具")
-            self._log(f"   ✅ 识别到 {len(_agent_state['relationships'])} 条关联关系")
+            self._log(f"   [OK] 提取到 {len(_agent_state['characters'])} 个角色")
+            self._log(f"   [OK] 提取到 {len(_agent_state['items'])} 个道具")
+            self._log(f"   [OK] 识别到 {len(_agent_state['relationships'])} 条关联关系")
             
             # Step 4: 保存到数据库
             saved_chars = 0
             saved_items = 0
             
             if self.auto_save and self.project_id:
-                self._log("\n💾 Step 4: 保存到数据库...")
+                self._log("\n[SAVE] Step 4: 保存到数据库...")
                 save_result = self._save_to_database_internal()
                 saved_chars = save_result.get("saved_characters", 0)
                 saved_items = save_result.get("saved_items", 0)
-                self._log(f"   ✅ 保存了 {saved_chars} 个角色")
-                self._log(f"   ✅ 保存了 {saved_items} 个道具")
+                self._log(f"   [OK] 保存了 {saved_chars} 个角色")
+                self._log(f"   [OK] 保存了 {saved_items} 个道具")
             else:
-                self._log("\n💾 Step 4: 跳过保存（auto_save=False 或未设置项目）")
+                self._log("\n[SAVE] Step 4: 跳过保存（auto_save=False 或未设置项目）")
             
             # 构建结果
             self._result = ExtractionResult(
@@ -821,7 +821,7 @@ class EntityExtractorAgent:
             )
             
             self._log("\n" + "=" * 60)
-            self._log("✅ 提取完成!")
+            self._log("[OK] 提取完成!")
             self._log("=" * 60)
             
             return self._result.to_dict()
@@ -989,7 +989,7 @@ class EntityExtractorAgent:
                 lines.append(f"   提示词: {char.prompt[:60]}...")
         
         # 道具
-        cat_emoji = {"weapon": "⚔️", "equipment": "🛡️", "artifact": "💎", "tool": "🔧", "other": "📦"}
+        cat_emoji = {"weapon": "⚔️", "equipment": "🛡️", "artifact": "💎", "tool": "[TOOL]", "other": "📦"}
         lines.append(f"\n\n🗡️ 道具 ({len(items)} 个)")
         lines.append("-" * 40)
         
@@ -1093,7 +1093,7 @@ class EntityExtractorAgent:
         # Step 1: 加载内容
         self._log("\n📖 Step 1: 加载小说内容...")
         _agent_state["content"] = content
-        self._log(f"   ✅ 已加载 {len(content)} 字符")
+        self._log(f"   [OK] 已加载 {len(content)} 字符")
         
         # Step 2: 加载风格
         self._log("\n🎨 Step 2: 加载风格设定...")
@@ -1110,10 +1110,10 @@ class EntityExtractorAgent:
                     style_data.get("style_description", ""),
                 )
             else:
-                self._log(f"   ⚠️ 项目未设置风格，使用默认风格")
+                self._log(f"   [WARN]️ 项目未设置风格，使用默认风格")
                 _agent_state["style_context"] = DEFAULT_STYLE_CONTEXT
         else:
-            self._log(f"   ⚠️ 未设置项目，使用默认风格")
+            self._log(f"   [WARN]️ 未设置项目，使用默认风格")
             _agent_state["style_context"] = DEFAULT_STYLE_CONTEXT
         
         # Step 3: 创建 Agent
@@ -1183,15 +1183,15 @@ class EntityExtractorAgent:
         # 解析结果
         self._parse_extraction_result(response_text)
         
-        self._log(f"\n   ✅ 提取到 {len(_agent_state['characters'])} 个角色")
-        self._log(f"   ✅ 提取到 {len(_agent_state['items'])} 个道具")
+        self._log(f"\n   [OK] 提取到 {len(_agent_state['characters'])} 个角色")
+        self._log(f"   [OK] 提取到 {len(_agent_state['items'])} 个道具")
         
         # Step 4: 保存到数据库
         saved_chars = 0
         saved_items = 0
         
         if self.auto_save and self.project_id:
-            self._log("\n💾 Step 4: 保存到数据库...")
+            self._log("\n[SAVE] Step 4: 保存到数据库...")
             save_result = self._save_to_database_internal()
             saved_chars = save_result.get("saved_characters", 0)
             saved_items = save_result.get("saved_items", 0)
@@ -1209,7 +1209,7 @@ class EntityExtractorAgent:
             formatted_output=self._format_output(),
         )
         
-        self._log("\n✅ 流式提取完成!")
+        self._log("\n[OK] 流式提取完成!")
         
         # 最后 yield 完整结果
         yield {"mode": "complete", "result": self._result.to_dict()}

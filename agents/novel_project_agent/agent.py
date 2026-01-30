@@ -91,7 +91,7 @@ class PrettyDebugHandler:
             def on_tool_start(self, serialized, input_str, **kwargs):
                 tool_name = serialized.get("name", "unknown")
                 print(f"\n{'─'*60}")
-                print(f"🔧 工具调用: {tool_name}")
+                print(f"[TOOL] 工具调用: {tool_name}")
                 if parent.show_tool_input:
                     try:
                         # 尝试美化 JSON
@@ -103,11 +103,11 @@ class PrettyDebugHandler:
                                 formatted = input_str
                         else:
                             formatted = json.dumps(input_str, ensure_ascii=False, indent=2)
-                        print(f"📥 输入:")
+                        print(f"[DL] 输入:")
                         for line in formatted.split('\n'):
                             print(f"   {line}")
                     except:
-                        print(f"📥 输入: {input_str}")
+                        print(f"[DL] 输入: {input_str}")
             
             def on_tool_end(self, output, **kwargs):
                 if parent.show_tool_output:
@@ -209,7 +209,7 @@ def set_debug_mode(enabled: bool = True, silent: bool = False, pretty: bool = Fa
         
         if not silent:
             print("🎨 LangChain 调试模式已开启（美化格式）")
-            print("   💡 工具调用会显示格式化的输入/输出")
+            print("   [TIP] 工具调用会显示格式化的输入/输出")
     else:
         set_debug(enabled)
         set_verbose(enabled)
@@ -408,13 +408,13 @@ class NovelProjectAgent:
             name_display = f" - {self._project_name}" if self._project_name else ""
             total_tools = len(self._tools)
             core_tools = len(skill_middleware._get_available_tool_names([]))
-            self._log(f"🚀 小说项目助手 Agent 已启动 [SkillMiddleware 模式]")
+            self._log(f"[START] 小说项目助手 Agent 已启动 [SkillMiddleware 模式]")
             self._log(f"   📖 项目: {self._project_id[:8]}...{name_display}")
-            self._log(f"   🔧 注册工具: {total_tools} | 初始可用: {core_tools}")
-            self._log(f"   💡 通过 load_skill() 动态加载更多工具")
+            self._log(f"   [TOOL] 注册工具: {total_tools} | 初始可用: {core_tools}")
+            self._log(f"   [TIP] 通过 load_skill() 动态加载更多工具")
             
         except ImportError as e:
-            self._log(f"⚠️ 无法导入依赖: {e}")
+            self._log(f"[WARN]️ 无法导入依赖: {e}")
             self._agent = None
     
     @property
@@ -468,7 +468,7 @@ class NovelProjectAgent:
         
         self._thread_id = f"project_{self._project_id[:8]}_session_{uuid.uuid4().hex[:8]}"
         self._log(f"🗑️ 已开启新对话! 新对话 ID: {self._thread_id}")
-        self._log(f"   💡 技能状态已重置，需要时会重新加载")
+        self._log(f"   [TIP] 技能状态已重置，需要时会重新加载")
         return self._thread_id
     
     def switch_project(self, project_id: str) -> bool:
@@ -490,7 +490,7 @@ class NovelProjectAgent:
         self._db_id, self._project_name = result
         self._create_agent()
         self.new_session()
-        self._log(f"✅ 已切换到项目 {project_id[:8]}...")
+        self._log(f"[OK] 已切换到项目 {project_id[:8]}...")
         return True
     
     def get_project_info(self) -> Optional[Dict[str, Any]]:
@@ -900,10 +900,10 @@ def create_novel_project_agent(project_id: str, checkpointer=None):
     name_display = f" - {name}" if name else ""
     total_tools = len(tools)
     core_tools = len(skill_middleware._get_available_tool_names([]))
-    print(f"🚀 小说项目助手 Agent 已启动 [SkillMiddleware 模式]")
+    print(f"[START] 小说项目助手 Agent 已启动 [SkillMiddleware 模式]")
     print(f"   📖 项目: {project_id[:8]}...{name_display}")
-    print(f"   🔧 注册工具: {total_tools} | 初始可用: {core_tools}")
-    print(f"   💡 通过 load_skill() 动态加载更多工具")
+    print(f"   [TOOL] 注册工具: {total_tools} | 初始可用: {core_tools}")
+    print(f"   [TIP] 通过 load_skill() 动态加载更多工具")
     
     return agent, checkpointer
 

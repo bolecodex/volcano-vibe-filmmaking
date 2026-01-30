@@ -128,7 +128,7 @@ class SceneExtractorAgent:
         self.graph = create_graph(checkpointer=False)
         
         if verbose:
-            print(f"✅ SceneExtractorAgent 初始化完成 (项目: {project_id})")
+            print(f"[OK] SceneExtractorAgent 初始化完成 (项目: {project_id})")
     
     def _emit_progress(self, phase: str, message: str, progress: int):
         """发送进度事件"""
@@ -299,7 +299,7 @@ class SceneExtractorAgent:
                 # 解析事件
                 for node_name, node_output in event.items():
                     if node_name == "load_context":
-                        yield "📋 加载项目上下文...\n"
+                        yield "[QUEUE] 加载项目上下文...\n"
                         chars = node_output.get("characters", [])
                         props = node_output.get("props", [])
                         yield f"   角色: {len(chars)} 个\n"
@@ -317,12 +317,12 @@ class SceneExtractorAgent:
                         
                         if errors:
                             for err in errors:
-                                yield f"   ⚠️ 错误: {err.error}\n"
+                                yield f"   [WARN]️ 错误: {err.error}\n"
                         
                         yield "\n"
                     
                     elif node_name == "save_scenes":
-                        yield "💾 保存场景到数据库...\n"
+                        yield "[SAVE] 保存场景到数据库...\n"
                         scenes = node_output.get("extracted_scenes", [])
                         saved_count = len([s for s in scenes if s.db_scene_id])
                         yield f"   已保存 {saved_count} 个场景\n\n"
@@ -341,7 +341,7 @@ class SceneExtractorAgent:
                             yield f"   ❌ 场景 {err.scene_number}: {err.error}\n"
                     
                     elif node_name == "aggregate_and_save":
-                        yield "\n💾 保存镜头角度到数据库...\n"
+                        yield "\n[SAVE] 保存镜头角度到数据库...\n"
                         final_result = node_output.get("final_result", {})
                         total_angles = final_result.get("total_angles", 0)
                         yield f"   共 {total_angles} 个镜头角度\n"

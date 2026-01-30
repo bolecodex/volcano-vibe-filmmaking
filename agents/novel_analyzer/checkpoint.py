@@ -1,5 +1,5 @@
 """
-💾 CheckpointManager - 执行检查点管理器
+[SAVE] CheckpointManager - 执行检查点管理器
 
 用于保存和恢复 NovelAnalyzerOrchestrator 的执行状态，
 支持中断恢复和执行记录追溯。

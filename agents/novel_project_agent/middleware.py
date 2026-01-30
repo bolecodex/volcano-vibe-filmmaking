@@ -192,7 +192,7 @@ class SkillMiddleware(AgentMiddleware):
 
 {self._skills_prompt}
 
-💡 使用 `load_skill("技能名")` 加载需要的技能，加载后该技能的工具才可用。
+[TIP] 使用 `load_skill("技能名")` 加载需要的技能，加载后该技能的工具才可用。
 """
 
 

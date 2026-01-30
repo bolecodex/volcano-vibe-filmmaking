@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📋 VideoDirectorAgent - 视频生成包工头 (DeepAgent 版本)
+[QUEUE] VideoDirectorAgent - 视频生成包工头 (DeepAgent 版本)
 
 基于 DeepAgent 框架，具备 TodoList 规划和 LLM 自主决策能力。
 接收 project_id + shot_ids，自主规划任务，并发派发给子Agent，汇总结果。
@@ -26,7 +26,7 @@ try:
     DEEPAGENTS_AVAILABLE = True
 except ImportError:
     DEEPAGENTS_AVAILABLE = False
-    print("⚠️ deepagents 未安装，将使用简化版 Director")
+    print("[WARN]️ deepagents 未安装，将使用简化版 Director")
 
 from .worker import run_shot_video_worker
 
@@ -75,7 +75,7 @@ WORKER_SYSTEM_PROMPT = """# 🎬 分镜视频生成工作者
 
 ---
 
-## 📋 工作流程
+## [QUEUE] 工作流程
 
 1. 先调用 `get_shot_details` 获取分镜信息
 2. 调用 `get_scene_reference_images` 获取场景图
@@ -88,7 +88,7 @@ WORKER_SYSTEM_PROMPT = """# 🎬 分镜视频生成工作者
 
 ---
 
-## 💡 提示词构建指南
+## [TIP] 提示词构建指南
 
 - 使用分镜的 `video_prompt` 或 `action_description` 作为基础
 - 融入项目风格（如 anime、realistic）
@@ -403,7 +403,7 @@ WORKER_TOOLS = [
 
 
 
-DIRECTOR_SYSTEM_PROMPT = """# 📋 视频生成包工头
+DIRECTOR_SYSTEM_PROMPT = """# [QUEUE] 视频生成包工头
 
 你是一位视频制作总监，负责协调和管理分镜视频的批量生成任务。
 
@@ -446,7 +446,7 @@ task(
 
 ---
 
-## 📋 标准工作流程
+## [QUEUE] 标准工作流程
 
 ```
 用户输入: project_id="xxx", shot_ids=[1, 2, 3]
@@ -467,7 +467,7 @@ task(
 
 ---
 
-## 💡 注意事项
+## [TIP] 注意事项
 
 - 每个分镜单独调用一次 `task`
 - 子Agent会自主决策如何生成视频
@@ -481,7 +481,7 @@ task(
 - 使用中文回复用户
 - 清晰展示执行进度
 - 使用表格或列表展示结果
-- 使用 emoji 增加可读性 📋✅❌
+- 使用 emoji 增加可读性 [QUEUE][OK]❌
 
 ---
 
@@ -601,7 +601,7 @@ def batch_dispatch_shot_videos(
                 result = future.result()
                 results.append(result)
                 
-                status_emoji = "✅" if result.get("status") == "success" else "❌"
+                status_emoji = "[OK]" if result.get("status") == "success" else "❌"
                 print(f"\n{status_emoji} 分镜 #{shot_id} 完成: {result.get('status')}")
                 
             except Exception as e:
@@ -616,7 +616,7 @@ def batch_dispatch_shot_videos(
     # 统计结果
     success_count = sum(1 for r in results if r.get("status") == "success")
     print(f"\n{'=' * 60}")
-    print(f"📊 完成: {success_count}/{len(shot_ids)} 个视频生成成功")
+    print(f"[CHART] 完成: {success_count}/{len(shot_ids)} 个视频生成成功")
     
     # 按 shot_id 排序
     results.sort(key=lambda x: x.get("shot_id", 0))
@@ -746,7 +746,7 @@ class VideoDirectorAgent:
             ],
         )
         
-        self._log("📋 VideoDirectorAgent (DeepAgent) 已启动")
+        self._log("[QUEUE] VideoDirectorAgent (DeepAgent) 已启动")
         self._log("🧠 内置功能: TodoList 任务规划 + LLM 自主决策")
         
         self._thread_id = f"director_{uuid.uuid4().hex[:8]}"
@@ -794,7 +794,7 @@ class VideoDirectorAgent:
 
 请按照工作流程执行任务。"""
         
-        self._log(f"\n📝 用户输入: {user_message[:100]}...")
+        self._log(f"\n[LOG] 用户输入: {user_message[:100]}...")
         self._log("-" * 50)
         
         result = self._agent.invoke({

@@ -885,7 +885,7 @@ def synthesize_novel(
         return None
     
     print("=" * 60)
-    print("📚 开始合成有声小说")
+    print("[TTS] 开始合成有声小说")
     print(f"   共 {len(script)} 段")
     print("=" * 60)
     
@@ -908,7 +908,7 @@ def synthesize_novel(
             if wav_path:
                 wav_files.append(wav_path)
                 success_count += 1
-                print(f"  ✓ 成功")
+                print(f"  [v] 成功")
             else:
                 print(f"  ✗ WAV转换失败")
         else:
@@ -924,27 +924,27 @@ def synthesize_novel(
         time.sleep(0.3)
     
     print("\n" + "=" * 60)
-    print(f"✓ 合成完成: {success_count}/{len(script)} 段成功")
+    print(f"[v] 合成完成: {success_count}/{len(script)} 段成功")
     
     if not wav_files:
         print("✗ 没有成功合成的音频片段")
         return None
     
     # 合并音频
-    print(f"\n🔧 正在合并 {len(wav_files)} 个音频片段...")
+    print(f"\n[TTS] 正在合并 {len(wav_files)} 个音频片段...")
     
     if not merge_wav_files(wav_files, output_path):
         print("✗ 音频合并失败")
         return None
     
     # 响度标准化
-    print("🔧 正在进行响度标准化 (EBU R128)...")
+    print("[TTS] 正在进行响度标准化 (EBU R128)...")
     if normalize_audio_loudness(output_path, target_lufs=-16.0):
-        print("✓ 响度标准化完成")
+        print("[v] 响度标准化完成")
     else:
-        print("⚠ 响度标准化失败，使用原始音频")
+        print("[WARN] 响度标准化失败，使用原始音频")
     
-    print(f"\n✓ 有声小说已保存: {output_path}")
+    print(f"\n[v] 有声小说已保存: {output_path}")
     return output_path
 
 
@@ -965,7 +965,7 @@ def main():
     )
     
     if result:
-        print(f"\n🎉 完成！音频文件: {result}")
+        print(f"\n[OK] 完成！音频文件: {result}")
     else:
         print("\n✗ 合成失败")
         exit(1)

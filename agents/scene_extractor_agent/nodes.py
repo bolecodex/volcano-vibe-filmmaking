@@ -152,7 +152,7 @@ def _parse_scenes_response(response: str) -> List[ExtractedSceneInfo]:
     result, error = parse_json_safely(response, default=None, repair=True)
     
     if result is None:
-        print(f"⚠️ 场景解析失败: {error or '无法解析 JSON'}")
+        print(f"[WARN]️ 场景解析失败: {error or '无法解析 JSON'}")
         return []
     
     scenes = []
@@ -346,9 +346,9 @@ def load_context_node(state: SceneExtractionState) -> Dict:
             session.close()
             
     except ImportError as e:
-        print(f"⚠️ 无法导入数据库模块: {e}")
+        print(f"[WARN]️ 无法导入数据库模块: {e}")
     except Exception as e:
-        print(f"⚠️ 加载上下文失败: {e}")
+        print(f"[WARN]️ 加载上下文失败: {e}")
     
     return {
         "characters": characters,
@@ -518,13 +518,13 @@ def save_scenes_node(state: SceneExtractionState) -> Dict:
             
         except Exception as e:
             session.rollback()
-            print(f"⚠️ 保存场景失败: {e}")
+            print(f"[WARN]️ 保存场景失败: {e}")
             return {"extracted_scenes": scenes}
         finally:
             session.close()
             
     except ImportError as e:
-        print(f"⚠️ 无法导入数据库模块: {e}")
+        print(f"[WARN]️ 无法导入数据库模块: {e}")
         return {"extracted_scenes": scenes}
 
 
@@ -625,14 +625,14 @@ async def camera_angle_worker(state: CameraAngleWorkerState) -> Dict:
                     last_error = f"LLM 调用超时 ({current_timeout}秒)"
                     if attempt < CAMERA_ANGLE_MAX_RETRIES - 1:
                         retry_delay = CAMERA_ANGLE_RETRY_DELAYS[attempt] if attempt < len(CAMERA_ANGLE_RETRY_DELAYS) else 10
-                        print(f"   ⚠️ 场景 {scene_name} 超时，{retry_delay}秒后重试 ({attempt + 2}/{CAMERA_ANGLE_MAX_RETRIES})...")
+                        print(f"   [WARN]️ 场景 {scene_name} 超时，{retry_delay}秒后重试 ({attempt + 2}/{CAMERA_ANGLE_MAX_RETRIES})...")
                         await asyncio.sleep(retry_delay)  # 指数退避等待
                     continue
                 except Exception as e:
                     last_error = str(e)
                     if attempt < CAMERA_ANGLE_MAX_RETRIES - 1:
                         retry_delay = CAMERA_ANGLE_RETRY_DELAYS[attempt] if attempt < len(CAMERA_ANGLE_RETRY_DELAYS) else 10
-                        print(f"   ⚠️ 场景 {scene_name} 失败，{retry_delay}秒后重试 ({attempt + 2}/{CAMERA_ANGLE_MAX_RETRIES}): {e}")
+                        print(f"   [WARN]️ 场景 {scene_name} 失败，{retry_delay}秒后重试 ({attempt + 2}/{CAMERA_ANGLE_MAX_RETRIES}): {e}")
                         await asyncio.sleep(retry_delay)
                     continue
             
@@ -650,7 +650,7 @@ async def camera_angle_worker(state: CameraAngleWorkerState) -> Dict:
             
             # 检查是否解析出有效结果
             if not angles:
-                print(f"   ⚠️ 场景 {scene_name} 未能解析出镜头角度")
+                print(f"   [WARN]️ 场景 {scene_name} 未能解析出镜头角度")
                 return make_failure_result("未能解析出有效的镜头角度")
             
             result = CameraAngleResult(
@@ -730,12 +730,12 @@ def aggregate_and_save_node(state: SceneExtractionState) -> Dict:
                 
             except Exception as e:
                 session.rollback()
-                print(f"⚠️ 保存镜头角度失败: {e}")
+                print(f"[WARN]️ 保存镜头角度失败: {e}")
             finally:
                 session.close()
                 
         except ImportError as e:
-            print(f"⚠️ 无法导入数据库模块: {e}")
+            print(f"[WARN]️ 无法导入数据库模块: {e}")
     
     # 构建最终结果
     scene_ids = [s.db_scene_id for s in extracted_scenes if s.db_scene_id]

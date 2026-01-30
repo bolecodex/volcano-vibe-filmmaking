@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import HomePage from './pages/Home';
 import CharacterLibraryPage from './pages/CharacterLibrary';
@@ -50,7 +50,7 @@ function App() {
     <OnboardingProvider>
       <NotificationProvider>
         <PageContextProvider>
-          <BrowserRouter>
+          <HashRouter>
             <Suspense fallback={<LoadingFallback />}>
               <PublicCharacterAgentProvider>
                 <Routes>
@@ -72,7 +72,7 @@ function App() {
                 </Routes>
               </PublicCharacterAgentProvider>
             </Suspense>
-          </BrowserRouter>
+          </HashRouter>
           {/* 开发者工具 - 仅在开发模式下显示，editor tab 时隐藏 */}
           {SHOW_DEV_TOOLS && <DevToolsContainer />}
         </PageContextProvider>

@@ -213,7 +213,7 @@ class DraftService:
             with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception as e:
-            print(f"⚠️ 加载草稿文件失败: {e}")
+            print(f"[WARN] 加载草稿文件失败: {e}")
             return None
     
     def _save_file(self, project_uuid: str, draft_id: str, data: Dict[str, Any]) -> bool:
@@ -229,7 +229,7 @@ class DraftService:
                 json.dump(data, f, ensure_ascii=False, indent=2)
             return True
         except Exception as e:
-            print(f"⚠️ 保存草稿文件失败: {e}")
+            print(f"[WARN] 保存草稿文件失败: {e}")
             return False
     
     def _delete_file(self, project_uuid: str, draft_id: str) -> bool:
@@ -240,7 +240,7 @@ class DraftService:
                 path.unlink()
                 return True
             except Exception as e:
-                print(f"⚠️ 删除草稿文件失败: {e}")
+                print(f"[WARN] 删除草稿文件失败: {e}")
                 return False
         return True
     
@@ -375,7 +375,7 @@ class DraftService:
             self._delete_file(project_uuid, draft_id)
             return {"error": f"创建草稿记录失败: {e}"}
         
-        print(f"✅ 创建新草稿: {draft_name} ({draft_id}), {clip_count} 个片段")
+        print(f"[OK] 创建新草稿: {draft_name} ({draft_id}), {clip_count} 个片段")
         return content_dict
     
     def _init_clips_from_project(self, session, db_project_id: int) -> List[TimelineClip]:

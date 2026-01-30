@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-🔧 ShotVideoWorker - 分镜视频生成子Agent
+[TOOL] ShotVideoWorker - 分镜视频生成子Agent
 
 无状态的工作者，负责单个分镜的视频生成。
 自己查数据库获取素材，智能匹配场景图和角色图，生成视频。
@@ -57,7 +57,7 @@ def _convert_to_data_uri(url: str) -> str:
     # 检查是否是本地文件
     file_path = Path(url)
     if not file_path.exists():
-        print(f"  ⚠️ 文件不存在: {url}")
+        print(f"  [WARN]️ 文件不存在: {url}")
         return url  # 返回原始值，让上层处理错误
     
     # 读取文件并转换为 Base64
@@ -89,7 +89,7 @@ def _convert_to_data_uri(url: str) -> str:
         return data_uri
         
     except Exception as e:
-        print(f"  ⚠️ 转换 Base64 失败: {e}")
+        print(f"  [WARN]️ 转换 Base64 失败: {e}")
         return url
 
 
@@ -485,13 +485,13 @@ def run_shot_video_worker(
             result["error"] = f"分镜 {shot_id} 不存在"
             return result
         
-        print(f"  📋 分镜 #{shot_id}: {shot_info.get('action_description', '')[:50]}...")
+        print(f"  [QUEUE] 分镜 #{shot_id}: {shot_info.get('action_description', '')[:50]}...")
         
         # Step 2: 获取素材图片
         scene_images = _get_scene_images(shot_info["scene_id"], project_id)
         character_images = _get_shot_character_images(shot_id, project_id)
         
-        print(f"  🖼️ 素材: {len(scene_images)} 张场景图, {len(character_images)} 张角色图")
+        print(f"  [IMG] 素材: {len(scene_images)} 张场景图, {len(character_images)} 张角色图")
         
         # Step 2.5: 获取项目风格
         project_style = _get_project_style(project_id)
@@ -508,7 +508,7 @@ def run_shot_video_worker(
             result["error"] = "没有可用的参考图片"
             return result
         
-        print(f"  ✅ 选中参考图: {len(reference_urls)} 张")
+        print(f"  [OK] 选中参考图: {len(reference_urls)} 张")
         
         # Step 3.5: 将本地文件路径转换为 Base64 Data URI
         # FAL.ai 需要公开 HTTP URL 或 Base64 Data URI，本地路径无法访问
@@ -516,7 +516,7 @@ def run_shot_video_worker(
         
         # Step 4: 构建视频提示词（融合项目风格）
         video_prompt = _build_video_prompt(shot_info, project_style)
-        print(f"  📝 提示词: {video_prompt[:60]}...")
+        print(f"  [LOG] 提示词: {video_prompt[:60]}...")
         
         # Step 5: 调用视频生成
         print(f"  🎬 开始生成视频...")
@@ -549,7 +549,7 @@ def run_shot_video_worker(
         if video_data.get("success"):
             result["status"] = "success"
             result["video_url"] = video_data.get("video_url")
-            print(f"  ✅ 视频生成成功!")
+            print(f"  [OK] 视频生成成功!")
         else:
             result["error"] = video_data.get("error", "视频生成失败")
             print(f"  ❌ 视频生成失败: {result['error']}")

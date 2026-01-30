@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📝 提示词定义
+[LOG] 提示词定义
 
 定义 CharacterCreatorAgent 使用的所有 Prompt 模板
 """
@@ -118,7 +118,7 @@ SYSTEM_PROMPT = """你是一个专业的角色创建助手，可以帮助用户�
 
 [调用 generate_character_portrait]
 
-✅ 头像已生成！
+[OK] 头像已生成！
 📷 图片路径: output/character_images/42/xxx_portrait_0.png
 
 这是她的形象，你觉得怎么样？如果需要调整（比如发色、表情、服装等），请告诉我～

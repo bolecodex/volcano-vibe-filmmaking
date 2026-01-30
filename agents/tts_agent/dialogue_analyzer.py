@@ -138,7 +138,7 @@ def save_dialogue_result(dialogue_list_json: str) -> str:
             if valid_items:
                 return json.dumps({
                     "success": True,
-                    "message": f"✅ 已保存 {len(valid_items)} 条对话记录",
+                    "message": f"[OK] 已保存 {len(valid_items)} 条对话记录",
                     "input_type": input_type,
                     "count": len(valid_items),
                     "data": data,
@@ -152,7 +152,7 @@ def save_dialogue_result(dialogue_list_json: str) -> str:
         elif isinstance(data, list):
             return json.dumps({
                 "success": True,
-                "message": f"✅ 已保存 {len(data)} 条对话记录",
+                "message": f"[OK] 已保存 {len(data)} 条对话记录",
                 "input_type": "unknown",
                 "count": len(data),
                 "data": {"dialogue_list": data},
@@ -298,9 +298,9 @@ class DialogueAnalyzerAgent:
                 system_prompt=self._build_system_prompt(),
                 checkpointer=self.checkpointer,
             )
-            self._log("🚀 对话分析 Agent 已启动")
+            self._log("[START] 对话分析 Agent 已启动")
         except ImportError as e:
-            self._log(f"⚠️ 无法导入 deepagents: {e}")
+            self._log(f"[WARN]️ 无法导入 deepagents: {e}")
             self._agent = None
     
     @property
@@ -637,7 +637,7 @@ class DialogueAnalyzerAgent:
                     
                     if item_type == "meta":
                         input_type = data.get("input_type", "unknown")
-                        logger.info(f"📋 识别输入类型: {input_type}")
+                        logger.info(f"[QUEUE] 识别输入类型: {input_type}")
                     elif item_type == "dialogue":
                         dialogue_item = {
                             "index": data.get("index", len(dialogue_list) + 1),
@@ -648,13 +648,13 @@ class DialogueAnalyzerAgent:
                             "context": data.get("context", ""),
                         }
                         dialogue_list.append(dialogue_item)
-                        logger.info(f"📝 识别对话 #{dialogue_item['index']}: {dialogue_item['character']}")
+                        logger.info(f"[LOG] 识别对话 #{dialogue_item['index']}: {dialogue_item['character']}")
                         
                         # 立即回调
                         if on_dialogue:
                             on_dialogue(dialogue_item)
                     elif item_type == "done":
-                        logger.info(f"✅ 分析完成，共 {len(dialogue_list)} 条对话")
+                        logger.info(f"[OK] 分析完成，共 {len(dialogue_list)} 条对话")
                 except json.JSONDecodeError:
                     # 可能是思考过程或其他文本
                     if on_thinking and line:
@@ -704,11 +704,11 @@ class DialogueAnalyzerAgent:
             解析后的结构化结果
         """
         # 调试日志
-        logger.info(f"📝 LLM 响应长度: {len(response_text)} 字符")
+        logger.info(f"[LOG] LLM 响应长度: {len(response_text)} 字符")
         if len(response_text) < 500:
-            logger.warning(f"⚠️ 响应内容较短，可能被截断: {response_text}")
+            logger.warning(f"[WARN]️ 响应内容较短，可能被截断: {response_text}")
         else:
-            logger.debug(f"📝 响应前500字符: {response_text[:500]}")
+            logger.debug(f"[LOG] 响应前500字符: {response_text[:500]}")
         
         extracted = extract_json_from_text(response_text)
         if extracted:
@@ -718,7 +718,7 @@ class DialogueAnalyzerAgent:
             
             input_type = extracted.get("input_type", "unknown")
             
-            logger.info(f"✅ 成功解析 {len(dialogue_list)} 条对话, 输入类型: {input_type}")
+            logger.info(f"[OK] 成功解析 {len(dialogue_list)} 条对话, 输入类型: {input_type}")
             
             self._last_result = {
                 "success": True,

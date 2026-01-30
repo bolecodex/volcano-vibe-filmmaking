@@ -1,5 +1,5 @@
 """
-📝 Prompt 模板定义
+[LOG] Prompt 模板定义
 
 定义 ProjectSummaryAgent 使用的所有 Prompt 模板
 用于从小说内容中提取项目元数据

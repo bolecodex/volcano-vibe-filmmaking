@@ -275,7 +275,7 @@ async def create_character(
         "prompt": request.prompt,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     
     # 尝试从结果中提取 ID
     character_id = None
@@ -356,7 +356,7 @@ async def update_character(
         "prompt": request.prompt,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -375,7 +375,7 @@ async def delete_character(
         "confirm": confirm,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -393,7 +393,7 @@ async def add_character_alias(
         "alias": alias,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -416,7 +416,7 @@ async def set_character_voice(
         "voice_sample_url": voice_sample_url,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,

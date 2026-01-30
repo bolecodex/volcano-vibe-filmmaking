@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-🖼️ 素材生成 API
+[IMG] 素材生成 API
 
 提供角色/场景/道具/分镜的图片生成接口，支持单个和批量生成。
 
@@ -1141,7 +1141,7 @@ async def upload_asset(
         with open(target_path, 'wb') as f:
             f.write(file_content)
         
-        logger.info(f"📁 文件已保存: {target_path}")
+        logger.info(f"[FILE] 文件已保存: {target_path}")
         
         # 创建 ProjectAsset 记录
         asset_id = str(uuid.uuid4())
@@ -1173,7 +1173,7 @@ async def upload_asset(
         session.add(new_asset)
         session.commit()
         
-        logger.info(f"✅ 素材记录已创建: {asset_id}")
+        logger.info(f"[OK] 素材记录已创建: {asset_id}")
         
         return UploadAssetResponse(
             success=True,
@@ -1278,7 +1278,7 @@ async def add_local_asset(
         # 复制文件到目标目录
         shutil.copy2(str(source_path), str(target_path))
         
-        logger.info(f"📁 文件已复制: {source_path} -> {target_path}")
+        logger.info(f"[FILE] 文件已复制: {source_path} -> {target_path}")
         
         # 创建 ProjectAsset 记录
         asset_id = str(uuid.uuid4())
@@ -1310,7 +1310,7 @@ async def add_local_asset(
         session.add(new_asset)
         session.commit()
         
-        logger.info(f"✅ 素材记录已创建: {asset_id}")
+        logger.info(f"[OK] 素材记录已创建: {asset_id}")
         
         return UploadAssetResponse(
             success=True,

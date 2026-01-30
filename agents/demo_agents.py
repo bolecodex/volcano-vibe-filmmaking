@@ -95,7 +95,7 @@ def write_note(title: str, content: str) -> str:
     Returns:
         操作结果
     """
-    return f"✅ 笔记已保存\n标题: {title}\n内容长度: {len(content)} 字符"
+    return f"[OK] 笔记已保存\n标题: {title}\n内容长度: {len(content)} 字符"
 
 
 def read_note(title: str) -> str:
@@ -114,7 +114,7 @@ def read_note(title: str) -> str:
     }
     
     if title in notes:
-        return f"📝 {title}:\n{notes[title]}"
+        return f"[LOG] {title}:\n{notes[title]}"
     return f"未找到标题为 '{title}' 的笔记"
 
 
@@ -163,12 +163,12 @@ def demo_create_agent():
     from agents.llm_config import get_llm_config, create_llm
     
     config = get_llm_config()
-    print(f"\n📋 当前配置:")
+    print(f"\n[QUEUE] 当前配置:")
     print(f"   Provider: {config.provider}")
     print(f"   Model: {config.get_model_name()}")
     
     # 创建 Agent
-    print("\n🔧 创建 Agent...")
+    print("\n[TOOL] 创建 Agent...")
     
     system_prompt = """你是一个有帮助的助手。你可以:
 1. 获取当前时间
@@ -187,7 +187,7 @@ def demo_create_agent():
             system_prompt=system_prompt,
         )
         
-        print("✅ Agent 创建成功!")
+        print("[OK] Agent 创建成功!")
         
         # 测试查询
         test_queries = [
@@ -198,7 +198,7 @@ def demo_create_agent():
         
         print("\n🧪 开始测试:")
         for query in test_queries:
-            print(f"\n📝 问题: {query}")
+            print(f"\n[LOG] 问题: {query}")
             print("-" * 50)
             
             try:
@@ -219,7 +219,7 @@ def demo_create_agent():
             except Exception as e:
                 print(f"❌ 执行错误: {str(e)}")
         
-        print("\n✅ create_agent 演示完成!")
+        print("\n[OK] create_agent 演示完成!")
         return True
         
     except Exception as e:
@@ -245,7 +245,7 @@ def demo_create_deep_agent():
     - 跨会话持久记忆
     """
     print("\n" + "=" * 70)
-    print("🚀 方法2: create_deep_agent (Deep Agents 库)")
+    print("[START] 方法2: create_deep_agent (Deep Agents 库)")
     print("=" * 70)
     
     try:
@@ -286,12 +286,12 @@ def demo_create_deep_agent():
     from agents.llm_config import get_llm_config, create_llm
     
     config = get_llm_config()
-    print(f"\n📋 当前配置:")
+    print(f"\n[QUEUE] 当前配置:")
     print(f"   Provider: {config.provider}")
     print(f"   Model: {config.get_model_name()}")
     
     # 创建 Deep Agent
-    print("\n🔧 创建 Deep Agent...")
+    print("\n[TOOL] 创建 Deep Agent...")
     
     system_prompt = """你是一个专业的研究助手。你可以:
 1. 获取当前时间
@@ -320,7 +320,7 @@ def demo_create_deep_agent():
             backend=backend,
         )
         
-        print("✅ Deep Agent 创建成功!")
+        print("[OK] Deep Agent 创建成功!")
         print("\n📦 内置功能:")
         print("   • TodoListMiddleware - 任务规划")
         print("   • FilesystemMiddleware - 文件管理")
@@ -334,7 +334,7 @@ def demo_create_deep_agent():
         
         print("\n🧪 开始测试:")
         for query in test_queries:
-            print(f"\n📝 任务: {query}")
+            print(f"\n[LOG] 任务: {query}")
             print("-" * 50)
             
             try:
@@ -359,7 +359,7 @@ def demo_create_deep_agent():
             except Exception as e:
                 print(f"❌ 执行错误: {str(e)}")
         
-        print("\n✅ create_deep_agent 演示完成!")
+        print("\n[OK] create_deep_agent 演示完成!")
         return True
         
     except Exception as e:
@@ -383,7 +383,7 @@ def demo_deep_agent_jsonl_output():
     - 适合流式处理和大规模数据
     """
     print("\n" + "=" * 70)
-    print("📝 方法3: create_deep_agent 流式输出 JSONL 数据")
+    print("[LOG] 方法3: create_deep_agent 流式输出 JSONL 数据")
     print("=" * 70)
     
     try:
@@ -449,7 +449,7 @@ def demo_deep_agent_jsonl_output():
             if category not in self.data_buffer:
                 self.data_buffer[category] = []
             self.data_buffer[category].append(record)
-            return f"✅ 已添加记录到 {category}，当前共 {len(self.data_buffer[category])} 条"
+            return f"[OK] 已添加记录到 {category}，当前共 {len(self.data_buffer[category])} 条"
         
         def save_jsonl(self, category: str) -> str:
             """保存指定类别的数据到 JSONL 文件"""
@@ -461,14 +461,14 @@ def demo_deep_agent_jsonl_output():
                 for record in self.data_buffer[category]:
                     f.write(json.dumps(record, ensure_ascii=False) + "\n")
             
-            return f"✅ 已保存 {len(self.data_buffer[category])} 条记录到 {file_path}"
+            return f"[OK] 已保存 {len(self.data_buffer[category])} 条记录到 {file_path}"
         
         def get_stats(self) -> str:
             """获取当前数据统计"""
             stats = []
             for category, records in self.data_buffer.items():
                 stats.append(f"  • {category}: {len(records)} 条记录")
-            return "📊 数据统计:\n" + "\n".join(stats) if stats else "📊 暂无数据"
+            return "[CHART] 数据统计:\n" + "\n".join(stats) if stats else "[CHART] 暂无数据"
         
         def get_all_data(self) -> dict:
             """获取所有数据"""
@@ -568,12 +568,12 @@ def demo_deep_agent_jsonl_output():
     from agents.llm_config import get_llm_config, create_llm
     
     config = get_llm_config()
-    print(f"\n📋 当前配置:")
+    print(f"\n[QUEUE] 当前配置:")
     print(f"   Provider: {config.provider}")
     print(f"   Model: {config.get_model_name()}")
     print(f"   输出目录: {output_manager.output_dir}")
     
-    print("\n🔧 创建 DeepAgent...")
+    print("\n[TOOL] 创建 DeepAgent...")
     
     system_prompt = """你是一个专业的数据生成助手，负责创建结构化的 JSONL 数据集。
 
@@ -605,7 +605,7 @@ def demo_deep_agent_jsonl_output():
             backend=backend,
         )
         
-        print("✅ DeepAgent 创建成功!")
+        print("[OK] DeepAgent 创建成功!")
         print("🌊 使用流式输出模式")
         
         # ========================================
@@ -620,7 +620,7 @@ def demo_deep_agent_jsonl_output():
 
 请一步步执行，每添加完一类数据后报告进度。"""
         
-        print(f"\n📝 任务: {test_task}")
+        print(f"\n[LOG] 任务: {test_task}")
         print("-" * 50)
         print("\n🌊 开始流式输出...\n")
         
@@ -653,7 +653,7 @@ def demo_deep_agent_jsonl_output():
                                         tool_calls_count += 1
                                         tool_name = tc.get("name", "unknown")
                                         tool_args = tc.get("args", {})
-                                        print(f"🔧 调用工具: {tool_name}", flush=True)
+                                        print(f"[TOOL] 调用工具: {tool_name}", flush=True)
                                         # 显示部分参数
                                         if tool_args:
                                             args_preview = str(tool_args)[:80]
@@ -670,14 +670,14 @@ def demo_deep_agent_jsonl_output():
                                     result_preview = msg.content[:100]
                                     if len(msg.content) > 100:
                                         result_preview += "..."
-                                    print(f"   ✅ 结果: {result_preview}", flush=True)
+                                    print(f"   [OK] 结果: {result_preview}", flush=True)
                 
                 # 处理纯消息格式
                 elif hasattr(event, "content") and event.content:
                     print(event.content, end="", flush=True)
                     final_content += event.content
             
-            print(f"\n\n📊 流式输出统计:")
+            print(f"\n\n[CHART] 流式输出统计:")
             print(f"   • 工具调用次数: {tool_calls_count}")
             print(f"   • 最终回复长度: {len(final_content)} 字符")
             
@@ -696,7 +696,7 @@ def demo_deep_agent_jsonl_output():
         
         all_data = output_manager.get_all_data()
         for category, records in all_data.items():
-            print(f"\n📁 {category}.jsonl ({len(records)} 条):")
+            print(f"\n[FILE] {category}.jsonl ({len(records)} 条):")
             for i, record in enumerate(records[:3], 1):  # 最多显示3条
                 print(f"   {i}. {json.dumps(record, ensure_ascii=False)[:100]}...")
             if len(records) > 3:
@@ -706,7 +706,7 @@ def demo_deep_agent_jsonl_output():
             print("   (暂无数据)")
         
         print(f"\n📂 文件保存位置: {output_manager.output_dir}")
-        print("\n✅ JSONL 输出演示完成!")
+        print("\n[OK] JSONL 输出演示完成!")
         return True
         
     except Exception as e:
@@ -723,7 +723,7 @@ def demo_deep_agent_jsonl_output():
 def show_comparison():
     """显示两种方法的对比"""
     print("\n" + "=" * 70)
-    print("📊 create_agent vs create_deep_agent 对比")
+    print("[CHART] create_agent vs create_deep_agent 对比")
     print("=" * 70)
     
     comparison = """
@@ -736,27 +736,27 @@ def show_comparison():
 ├─────────────────────┼────────────────────────┼────────────────────────┤
 │ 适用场景            │ 大多数场景             │ 复杂多步骤任务         │
 ├─────────────────────┼────────────────────────┼────────────────────────┤
-│ 任务规划            │ ❌ 无内置              │ ✅ TodoListMiddleware  │
+│ 任务规划            │ ❌ 无内置              │ [OK] TodoListMiddleware  │
 ├─────────────────────┼────────────────────────┼────────────────────────┤
-│ 文件系统            │ ❌ 需自定义            │ ✅ FilesystemMiddleware│
+│ 文件系统            │ ❌ 需自定义            │ [OK] FilesystemMiddleware│
 ├─────────────────────┼────────────────────────┼────────────────────────┤
-│ 子 Agent            │ ❌ 需自定义            │ ✅ SubAgentMiddleware  │
+│ 子 Agent            │ ❌ 需自定义            │ [OK] SubAgentMiddleware  │
 ├─────────────────────┼────────────────────────┼────────────────────────┤
-│ 持久记忆            │ ✅ 通过 checkpointer   │ ✅ 内置                │
+│ 持久记忆            │ [OK] 通过 checkpointer   │ [OK] 内置                │
 ├─────────────────────┼────────────────────────┼────────────────────────┤
-│ Middleware 支持     │ ✅ 支持                │ ✅ 支持                │
+│ Middleware 支持     │ [OK] 支持                │ [OK] 支持                │
 ├─────────────────────┼────────────────────────┼────────────────────────┤
-│ 流式处理            │ ✅ 支持                │ ✅ 支持                │
+│ 流式处理            │ [OK] 支持                │ [OK] 支持                │
 ├─────────────────────┼────────────────────────┼────────────────────────┤
-│ 人机交互            │ ✅ 支持                │ ✅ 支持                │
+│ 人机交互            │ [OK] 支持                │ [OK] 支持                │
 └─────────────────────┴────────────────────────┴────────────────────────┘
 
-💡 选择建议:
+[TIP] 选择建议:
    • 简单任务 → create_agent
    • 需要规划/记忆/子Agent → create_deep_agent
    • 需要完全控制流程 → LangGraph StateGraph
 
-📝 代码示例:
+[LOG] 代码示例:
 
 ## create_agent (简单用法)
 ```python
@@ -849,10 +849,10 @@ def main():
     # 显示测试结果
     if results:
         print("\n" + "=" * 70)
-        print("📊 测试结果汇总")
+        print("[CHART] 测试结果汇总")
         print("=" * 70)
         for name, success in results.items():
-            status = "✅ 成功" if success else "❌ 失败"
+            status = "[OK] 成功" if success else "❌ 失败"
             print(f"   {name}: {status}")
     
     print("\n" + "🎯" * 35)

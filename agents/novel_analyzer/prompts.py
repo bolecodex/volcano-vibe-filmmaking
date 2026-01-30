@@ -1,5 +1,5 @@
 """
-📝 NovelAnalyzer 系统提示词 (重构版)
+[LOG] NovelAnalyzer 系统提示词 (重构版)
 
 编排Agent的系统提示词定义。
 
@@ -64,7 +64,7 @@ ANALYSIS_TASK_TEMPLATE = """请分析项目 {project_id} 的内容，完成综�
 
 OUTPUT_FORMAT_TEMPLATE = """# 📖 小说分析报告
 
-## 📋 项目概要
+## [QUEUE] 项目概要
 
 **名称**: {name}
 **类型**: {genre}

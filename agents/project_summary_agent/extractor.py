@@ -773,11 +773,11 @@ class ProjectSummaryExtractor:
         
         output = []
         output.append("=" * 60)
-        output.append("📋 项目概要分析结果")
+        output.append("[QUEUE] 项目概要分析结果")
         output.append("=" * 60)
         
         output.append(f"\n📌 项目名称: {self.state.name or '未命名'}")
-        output.append(f"📝 项目描述: {self.state.description or '无'}")
+        output.append(f"[LOG] 项目描述: {self.state.description or '无'}")
         
         output.append("\n--- 元数据 ---")
         output.append(f"🎭 题材类型: {self.state.genre or '未知'}")

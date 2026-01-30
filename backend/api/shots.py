@@ -585,7 +585,7 @@ async def create_shot(
         "position": request.position,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     
     # 尝试从结果中提取 ID
     shot_id = None
@@ -624,7 +624,7 @@ async def batch_create_shots(
         "shots_json": shots_json,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -650,7 +650,7 @@ async def reorder_shots(
         "shot_orders": json.dumps(request.shot_orders),
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -682,7 +682,7 @@ async def insert_shot_after(
         "action_description": action_description,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     
     # 尝试从结果中提取 ID
     shot_id = None
@@ -849,7 +849,7 @@ async def update_shot(
         "video_model": request.video_model,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -868,7 +868,7 @@ async def delete_shot(
         "confirm": confirm,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -888,7 +888,7 @@ async def set_shot_dialogue(
         "dialogue_type": request.dialogue_type,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -908,7 +908,7 @@ async def set_shot_audio_hints(
         "bgm_hint": request.bgm_hint,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -1149,7 +1149,7 @@ async def add_shot_character(
         "is_main_focus": request.is_main_focus,
     })
     
-    success = result.startswith("✅") or result.startswith("⚠️")
+    success = result.startswith("[OK]") or result.startswith("[WARN]️")
     return OperationResponse(
         success=success,
         message=result,
@@ -1169,7 +1169,7 @@ async def remove_shot_character(
         "character_id": character_id,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,
@@ -1190,7 +1190,7 @@ async def add_shot_prop(
         "is_main_focus": request.is_main_focus,
     })
     
-    success = result.startswith("✅") or result.startswith("⚠️")
+    success = result.startswith("[OK]") or result.startswith("[WARN]️")
     return OperationResponse(
         success=success,
         message=result,
@@ -1210,7 +1210,7 @@ async def remove_shot_prop(
         "prop_id": prop_id,
     })
     
-    success = result.startswith("✅")
+    success = result.startswith("[OK]")
     return OperationResponse(
         success=success,
         message=result,

@@ -85,7 +85,7 @@ def create_scene(
         session.add(scene)
         session.commit()
         
-        return f"""✅ 场景创建成功！
+        return f"""[OK] 场景创建成功！
 
 🎬 **{name}**
    ID: {scene.id}
@@ -133,7 +133,7 @@ def get_scene(scene_id: int, include_shots: bool = True) -> str:
         if scene.time_period:
             output += f"📅 时代: {scene.time_period}\n"
         
-        output += f"\n📝 描述:\n{scene.description or '未设置'}\n"
+        output += f"\n[LOG] 描述:\n{scene.description or '未设置'}\n"
         
         if scene.prompt:
             output += f"\n🎨 绘画提示词:\n```\n{scene.prompt}\n```\n"
@@ -226,12 +226,12 @@ def update_scene(
             updated = True
         
         if not updated:
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         scene.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 场景 '{old_name}' (ID: {scene_id}) 更新成功"
+        return f"[OK] 场景 '{old_name}' (ID: {scene_id}) 更新成功"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -262,13 +262,13 @@ def delete_scene(scene_id: int, confirm: bool = False) -> str:
         shot_count = len(scene.shots) if scene.shots else 0
         
         if not confirm:
-            return f"⚠️ 确认删除场景 '{scene.name}'？该场景包含 {shot_count} 个分镜，将一并删除！请设置 confirm=True"
+            return f"[WARN]️ 确认删除场景 '{scene.name}'？该场景包含 {shot_count} 个分镜，将一并删除！请设置 confirm=True"
         
         scene_name = scene.name
         session.delete(scene)
         session.commit()
         
-        return f"✅ 场景 '{scene_name}' 及其 {shot_count} 个分镜已删除"
+        return f"[OK] 场景 '{scene_name}' 及其 {shot_count} 个分镜已删除"
     except Exception as e:
         session.rollback()
         return f"❌ 删除失败: {str(e)}"
@@ -438,7 +438,7 @@ def reorder_scenes(scene_orders: str) -> str:
                 scene.updated_at = now_datetime()
         
         session.commit()
-        return f"✅ 已重排 {len(orders)} 个场景的顺序"
+        return f"[OK] 已重排 {len(orders)} 个场景的顺序"
     except json.JSONDecodeError:
         return "❌ scene_orders 格式错误，请使用 JSON 格式"
     except Exception as e:
@@ -504,7 +504,7 @@ def import_from_public_scene(public_scene_id: int) -> str:
         
         session.commit()
         
-        return f"✅ 已从公共库导入场景 '{pub.name}' (新ID: {scene.id}, 序号: {scene_number})"
+        return f"[OK] 已从公共库导入场景 '{pub.name}' (新ID: {scene.id}, 序号: {scene_number})"
     except Exception as e:
         session.rollback()
         return f"❌ 导入失败: {str(e)}"
@@ -559,7 +559,7 @@ def publish_scene_to_public(scene_id: int, tags: str = "") -> str:
         session.add(pub_scene)
         session.commit()
         
-        return f"✅ 场景 '{scene.name}' 已发布到公共库 (公共ID: {pub_scene.id})"
+        return f"[OK] 场景 '{scene.name}' 已发布到公共库 (公共ID: {pub_scene.id})"
     except Exception as e:
         session.rollback()
         return f"❌ 发布失败: {str(e)}"

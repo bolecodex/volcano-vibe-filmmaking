@@ -44,7 +44,7 @@ def example_basic():
     result = tts.synthesize(text, config)
     
     if result.success:
-        print(f"✓ 合成成功！")
+        print(f"[v] 合成成功！")
         print(f"  - 音频大小: {len(result.audio_data)} bytes")
         print(f"  - 音频时长: {result.duration_ms} ms")
         print(f"  - 请求 ID: {result.request_id}")
@@ -78,7 +78,7 @@ def example_save_to_file():
     )
     
     if result.success:
-        print(f"✓ 音频已保存到: {result.audio_path}")
+        print(f"[v] 音频已保存到: {result.audio_path}")
     else:
         print(f"✗ 合成失败: {result.error_message}")
 
@@ -102,7 +102,7 @@ def example_with_emotion():
     result = tts.synthesize(text, config)
     
     if result.success:
-        print(f"✓ 合成成功！时长: {result.duration_ms}ms")
+        print(f"[v] 合成成功！时长: {result.duration_ms}ms")
     else:
         print(f"✗ 合成失败: {result.error_message}")
 
@@ -121,7 +121,7 @@ def example_quick_synthesize():
     )
     
     if result.success:
-        print(f"✓ 音频已保存到: {result.audio_path}")
+        print(f"[v] 音频已保存到: {result.audio_path}")
     else:
         print(f"✗ 合成失败: {result.error_message}")
 
@@ -155,7 +155,7 @@ async def example_async():
     
     for i, result in enumerate(results):
         if result.success:
-            print(f"✓ 第 {i+1} 段合成成功, 时长: {result.duration_ms}ms")
+            print(f"[v] 第 {i+1} 段合成成功, 时长: {result.duration_ms}ms")
         else:
             print(f"✗ 第 {i+1} 段合成失败: {result.error_message}")
 
@@ -181,7 +181,7 @@ def example_different_voices():
         config = TTSConfig(voice_type=voice_type)
         result = tts.synthesize(text, config)
         
-        status = "✓" if result.success else "✗"
+        status = "[v]" if result.success else "✗"
         info = f"时长: {result.duration_ms}ms" if result.success else result.error_message
         print(f"{status} {name}: {info}")
 
@@ -214,7 +214,7 @@ def example_long_text():
         if result.success:
             all_audio.append(result.audio_data)
             total_duration += result.duration_ms or 0
-            print(f"✓ 第 {i+1} 句合成成功")
+            print(f"[v] 第 {i+1} 句合成成功")
         else:
             print(f"✗ 第 {i+1} 句合成失败: {result.error_message}")
     
@@ -228,7 +228,7 @@ def main():
     
     # 检查环境变量
     if not os.getenv("DOUBAO_TTS_APP_ID"):
-        print("⚠️  未设置 DOUBAO_TTS_APP_ID 环境变量")
+        print("[WARN]️  未设置 DOUBAO_TTS_APP_ID 环境变量")
         print("   请设置后再运行示例:")
         print("   export DOUBAO_TTS_APP_ID='your_app_id'")
         print("   export DOUBAO_TTS_ACCESS_TOKEN='your_access_token'")

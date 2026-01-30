@@ -59,7 +59,7 @@ def create_prop(
         ).first()
         
         if existing:
-            return f"⚠️ 道具 '{name}' 已存在 (ID: {existing.id})，请使用 update_prop 更新"
+            return f"[WARN]️ 道具 '{name}' 已存在 (ID: {existing.id})，请使用 update_prop 更新"
         
         # 如果有 owner_character_id，验证角色存在
         if owner_character_id:
@@ -68,7 +68,7 @@ def create_prop(
                 Character.project_id == db_id
             ).first()
             if not char:
-                return f"⚠️ 未找到ID为 {owner_character_id} 的角色"
+                return f"[WARN]️ 未找到ID为 {owner_character_id} 的角色"
         
         now = now_datetime()
         
@@ -121,7 +121,7 @@ def create_prop(
         
         aliases_info = f"别名: {', '.join(aliases_list)}" if aliases_list else ""
         
-        return f"""✅ 道具创建成功！
+        return f"""[OK] 道具创建成功！
 
 🗡️ **{name}**
    ID: {prop.id}
@@ -130,7 +130,7 @@ def create_prop(
    持有者: {char.name if owner_character_id and char else '无'}
    {aliases_info}
 
-💡 提示: 道具已保存，可以为道具生成形象图。
+[TIP] 提示: 道具已保存，可以为道具生成形象图。
 """
     except Exception as e:
         session.rollback()
@@ -181,7 +181,7 @@ def get_prop(prop_id: int) -> str:
         if owner_name:
             output += f"👤 持有者: {owner_name}\n"
         
-        output += f"\n📝 描述:\n{prop.description or '未设置'}\n"
+        output += f"\n[LOG] 描述:\n{prop.description or '未设置'}\n"
         
         if prop.prompt:
             output += f"\n🎨 绘画提示词:\n```\n{prop.prompt}\n```\n"
@@ -261,12 +261,12 @@ def update_prop(
             updated = True
         
         if not updated:
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         prop.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 道具 '{old_name}' (ID: {prop_id}) 更新成功"
+        return f"[OK] 道具 '{old_name}' (ID: {prop_id}) 更新成功"
     except Exception as e:
         session.rollback()
         return f"❌ 更新失败: {str(e)}"
@@ -297,13 +297,13 @@ def delete_prop(prop_id: int, confirm: bool = False) -> str:
             return f"❌ 未找到ID为 {prop_id} 的道具"
         
         if not confirm:
-            return f"⚠️ 确认删除道具 '{prop.name}'？请设置 confirm=True"
+            return f"[WARN]️ 确认删除道具 '{prop.name}'？请设置 confirm=True"
         
         prop_name = prop.name
         session.delete(prop)
         session.commit()
         
-        return f"✅ 道具 '{prop_name}' 已删除"
+        return f"[OK] 道具 '{prop_name}' 已删除"
     except Exception as e:
         session.rollback()
         return f"❌ 删除失败: {str(e)}"
@@ -363,7 +363,7 @@ def query_props(
             "weapon": "⚔️",
             "equipment": "🛡️",
             "artifact": "💎",
-            "tool": "🔧",
+            "tool": "[TOOL]",
             "consumable": "🧪",
             "vehicle": "🚗",
             "other": "📦"
@@ -432,7 +432,7 @@ def count_props(
         
         total = sum(cat_dict.values())
         
-        output = f"📊 道具统计\n"
+        output = f"[CHART] 道具统计\n"
         output += "=" * 50 + "\n\n"
         output += f"🗡️ 总数: {total}\n\n"
         
@@ -487,7 +487,7 @@ def set_prop_owner(prop_id: int, character_id: int) -> str:
             prop.owner_character_id = None
             prop.updated_at = now_datetime()
             session.commit()
-            return f"✅ 已清除道具 '{prop.name}' 的持有者"
+            return f"[OK] 已清除道具 '{prop.name}' 的持有者"
         
         # 验证角色存在
         char = session.query(Character).filter(
@@ -502,7 +502,7 @@ def set_prop_owner(prop_id: int, character_id: int) -> str:
         prop.updated_at = now_datetime()
         session.commit()
         
-        return f"✅ 已设置道具 '{prop.name}' 的持有者为 '{char.name}'"
+        return f"[OK] 已设置道具 '{prop.name}' 的持有者为 '{char.name}'"
     except Exception as e:
         session.rollback()
         return f"❌ 设置失败: {str(e)}"
@@ -543,7 +543,7 @@ def get_character_props(character_id: int) -> str:
             "weapon": "⚔️",
             "equipment": "🛡️",
             "artifact": "💎",
-            "tool": "🔧",
+            "tool": "[TOOL]",
             "other": "📦"
         }
         
@@ -611,7 +611,7 @@ def import_from_public_prop(public_prop_id: int) -> str:
         
         session.commit()
         
-        return f"✅ 已从公共库导入道具 '{pub.name}' (新ID: {prop.id})"
+        return f"[OK] 已从公共库导入道具 '{pub.name}' (新ID: {prop.id})"
     except Exception as e:
         session.rollback()
         return f"❌ 导入失败: {str(e)}"
@@ -665,7 +665,7 @@ def publish_prop_to_public(prop_id: int, tags: str = "") -> str:
         session.add(pub_prop)
         session.commit()
         
-        return f"✅ 道具 '{prop.name}' 已发布到公共库 (公共ID: {pub_prop.id})"
+        return f"[OK] 道具 '{prop.name}' 已发布到公共库 (公共ID: {pub_prop.id})"
     except Exception as e:
         session.rollback()
         return f"❌ 发布失败: {str(e)}"

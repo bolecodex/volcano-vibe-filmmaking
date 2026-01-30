@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-📊 简单数据库读写 DeepAgent
+[CHART] 简单数据库读写 DeepAgent
 
 一个能根据用户自然语言指令对 SQLite 数据库进行读写操作的 Agent。
 
@@ -63,7 +63,7 @@ def db_list_tables() -> str:
     if not tables:
         return "数据库中没有表"
     
-    return f"📋 数据库中有 {len(tables)} 个表:\n" + "\n".join(f"  • {t}" for t in tables)
+    return f"[QUEUE] 数据库中有 {len(tables)} 个表:\n" + "\n".join(f"  • {t}" for t in tables)
 
 
 @tool
@@ -88,7 +88,7 @@ def db_get_table_schema(table_name: str) -> str:
         if not columns:
             return f"表 '{table_name}' 不存在"
         
-        output = f"📊 表 '{table_name}' 结构:\n"
+        output = f"[CHART] 表 '{table_name}' 结构:\n"
         output += "-" * 50 + "\n"
         for col in columns:
             col_id, name, col_type, not_null, default, pk = col
@@ -138,7 +138,7 @@ def db_query(sql: str) -> str:
             return "查询结果: 无数据"
         
         # 格式化输出
-        output = f"✅ 查询成功，返回 {len(results)} 行:\n\n"
+        output = f"[OK] 查询成功，返回 {len(results)} 行:\n\n"
         
         # 表头
         output += " | ".join(columns) + "\n"
@@ -185,10 +185,10 @@ def db_execute(sql: str, confirm: bool = False) -> str:
     
     # 危险操作需要确认
     if sql_upper.startswith("DELETE") and "WHERE" not in sql_upper:
-        return "⚠️ 警告: DELETE 语句没有 WHERE 条件，这将删除所有数据！请添加 WHERE 条件或设置 confirm=True"
+        return "[WARN]️ 警告: DELETE 语句没有 WHERE 条件，这将删除所有数据！请添加 WHERE 条件或设置 confirm=True"
     
     if sql_upper.startswith("UPDATE") and "WHERE" not in sql_upper:
-        return "⚠️ 警告: UPDATE 语句没有 WHERE 条件，这将更新所有数据！请添加 WHERE 条件或设置 confirm=True"
+        return "[WARN]️ 警告: UPDATE 语句没有 WHERE 条件，这将更新所有数据！请添加 WHERE 条件或设置 confirm=True"
     
     conn = get_db()
     cursor = conn.cursor()
@@ -200,7 +200,7 @@ def db_execute(sql: str, confirm: bool = False) -> str:
         conn.close()
         
         operation = sql_upper.split()[0]
-        return f"✅ {operation} 成功，影响 {affected} 行"
+        return f"[OK] {operation} 成功，影响 {affected} 行"
     except Exception as e:
         conn.rollback()
         conn.close()
@@ -241,7 +241,7 @@ def db_insert(table_name: str, data: str) -> str:
         row_id = cursor.lastrowid
         conn.close()
         
-        return f"✅ 插入成功! 新记录 ID: {row_id}"
+        return f"[OK] 插入成功! 新记录 ID: {row_id}"
     except Exception as e:
         conn.rollback()
         conn.close()
@@ -285,7 +285,7 @@ def db_update(table_name: str, data: str, where: str) -> str:
         conn.commit()
         conn.close()
         
-        return f"✅ 更新成功，影响 {affected} 行"
+        return f"[OK] 更新成功，影响 {affected} 行"
     except Exception as e:
         conn.rollback()
         conn.close()
@@ -323,7 +323,7 @@ def db_delete(table_name: str, where: str, confirm: bool = False) -> str:
         
         if count > 10 and not confirm:
             conn.close()
-            return f"⚠️ 警告: 将删除 {count} 条记录。请设置 confirm=True 确认删除。"
+            return f"[WARN]️ 警告: 将删除 {count} 条记录。请设置 confirm=True 确认删除。"
         
         # 执行删除
         sql = f"DELETE FROM {table_name} WHERE {where}"
@@ -332,7 +332,7 @@ def db_delete(table_name: str, where: str, confirm: bool = False) -> str:
         conn.commit()
         conn.close()
         
-        return f"✅ 删除成功，删除了 {affected} 行"
+        return f"[OK] 删除成功，删除了 {affected} 行"
     except Exception as e:
         conn.rollback()
         conn.close()
@@ -365,7 +365,7 @@ def db_count(table_name: str, where: Optional[str] = None) -> str:
         conn.close()
         
         condition = f" (条件: {where})" if where else ""
-        return f"📊 表 '{table_name}'{condition} 共有 {count} 条记录"
+        return f"[CHART] 表 '{table_name}'{condition} 共有 {count} 条记录"
     except Exception as e:
         conn.close()
         return f"❌ 统计错误: {str(e)}"
@@ -694,7 +694,7 @@ SYSTEM_PROMPT = """你是一个数据库助手，可以帮助用户查询和管�
 ## 回答风格
 - 使用中文回答
 - 用表格展示查询结果
-- 用 emoji 标注状态（✅成功、❌失败、⚠️警告）
+- 用 emoji 标注状态（[OK]成功、❌失败、[WARN]️警告）
 """
 
 
@@ -725,7 +725,7 @@ def create_db_agent(checkpointer=None):
         system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer,
     )
-    print("🚀 使用 Deep Agent（带记忆功能）")
+    print("[START] 使用 Deep Agent（带记忆功能）")
     return agent, checkpointer
 
 
@@ -846,7 +846,7 @@ def interactive_mode(stream: bool = True, show_context_usage: bool = True):
     from agents.llm_config import get_current_model
     
     print("\n" + "=" * 60)
-    print("📊 数据库 Agent 交互模式")
+    print("[CHART] 数据库 Agent 交互模式")
     if stream:
         print("🌊 流式输出已启用")
     print("🧠 对话记忆已启用（使用 LangGraph Checkpointer）")
@@ -866,16 +866,16 @@ def interactive_mode(stream: bool = True, show_context_usage: bool = True):
     model_name = get_current_model()
     model_limit = get_model_context_limit(model_name)
     print(f"🤖 当前模型: {model_name}")
-    print(f"📊 上下文限制: {model_limit:,} tokens")
+    print(f"[CHART] 上下文限制: {model_limit:,} tokens")
     
     # 生成唯一的 thread_id 用于维持对话上下文
     thread_id = f"session_{uuid.uuid4().hex[:8]}"
     config = {"configurable": {"thread_id": thread_id}}
-    print(f"📝 对话 ID: {thread_id}")
+    print(f"[LOG] 对话 ID: {thread_id}")
     
     # 定义上下文警告回调
     def on_context_warning(usage: ContextUsageInfo):
-        print(f"\n⚠️  警告: 上下文使用已达 {usage.usage_percent:.1%}！")
+        print(f"\n[WARN]️  警告: 上下文使用已达 {usage.usage_percent:.1%}！")
         print("   建议: 输入 'clear' 开启新对话以释放上下文空间")
     
     def on_context_critical(usage: ContextUsageInfo):
@@ -897,7 +897,7 @@ def interactive_mode(stream: bool = True, show_context_usage: bool = True):
             query = input("\n🧑 你: ").strip()
             
             if query.lower() in ['exit', 'quit', '退出']:
-                print("👋 再见!")
+                print("[BYE] 再见!")
                 break
             
             if query.lower() in ['clear', '清空']:
@@ -922,7 +922,7 @@ def interactive_mode(stream: bool = True, show_context_usage: bool = True):
                 if usage:
                     print(f"\n{usage.format_display()}")
                 else:
-                    print("\n📊 暂无对话记录")
+                    print("\n[CHART] 暂无对话记录")
                 continue
             
             if not query:
@@ -945,7 +945,7 @@ def interactive_mode(stream: bool = True, show_context_usage: bool = True):
                 context_callback()
             
         except KeyboardInterrupt:
-            print("\n👋 再见!")
+            print("\n[BYE] 再见!")
             break
         except Exception as e:
             import traceback

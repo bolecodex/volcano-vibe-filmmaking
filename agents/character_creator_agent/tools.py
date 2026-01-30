@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-🔧 角色创建工具定义
+[TOOL] 角色创建工具定义
 
 定义 CharacterCreatorAgent 使用的所有工具函数
 """
@@ -103,7 +103,7 @@ def query_characters(
         
         output = f"🎭 找到 {len(results)} 个角色:\n\n"
         for row in results:
-            status_emoji = "✅" if row['image_status'] == 'completed' else "⏳"
+            status_emoji = "[OK]" if row['image_status'] == 'completed' else "⏳"
             output += f"  {status_emoji} **{row['name']}**\n"
             output += f"     ID: {row['id']} | 性别: {row['gender'] or '未知'} | 年龄段: {row['age_group'] or '未知'}\n"
             output += f"     类型: {row['character_type'] or '未知'} | 风格: {row['style'] or '未设定'}\n"
@@ -143,7 +143,7 @@ def get_character_detail(character_id: int) -> str:
         
         output = f"🎭 角色详情: {row['name']}\n"
         output += "=" * 50 + "\n\n"
-        output += f"📝 基础信息:\n"
+        output += f"[LOG] 基础信息:\n"
         output += f"   ID: {row['id']}\n"
         output += f"   名称: {row['name']}\n"
         output += f"   性别: {row['gender'] or '未设定'}\n"
@@ -152,7 +152,7 @@ def get_character_detail(character_id: int) -> str:
         output += f"\n🎨 外观设定:\n"
         output += f"   风格: {row['style'] or '未设定'}\n"
         output += f"   性格/语调: {row['tone'] or '未设定'}\n"
-        output += f"\n📸 绘画信息:\n"
+        output += f"\n[PHOTO] 绘画信息:\n"
         output += f"   状态: {row['image_status']}\n"
         if row['prompt']:
             output += f"   提示词:\n{row['prompt']}\n"
@@ -210,13 +210,13 @@ def count_characters() -> str:
         
         conn.close()
         
-        output = f"📊 角色库统计\n\n"
+        output = f"[CHART] 角色库统计\n\n"
         output += f"🎭 总角色数: {total}\n\n"
         
-        output += "📸 按图片状态:\n"
+        output += "[PHOTO] 按图片状态:\n"
         for row in status_stats:
             status = row['image_status'] or '未知'
-            emoji = "✅" if status == 'completed' else "⏳" if status == 'pending' else "🔄"
+            emoji = "[OK]" if status == 'completed' else "⏳" if status == 'pending' else "[POLL]"
             output += f"   {emoji} {status}: {row['count']}\n"
         
         output += "\n👤 按性别:\n"
@@ -363,12 +363,12 @@ def generate_character_description(
     prompt = ", ".join(prompt_parts)
     
     output = "✨ 角色描述生成完成！\n\n"
-    output += "📝 **角色信息**:\n"
+    output += "[LOG] **角色信息**:\n"
     output += "\n".join(description_parts)
     output += "\n\n"
     output += "🎨 **绘画提示词 (Prompt)**:\n"
     output += f"```\n{prompt}\n```\n\n"
-    output += "💡 请确认以上信息是否正确，确认后可以保存到数据库。"
+    output += "[TIP] 请确认以上信息是否正确，确认后可以保存到数据库。"
     
     return output
 
@@ -409,7 +409,7 @@ def save_character(
         existing = cursor.fetchone()
         if existing:
             conn.close()
-            return f"⚠️ 角色 '{name}' 已存在（ID: {existing['id']}）。如需更新，请使用更新功能。"
+            return f"[WARN]️ 角色 '{name}' 已存在（ID: {existing['id']}）。如需更新，请使用更新功能。"
         
         # 生成元素ID
         element_id = f"char_{hashlib.md5(name.encode('utf-8')).hexdigest()[:8]}"
@@ -445,7 +445,7 @@ def save_character(
         conn.commit()
         conn.close()
         
-        return f"""✅ 角色创建成功！
+        return f"""[OK] 角色创建成功！
 
 🎭 **{name}**
    ID: {new_id}
@@ -455,7 +455,7 @@ def save_character(
    风格: {style}
    图片状态: pending（等待生成）
 
-💡 提示: 角色已保存，可以使用图像生成功能为角色生成形象图。
+[TIP] 提示: 角色已保存，可以使用图像生成功能为角色生成形象图。
 """
     except Exception as e:
         conn.rollback()
@@ -529,7 +529,7 @@ def update_character(
         
         if not updates:
             conn.close()
-            return "⚠️ 没有提供要更新的字段"
+            return "[WARN]️ 没有提供要更新的字段"
         
         updates.append("updated_at = ?")
         params.append(datetime.now().isoformat())
@@ -540,7 +540,7 @@ def update_character(
         conn.commit()
         conn.close()
         
-        return f"✅ 角色 '{existing['name']}' (ID: {character_id}) 更新成功！"
+        return f"[OK] 角色 '{existing['name']}' (ID: {character_id}) 更新成功！"
     except Exception as e:
         conn.rollback()
         conn.close()
@@ -572,13 +572,13 @@ def delete_character(character_id: int, confirm: bool = False) -> str:
         
         if not confirm:
             conn.close()
-            return f"⚠️ 确认要删除角色 '{existing['name']}' (ID: {character_id})？请设置 confirm=True 确认删除。"
+            return f"[WARN]️ 确认要删除角色 '{existing['name']}' (ID: {character_id})？请设置 confirm=True 确认删除。"
         
         cursor.execute("DELETE FROM characters WHERE id = ?", (character_id,))
         conn.commit()
         conn.close()
         
-        return f"✅ 角色 '{existing['name']}' (ID: {character_id}) 已删除"
+        return f"[OK] 角色 '{existing['name']}' (ID: {character_id}) 已删除"
     except Exception as e:
         conn.rollback()
         conn.close()

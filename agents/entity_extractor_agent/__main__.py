@@ -77,7 +77,7 @@ def main():
         print("\n" + agent.get_formatted_output())
         
         if args.project and not args.no_save:
-            print(f"\n💾 已保存到项目: {args.project}")
+            print(f"\n[SAVE] 已保存到项目: {args.project}")
     else:
         print(f"\n❌ 提取失败: {result.get('error')}")
         sys.exit(1)

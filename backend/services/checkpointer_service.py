@@ -71,17 +71,17 @@ def get_checkpointer():
         conn = sqlite3.connect(str(db_path), check_same_thread=False)
         _checkpointer = SqliteSaver(conn)
         
-        print(f"✅ 已启用 SQLite Checkpointer: {db_path}")
+        print(f"[OK] 已启用 SQLite Checkpointer: {db_path}")
         return _checkpointer
         
     except ImportError:
         # 如果没有安装 langgraph-checkpoint-sqlite，回退到内存模式
-        print("⚠️ langgraph-checkpoint-sqlite 未安装，回退到内存模式")
+        print("[WARN] langgraph-checkpoint-sqlite 未安装，回退到内存模式")
         from langgraph.checkpoint.memory import InMemorySaver
         _checkpointer = InMemorySaver()
         return _checkpointer
     except Exception as e:
-        print(f"⚠️ SQLite Checkpointer 初始化失败: {e}，回退到内存模式")
+        print(f"[WARN] SQLite Checkpointer 初始化失败: {e}，回退到内存模式")
         from langgraph.checkpoint.memory import InMemorySaver
         _checkpointer = InMemorySaver()
         return _checkpointer

@@ -315,7 +315,7 @@ class ConcurrentCameraAngleProcessor:
                     
                     if self.verbose:
                         scene_name = scene_infos.get(scene_id, {}).get("name", f"场景{scene_id}")
-                        print(f"   ✅ {scene_name}: {angles_count} 个镜头角度")
+                        print(f"   [OK] {scene_name}: {angles_count} 个镜头角度")
                         
                 except Exception as e:
                     error_msg = f"场景 {scene_id} 处理失败: {e}"
@@ -397,7 +397,7 @@ def get_scene_info_from_db(scene_id: int) -> Dict[str, Any]:
             session.close()
             
     except Exception as e:
-        print(f"⚠️ 获取场景信息失败: {e}")
+        print(f"[WARN]️ 获取场景信息失败: {e}")
         return {}
 
 

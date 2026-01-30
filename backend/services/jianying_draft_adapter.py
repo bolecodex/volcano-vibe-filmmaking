@@ -87,7 +87,7 @@ class JianyingDraftAdapter:
         # 草稿缓存 {draft_id: ScriptFile}
         self._draft_cache: Dict[str, ScriptFile] = {}
         
-        logger.info(f"📁 剪映草稿适配器初始化，工作目录: {self.draft_folder}")
+        logger.info(f"[FILE] 剪映草稿适配器初始化，工作目录: {self.draft_folder}")
     
     # ========================================================================
     #                              草稿管理
@@ -177,7 +177,7 @@ class JianyingDraftAdapter:
                 source_path = self._extract_path_from_url(source_path)
             
             if not os.path.exists(source_path):
-                logger.warning(f"⚠️ 素材文件不存在: {source_path}")
+                logger.warning(f"[WARN]️ 素材文件不存在: {source_path}")
                 continue
             
             asset_type = asset.get('type') or asset.get('asset_type', 'image')
@@ -393,7 +393,7 @@ class JianyingDraftAdapter:
         draft_path = self.draft_folder / draft_id
         
         if not draft_path.exists():
-            logger.warning(f"⚠️ 草稿不存在: {draft_id}")
+            logger.warning(f"[WARN]️ 草稿不存在: {draft_id}")
             return False
         
         try:
@@ -956,7 +956,7 @@ class JianyingDraftAdapter:
                                         'source': source_path,
                                     })
                                     repaired = True
-                                    logger.info(f"🔧 修复素材: {material_name} <- {source_path}")
+                                    logger.info(f"[TOOL] 修复素材: {material_name} <- {source_path}")
                                     break
                                 except Exception as e:
                                     logger.warning(f"修复失败: {e}")
@@ -1002,7 +1002,7 @@ class JianyingDraftAdapter:
                 return False, "", f"素材验证失败: {', '.join(failed_names)}"
             
             if validation['repaired']:
-                logger.info(f"🔧 已修复 {len(validation['repaired'])} 个素材")
+                logger.info(f"[TOOL] 已修复 {len(validation['repaired'])} 个素材")
         
         # 生成导出名称
         metadata = self._load_metadata(draft_id)
@@ -1041,7 +1041,7 @@ class JianyingDraftAdapter:
             # 2. 同步 draft_meta_info.json
             self._sync_draft_meta_info(target_path, content, project_name)
             
-            logger.info(f"✅ 草稿导出成功: {target_path} (复制模式)")
+            logger.info(f"[OK] 草稿导出成功: {target_path} (复制模式)")
             return True, str(target_path), "导出成功"
             
         except Exception as e:
@@ -1112,7 +1112,7 @@ class JianyingDraftAdapter:
         with open(meta_info_path, 'w', encoding='utf-8') as f:
             json.dump(meta_info, f, ensure_ascii=False, indent=2)
         
-        logger.info(f"📋 同步 draft_meta_info: {len(video_materials)} 视频, {len(image_materials)} 图片")
+        logger.info(f"[QUEUE] 同步 draft_meta_info: {len(video_materials)} 视频, {len(image_materials)} 图片")
     
     def get_draft_path(self, draft_id: str) -> str:
         """获取草稿文件夹路径"""

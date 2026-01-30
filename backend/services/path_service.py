@@ -78,7 +78,7 @@ class PathService:
         self._initialized = True
         self._project_root: Optional[Path] = None
         self._output_root_cache: Optional[Path] = None
-        logger.info("🗂️ PathService 初始化完成")
+        logger.info("[PathService] 初始化完成")
     
     # ========================================================================
     #                         基础路径获取
@@ -146,7 +146,7 @@ class PathService:
                 result.mkdir(parents=True, exist_ok=True)
                 return result
         except Exception as e:
-            logger.warning(f"⚠️ 读取 output_base_dir 配置失败: {e}")
+            logger.warning(f"[WARN] 读取 output_base_dir 配置失败: {e}")
         
         # 环境变量
         env_output = os.environ.get('OUTPUT_DIR')
@@ -180,7 +180,7 @@ class PathService:
                 result.mkdir(parents=True, exist_ok=True)
                 return result
         except Exception as e:
-            logger.warning(f"⚠️ 读取 temp_download_dir 配置失败: {e}")
+            logger.warning(f"[WARN] 读取 temp_download_dir 配置失败: {e}")
         
         # 默认路径
         result = Path("/tmp/novel_split_downloads")
@@ -204,7 +204,7 @@ class PathService:
                 result.mkdir(parents=True, exist_ok=True)
                 return result
         except Exception as e:
-            logger.warning(f"⚠️ 读取 processed_dir 配置失败: {e}")
+            logger.warning(f"[WARN] 读取 processed_dir 配置失败: {e}")
         
         # 默认路径
         result = self.get_output_root() / "processed"
@@ -228,7 +228,7 @@ class PathService:
                 result.mkdir(parents=True, exist_ok=True)
                 return result
         except Exception as e:
-            logger.warning(f"⚠️ 读取 temp_processing_dir 配置失败: {e}")
+            logger.warning(f"[WARN] 读取 temp_processing_dir 配置失败: {e}")
         
         # 默认路径
         result = self.get_output_root() / "temp"
@@ -259,7 +259,7 @@ class PathService:
                 result.mkdir(parents=True, exist_ok=True)
                 return result
         except Exception as e:
-            logger.warning(f"⚠️ 读取 data_dir 配置失败: {e}")
+            logger.warning(f"[WARN] 读取 data_dir 配置失败: {e}")
         
         # 默认路径
         result = self.get_project_root() / "data"
@@ -589,7 +589,7 @@ class PathService:
         当配置变更时调用
         """
         self._output_root_cache = None
-        logger.info("🗂️ 路径缓存已清除")
+        logger.info("[PathService] 路径缓存已清除")
 
 
 # 全局单例实例

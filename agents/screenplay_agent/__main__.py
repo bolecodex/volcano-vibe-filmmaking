@@ -76,7 +76,7 @@ def main():
     
     # 流式输出模式
     if args.stream:
-        print(f"\n🚀 流式输出模式")
+        print(f"\n[START] 流式输出模式")
         print("=" * 60 + "\n")
         
         collected_chunks = []
@@ -101,9 +101,9 @@ def main():
             output_path = Path(args.output)
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(screenplay, encoding="utf-8")
-            print(f"\n\n💾 剧本已保存到: {args.output}")
+            print(f"\n\n[SAVE] 剧本已保存到: {args.output}")
         
-        print("\n\n✅ 流式输出完成!")
+        print("\n\n[OK] 流式输出完成!")
         return
     
     # 非流式模式
@@ -129,9 +129,9 @@ def main():
         output_path = Path(args.output)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(result["screenplay"], encoding="utf-8")
-        print(f"\n💾 剧本已保存到: {args.output}")
+        print(f"\n[SAVE] 剧本已保存到: {args.output}")
     
-    print("\n✅ 完成!")
+    print("\n[OK] 完成!")
 
 
 if __name__ == "__main__":
