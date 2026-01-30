@@ -1789,8 +1789,46 @@ class ProjectDatabase:
         # 创建所有表
         ProjectBase.metadata.create_all(self.engine)
         
+        # 自动迁移：添加缺失的列
+        self._migrate_add_missing_columns()
+        
         # 创建会话工厂
         self.SessionLocal = sessionmaker(bind=self.engine, autoflush=False, autocommit=False)
+    
+    def _migrate_add_missing_columns(self):
+        """自动迁移：检查并添加缺失的列"""
+        from sqlalchemy import inspect, text
+        
+        inspector = inspect(self.engine)
+        
+        # 定义需要检查的表和列
+        migrations = {
+            'project_assets': [
+                ('thumbnail_blur', 'TEXT'),
+                ('thumbnail_small', 'TEXT'),
+                ('thumbnail_medium', 'TEXT'),
+                ('thumbnail_large', 'TEXT'),
+            ],
+        }
+        
+        with self.engine.connect() as conn:
+            for table_name, columns in migrations.items():
+                # 检查表是否存在
+                if table_name not in inspector.get_table_names():
+                    continue
+                
+                # 获取现有列
+                existing_columns = {col['name'] for col in inspector.get_columns(table_name)}
+                
+                # 添加缺失的列
+                for col_name, col_type in columns:
+                    if col_name not in existing_columns:
+                        try:
+                            conn.execute(text(f'ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type}'))
+                            conn.commit()
+                            print(f'[DB Migration] Added column {table_name}.{col_name}')
+                        except Exception as e:
+                            print(f'[DB Migration] Failed to add {table_name}.{col_name}: {e}')
     
     def get_session(self) -> Session:
         """获取数据库会话"""
