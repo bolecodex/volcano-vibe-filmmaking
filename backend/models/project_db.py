@@ -2010,11 +2010,11 @@ class ProjectDatabase:
         # API 配置
         {
             'key': 'api_key',
-            'value': 'sk-mkeEEZUSawkxaEdq15miP6txwQoPTexBdPgsEOUanWw1QBi1',
+            'value': '',  # 不要硬编码真实的 API Key，打包后会泄露
             'value_type': 'string',
             'category': 'api',
             'label': 'API Key',
-            'description': '统一 API 密钥，用于访问所有 AI 服务',
+            'description': '统一 API 密钥，用于访问所有 AI 服务（请在设置中配置）',
             'is_secret': True,
             'sort_order': 1,
         },

@@ -73,7 +73,8 @@ def _get_unified_api_key() -> str:
     return get_api_key()
 
 # 保留 UNIFIED_API_KEY 作为常量（向后兼容，但建议使用 get_api_key() 函数）
-UNIFIED_API_KEY = "sk-mkeEEZUSawkxaEdq15miP6txwQoPTexBdPgsEOUanWw1QBi1"  # 后备默认值
+# 注意：不要在此处硬编码真实的 API Key，打包后会泄露
+UNIFIED_API_KEY = ""  # 后备默认值
 
 # 默认可用模型列表
 _DEFAULT_AVAILABLE_MODELS: List[str] = [

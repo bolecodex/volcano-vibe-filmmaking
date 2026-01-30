@@ -25,7 +25,8 @@ from typing import Optional
 _DEFAULT_API_BASE_URL = "https://api.sora2.pub/v1"
 
 # 默认 API Key（后备值，实际应从数据库读取）
-_DEFAULT_API_KEY = "sk-mkeEEZUSawkxaEdq15miP6txwQoPTexBdPgsEOUanWw1QBi1"
+# 注意：不要在此处硬编码真实的 API Key，打包后会泄露
+_DEFAULT_API_KEY = ""
 
 # 向后兼容的常量名
 UNIFIED_API_BASE_URL = _DEFAULT_API_BASE_URL
