@@ -56,7 +56,46 @@ from .base_processor import (
 
 # 处理器
 from .image_processor import ImageProcessor
-from .video_processor import VideoProcessor
+
+# VideoProcessor 依赖 moviepy，导入时做优雅降级
+try:
+    from .video_processor import VideoProcessor, MOVIEPY_AVAILABLE
+except ImportError as e:
+    import logging
+    logging.warning(f"⚠️ VideoProcessor 导入失败: {e}")
+    MOVIEPY_AVAILABLE = False
+    
+    # 创建占位类
+    class VideoProcessor(BaseProcessor):
+        """VideoProcessor 占位类（moviepy 不可用）"""
+        SUPPORTED_FORMATS = ["mp4", "mov", "avi", "mkv", "webm", "flv", "wmv", "m4v"]
+        
+        def __init__(self, *args, **kwargs):
+            pass
+        
+        @property
+        def supported_formats(self):
+            return self.SUPPORTED_FORMATS
+        
+        def get_info(self, input_path: str) -> ProcessingResult:
+            # 尝试使用 FFmpeg
+            from . import ffmpeg_utils
+            try:
+                info = ffmpeg_utils.get_video_info(input_path)
+                if info:
+                    return ProcessingResult.ok(output_path=input_path, metadata=info)
+            except:
+                pass
+            return ProcessingResult.error("视频信息获取失败", "DEPENDENCY_ERROR")
+        
+        def trim(self, *args, **kwargs) -> ProcessingResult:
+            return ProcessingResult.error("视频裁剪功能不可用：moviepy 未安装", "DEPENDENCY_ERROR")
+        
+        def concat(self, *args, **kwargs) -> ProcessingResult:
+            return ProcessingResult.error("视频拼接功能不可用：moviepy 未安装", "DEPENDENCY_ERROR")
+        
+        def resize(self, *args, **kwargs) -> ProcessingResult:
+            return ProcessingResult.error("视频调整分辨率功能不可用：moviepy 未安装", "DEPENDENCY_ERROR")
 
 # FFmpeg 工具
 from .ffmpeg_utils import (
@@ -133,6 +172,7 @@ __all__ = [
     # 处理器
     "ImageProcessor",
     "VideoProcessor",
+    "MOVIEPY_AVAILABLE",
     
     # FFmpeg 工具
     "check_ffmpeg",

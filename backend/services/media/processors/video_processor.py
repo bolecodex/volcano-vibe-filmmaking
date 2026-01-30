@@ -20,14 +20,26 @@ from pathlib import Path
 import time
 import logging
 
+# MoviePy 是可选依赖，不可用时使用占位
+MOVIEPY_AVAILABLE = False
+MOVIEPY_V2 = False
+VideoFileClip = None
+concatenate_videoclips = None
+
 try:
     # MoviePy 2.x
     from moviepy import VideoFileClip, concatenate_videoclips
     MOVIEPY_V2 = True
+    MOVIEPY_AVAILABLE = True
 except ImportError:
-    # MoviePy 1.x
-    from moviepy.editor import VideoFileClip, concatenate_videoclips
-    MOVIEPY_V2 = False
+    try:
+        # MoviePy 1.x
+        from moviepy.editor import VideoFileClip, concatenate_videoclips
+        MOVIEPY_V2 = False
+        MOVIEPY_AVAILABLE = True
+    except ImportError:
+        # MoviePy 不可用
+        logging.warning("⚠️ moviepy 未安装，视频处理功能将使用 FFmpeg 替代")
 
 from .base_processor import (
     BaseProcessor,

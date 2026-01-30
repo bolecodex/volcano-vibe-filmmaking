@@ -494,6 +494,16 @@ ipcMain.handle('app:isDev', () => {
   return is.dev;
 });
 
+// 获取应用版本号
+ipcMain.handle('app:getVersion', () => {
+  return app.getVersion();
+});
+
+// 获取运行平台
+ipcMain.handle('app:getPlatform', () => {
+  return process.platform; // 'darwin' | 'win32' | 'linux'
+});
+
 // ============================================================================
 //                              MPV 播放器 IPC
 // ============================================================================

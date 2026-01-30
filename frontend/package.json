@@ -1,6 +1,6 @@
 {
   "name": "ai-movie",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "速推AI - 一键生成短剧的AI创作引擎",
   "productName": "速推AI",
   "author": {
@@ -10,7 +10,7 @@
   "build": {
     "appId": "com.sutui.aimovie",
     "productName": "速推AI",
-    "artifactName": "${productName}-${platform}-${arch}.${ext}",
+    "artifactName": "${productName}-${os}-${arch}.${ext}",
     "directories": {
       "buildResources": "build",
       "output": "../release"

@@ -103,6 +103,9 @@ const api = {
     getAppPath: () => ipcRenderer.invoke('app:getAppPath'),
     getDefaultDraftsPath: () => ipcRenderer.invoke('app:getDefaultDraftsPath'),
     isDev: () => ipcRenderer.invoke('app:isDev'),
+    // 版本更新相关
+    getVersion: () => ipcRenderer.invoke('app:getVersion'),
+    getPlatform: () => ipcRenderer.invoke('app:getPlatform') as Promise<'darwin' | 'win32' | 'linux'>,
   },
 
   // ========== MPV 播放器 ==========
