@@ -75,7 +75,7 @@ export default function HomePage() {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateDraftModal, setShowCreateDraftModal] = useState(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(true);
   const [settingsTab, setSettingsTab] = useState<'llm' | 'storage'>('llm');
   const [showCleanupModal, setShowCleanupModal] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);

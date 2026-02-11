@@ -903,7 +903,6 @@ class DownloadWorker:
             try:
                 from backend.db_tools.base_tools import get_db_session
                 from backend.models.project_db import SceneCameraAngle
-                from backend.services.path_service import path_service
                 
                 session = get_db_session()
                 try:

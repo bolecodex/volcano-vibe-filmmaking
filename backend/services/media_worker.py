@@ -407,6 +407,20 @@ class ImageTaskHandler(BaseTaskHandler):
         logger.info(f"[IMG] [{task_id_short}] 任务已提交成功")
         logger.info(f"   └─ Request ID: {request_id}")
         
+        # ⭐ 如果 submit 已直接返回完成结果（同步 API），直接使用，跳过轮询
+        if submit_result.status in (TaskStatus.COMPLETED, TaskStatus.GENERATED) and submit_result.assets:
+            urls = [asset.url for asset in submit_result.assets if asset.url]
+            logger.info(f"[IMG] [{task_id_short}] 同步 API 直接返回结果，跳过轮询")
+            logger.info(f"   ├─ 生成数量: {len(urls)}")
+            for i, url in enumerate(urls[:3]):
+                logger.info(f"   {'└' if i == len(urls)-1 or i == 2 else '├'}─ URL[{i}]: {url[:80]}...")
+            return {
+                "success": True,
+                "urls": urls,
+                "request_id": request_id,
+                "elapsed_seconds": 0,
+            }
+        
         # ⭐ 立即保存 request_id，以便服务重启时能恢复查询
         try:
             update_task_status.invoke({

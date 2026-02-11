@@ -76,11 +76,8 @@ def _get_unified_api_key() -> str:
 # 注意：不要在此处硬编码真实的 API Key，打包后会泄露
 UNIFIED_API_KEY = ""  # 后备默认值
 
-# 默认可用模型列表
+# 默认可用模型列表（仅火山引擎方舟模型）
 _DEFAULT_AVAILABLE_MODELS: List[str] = [
-    "gpt-5-nano",
-    "gpt-5-mini", 
-    "claude-sonnet-4-5-20250929",
     "doubao-seed-1-8-251215",
 ]
 

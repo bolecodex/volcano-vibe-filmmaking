@@ -2,11 +2,12 @@
 """
 统一 API 配置
 
-所有服务都通过 api.sora2.pub 统一接入，使用同一个 API Key。
+使用火山引擎方舟（Volcengine Ark）作为 LLM 接入点。
 
 配置来源（按优先级）:
 1. 数据库 system_settings 表（通过前端界面可修改）
-2. 硬编码默认值（后备）
+2. 环境变量（.env 文件中的 ARK_API_KEY）
+3. 硬编码默认值（后备）
 
 使用方式:
     from core.config.api_config import get_api_key, get_api_base_url
@@ -15,18 +16,18 @@
     base_url = get_api_base_url()
 """
 
+import os
 from typing import Optional
 
 # ============================================================================
 # 默认配置常量（后备值）
 # ============================================================================
 
-# 统一 API 地址（默认值）
-_DEFAULT_API_BASE_URL = "https://api.sora2.pub/v1"
+# 火山引擎方舟 API 地址
+_DEFAULT_API_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
 
-# 默认 API Key（后备值，实际应从数据库读取）
-# 注意：不要在此处硬编码真实的 API Key，打包后会泄露
-_DEFAULT_API_KEY = ""
+# 默认 API Key（优先从环境变量 ARK_API_KEY 读取）
+_DEFAULT_API_KEY = os.getenv("ARK_API_KEY", "")
 
 # 向后兼容的常量名
 UNIFIED_API_BASE_URL = _DEFAULT_API_BASE_URL

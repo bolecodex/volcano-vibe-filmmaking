@@ -376,7 +376,7 @@ def get_api_key() -> str:
 
 def get_api_base_url() -> str:
     """获取 API 基础地址"""
-    return get_setting('api_base_url', 'https://api.sora2.pub/v1')
+    return get_setting('api_base_url', 'https://ark.cn-beijing.volces.com/api/v3')
 
 
 def get_media_queue_url() -> str:
@@ -411,11 +411,8 @@ def get_llm_max_tokens() -> int:
 
 
 def get_llm_available_models() -> List[str]:
-    """获取可用 LLM 模型列表"""
+    """获取可用 LLM 模型列表（仅火山引擎方舟模型）"""
     return get_setting('llm_available_models', [
-        'gpt-5-nano',
-        'gpt-5-mini',
-        'claude-sonnet-4-5-20250929',
         'doubao-seed-1-8-251215'
     ])
 
