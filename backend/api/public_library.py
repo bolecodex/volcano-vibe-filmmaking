@@ -357,6 +357,70 @@ async def get_public_character(character_id: int):
         session.close()
 
 
+class CreateCharacterRequest(BaseModel):
+    """创建公共角色请求"""
+    name: str = Field(..., description="角色名称")
+    gender: Optional[str] = Field(None, description="性别")
+    age: Optional[str] = Field(None, description="年龄")
+    personality: Optional[str] = Field(None, description="性格特点")
+    appearance: Optional[str] = Field(None, description="外貌描述")
+    background: Optional[str] = Field(None, description="背景故事")
+    abilities: Optional[str] = Field(None, description="能力/技能")
+    prompt: Optional[str] = Field(None, description="绘画提示词")
+    voice_description: Optional[str] = Field(None, description="声音描述")
+    category: Optional[str] = Field(None, description="分类")
+    tags: Optional[List[str]] = Field(None, description="标签")
+
+
+@router.post("/characters", summary="创建公共角色")
+async def create_public_character_api(request: CreateCharacterRequest):
+    """
+    手动创建公共角色
+    """
+    session = get_db_session()
+    try:
+        character = PublicCharacter(
+            name=request.name,
+            gender=request.gender or "",
+            age=request.age or "",
+            personality=request.personality or "",
+            appearance=request.appearance or "",
+            background=request.background or "",
+            abilities=request.abilities or "",
+            prompt=request.prompt or "",
+            voice_description=request.voice_description or "",
+            category=request.category or "原创",
+            tags_json=json.dumps(request.tags or [], ensure_ascii=False),
+            is_builtin=False,
+            is_public=True,
+            usage_count=0,
+            created_by="user",
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        session.add(character)
+        session.commit()
+        session.refresh(character)
+
+        # SSE 通知
+        from backend.services.notification_service import broadcast_sync
+        broadcast_sync("public_character:created", {
+            "id": character.id,
+            "name": character.name,
+        })
+
+        return {
+            "success": True,
+            "message": f"角色 '{character.name}' 创建成功",
+            "character_id": character.id,
+        }
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
 class UpdateCharacterRequest(BaseModel):
     """更新角色请求"""
     name: Optional[str] = None
@@ -856,6 +920,54 @@ async def edit_character_image(character_id: int, request: EditCharacterImageReq
 
 # ============ 道具库 API ============
 
+
+class CreatePropRequest(BaseModel):
+    """创建公共道具请求"""
+    name: str = Field(..., description="道具名称")
+    category: Optional[str] = Field(None, description="分类 weapon/tool/artifact/vehicle/other")
+    description: Optional[str] = Field(None, description="描述")
+    significance: Optional[str] = Field(None, description="重要性说明")
+    prompt: Optional[str] = Field(None, description="绘画提示词")
+    tags: Optional[List[str]] = Field(None, description="标签")
+
+
+@router.post("/props", summary="创建公共道具")
+async def create_public_prop_api(request: CreatePropRequest):
+    """
+    手动创建公共道具
+    """
+    session = get_db_session()
+    try:
+        prop = PublicProp(
+            name=request.name,
+            category=request.category or "other",
+            description=request.description or "",
+            significance=request.significance or "",
+            prompt=request.prompt or "",
+            tags_json=json.dumps(request.tags or [], ensure_ascii=False),
+            is_builtin=False,
+            is_public=True,
+            usage_count=0,
+            created_by="user",
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        session.add(prop)
+        session.commit()
+        session.refresh(prop)
+
+        return {
+            "success": True,
+            "message": f"道具 '{prop.name}' 创建成功",
+            "prop_id": prop.id,
+        }
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
 @router.get("/props", response_model=PropListResponse, summary="获取公共道具列表")
 async def list_public_props(
     page: int = Query(1, ge=1, description="页码"),
@@ -1031,7 +1143,200 @@ async def delete_public_prop(prop_id: int):
         session.close()
 
 
+class GeneratePropImageRequest(BaseModel):
+    """生成道具图片请求"""
+    custom_prompt: Optional[str] = None
+    model: str = "seedream-4.5"
+    size: str = "2K"
+    aspect_ratio: str = "1:1"
+
+
+@router.post("/props/{prop_id}/generate-image", summary="生成道具预览图（异步）")
+async def generate_prop_image(prop_id: int, request: GeneratePropImageRequest):
+    """为道具生成预览图（异步队列模式）"""
+    from backend.db_tools.queue_tools import create_task
+    from backend.services.notification_service import broadcast_sync
+    from backend.services.message_registry import SSEEvents
+    from backend.services.path_service import get_output_root
+    
+    session = get_db_session()
+    try:
+        prop = session.query(PublicProp).filter(PublicProp.id == prop_id).first()
+        if not prop:
+            raise HTTPException(status_code=404, detail="道具不存在")
+        
+        if request.custom_prompt:
+            prompt = request.custom_prompt
+        elif prop.prompt:
+            prompt = prop.prompt
+        elif prop.description:
+            prompt = f"物品道具特写，{prop.description}，纯色背景，高质量，细节精致"
+        else:
+            raise HTTPException(status_code=400, detail="道具没有 prompt 或描述，无法生成图片")
+        
+        output_root = get_output_root()
+        storage_path = str(output_root / "public_library" / "props" / str(prop_id))
+        
+        input_params = {
+            "prompt": prompt,
+            "model": request.model,
+            "size": request.size,
+            "aspect_ratio": request.aspect_ratio,
+            "save_path": storage_path,
+            "filename_prefix": "preview",
+            "character_name": prop.name,  # 复用字段做实体名
+        }
+        
+        result_str = create_task.invoke({
+            "task_type": "image",
+            "task_subtype": "txt2img",
+            "entity_type": "public_prop",
+            "entity_id": prop_id,
+            "priority": 3,
+            "input_params": json.dumps(input_params, ensure_ascii=False),
+        })
+        
+        result = json.loads(result_str)
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "创建任务失败"))
+        
+        task_id = result["task_id"]
+        broadcast_sync(SSEEvents.PUBLIC_PROP_IMAGE_GENERATING, {"id": prop_id, "task_id": task_id, "message": f"正在为「{prop.name}」生成预览图..."})
+        
+        return {"success": True, "message": "已提交生成任务", "prop_id": prop_id, "task_id": task_id, "status": "pending"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 道具图片管理 API ============
+
+
+@router.get("/props/{prop_id}/images", summary="获取道具图片列表")
+async def get_prop_images(prop_id: int):
+    """获取道具的所有图片（多版本）"""
+    session = get_db_session()
+    try:
+        prop = session.query(PublicProp).filter(PublicProp.id == prop_id).first()
+        if not prop:
+            raise HTTPException(status_code=404, detail="道具不存在")
+        
+        images = prop.images or []
+        return {
+            "success": True,
+            "entity_id": prop_id,
+            "entity_name": prop.name,
+            "images": images,
+            "total": len(images),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.post("/props/{prop_id}/images/set-primary", summary="设置道具主图")
+async def set_prop_primary_image(prop_id: int, request: SetPrimaryImageRequest):
+    """设置某张图片为道具主图，同时更新 preview_image_path"""
+    session = get_db_session()
+    try:
+        prop = session.query(PublicProp).filter(PublicProp.id == prop_id).first()
+        if not prop:
+            raise HTTPException(status_code=404, detail="道具不存在")
+        
+        images = prop.images or []
+        target_image = None
+        
+        for img in images:
+            if img.get("id") == request.image_id:
+                img["is_primary"] = True
+                target_image = img
+            else:
+                img["is_primary"] = False
+        
+        if not target_image:
+            raise HTTPException(status_code=404, detail="图片不存在")
+        
+        prop.images = images
+        prop.preview_image_path = target_image.get("file_path")
+        prop.updated_at = datetime.utcnow()
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": "已设置为主图",
+            "image_id": request.image_id,
+            "preview_image_path": prop.preview_image_path,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
 # ============ 场景库 API ============
+
+
+class CreateSceneRequest(BaseModel):
+    """创建公共场景请求"""
+    name: str = Field(..., description="场景名称")
+    category: Optional[str] = Field(None, description="分类 indoor/outdoor/urban/nature/fantasy")
+    location: Optional[str] = Field(None, description="地点描述")
+    time_of_day: Optional[str] = Field(None, description="时段 day/night/dawn/dusk")
+    weather: Optional[str] = Field(None, description="天气 sunny/rainy/snowy/cloudy")
+    atmosphere: Optional[str] = Field(None, description="氛围描述")
+    description: Optional[str] = Field(None, description="详细描述")
+    prompt: Optional[str] = Field(None, description="绘画提示词")
+    tags: Optional[List[str]] = Field(None, description="标签")
+
+
+@router.post("/scenes", summary="创建公共场景")
+async def create_public_scene_api(request: CreateSceneRequest):
+    """
+    手动创建公共场景
+    """
+    session = get_db_session()
+    try:
+        scene = PublicScene(
+            name=request.name,
+            category=request.category or "other",
+            location=request.location or "",
+            time_of_day=request.time_of_day or "",
+            weather=request.weather or "",
+            atmosphere=request.atmosphere or "",
+            description=request.description or "",
+            prompt=request.prompt or "",
+            tags_json=json.dumps(request.tags or [], ensure_ascii=False),
+            is_builtin=False,
+            is_public=True,
+            usage_count=0,
+            created_by="user",
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        session.add(scene)
+        session.commit()
+        session.refresh(scene)
+
+        return {
+            "success": True,
+            "message": f"场景 '{scene.name}' 创建成功",
+            "scene_id": scene.id,
+        }
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
 
 @router.get("/scenes", response_model=SceneListResponse, summary="获取公共场景列表")
 async def list_public_scenes(
@@ -1211,6 +1516,150 @@ async def delete_public_scene(scene_id: int):
         session.commit()
         
         return {"success": True, "message": "删除成功"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+class GenerateSceneImageRequest(BaseModel):
+    """生成场景图片请求"""
+    custom_prompt: Optional[str] = None
+    model: str = "seedream-4.5"
+    size: str = "2K"
+    aspect_ratio: str = "16:9"
+
+
+@router.post("/scenes/{scene_id}/generate-image", summary="生成场景预览图（异步）")
+async def generate_scene_image(scene_id: int, request: GenerateSceneImageRequest):
+    """为场景生成预览图（异步队列模式）"""
+    from backend.db_tools.queue_tools import create_task
+    from backend.services.notification_service import broadcast_sync
+    from backend.services.message_registry import SSEEvents
+    from backend.services.path_service import get_output_root
+    
+    session = get_db_session()
+    try:
+        scene = session.query(PublicScene).filter(PublicScene.id == scene_id).first()
+        if not scene:
+            raise HTTPException(status_code=404, detail="场景不存在")
+        
+        if request.custom_prompt:
+            prompt = request.custom_prompt
+        elif scene.prompt:
+            prompt = scene.prompt
+        elif scene.description:
+            time_desc = f"，{scene.time_of_day}" if scene.time_of_day else ""
+            weather_desc = f"，{scene.weather}" if scene.weather else ""
+            atm_desc = f"，{scene.atmosphere}" if scene.atmosphere else ""
+            prompt = f"场景背景，{scene.description}{time_desc}{weather_desc}{atm_desc}，无人物，高质量，细节精致"
+        elif scene.location:
+            prompt = f"场景背景，{scene.location}，无人物，高质量，细节精致"
+        else:
+            raise HTTPException(status_code=400, detail="场景没有 prompt 或描述，无法生成图片")
+        
+        output_root = get_output_root()
+        storage_path = str(output_root / "public_library" / "scenes" / str(scene_id))
+        
+        input_params = {
+            "prompt": prompt,
+            "model": request.model,
+            "size": request.size,
+            "aspect_ratio": request.aspect_ratio,
+            "save_path": storage_path,
+            "filename_prefix": "preview",
+            "character_name": scene.name,
+        }
+        
+        result_str = create_task.invoke({
+            "task_type": "image",
+            "task_subtype": "txt2img",
+            "entity_type": "public_scene",
+            "entity_id": scene_id,
+            "priority": 3,
+            "input_params": json.dumps(input_params, ensure_ascii=False),
+        })
+        
+        result = json.loads(result_str)
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "创建任务失败"))
+        
+        task_id = result["task_id"]
+        broadcast_sync(SSEEvents.PUBLIC_SCENE_IMAGE_GENERATING, {"id": scene_id, "task_id": task_id, "message": f"正在为「{scene.name}」生成预览图..."})
+        
+        return {"success": True, "message": "已提交生成任务", "scene_id": scene_id, "task_id": task_id, "status": "pending"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+# ============ 场景图片管理 API ============
+
+
+@router.get("/scenes/{scene_id}/images", summary="获取场景图片列表")
+async def get_scene_images(scene_id: int):
+    """获取场景的所有图片（多版本）"""
+    session = get_db_session()
+    try:
+        scene = session.query(PublicScene).filter(PublicScene.id == scene_id).first()
+        if not scene:
+            raise HTTPException(status_code=404, detail="场景不存在")
+        
+        images = scene.images or []
+        return {
+            "success": True,
+            "entity_id": scene_id,
+            "entity_name": scene.name,
+            "images": images,
+            "total": len(images),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
+
+
+@router.post("/scenes/{scene_id}/images/set-primary", summary="设置场景主图")
+async def set_scene_primary_image(scene_id: int, request: SetPrimaryImageRequest):
+    """设置某张图片为场景主图，同时更新 preview_image_path"""
+    session = get_db_session()
+    try:
+        scene = session.query(PublicScene).filter(PublicScene.id == scene_id).first()
+        if not scene:
+            raise HTTPException(status_code=404, detail="场景不存在")
+        
+        images = scene.images or []
+        target_image = None
+        
+        for img in images:
+            if img.get("id") == request.image_id:
+                img["is_primary"] = True
+                target_image = img
+            else:
+                img["is_primary"] = False
+        
+        if not target_image:
+            raise HTTPException(status_code=404, detail="图片不存在")
+        
+        scene.images = images
+        scene.preview_image_path = target_image.get("file_path")
+        scene.updated_at = datetime.utcnow()
+        session.commit()
+        
+        return {
+            "success": True,
+            "message": "已设置为主图",
+            "image_id": request.image_id,
+            "preview_image_path": scene.preview_image_path,
+        }
     except HTTPException:
         raise
     except Exception as e:
@@ -1456,6 +1905,113 @@ async def get_popular_resources(
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         session.close()
+
+
+# ============ AI 辅助创建 API ============
+
+
+class AIAssistRequest(BaseModel):
+    """AI 辅助创建请求"""
+    resource_type: str = Field(..., description="资源类型: character / prop / scene")
+    user_input: str = Field(..., description="用户描述")
+
+
+@router.post("/ai-assist", summary="AI 辅助生成资源字段")
+async def ai_assist_generate(request: AIAssistRequest):
+    """
+    根据用户的自然语言描述，使用 LLM 生成结构化字段。
+    """
+    from core.config.api_config import get_api_key, get_api_base_url
+    from backend.services.settings_service import get_llm_model
+
+    prompts = {
+        "character": """你是一个角色设计助手。根据用户描述，生成角色的结构化信息。
+返回严格的 JSON 格式（不含 markdown 标记），字段如下：
+{
+  "name": "角色名称",
+  "gender": "男/女",
+  "age": "年龄描述",
+  "personality": "性格特点",
+  "appearance": "外貌描述",
+  "background": "背景故事",
+  "abilities": "能力/技能",
+  "prompt": "英文绘画提示词，用于AI生图",
+  "category": "原创/古风/现代/奇幻/科幻",
+  "tags": ["标签1", "标签2"]
+}""",
+        "prop": """你是一个道具设计助手。根据用户描述，生成道具的结构化信息。
+返回严格的 JSON 格式（不含 markdown 标记），字段如下：
+{
+  "name": "道具名称",
+  "category": "weapon/tool/artifact/vehicle/other",
+  "description": "道具描述",
+  "significance": "重要性说明",
+  "prompt": "英文绘画提示词，用于AI生图",
+  "tags": ["标签1", "标签2"]
+}""",
+        "scene": """你是一个场景设计助手。根据用户描述，生成场景的结构化信息。
+返回严格的 JSON 格式（不含 markdown 标记），字段如下：
+{
+  "name": "场景名称",
+  "category": "indoor/outdoor/urban/nature/fantasy",
+  "location": "地点描述",
+  "time_of_day": "day/night/dawn/dusk",
+  "weather": "sunny/rainy/snowy/cloudy",
+  "atmosphere": "氛围描述",
+  "description": "详细描述",
+  "prompt": "英文绘画提示词，用于AI生图",
+  "tags": ["标签1", "标签2"]
+}""",
+    }
+
+    system_prompt = prompts.get(request.resource_type)
+    if not system_prompt:
+        raise HTTPException(status_code=400, detail=f"不支持的资源类型: {request.resource_type}")
+
+    try:
+        api_key = get_api_key()
+        base_url = get_api_base_url()
+        model = get_llm_model()
+
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(
+                f"{base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": request.user_input},
+                    ],
+                    "temperature": 0.7,
+                    "max_tokens": 2000,
+                },
+            )
+            resp.raise_for_status()
+            result = resp.json()
+
+        content = result["choices"][0]["message"]["content"].strip()
+        # 清理 markdown 代码块标记
+        if content.startswith("```"):
+            content = content.split("\n", 1)[-1]
+        if content.endswith("```"):
+            content = content.rsplit("```", 1)[0]
+        content = content.strip()
+
+        parsed = json.loads(content)
+
+        return {
+            "success": True,
+            "data": parsed,
+        }
+    except json.JSONDecodeError:
+        return {
+            "success": False,
+            "message": "AI 返回的内容无法解析为 JSON，请重试",
+            "raw": content if 'content' in dir() else "",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI 辅助生成失败: {str(e)}")
 
 
 # ============ 风格模板管理 API ============

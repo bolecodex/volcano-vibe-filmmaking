@@ -2342,6 +2342,26 @@ class ApiService {
   }
 
   /**
+   * 创建公共角色
+   */
+  async createPublicCharacter(params: {
+    name: string;
+    gender?: string;
+    age?: string;
+    personality?: string;
+    appearance?: string;
+    background?: string;
+    abilities?: string;
+    prompt?: string;
+    voice_description?: string;
+    category?: string;
+    tags?: string[];
+  }): Promise<{ success: boolean; message: string; character_id: number }> {
+    const { data } = await this.client.post('/public-library/characters', params);
+    return data;
+  }
+
+  /**
    * 获取角色图片列表（多版本）
    */
   async getPublicCharacterImages(characterId: number): Promise<{
@@ -2523,6 +2543,35 @@ class ApiService {
     return data;
   }
 
+  /**
+   * 创建公共场景
+   */
+  async createPublicScene(params: {
+    name: string;
+    category?: string;
+    location?: string;
+    time_of_day?: string;
+    weather?: string;
+    atmosphere?: string;
+    description?: string;
+    prompt?: string;
+    tags?: string[];
+  }): Promise<{ success: boolean; message: string; scene_id: number }> {
+    const { data } = await this.client.post('/public-library/scenes', params);
+    return data;
+  }
+
+  /**
+   * AI 辅助生成资源字段
+   */
+  async aiAssistGenerate(params: {
+    resource_type: 'character' | 'prop' | 'scene';
+    user_input: string;
+  }): Promise<{ success: boolean; data?: Record<string, any>; message?: string }> {
+    const { data } = await this.client.post('/public-library/ai-assist', params);
+    return data;
+  }
+
   // ========== 公共资源库（道具） ==========
 
   /**
@@ -2558,6 +2607,21 @@ class ApiService {
    */
   async deletePublicProp(propId: number): Promise<{ success: boolean; message: string }> {
     const { data } = await this.client.delete(`/public-library/props/${propId}`);
+    return data;
+  }
+
+  /**
+   * 创建公共道具
+   */
+  async createPublicProp(params: {
+    name: string;
+    category?: string;
+    description?: string;
+    significance?: string;
+    prompt?: string;
+    tags?: string[];
+  }): Promise<{ success: boolean; message: string; prop_id: number }> {
+    const { data } = await this.client.post('/public-library/props', params);
     return data;
   }
 
@@ -3836,6 +3900,201 @@ class ApiService {
     return data;
   }
 
+  // ========== 公共道具/场景图片生成接口 ==========
+
+  /**
+   * 生成公共道具预览图
+   */
+  async generatePublicPropImage(
+    propId: number,
+    params?: { custom_prompt?: string; model?: string; size?: string; aspect_ratio?: string }
+  ): Promise<{ success: boolean; message: string; prop_id: number; task_id: string }> {
+    const { data } = await this.client.post(`/public-library/props/${propId}/generate-image`, params || {});
+    return data;
+  }
+
+  /**
+   * 生成公共场景预览图
+   */
+  async generatePublicSceneImage(
+    sceneId: number,
+    params?: { custom_prompt?: string; model?: string; size?: string; aspect_ratio?: string }
+  ): Promise<{ success: boolean; message: string; scene_id: number; task_id: string }> {
+    const { data } = await this.client.post(`/public-library/scenes/${sceneId}/generate-image`, params || {});
+    return data;
+  }
+
+  // ========== 公共道具/场景图片管理接口 ==========
+
+  /**
+   * 获取道具图片列表（多版本）
+   */
+  async getPublicPropImages(propId: number): Promise<{
+    success: boolean;
+    entity_id: number;
+    entity_name: string;
+    images: Array<{
+      id: string;
+      file_path?: string;
+      thumbnail_path?: string;
+      prompt_used?: string;
+      model?: string;
+      is_primary: boolean;
+      created_at?: string;
+    }>;
+    total: number;
+  }> {
+    const { data } = await this.client.get(`/public-library/props/${propId}/images`);
+    return data;
+  }
+
+  /**
+   * 设置道具主图
+   */
+  async setPublicPropImagePrimary(propId: number, imageId: string): Promise<{
+    success: boolean;
+    message: string;
+    image_id: string;
+    preview_image_path: string | null;
+  }> {
+    const { data } = await this.client.post(`/public-library/props/${propId}/images/set-primary`, {
+      image_id: imageId,
+    });
+    return data;
+  }
+
+  /**
+   * 获取场景图片列表（多版本）
+   */
+  async getPublicSceneImages(sceneId: number): Promise<{
+    success: boolean;
+    entity_id: number;
+    entity_name: string;
+    images: Array<{
+      id: string;
+      file_path?: string;
+      thumbnail_path?: string;
+      prompt_used?: string;
+      model?: string;
+      is_primary: boolean;
+      created_at?: string;
+    }>;
+    total: number;
+  }> {
+    const { data } = await this.client.get(`/public-library/scenes/${sceneId}/images`);
+    return data;
+  }
+
+  /**
+   * 设置场景主图
+   */
+  async setPublicSceneImagePrimary(sceneId: number, imageId: string): Promise<{
+    success: boolean;
+    message: string;
+    image_id: string;
+    preview_image_path: string | null;
+  }> {
+    const { data } = await this.client.post(`/public-library/scenes/${sceneId}/images/set-primary`, {
+      image_id: imageId,
+    });
+    return data;
+  }
+
+  // ========== 公共道具库/场景库 Agent 接口 ==========
+
+  /**
+   * 创建公共库 Agent 会话（通用）
+   */
+  async createPublicLibraryAgentSession(agentType: 'prop' | 'scene'): Promise<{ success: boolean; session_id: string; message?: string }> {
+    const prefix = agentType === 'prop' ? 'public-prop-agent' : 'public-scene-agent';
+    const { data } = await this.client.post(`/${prefix}/sessions`);
+    return data;
+  }
+
+  /**
+   * 与公共库 Agent 流式对话（通用）
+   */
+  streamChatWithPublicLibraryAgent(
+    agentType: 'prop' | 'scene',
+    sessionId: string,
+    message: string,
+    callbacks: {
+      onText: (content: string) => void;
+      onToolCall: (event: { id: string; name: string; args: Record<string, unknown> }) => void;
+      onToolResult: (event: { id: string; name: string; success: boolean; result: string }) => void;
+      onDone: () => void;
+      onError: (error: string) => void;
+    },
+  ): AbortController {
+    const prefix = agentType === 'prop' ? 'public-prop-agent' : 'public-scene-agent';
+    const abortController = new AbortController();
+
+    fetch(`${API_BASE}/api/${prefix}/chat/stream/structured`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, message }),
+      signal: abortController.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error('No response body');
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let receivedDone = false;
+
+        const parseEvent = (eventText: string) => {
+          const lines = eventText.split('\n');
+          let eventType = '';
+          let eventData = '';
+          for (const line of lines) {
+            if (line.startsWith('event:')) eventType = line.slice(6).trim();
+            else if (line.startsWith('data:')) eventData = line.slice(5).trim();
+          }
+          if (!eventType || !eventData) return;
+          try {
+            const data = JSON.parse(eventData);
+            switch (eventType) {
+              case 'text': if (data.content) callbacks.onText(data.content); break;
+              case 'tool_call': callbacks.onToolCall({ id: data.id || `tool-${Date.now()}`, name: data.name || 'unknown', args: data.args || {} }); break;
+              case 'tool_result': callbacks.onToolResult({ id: data.id || '', name: data.name || 'unknown', success: data.success !== false, result: data.result || '' }); break;
+              case 'done': receivedDone = true; callbacks.onDone(); break;
+              case 'error': callbacks.onError(data.message || '未知错误'); break;
+            }
+          } catch { /* ignore */ }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (value) buffer += decoder.decode(value, { stream: true });
+          let eventEnd = buffer.indexOf('\n\n');
+          while (eventEnd !== -1) {
+            const eventText = buffer.slice(0, eventEnd);
+            buffer = buffer.slice(eventEnd + 2);
+            if (eventText.trim()) parseEvent(eventText);
+            eventEnd = buffer.indexOf('\n\n');
+          }
+          if (done) {
+            if (buffer.trim()) parseEvent(buffer);
+            if (!receivedDone) callbacks.onDone();
+            break;
+          }
+        }
+      })
+      .catch((error) => { if (error.name !== 'AbortError') callbacks.onError(error.message || '请求失败'); });
+
+    return abortController;
+  }
+
+  /**
+   * 新建公共库 Agent 对话（通用）
+   */
+  async newPublicLibraryAgentConversation(agentType: 'prop' | 'scene', sessionId: string): Promise<{ success: boolean; message: string; session_id: string }> {
+    const prefix = agentType === 'prop' ? 'public-prop-agent' : 'public-scene-agent';
+    const { data } = await this.client.post(`/${prefix}/sessions/${sessionId}/new`);
+    return data;
+  }
+
   // ========== TTS Agent 接口 ==========
 
   /**
@@ -4351,6 +4610,45 @@ class ApiService {
     };
   }> {
     const { data } = await this.client.get(`/tts/voices/${encodeURIComponent(voiceId)}`);
+    return data;
+  }
+
+  // =====================================================================
+  //                           视频导出
+  // =====================================================================
+
+  /**
+   * 提交视频导出任务
+   */
+  async exportVideo(params: {
+    project_id: string;
+    clips: Array<{
+      source_path: string;
+      asset_type: string;
+      duration_seconds: number;
+    }>;
+    resolution?: string;
+    fps?: number;
+  }): Promise<{
+    success: boolean;
+    task_id: string;
+    message: string;
+  }> {
+    const { data } = await this.client.post('/export/video', params);
+    return data;
+  }
+
+  /**
+   * 查询视频导出任务状态
+   */
+  async getExportStatus(taskId: string): Promise<{
+    task_id: string;
+    status: 'pending' | 'processing' | 'completed' | 'failed';
+    progress: number;
+    output_path?: string;
+    error_message?: string;
+  }> {
+    const { data } = await this.client.get(`/export/video/${taskId}/status`);
     return data;
   }
 }

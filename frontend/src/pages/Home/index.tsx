@@ -75,7 +75,15 @@ export default function HomePage() {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateDraftModal, setShowCreateDraftModal] = useState(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(true);
+  const [showSettingsModal, setShowSettingsModal] = useState(() => {
+    // 只在首次启动时自动打开设置弹窗
+    const hasLaunched = localStorage.getItem('app_has_launched');
+    if (!hasLaunched) {
+      localStorage.setItem('app_has_launched', '1');
+      return true;
+    }
+    return false;
+  });
   const [settingsTab, setSettingsTab] = useState<'llm' | 'storage'>('llm');
   const [showCleanupModal, setShowCleanupModal] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);

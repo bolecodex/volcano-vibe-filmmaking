@@ -1145,9 +1145,14 @@ export default function ScenesTab({
                               });
                               setShowHistory(true);
                             }}
-                            className="px-3 py-1.5 text-white/70 hover:text-white hover:bg-white/10 rounded-r-md transition-colors cursor-pointer"
+                            className="px-3 py-1.5 text-white/70 hover:text-white hover:bg-white/10 rounded-r-md transition-colors cursor-pointer relative"
                           >
                             图集
+                            {((scene as any).image_version_count || 0) > 1 && (
+                              <span className="absolute -top-1.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-purple-500 text-[10px] text-white flex items-center justify-center font-medium">
+                                {(scene as any).image_version_count}
+                              </span>
+                            )}
                           </button>
                         </>
                       )}

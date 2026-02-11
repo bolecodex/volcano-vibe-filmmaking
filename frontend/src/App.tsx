@@ -11,6 +11,7 @@ const TTSAgentPage = lazy(() => import('./pages/TTSAgent'));
 import { NotificationProvider } from './contexts/NotificationContext';
 import { PageContextProvider, usePageContextOptional } from './contexts/PageContext';
 import { PublicCharacterAgentProvider } from './contexts/PublicCharacterAgentContext';
+import { PublicPropAgentProvider, PublicSceneAgentProvider } from './contexts/PublicLibraryAgentContext';
 import { OnboardingProvider } from './components/Onboarding';
 import { SSEMonitor } from './components/DevTools/SSEMonitor';
 import { TaskQueueMonitor } from './components/DevTools/TaskQueueMonitor';
@@ -53,6 +54,8 @@ function App() {
           <HashRouter>
             <Suspense fallback={<LoadingFallback />}>
               <PublicCharacterAgentProvider>
+              <PublicPropAgentProvider>
+              <PublicSceneAgentProvider>
                 <Routes>
                   <Route path="/" element={<HomePage />} />
                   {/* 统一工作台页面 */}
@@ -70,6 +73,8 @@ function App() {
                   <Route path="/tts-agent/:sessionId" element={<TTSAgentPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
+              </PublicSceneAgentProvider>
+              </PublicPropAgentProvider>
               </PublicCharacterAgentProvider>
             </Suspense>
           </HashRouter>

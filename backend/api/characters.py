@@ -89,6 +89,7 @@ class CharacterResponse(BaseModel):
     front_image_path: Optional[str] = None
     front_image_url: Optional[str] = None
     image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
+    image_version_count: int = 0  # 已完成的图片版本总数（用于前端显示"图集"徽章）
     thumbnails: Optional[Dict[str, Optional[str]]] = None  # 多尺寸缩略图 { blur, small, medium, large }
     sort_order: int = 0
     is_visible: bool = True
@@ -165,6 +166,17 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
         
         if pending_or_generating:
             image_status = "generating"
+        
+        # 统计已完成的图片版本数量
+        image_version_count = session.query(ProjectAsset).filter(
+            ProjectAsset.owner_type == 'character',
+            ProjectAsset.owner_id == char.id,
+            ProjectAsset.asset_type == 'image',
+            ProjectAsset.view_type == 'front',
+            ProjectAsset.status == 'completed',
+        ).count()
+    else:
+        image_version_count = 0
     
     return CharacterResponse(
         id=char.id,
@@ -184,6 +196,7 @@ def character_to_response(char: Character, session=None) -> CharacterResponse:
         front_image_path=front_image_path,
         front_image_url=front_image_url,
         image_status=image_status,
+        image_version_count=image_version_count,
         thumbnails=thumbnails if thumbnails else None,
         sort_order=char.sort_order or 0,
         is_visible=char.is_visible if char.is_visible is not None else True,

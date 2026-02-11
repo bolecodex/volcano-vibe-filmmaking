@@ -16,6 +16,7 @@ import {
   Trash2,
   Bot,
   AlertTriangle,
+  Plus,
 } from 'lucide-react';
 import { api } from '@/services/api';
 import type {
@@ -24,6 +25,7 @@ import type {
 } from '@/types/novelAnalyzer';
 import { getImageUrl as getImageUrlUtil } from '@/utils/imageUrl';
 import PublicCharacterAgentPanel from './PublicCharacterAgentPanel';
+import PublicLibraryAddModal from '@/components/PublicLibraryAddModal';
 import { usePublicCharacterAgent } from '@/contexts/PublicCharacterAgentContext';
 import { useNotificationContext } from '@/contexts/NotificationContext';
 import { SSE_EVENTS, type PublicCharacterImageCompletedPayload } from '@/constants/sseEvents';
@@ -103,6 +105,9 @@ export default function CharacterLibraryPage() {
 
   // 图片生成状态
   const [generatingIds, setGeneratingIds] = useState<Set<number>>(new Set());
+
+  // 手动添加弹窗
+  const [showAddModal, setShowAddModal] = useState(false);
 
   // 智能体助手状态
   const [isChatCollapsed, setIsChatCollapsed] = useState(false);
@@ -459,23 +464,6 @@ export default function CharacterLibraryPage() {
             </div>
             <span className="text-sm text-gray-500">加载中...</span>
           </div>
-        ) : characters.length === 0 ? (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex flex-col items-center justify-center py-24"
-          >
-            <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-indigo-500/10 to-purple-500/10 
-                          flex items-center justify-center mb-6 border border-white/5">
-              <Users size={40} className="text-indigo-400/50" />
-            </div>
-            <h3 className="text-lg font-medium text-gray-300 mb-2">
-              {hasFilters ? '没有找到匹配的角色' : '还没有角色'}
-            </h3>
-            <p className="text-sm text-gray-500">
-              {hasFilters ? '尝试调整筛选条件' : '开始创作，分析你的第一部小说'}
-            </p>
-          </motion.div>
         ) : (
           <>
             <motion.div
@@ -484,6 +472,23 @@ export default function CharacterLibraryPage() {
               initial="hidden"
               animate="visible"
             >
+              {/* 添加角色卡片 */}
+              <motion.div
+                variants={itemVariants}
+                whileHover={{ y: -4 }}
+                onClick={() => setShowAddModal(true)}
+                className="group cursor-pointer"
+              >
+                <div className="aspect-[3/4] rounded-xl border-2 border-dashed border-white/[0.08] 
+                              group-hover:border-indigo-500/40 transition-all duration-300
+                              flex flex-col items-center justify-center gap-3 bg-[#111116]">
+                  <div className="w-12 h-12 rounded-xl bg-white/[0.04] group-hover:bg-indigo-500/10 
+                                flex items-center justify-center transition-colors duration-300">
+                    <Plus size={22} className="text-white/20 group-hover:text-indigo-400 transition-colors duration-300" />
+                  </div>
+                  <span className="text-sm text-white/25 group-hover:text-white/50 transition-colors duration-300">添加角色</span>
+                </div>
+              </motion.div>
               {characters.map((char) => (
                 <PublicCharacterCard
                   key={char.id}
@@ -706,6 +711,14 @@ export default function CharacterLibraryPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* 手动添加弹窗 */}
+      <PublicLibraryAddModal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        resourceType="character"
+        onSuccess={loadData}
+      />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import AssetPanel from './components/AssetPanel';
 import CanvasPlayer from './components/CanvasPlayer';
 import TimelinePanel from './components/TimelinePanel';
 import ExportToJianyingModal from './components/ExportToJianyingModal';
+import ExportVideoModal from './components/ExportVideoModal';
 
 // Context
 import { useJianyingDraft, type ImportAssetData, type LocalFileData } from './context/JianyingDraftContext';
@@ -204,6 +205,7 @@ function EditorTabContentInner({
   // ========== 项目状态 ==========
   const [projectName, setProjectName] = useState(propProjectName || '未命名草稿');
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showExportVideoModal, setShowExportVideoModal] = useState(false);
   const [draftInitialized, setDraftInitialized] = useState(false);
   
   // 当传入的项目名称变化时同步更新
@@ -312,6 +314,15 @@ function EditorTabContentInner({
     return { imageCount, videoCount };
   }, [clips]);
   
+  // 导出视频的片段数据
+  const exportClipsData = useMemo(() => {
+    return clips.map(clip => ({
+      sourceUrl: clip.sourceUrl,
+      assetType: clip.assetType as 'image' | 'video',
+      durationSeconds: clip.duration / MICROSECONDS_PER_SECOND,
+    }));
+  }, [clips]);
+  
   // ========== 拖拽处理 ==========
   
   const handleDropAsset = useCallback((data: any, insertIndex?: number) => {
@@ -416,9 +427,8 @@ function EditorTabContentInner({
   }, [pause]);
   
   const handleExport = useCallback(() => {
-    console.log('导出视频', { clips, duration });
-    alert('导出功能开发中...');
-  }, [clips, duration]);
+    setShowExportVideoModal(true);
+  }, []);
   
   // ========== 键盘快捷键 ==========
   
@@ -611,10 +621,11 @@ function EditorTabContentInner({
               导出到剪映
             </button>
             <button
-              disabled={true}
-              title="功能开发中..."
-              className="w-full py-2 rounded-lg bg-white/[0.04] text-white/30 text-xs font-medium
-                       cursor-not-allowed opacity-50"
+              onClick={handleExport}
+              disabled={clips.length === 0}
+              className="w-full py-2 rounded-lg bg-violet-500/20 text-violet-400 text-xs font-medium
+                       hover:bg-violet-500/30 transition-colors
+                       disabled:opacity-50 disabled:cursor-not-allowed"
             >
               直接导出视频
             </button>
@@ -658,6 +669,15 @@ function EditorTabContentInner({
         projectId={analysisId || ''}
         projectName={projectName}
         shotAssets={shotAssets}
+      />
+      
+      {/* 直接导出视频弹窗 */}
+      <ExportVideoModal
+        isOpen={showExportVideoModal}
+        onClose={() => setShowExportVideoModal(false)}
+        projectId={analysisId || ''}
+        clips={exportClipsData}
+        totalDurationMs={microsecondsToMilliseconds(duration)}
       />
     </div>
   );

@@ -780,6 +780,7 @@ class CharacterItem(BaseModel):
     front_image_path: Optional[str] = None
     front_image_url: Optional[str] = None
     image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
+    image_version_count: int = 0  # 已完成的图片版本总数
     sort_order: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -807,6 +808,7 @@ class PropItem(BaseModel):
     image_path: Optional[str] = None  # 道具图片路径
     image_url: Optional[str] = None   # 道具图片URL
     image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
+    image_version_count: int = 0  # 已完成的图片版本总数
     thumbnails: Optional[Dict[str, Optional[str]]] = None  # 多尺寸缩略图 { blur, small, medium, large }
     sort_order: int = 0
     is_visible: bool = True
@@ -849,6 +851,7 @@ class SceneItem(BaseModel):
     image_path: Optional[str] = None  # 场景图片路径
     image_url: Optional[str] = None   # 场景图片URL
     image_status: str = "none"  # none: 从未生成, pending: 队列等待中, generating: 生成中, completed: 已完成, failed: 失败
+    image_version_count: int = 0  # 已完成的图片版本总数
     shot_count: int = 0
     is_visible: bool = True
     created_at: Optional[str] = None
@@ -1077,9 +1080,11 @@ async def get_project_characters(
             ProjectAsset.status.in_(['pending', 'generating', 'generated'])
         ).all()
         
-        # 构建映射：每个角色取最新的已完成图片
+        # 构建映射：每个角色取最新的已完成图片 + 统计版本数
         asset_map = {}
+        version_count_map: Dict[int, int] = {}
         for a in completed_assets:
+            version_count_map[a.owner_id] = version_count_map.get(a.owner_id, 0) + 1
             if a.owner_id not in asset_map:
                 asset_map[a.owner_id] = a
         
@@ -1125,6 +1130,7 @@ async def get_project_characters(
                 front_image_path=char_image_path,
                 front_image_url=char_image_url,
                 image_status=image_status,
+                image_version_count=version_count_map.get(char.id, 0),
                 sort_order=char.sort_order or 0,
                 is_visible=char.is_visible if char.is_visible is not None else True,
                 created_at=char.created_at.isoformat() if char.created_at else None,
@@ -1213,9 +1219,11 @@ async def get_project_props(
             ProjectAsset.status.in_(['pending', 'generating', 'generated'])
         ).all()
         
-        # 构建映射：每个道具取最新的已完成图片
+        # 构建映射：每个道具取最新的已完成图片 + 统计版本数
         asset_map = {}
+        version_count_map: Dict[int, int] = {}
         for a in completed_assets:
+            version_count_map[a.owner_id] = version_count_map.get(a.owner_id, 0) + 1
             if a.owner_id not in asset_map:
                 asset_map[a.owner_id] = a
         
@@ -1277,6 +1285,7 @@ async def get_project_props(
                 image_path=prop_image_path,
                 image_url=prop_image_url,
                 image_status=image_status,
+                image_version_count=version_count_map.get(prop.id, 0),
                 thumbnails=thumbnails if thumbnails else None,
                 sort_order=prop.sort_order or 0,
                 is_visible=prop.is_visible if prop.is_visible is not None else True,
@@ -1398,9 +1407,11 @@ async def get_project_scenes(
             ProjectAsset.status.in_(['pending', 'generating', 'generated'])
         ).all()
         
-        # 构建映射：每个场景取最新的已完成图片
+        # 构建映射：每个场景取最新的已完成图片 + 统计版本数
         asset_map = {}
+        version_count_map: Dict[int, int] = {}
         for a in completed_assets:
+            version_count_map[a.owner_id] = version_count_map.get(a.owner_id, 0) + 1
             if a.owner_id not in asset_map:
                 asset_map[a.owner_id] = a
         
@@ -1509,6 +1520,7 @@ async def get_project_scenes(
                 image_path=image_path,
                 image_url=image_url,
                 image_status=image_status,
+                image_version_count=version_count_map.get(scene.id, 0),
                 shot_count=shot_count,
                 is_visible=scene.is_visible if scene.is_visible is not None else True,
                 created_at=scene.created_at.isoformat() if scene.created_at else None,

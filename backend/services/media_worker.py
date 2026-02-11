@@ -529,9 +529,15 @@ class ImageTaskHandler(BaseTaskHandler):
         task_id_short = task.get("id", "")[:8]
         entity_type = task.get("entity_type")
         
-        # ⭐ 如果是公共角色图片，使用专门的处理逻辑
+        # ⭐ 如果是公共库图片，使用专门的处理逻辑
         if entity_type == "public_character":
             self._update_public_character_image(task, input_params, result)
+            return
+        if entity_type == "public_prop":
+            self._update_public_entity_image(task, input_params, result, "prop")
+            return
+        if entity_type == "public_scene":
+            self._update_public_entity_image(task, input_params, result, "scene")
             return
         
         asset_id = input_params.get("asset_id")
@@ -754,6 +760,110 @@ class ImageTaskHandler(BaseTaskHandler):
                 
         except Exception as e:
             logger.error(f"❌ [{task_id_short}] 更新公共角色图片失败: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+    
+    def _update_public_entity_image(
+        self,
+        task: Dict[str, Any],
+        input_params: Dict[str, Any],
+        result: Dict[str, Any],
+        entity_type_name: str,  # "prop" or "scene"
+    ):
+        """
+        更新公共道具/场景的图片（任务成功后的回调）
+        
+        通用处理：下载图片 → 更新数据库 → SSE 通知
+        """
+        from backend.db_tools.base_tools import get_db_session
+        from backend.models.project_db import PublicProp, PublicScene
+        from backend.services.message_registry import SSEEvents
+        from backend.services.notification_service import broadcast_sync
+        from backend.services.image_worker import download_image_to_local
+        from pathlib import Path
+        from datetime import datetime
+        
+        task_id_short = task.get("id", "")[:8]
+        entity_id = task.get("entity_id")
+        label = "道具" if entity_type_name == "prop" else "场景"
+        Model = PublicProp if entity_type_name == "prop" else PublicScene
+        sse_completed = SSEEvents.PUBLIC_PROP_IMAGE_COMPLETED if entity_type_name == "prop" else SSEEvents.PUBLIC_SCENE_IMAGE_COMPLETED
+        
+        try:
+            image_url = result.get("urls", [None])[0]
+            if not image_url:
+                logger.warning(f"[WARN] [{task_id_short}] 公共{label} {entity_id} 生成结果没有图片 URL")
+                return
+            
+            save_path = input_params.get("save_path", "")
+            filename_prefix = input_params.get("filename_prefix", "preview")
+            
+            local_path = None
+            if save_path:
+                storage_path = Path(save_path)
+                filename = f"{filename_prefix}_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}"
+                local_path = download_image_to_local(
+                    url=image_url,
+                    save_dir=storage_path,
+                    filename=filename,
+                    generate_thumbnail=True,
+                )
+                logger.info(f"[DL] [{task_id_short}] 公共{label}图片已下载: {local_path}")
+            
+            session = get_db_session()
+            try:
+                entity = session.query(Model).filter(Model.id == entity_id).first()
+                if not entity:
+                    logger.warning(f"[WARN] [{task_id_short}] 公共{label} {entity_id} 不存在")
+                    return
+                
+                absolute_path = str(local_path) if local_path else image_url
+                
+                thumbnail_path = None
+                if local_path and save_path:
+                    thumb_dir = Path(save_path) / "thumbnails"
+                    if thumb_dir.exists():
+                        for tf in thumb_dir.glob(f"{filename}*"):
+                            thumbnail_path = str(tf)
+                            break
+                
+                new_image = {
+                    "id": f"img_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{entity_id}",
+                    "file_path": absolute_path,
+                    "thumbnail_path": thumbnail_path,
+                    "prompt_used": input_params.get("prompt", "")[:200],
+                    "model": input_params.get("model", "seedream-4.5"),
+                    "is_primary": True,
+                    "created_at": datetime.utcnow().isoformat(),
+                }
+                
+                current_images = entity.images or []
+                for img in current_images:
+                    img["is_primary"] = False
+                current_images.insert(0, new_image)
+                entity.images = current_images
+                
+                entity.preview_image_path = absolute_path
+                entity.updated_at = datetime.utcnow()
+                session.commit()
+                
+                entity_name = input_params.get("character_name", entity.name)
+                
+                sse_payload = {
+                    "id": entity_id,
+                    "image_path": absolute_path,
+                    "image_id": new_image["id"],
+                    "total_images": len(current_images),
+                    "message": f"「{entity_name}」的预览图已生成",
+                }
+                broadcast_sync(sse_completed, sse_payload)
+                logger.info(f"[OK] [{task_id_short}] 公共{label} {entity_name} ({entity_id}) 图片更新成功")
+                
+            finally:
+                session.close()
+                
+        except Exception as e:
+            logger.error(f"❌ [{task_id_short}] 更新公共{label}图片失败: {e}")
             import traceback
             logger.error(traceback.format_exc())
     

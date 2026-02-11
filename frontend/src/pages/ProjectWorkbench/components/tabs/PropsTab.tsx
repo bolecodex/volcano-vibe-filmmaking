@@ -785,10 +785,15 @@ export default function PropsTab({
                               setSelectedProp({ id: prop.id, name: prop.name });
                               setShowHistory(true);
                             }}
-                            className="hover:text-white transition-colors"
+                            className="hover:text-white transition-colors relative"
                             title="查看图片历史"
                           >
                             图集
+                            {((prop as any).image_version_count || 0) > 1 && (
+                              <span className="absolute -top-2.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-violet-500 text-[10px] text-white flex items-center justify-center font-medium">
+                                {(prop as any).image_version_count}
+                              </span>
+                            )}
                           </motion.button>
                         </>
                       )}

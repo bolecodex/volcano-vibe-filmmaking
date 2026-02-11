@@ -1130,6 +1130,569 @@ def delete_character_image(
 
 
 # ============================================================================
+#                     公共道具库图片生成工具
+# ============================================================================
+
+@tool
+def generate_public_prop_preview(
+    prop_id: int,
+    custom_prompt: str = "",
+    model: str = "seedream-4.5",
+    size: str = "2K",
+    aspect_ratio: str = "1:1",
+) -> str:
+    """
+    为公共道具生成预览图
+    
+    使用道具的 prompt 字段生成图片。如果没有 prompt，会尝试根据描述自动构建。
+    
+    Args:
+        prop_id: 道具 ID
+        custom_prompt: 自定义提示词（可选，覆盖道具的 prompt）
+        model: 生成模型 - seedream-4.5 / seedream-4.0
+        size: 图片尺寸 - 2K / 4K / 1K
+        aspect_ratio: 宽高比 - 1:1（方形）/ 3:4 / 16:9
+    """
+    from backend.services.image_worker import generate_image_sync, download_image_to_local
+    
+    session = get_db_session()
+    try:
+        from .base_tools import PublicProp
+        prop = session.query(PublicProp).filter(PublicProp.id == prop_id).first()
+        if not prop:
+            return json.dumps({"success": False, "error": f"道具 ID {prop_id} 不存在"}, ensure_ascii=False)
+        
+        if custom_prompt:
+            prompt = custom_prompt
+        elif prop.prompt:
+            prompt = prop.prompt
+        elif prop.description:
+            prompt = f"物品道具特写，{prop.description}，纯色背景，高质量，细节精致"
+        else:
+            return json.dumps({"success": False, "error": "道具没有 prompt 或描述，无法生成图片。请先更新道具信息。"}, ensure_ascii=False)
+        
+        broadcast_sync(SSEEvents.PUBLIC_PROP_IMAGE_GENERATING, {"id": prop_id, "message": f"正在为「{prop.name}」生成预览图..."})
+        
+        result = generate_image_sync(prompt=prompt, model=model, size=size, aspect_ratio=aspect_ratio)
+        
+        if result.get("success") and result.get("urls"):
+            image_url = result["urls"][0]
+            storage_path = _get_public_library_storage_path("props", prop_id)
+            filename = f"preview_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            local_path = download_image_to_local(url=image_url, save_dir=storage_path, filename=filename, generate_thumbnail=True)
+            
+            if local_path:
+                absolute_path = str(local_path)
+                thumbnail_path = None
+                thumb_dir = storage_path / "thumbnails"
+                if thumb_dir.exists():
+                    for tf in thumb_dir.glob(f"{filename}*"):
+                        thumbnail_path = str(tf)
+                        break
+                
+                new_image = {
+                    "id": f"img_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{prop_id}",
+                    "file_path": absolute_path,
+                    "thumbnail_path": thumbnail_path,
+                    "prompt_used": prompt[:200],
+                    "model": model,
+                    "is_primary": True,
+                    "created_at": datetime.now().isoformat(),
+                }
+                
+                current_images = prop.images or []
+                for img in current_images:
+                    img["is_primary"] = False
+                current_images.insert(0, new_image)
+                prop.images = current_images
+                prop.preview_image_path = absolute_path
+                prop.updated_at = datetime.now()
+                session.commit()
+                
+                broadcast_sync(SSEEvents.PUBLIC_PROP_IMAGE_COMPLETED, {"id": prop_id, "image_path": absolute_path, "message": f"「{prop.name}」的预览图已生成"})
+                return json.dumps({"success": True, "message": f"已为道具「{prop.name}」生成预览图", "prop_id": prop_id, "image_path": absolute_path}, ensure_ascii=False, indent=2)
+            else:
+                prop.preview_image_path = image_url
+                prop.updated_at = datetime.now()
+                session.commit()
+                broadcast_sync(SSEEvents.PUBLIC_PROP_IMAGE_COMPLETED, {"id": prop_id, "image_url": image_url, "message": f"「{prop.name}」的预览图已生成（云端）"})
+                return json.dumps({"success": True, "message": f"已为道具「{prop.name}」生成预览图（云端链接）", "prop_id": prop_id, "image_url": image_url}, ensure_ascii=False, indent=2)
+        else:
+            error_msg = result.get("error", "图片生成失败")
+            broadcast_sync(SSEEvents.PUBLIC_PROP_IMAGE_FAILED, {"id": prop_id, "error": error_msg})
+            return json.dumps({"success": False, "error": error_msg, "prop_id": prop_id}, ensure_ascii=False)
+            
+    except Exception as e:
+        broadcast_sync(SSEEvents.PUBLIC_PROP_IMAGE_FAILED, {"id": prop_id, "error": str(e)})
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+# ============================================================================
+#                     公共场景库图片生成工具
+# ============================================================================
+
+@tool
+def generate_public_scene_preview(
+    scene_id: int,
+    custom_prompt: str = "",
+    model: str = "seedream-4.5",
+    size: str = "2K",
+    aspect_ratio: str = "16:9",
+) -> str:
+    """
+    为公共场景生成预览图
+    
+    使用场景的 prompt 字段生成图片。如果没有 prompt，会尝试根据描述自动构建。
+    
+    Args:
+        scene_id: 场景 ID
+        custom_prompt: 自定义提示词（可选，覆盖场景的 prompt）
+        model: 生成模型 - seedream-4.5 / seedream-4.0
+        size: 图片尺寸 - 2K / 4K / 1K
+        aspect_ratio: 宽高比 - 16:9（宽屏）/ 1:1 / 3:4
+    """
+    from backend.services.image_worker import generate_image_sync, download_image_to_local
+    
+    session = get_db_session()
+    try:
+        from .base_tools import PublicScene
+        scene = session.query(PublicScene).filter(PublicScene.id == scene_id).first()
+        if not scene:
+            return json.dumps({"success": False, "error": f"场景 ID {scene_id} 不存在"}, ensure_ascii=False)
+        
+        if custom_prompt:
+            prompt = custom_prompt
+        elif scene.prompt:
+            prompt = scene.prompt
+        elif scene.description:
+            time_desc = f"，{scene.time_of_day}" if scene.time_of_day else ""
+            weather_desc = f"，{scene.weather}" if scene.weather else ""
+            atm_desc = f"，{scene.atmosphere}" if scene.atmosphere else ""
+            prompt = f"场景背景，{scene.description}{time_desc}{weather_desc}{atm_desc}，无人物，高质量，细节精致"
+        elif scene.location:
+            prompt = f"场景背景，{scene.location}，无人物，高质量，细节精致"
+        else:
+            return json.dumps({"success": False, "error": "场景没有 prompt 或描述，无法生成图片。请先更新场景信息。"}, ensure_ascii=False)
+        
+        broadcast_sync(SSEEvents.PUBLIC_SCENE_IMAGE_GENERATING, {"id": scene_id, "message": f"正在为「{scene.name}」生成预览图..."})
+        
+        result = generate_image_sync(prompt=prompt, model=model, size=size, aspect_ratio=aspect_ratio)
+        
+        if result.get("success") and result.get("urls"):
+            image_url = result["urls"][0]
+            storage_path = _get_public_library_storage_path("scenes", scene_id)
+            filename = f"preview_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            local_path = download_image_to_local(url=image_url, save_dir=storage_path, filename=filename, generate_thumbnail=True)
+            
+            if local_path:
+                absolute_path = str(local_path)
+                thumbnail_path = None
+                thumb_dir = storage_path / "thumbnails"
+                if thumb_dir.exists():
+                    for tf in thumb_dir.glob(f"{filename}*"):
+                        thumbnail_path = str(tf)
+                        break
+                
+                new_image = {
+                    "id": f"img_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{scene_id}",
+                    "file_path": absolute_path,
+                    "thumbnail_path": thumbnail_path,
+                    "prompt_used": prompt[:200],
+                    "model": model,
+                    "is_primary": True,
+                    "created_at": datetime.now().isoformat(),
+                }
+                
+                current_images = scene.images or []
+                for img in current_images:
+                    img["is_primary"] = False
+                current_images.insert(0, new_image)
+                scene.images = current_images
+                scene.preview_image_path = absolute_path
+                scene.updated_at = datetime.now()
+                session.commit()
+                
+                broadcast_sync(SSEEvents.PUBLIC_SCENE_IMAGE_COMPLETED, {"id": scene_id, "image_path": absolute_path, "message": f"「{scene.name}」的预览图已生成"})
+                return json.dumps({"success": True, "message": f"已为场景「{scene.name}」生成预览图", "scene_id": scene_id, "image_path": absolute_path}, ensure_ascii=False, indent=2)
+            else:
+                scene.preview_image_path = image_url
+                scene.updated_at = datetime.now()
+                session.commit()
+                broadcast_sync(SSEEvents.PUBLIC_SCENE_IMAGE_COMPLETED, {"id": scene_id, "image_url": image_url, "message": f"「{scene.name}」的预览图已生成（云端）"})
+                return json.dumps({"success": True, "message": f"已为场景「{scene.name}」生成预览图（云端链接）", "scene_id": scene_id, "image_url": image_url}, ensure_ascii=False, indent=2)
+        else:
+            error_msg = result.get("error", "图片生成失败")
+            broadcast_sync(SSEEvents.PUBLIC_SCENE_IMAGE_FAILED, {"id": scene_id, "error": error_msg})
+            return json.dumps({"success": False, "error": error_msg, "scene_id": scene_id}, ensure_ascii=False)
+            
+    except Exception as e:
+        broadcast_sync(SSEEvents.PUBLIC_SCENE_IMAGE_FAILED, {"id": scene_id, "error": str(e)})
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+# ============================================================================
+#                     公共道具库工具
+# ============================================================================
+
+@tool
+def list_public_props(
+    category: str = "",
+    limit: int = 20,
+    offset: int = 0,
+) -> str:
+    """
+    列出公共道具库中的道具
+    
+    Args:
+        category: 分类筛选（可选）- weapon/tool/artifact/vehicle/other
+        limit: 返回数量限制
+        offset: 偏移量
+    """
+    session = get_db_session()
+    try:
+        from .base_tools import PublicProp
+        query = session.query(PublicProp).filter(PublicProp.is_public == True)
+        if category:
+            query = query.filter(PublicProp.category == category)
+        total = query.count()
+        props = query.order_by(PublicProp.id.desc()).offset(offset).limit(limit).all()
+        result = {
+            "success": True, "total": total, "count": len(props),
+            "props": [{"id": p.id, "name": p.name, "category": p.category, "description": (p.description or "")[:100]} for p in props]
+        }
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def get_public_prop(prop_id: int) -> str:
+    """获取公共道具详情"""
+    session = get_db_session()
+    try:
+        from .base_tools import PublicProp
+        prop = session.query(PublicProp).filter(PublicProp.id == prop_id).first()
+        if not prop:
+            return json.dumps({"success": False, "error": "道具不存在"}, ensure_ascii=False)
+        result = {
+            "success": True,
+            "prop": {"id": prop.id, "name": prop.name, "category": prop.category, "description": prop.description, "significance": prop.significance, "prompt": prop.prompt, "preview_image_path": prop.preview_image_path, "tags": json.loads(prop.tags_json) if prop.tags_json else []}
+        }
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def search_public_props(keyword: str, limit: int = 10) -> str:
+    """按关键词搜索公共道具"""
+    session = get_db_session()
+    try:
+        from .base_tools import PublicProp
+        query = session.query(PublicProp).filter(PublicProp.is_public == True)
+        pattern = f"%{keyword}%"
+        query = query.filter((PublicProp.name.like(pattern)) | (PublicProp.description.like(pattern)))
+        props = query.limit(limit).all()
+        result = {"success": True, "keyword": keyword, "count": len(props), "props": [{"id": p.id, "name": p.name, "category": p.category} for p in props]}
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def create_public_prop(
+    name: str,
+    category: str = "other",
+    description: str = "",
+    significance: str = "",
+    prompt: str = "",
+    tags: str = "",
+) -> str:
+    """
+    创建公共道具
+    
+    Args:
+        name: 道具名称（必填）
+        category: 分类 - weapon/tool/artifact/vehicle/other
+        description: 描述
+        significance: 重要性说明
+        prompt: 图片生成提示词（中文）
+        tags: 标签，逗号分隔
+    """
+    session = get_db_session()
+    try:
+        from .base_tools import PublicProp
+        tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
+        prop = PublicProp(
+            name=name, category=category, description=description,
+            significance=significance, prompt=prompt,
+            tags_json=json.dumps(tag_list, ensure_ascii=False),
+            is_builtin=False, is_public=True, usage_count=0,
+            created_by="agent", created_at=datetime.utcnow(), updated_at=datetime.utcnow(),
+        )
+        session.add(prop)
+        session.commit()
+        session.refresh(prop)
+        broadcast_sync("public_prop:created", {"id": prop.id, "name": prop.name})
+        return json.dumps({"success": True, "message": f"道具 '{name}' 创建成功", "prop_id": prop.id}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def update_public_prop(
+    prop_id: int,
+    name: str = "",
+    category: str = "",
+    description: str = "",
+    significance: str = "",
+    prompt: str = "",
+    tags: str = "",
+) -> str:
+    """更新公共道具信息"""
+    session = get_db_session()
+    try:
+        from .base_tools import PublicProp
+        prop = session.query(PublicProp).filter(PublicProp.id == prop_id).first()
+        if not prop:
+            return json.dumps({"success": False, "error": "道具不存在"}, ensure_ascii=False)
+        if prop.is_builtin:
+            return json.dumps({"success": False, "error": "内置道具不可编辑"}, ensure_ascii=False)
+        updates = {"name": name, "category": category, "description": description, "significance": significance, "prompt": prompt}
+        for field, value in updates.items():
+            if value:
+                setattr(prop, field, value)
+        if tags:
+            prop.tags_json = json.dumps([t.strip() for t in tags.split(",") if t.strip()], ensure_ascii=False)
+        prop.updated_at = datetime.utcnow()
+        session.commit()
+        return json.dumps({"success": True, "message": f"道具 '{prop.name}' 已更新"}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def delete_public_prop(prop_id: int) -> str:
+    """删除公共道具"""
+    session = get_db_session()
+    try:
+        from .base_tools import PublicProp
+        prop = session.query(PublicProp).filter(PublicProp.id == prop_id).first()
+        if not prop:
+            return json.dumps({"success": False, "error": "道具不存在"}, ensure_ascii=False)
+        if prop.is_builtin:
+            return json.dumps({"success": False, "error": "内置道具不可删除"}, ensure_ascii=False)
+        session.delete(prop)
+        session.commit()
+        return json.dumps({"success": True, "message": f"道具已删除"}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+# ============================================================================
+#                     公共场景库工具
+# ============================================================================
+
+@tool
+def list_public_scenes(
+    category: str = "",
+    limit: int = 20,
+    offset: int = 0,
+) -> str:
+    """
+    列出公共场景库中的场景
+    
+    Args:
+        category: 分类筛选（可选）- indoor/outdoor/urban/nature/fantasy
+        limit: 返回数量限制
+        offset: 偏移量
+    """
+    session = get_db_session()
+    try:
+        from .base_tools import PublicScene
+        query = session.query(PublicScene).filter(PublicScene.is_public == True)
+        if category:
+            query = query.filter(PublicScene.category == category)
+        total = query.count()
+        scenes = query.order_by(PublicScene.id.desc()).offset(offset).limit(limit).all()
+        result = {
+            "success": True, "total": total, "count": len(scenes),
+            "scenes": [{"id": s.id, "name": s.name, "category": s.category, "location": (s.location or "")[:80]} for s in scenes]
+        }
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def get_public_scene(scene_id: int) -> str:
+    """获取公共场景详情"""
+    session = get_db_session()
+    try:
+        from .base_tools import PublicScene
+        scene = session.query(PublicScene).filter(PublicScene.id == scene_id).first()
+        if not scene:
+            return json.dumps({"success": False, "error": "场景不存在"}, ensure_ascii=False)
+        result = {
+            "success": True,
+            "scene": {"id": scene.id, "name": scene.name, "category": scene.category, "location": scene.location, "time_of_day": scene.time_of_day, "weather": scene.weather, "atmosphere": scene.atmosphere, "description": scene.description, "prompt": scene.prompt, "preview_image_path": scene.preview_image_path, "tags": json.loads(scene.tags_json) if scene.tags_json else []}
+        }
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def search_public_scenes(keyword: str, limit: int = 10) -> str:
+    """按关键词搜索公共场景"""
+    session = get_db_session()
+    try:
+        from .base_tools import PublicScene
+        query = session.query(PublicScene).filter(PublicScene.is_public == True)
+        pattern = f"%{keyword}%"
+        query = query.filter((PublicScene.name.like(pattern)) | (PublicScene.description.like(pattern)) | (PublicScene.location.like(pattern)))
+        scenes = query.limit(limit).all()
+        result = {"success": True, "keyword": keyword, "count": len(scenes), "scenes": [{"id": s.id, "name": s.name, "category": s.category} for s in scenes]}
+        return json.dumps(result, ensure_ascii=False, indent=2)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def create_public_scene(
+    name: str,
+    category: str = "other",
+    location: str = "",
+    time_of_day: str = "",
+    weather: str = "",
+    atmosphere: str = "",
+    description: str = "",
+    prompt: str = "",
+    tags: str = "",
+) -> str:
+    """
+    创建公共场景
+    
+    Args:
+        name: 场景名称（必填）
+        category: 分类 - indoor/outdoor/urban/nature/fantasy
+        location: 地点描述
+        time_of_day: 时段 - day/night/dawn/dusk
+        weather: 天气 - sunny/rainy/snowy/cloudy
+        atmosphere: 氛围描述
+        description: 详细描述
+        prompt: 图片生成提示词（中文）
+        tags: 标签，逗号分隔
+    """
+    session = get_db_session()
+    try:
+        from .base_tools import PublicScene
+        tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
+        scene = PublicScene(
+            name=name, category=category, location=location,
+            time_of_day=time_of_day, weather=weather, atmosphere=atmosphere,
+            description=description, prompt=prompt,
+            tags_json=json.dumps(tag_list, ensure_ascii=False),
+            is_builtin=False, is_public=True, usage_count=0,
+            created_by="agent", created_at=datetime.utcnow(), updated_at=datetime.utcnow(),
+        )
+        session.add(scene)
+        session.commit()
+        session.refresh(scene)
+        broadcast_sync("public_scene:created", {"id": scene.id, "name": scene.name})
+        return json.dumps({"success": True, "message": f"场景 '{name}' 创建成功", "scene_id": scene.id}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def update_public_scene(
+    scene_id: int,
+    name: str = "",
+    category: str = "",
+    location: str = "",
+    time_of_day: str = "",
+    weather: str = "",
+    atmosphere: str = "",
+    description: str = "",
+    prompt: str = "",
+    tags: str = "",
+) -> str:
+    """更新公共场景信息"""
+    session = get_db_session()
+    try:
+        from .base_tools import PublicScene
+        scene = session.query(PublicScene).filter(PublicScene.id == scene_id).first()
+        if not scene:
+            return json.dumps({"success": False, "error": "场景不存在"}, ensure_ascii=False)
+        if scene.is_builtin:
+            return json.dumps({"success": False, "error": "内置场景不可编辑"}, ensure_ascii=False)
+        updates = {"name": name, "category": category, "location": location, "time_of_day": time_of_day, "weather": weather, "atmosphere": atmosphere, "description": description, "prompt": prompt}
+        for field, value in updates.items():
+            if value:
+                setattr(scene, field, value)
+        if tags:
+            scene.tags_json = json.dumps([t.strip() for t in tags.split(",") if t.strip()], ensure_ascii=False)
+        scene.updated_at = datetime.utcnow()
+        session.commit()
+        return json.dumps({"success": True, "message": f"场景 '{scene.name}' 已更新"}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+@tool
+def delete_public_scene(scene_id: int) -> str:
+    """删除公共场景"""
+    session = get_db_session()
+    try:
+        from .base_tools import PublicScene
+        scene = session.query(PublicScene).filter(PublicScene.id == scene_id).first()
+        if not scene:
+            return json.dumps({"success": False, "error": "场景不存在"}, ensure_ascii=False)
+        if scene.is_builtin:
+            return json.dumps({"success": False, "error": "内置场景不可删除"}, ensure_ascii=False)
+        session.delete(scene)
+        session.commit()
+        return json.dumps({"success": True, "message": f"场景已删除"}, ensure_ascii=False)
+    except Exception as e:
+        session.rollback()
+        return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
+    finally:
+        session.close()
+
+
+# ============================================================================
 #                              工具列表导出
 # ============================================================================
 
@@ -1151,22 +1714,28 @@ PUBLIC_LIBRARY_TOOLS = [
     delete_character_image,
 ]
 
+PUBLIC_PROP_TOOLS = [
+    list_public_props,
+    get_public_prop,
+    search_public_props,
+    create_public_prop,
+    update_public_prop,
+    delete_public_prop,
+    generate_public_prop_preview,
+]
+
+PUBLIC_SCENE_TOOLS = [
+    list_public_scenes,
+    get_public_scene,
+    search_public_scenes,
+    create_public_scene,
+    update_public_scene,
+    delete_public_scene,
+    generate_public_scene_preview,
+]
+
 __all__ = [
-    # 查询工具
-    "list_public_characters",
-    "get_public_character",
-    "search_public_characters",
-    # 创建/编辑工具
-    "create_public_character",
-    "update_public_character",
-    "delete_public_character",
-    # 图片生成工具
-    "generate_public_character_preview",
-    # 图片编辑工具（新增）
-    "edit_public_character_preview",
-    "set_primary_image",
-    "list_character_images",
-    "delete_character_image",
-    # 工具列表
     "PUBLIC_LIBRARY_TOOLS",
+    "PUBLIC_PROP_TOOLS",
+    "PUBLIC_SCENE_TOOLS",
 ]

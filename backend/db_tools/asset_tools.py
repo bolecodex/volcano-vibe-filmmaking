@@ -98,8 +98,8 @@ def create_asset(
         asset_id = generate_uuid()
         now = now_datetime()
         
-        # 将同类型的旧 asset 设为非当前（确保同一 view_type 只有一个 is_current=True）
-        existing_query = session.query(ProjectAsset).filter(
+        # 查找当前版本的 asset（用于版本号递增和 parent_id 链接）
+        prev_query = session.query(ProjectAsset).filter(
             ProjectAsset.project_id == db_id,
             ProjectAsset.owner_type == owner_type,
             ProjectAsset.owner_id == owner_id,
@@ -107,8 +107,19 @@ def create_asset(
             ProjectAsset.is_current == True
         )
         if view_type:
-            existing_query = existing_query.filter(ProjectAsset.view_type == view_type)
-        existing_query.update({"is_current": False})
+            prev_query = prev_query.filter(ProjectAsset.view_type == view_type)
+        prev_asset = prev_query.first()
+        
+        # 计算新版本号和父版本 ID
+        new_version = 1
+        parent_id = None
+        if prev_asset:
+            new_version = (prev_asset.version or 1) + 1
+            parent_id = prev_asset.id
+        
+        # 将同类型的旧 asset 设为非当前（确保同一 view_type 只有一个 is_current=True）
+        if prev_asset:
+            prev_query.update({"is_current": False})
         
         asset = ProjectAsset(
             id=asset_id,
@@ -121,8 +132,9 @@ def create_asset(
             prompt_used=prompt_used if prompt_used else None,
             generation_mode=generation_mode,
             model_id=validated_model_id,
-            version=1,
+            version=new_version,
             is_current=True,
+            parent_id=parent_id,
             status="pending",
             created_at=now,
             updated_at=now
@@ -133,7 +145,8 @@ def create_asset(
         return json.dumps({
             "success": True,
             "asset_id": asset_id,
-            "message": f"素材记录创建成功，等待生成"
+            "version": new_version,
+            "message": f"素材记录创建成功 (v{new_version})，等待生成"
         }, ensure_ascii=False)
     except Exception as e:
         session.rollback()

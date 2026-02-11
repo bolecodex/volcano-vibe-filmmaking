@@ -169,6 +169,10 @@ export function NotificationProvider({ children, initialProjectId = null }: Noti
       'public_character:image_failed',
       // Refresh
       'refresh',
+      // Export
+      'export:progress',
+      'export:completed',
+      'export:failed',
     ];
     
     knownEventTypes.forEach(eventType => {

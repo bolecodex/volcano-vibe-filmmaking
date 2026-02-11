@@ -163,6 +163,16 @@ class SSEEvents:
     PUBLIC_CHARACTER_IMAGE_COMPLETED = "public_character:image_completed"
     PUBLIC_CHARACTER_IMAGE_FAILED = "public_character:image_failed"
     
+    # ===== Public Prop Library =====
+    PUBLIC_PROP_IMAGE_GENERATING = "public_prop:image_generating"
+    PUBLIC_PROP_IMAGE_COMPLETED = "public_prop:image_completed"
+    PUBLIC_PROP_IMAGE_FAILED = "public_prop:image_failed"
+    
+    # ===== Public Scene Library =====
+    PUBLIC_SCENE_IMAGE_GENERATING = "public_scene:image_generating"
+    PUBLIC_SCENE_IMAGE_COMPLETED = "public_scene:image_completed"
+    PUBLIC_SCENE_IMAGE_FAILED = "public_scene:image_failed"
+    
     # ===== Refresh (通用刷新) =====
     REFRESH = "refresh"
 
@@ -640,6 +650,88 @@ class MessageRegistry:
             },
             triggers=["图片生成失败"],
             frontend_actions=["显示错误提示", "隐藏加载状态"],
+            example={"id": 1, "error": "API 调用失败"},
+        ))
+        
+        # ===== Public Prop Image Events =====
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_PROP_IMAGE_GENERATING,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.GENERATING,
+            description="公共道具预览图生成中",
+            payload={
+                "id": PayloadField("integer", "道具 ID", example=1),
+                "message": PayloadField("string", "状态消息", example="正在生成预览图..."),
+            },
+            triggers=["Agent 调用图片生成工具"],
+            frontend_actions=["显示加载状态"],
+            example={"id": 1, "message": "正在生成预览图..."},
+        ))
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_PROP_IMAGE_COMPLETED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.COMPLETED,
+            description="公共道具预览图生成完成",
+            payload={
+                "id": PayloadField("integer", "道具 ID", example=1),
+                "image_path": PayloadField("string", "图片路径", example="/path/to/image.png"),
+            },
+            triggers=["图片生成成功"],
+            frontend_actions=["更新道具图片", "隐藏加载状态"],
+            example={"id": 1, "image_path": "/path/to/image.png"},
+        ))
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_PROP_IMAGE_FAILED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.FAILED,
+            description="公共道具预览图生成失败",
+            payload={
+                "id": PayloadField("integer", "道具 ID", example=1),
+                "error": PayloadField("string", "错误信息", example="API 调用失败"),
+            },
+            triggers=["图片生成失败"],
+            frontend_actions=["显示错误提示"],
+            example={"id": 1, "error": "API 调用失败"},
+        ))
+        
+        # ===== Public Scene Image Events =====
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_SCENE_IMAGE_GENERATING,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.GENERATING,
+            description="公共场景预览图生成中",
+            payload={
+                "id": PayloadField("integer", "场景 ID", example=1),
+                "message": PayloadField("string", "状态消息", example="正在生成预览图..."),
+            },
+            triggers=["Agent 调用图片生成工具"],
+            frontend_actions=["显示加载状态"],
+            example={"id": 1, "message": "正在生成预览图..."},
+        ))
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_SCENE_IMAGE_COMPLETED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.COMPLETED,
+            description="公共场景预览图生成完成",
+            payload={
+                "id": PayloadField("integer", "场景 ID", example=1),
+                "image_path": PayloadField("string", "图片路径", example="/path/to/image.png"),
+            },
+            triggers=["图片生成成功"],
+            frontend_actions=["更新场景图片", "隐藏加载状态"],
+            example={"id": 1, "image_path": "/path/to/image.png"},
+        ))
+        self._register(EventDefinition(
+            type=SSEEvents.PUBLIC_SCENE_IMAGE_FAILED,
+            category=EventCategory.PUBLIC_LIBRARY,
+            action=EventAction.FAILED,
+            description="公共场景预览图生成失败",
+            payload={
+                "id": PayloadField("integer", "场景 ID", example=1),
+                "error": PayloadField("string", "错误信息", example="API 调用失败"),
+            },
+            triggers=["图片生成失败"],
+            frontend_actions=["显示错误提示"],
             example={"id": 1, "error": "API 调用失败"},
         ))
         

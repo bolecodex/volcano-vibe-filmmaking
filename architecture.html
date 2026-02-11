@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Novel Split - Agent 架构图</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+            background: #0f1117;
+            color: #e0e0e0;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .header {
+            text-align: center;
+            padding: 40px 20px 20px;
+        }
+        .header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa, #f472b6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+        .header p {
+            color: #6b7280;
+            font-size: 14px;
+        }
+
+        .canvas {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px 40px 60px;
+            position: relative;
+        }
+
+        /* ── Section headers ── */
+        .section-label {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: #6b7280;
+            margin-bottom: 12px;
+            padding-left: 4px;
+        }
+
+        /* ── Cards ── */
+        .card {
+            border-radius: 12px;
+            padding: 16px 20px;
+            position: relative;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+        }
+        .card .tag {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            padding: 2px 8px;
+            border-radius: 4px;
+            display: inline-block;
+            margin-bottom: 6px;
+        }
+        .card h3 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .card p {
+            font-size: 12px;
+            color: #9ca3af;
+            line-height: 1.5;
+        }
+
+        /* ── Color themes ── */
+        .theme-blue   { background: #1e293b; border: 1px solid #334155; }
+        .theme-blue .tag { background: #1e3a5f; color: #60a5fa; }
+        .theme-blue h3 { color: #93c5fd; }
+
+        .theme-purple { background: #1e1b2e; border: 1px solid #312e52; }
+        .theme-purple .tag { background: #2e1f5e; color: #a78bfa; }
+        .theme-purple h3 { color: #c4b5fd; }
+
+        .theme-green  { background: #1a2e1a; border: 1px solid #2d4a2d; }
+        .theme-green .tag { background: #1a3a1a; color: #4ade80; }
+        .theme-green h3 { color: #86efac; }
+
+        .theme-amber  { background: #2e2414; border: 1px solid #4a3a1e; }
+        .theme-amber .tag { background: #3a2e0e; color: #fbbf24; }
+        .theme-amber h3 { color: #fde68a; }
+
+        .theme-pink   { background: #2e1a24; border: 1px solid #4a2d3a; }
+        .theme-pink .tag { background: #3a1a2e; color: #f472b6; }
+        .theme-pink h3 { color: #f9a8d4; }
+
+        .theme-cyan   { background: #0f2b2b; border: 1px solid #1a4040; }
+        .theme-cyan .tag { background: #0f3a3a; color: #22d3ee; }
+        .theme-cyan h3 { color: #67e8f9; }
+
+        .theme-red    { background: #2e1a1a; border: 1px solid #4a2d2d; }
+        .theme-red .tag { background: #3a1a1a; color: #f87171; }
+        .theme-red h3 { color: #fca5a5; }
+
+        /* ── Layout ── */
+        .layer {
+            margin-bottom: 24px;
+        }
+        .grid-row {
+            display: grid;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .grid-2 { grid-template-columns: repeat(2, 1fr); }
+        .grid-3 { grid-template-columns: repeat(3, 1fr); }
+        .grid-4 { grid-template-columns: repeat(4, 1fr); }
+        .grid-5 { grid-template-columns: repeat(5, 1fr); }
+        .grid-6 { grid-template-columns: repeat(6, 1fr); }
+
+        /* ── Orchestrator ── */
+        .orchestrator-wrapper {
+            background: linear-gradient(135deg, rgba(96,165,250,0.08), rgba(167,139,250,0.08));
+            border: 1px solid rgba(96,165,250,0.2);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 24px;
+        }
+        .orchestrator-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .orchestrator-header .icon {
+            width: 44px; height: 44px;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+        }
+        .orchestrator-header h2 {
+            font-size: 20px;
+            font-weight: 700;
+            color: #e0e0e0;
+        }
+        .orchestrator-header h2 span {
+            font-size: 13px;
+            font-weight: 400;
+            color: #6b7280;
+            display: block;
+        }
+
+        /* ── Phase badges ── */
+        .phase-badge {
+            font-size: 10px;
+            font-weight: 700;
+            color: #6366f1;
+            background: rgba(99,102,241,0.15);
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin-right: 6px;
+        }
+
+        /* ── Flow arrows ── */
+        .flow-connector {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 0;
+            color: #4b5563;
+        }
+        .flow-connector svg { width: 24px; height: 24px; }
+
+        /* ── Shared layer ── */
+        .shared-layer {
+            background: rgba(255,255,255,0.02);
+            border: 1px dashed #374151;
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin-bottom: 24px;
+        }
+        .shared-layer .section-label { margin-bottom: 10px; }
+        .shared-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .chip {
+            font-size: 12px;
+            padding: 5px 12px;
+            border-radius: 20px;
+            background: #1f2937;
+            border: 1px solid #374151;
+            color: #9ca3af;
+        }
+        .chip.highlight {
+            background: rgba(99,102,241,0.12);
+            border-color: rgba(99,102,241,0.3);
+            color: #a5b4fc;
+        }
+
+        /* ── SVG overlay ── */
+        .svg-overlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .layer, .orchestrator-wrapper, .shared-layer { position: relative; z-index: 1; }
+
+        /* ── Legend ── */
+        .legend {
+            display: flex;
+            gap: 24px;
+            justify-content: center;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: #6b7280;
+        }
+        .legend-dot {
+            width: 10px; height: 10px;
+            border-radius: 3px;
+        }
+
+        /* ── Data flow diagram ── */
+        .dataflow {
+            margin-top: 40px;
+            padding: 30px;
+            background: rgba(255,255,255,0.02);
+            border: 1px solid #1f2937;
+            border-radius: 16px;
+        }
+        .dataflow h2 {
+            font-size: 18px;
+            font-weight: 700;
+            color: #e0e0e0;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .pipeline {
+            display: flex;
+            align-items: stretch;
+            gap: 0;
+            overflow-x: auto;
+            padding: 10px 0;
+        }
+        .pipeline-step {
+            flex: 1;
+            min-width: 140px;
+            text-align: center;
+            position: relative;
+        }
+        .pipeline-step .step-box {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 14px 10px;
+            margin: 0 4px;
+        }
+        .pipeline-step .step-phase {
+            font-size: 10px;
+            font-weight: 700;
+            color: #6366f1;
+            margin-bottom: 4px;
+        }
+        .pipeline-step .step-name {
+            font-size: 13px;
+            font-weight: 600;
+            color: #93c5fd;
+            margin-bottom: 4px;
+        }
+        .pipeline-step .step-output {
+            font-size: 11px;
+            color: #6b7280;
+        }
+        .pipeline-arrow {
+            display: flex;
+            align-items: center;
+            color: #4b5563;
+            font-size: 18px;
+            min-width: 28px;
+            justify-content: center;
+        }
+
+        /* ── Parallel group ── */
+        .parallel-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1;
+            min-width: 140px;
+        }
+        .parallel-group .step-box {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 10px 10px;
+            margin: 0 4px;
+            text-align: center;
+        }
+        .parallel-group .step-phase {
+            font-size: 10px;
+            font-weight: 700;
+            color: #6366f1;
+            margin-bottom: 2px;
+        }
+        .parallel-group .step-name {
+            font-size: 12px;
+            font-weight: 600;
+            color: #93c5fd;
+            margin-bottom: 2px;
+        }
+        .parallel-group .step-output {
+            font-size: 10px;
+            color: #6b7280;
+        }
+        .parallel-bracket {
+            position: relative;
+        }
+        .parallel-bracket::before {
+            content: '';
+            position: absolute;
+            left: -8px;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: #6366f1;
+            border-radius: 2px;
+            opacity: 0.4;
+        }
+        .parallel-label {
+            font-size: 9px;
+            color: #6366f1;
+            text-align: center;
+            margin-bottom: 4px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        /* ── Interactive section ── */
+        .interactive-section {
+            margin-top: 32px;
+        }
+        .interactive-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .interactive-card {
+            border-radius: 14px;
+            padding: 20px;
+            position: relative;
+        }
+        .interactive-card h3 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .interactive-card ul {
+            list-style: none;
+            padding: 0;
+        }
+        .interactive-card li {
+            font-size: 12px;
+            color: #9ca3af;
+            padding: 3px 0;
+            padding-left: 16px;
+            position: relative;
+        }
+        .interactive-card li::before {
+            content: '→';
+            position: absolute;
+            left: 0;
+            color: #4b5563;
+        }
+
+        /* ── Tech Stack ── */
+        .tech-footer {
+            margin-top: 40px;
+            text-align: center;
+        }
+        .tech-footer h3 {
+            font-size: 13px;
+            color: #6b7280;
+            margin-bottom: 12px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        .tech-tags {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .tech-tag {
+            font-size: 11px;
+            padding: 4px 12px;
+            border-radius: 6px;
+            background: #1f2937;
+            border: 1px solid #374151;
+            color: #9ca3af;
+        }
+
+        @media (max-width: 900px) {
+            .grid-3, .grid-4, .grid-5, .grid-6 {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .pipeline { flex-direction: column; align-items: center; }
+            .pipeline-arrow { transform: rotate(90deg); }
+            .interactive-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Novel Split — Agent 架构图</h1>
+        <p>小说 → 剧本 → 场景 → 分镜 → 视频/配音 → 剪映草稿 全流程自动化</p>
+    </div>
+
+    <div class="canvas">
+
+        <!-- ════════════ 入口层 ════════════ -->
+        <div class="layer">
+            <div class="section-label">⬡ 入口层 — Frontend & API</div>
+            <div class="grid-row grid-3">
+                <div class="card theme-cyan">
+                    <span class="tag">Frontend</span>
+                    <h3>Electron 前端应用</h3>
+                    <p>用户交互界面，上传小说、查看分析结果、管理项目资产</p>
+                </div>
+                <div class="card theme-cyan">
+                    <span class="tag">Backend</span>
+                    <h3>FastAPI Server</h3>
+                    <p>REST API 路由，提供 /api/novel-analyzer、/api/novel-project 等端点</p>
+                </div>
+                <div class="card theme-cyan">
+                    <span class="tag">Realtime</span>
+                    <h3>SSE 通知服务</h3>
+                    <p>Server-Sent Events 实时推送分析进度和状态更新</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════ 流程箭头 ════════════ -->
+        <div class="flow-connector">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 5v14M5 12l7 7 7-7"/>
+            </svg>
+        </div>
+
+        <!-- ════════════ 编排层 ════════════ -->
+        <div class="orchestrator-wrapper">
+            <div class="orchestrator-header">
+                <div class="icon">🎬</div>
+                <h2>
+                    NovelAnalyzerOrchestrator
+                    <span>主编排器 — 按阶段顺序调度所有分析 Agent</span>
+                </h2>
+            </div>
+
+            <!-- Phase 0 -->
+            <div class="grid-row grid-1" style="margin-bottom:8px">
+                <div class="card theme-purple">
+                    <span class="tag"><span class="phase-badge">Phase 0</span>剧本改编</span>
+                    <h3>ScreenplayAgent</h3>
+                    <p>将小说原文改编为结构化的 Markdown 剧本格式，包含场景标题、角色对白和舞台指示</p>
+                </div>
+            </div>
+
+            <!-- Phase 1-3 并行可能 -->
+            <div class="grid-row grid-3" style="margin-bottom:8px">
+                <div class="card theme-blue">
+                    <span class="tag"><span class="phase-badge">Phase 1</span>概要提取</span>
+                    <h3>ProjectSummaryAgent</h3>
+                    <p>提取项目基本信息：名称、类型、基调、时代背景等元数据</p>
+                </div>
+                <div class="card theme-green">
+                    <span class="tag"><span class="phase-badge">Phase 2</span>风格分析</span>
+                    <h3>StylePromptAgent</h3>
+                    <p>分析小说美术风格，生成风格锚点(StyleAnchor)，统一全剧视觉基调</p>
+                </div>
+                <div class="card theme-amber">
+                    <span class="tag"><span class="phase-badge">Phase 3</span>实体提取</span>
+                    <h3>EntityExtractorAgent</h3>
+                    <p>从原文中提取角色列表和道具列表，结合 StyleAnchor 生成视觉描述</p>
+                </div>
+            </div>
+
+            <!-- Phase 4-5 -->
+            <div class="grid-row grid-2">
+                <div class="card theme-pink">
+                    <span class="tag"><span class="phase-badge">Phase 4</span>场景提取</span>
+                    <h3>SceneExtractorAgent</h3>
+                    <p>从剧本中提取场景列表，使用 LangGraph Send API 并行生成多角度镜头</p>
+                </div>
+                <div class="card theme-red">
+                    <span class="tag"><span class="phase-badge">Phase 5</span>分镜提取</span>
+                    <h3>ShotExtractorAgent</h3>
+                    <p>基于场景 + 角色 + 风格，使用 LangGraph 并行生成精确的分镜序列</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════ 流程箭头 ════════════ -->
+        <div class="flow-connector">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 5v14M5 12l7 7 7-7"/>
+            </svg>
+        </div>
+
+        <!-- ════════════ 生产层 ════════════ -->
+        <div class="layer">
+            <div class="section-label">⬡ 生产层 — 媒体资产生成</div>
+            <div class="grid-row grid-4">
+                <div class="card theme-pink">
+                    <span class="tag">Video</span>
+                    <h3>SeedanceVideoAgent</h3>
+                    <p>字节 Seedance 引擎生成分镜视频，支持多线程并发</p>
+                </div>
+                <div class="card theme-purple">
+                    <span class="tag">Video</span>
+                    <h3>Sora2VideoAgent</h3>
+                    <p>OpenAI Sora2 API 生成分镜视频，LangGraph 状态管理</p>
+                </div>
+                <div class="card theme-green">
+                    <span class="tag">Audio</span>
+                    <h3>TTSAgent</h3>
+                    <p>三阶段流水线：对话分析 → 音色匹配 → 批量合成</p>
+                </div>
+                <div class="card theme-amber">
+                    <span class="tag">Image</span>
+                    <h3>CharacterCreatorAgent</h3>
+                    <p>创建角色形象，生成多角度参考图和角色肖像</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════ 流程箭头 ════════════ -->
+        <div class="flow-connector">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 5v14M5 12l7 7 7-7"/>
+            </svg>
+        </div>
+
+        <!-- ════════════ 输出层 ════════════ -->
+        <div class="layer">
+            <div class="section-label">⬡ 输出层 — 成品组装</div>
+            <div class="grid-row grid-1">
+                <div class="card theme-blue" style="text-align:center;">
+                    <span class="tag">Output</span>
+                    <h3>DraftAgent — 剪映草稿编辑</h3>
+                    <p>将视频、音频、字幕等素材组装为剪映可识别的草稿文件，支持时间轴编排</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════ 交互层 ════════════ -->
+        <div class="interactive-section">
+            <div class="section-label">⬡ 交互层 — 项目管理 & 对话</div>
+            <div class="interactive-grid">
+                <div class="interactive-card card theme-blue">
+                    <span class="tag">Chat Agent</span>
+                    <h3>NovelProjectAgent</h3>
+                    <p style="margin-bottom:8px;">项目级对话助手，通过 Skills 动态加载工具</p>
+                    <ul>
+                        <li>查询/创建/更新角色</li>
+                        <li>查询/创建/更新场景与分镜</li>
+                        <li>管理道具和资产</li>
+                        <li>触发视频/图片生成</li>
+                    </ul>
+                </div>
+                <div class="interactive-card card theme-green">
+                    <span class="tag">Chat Agent</span>
+                    <h3>PublicCharacterAgent</h3>
+                    <p style="margin-bottom:8px;">全局公共角色库管理</p>
+                    <ul>
+                        <li>浏览公共角色模板</li>
+                        <li>导入角色到项目</li>
+                        <li>共享角色跨项目复用</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════ 数据流图 ════════════ -->
+        <div class="dataflow">
+            <h2>📊 核心数据流</h2>
+
+            <div class="pipeline">
+                <div class="pipeline-step">
+                    <div class="step-box">
+                        <div class="step-phase">输入</div>
+                        <div class="step-name">小说原文</div>
+                        <div class="step-output">source_content</div>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">
+                    <div class="step-box">
+                        <div class="step-phase">Phase 0</div>
+                        <div class="step-name">剧本改编</div>
+                        <div class="step-output">screenplay (MD)</div>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="parallel-group parallel-bracket">
+                    <div class="parallel-label">PARALLEL</div>
+                    <div class="step-box">
+                        <div class="step-phase">Phase 1</div>
+                        <div class="step-name">概要提取</div>
+                        <div class="step-output">Project + Meta</div>
+                    </div>
+                    <div class="step-box">
+                        <div class="step-phase">Phase 2</div>
+                        <div class="step-name">风格分析</div>
+                        <div class="step-output">StyleAnchor</div>
+                    </div>
+                    <div class="step-box">
+                        <div class="step-phase">Phase 3</div>
+                        <div class="step-name">实体提取</div>
+                        <div class="step-output">Character[] + Prop[]</div>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">
+                    <div class="step-box">
+                        <div class="step-phase">Phase 4</div>
+                        <div class="step-name">场景提取</div>
+                        <div class="step-output">Scene[] + Camera[]</div>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">
+                    <div class="step-box">
+                        <div class="step-phase">Phase 5</div>
+                        <div class="step-name">分镜提取</div>
+                        <div class="step-output">Shot[]</div>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="parallel-group parallel-bracket">
+                    <div class="parallel-label">PARALLEL</div>
+                    <div class="step-box">
+                        <div class="step-name">视频生成</div>
+                        <div class="step-output">Video[]</div>
+                    </div>
+                    <div class="step-box">
+                        <div class="step-name">语音合成</div>
+                        <div class="step-output">Audio[]</div>
+                    </div>
+                </div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">
+                    <div class="step-box" style="border-color: #60a5fa;">
+                        <div class="step-phase">输出</div>
+                        <div class="step-name">剪映草稿</div>
+                        <div class="step-output">Draft File</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════ 共享基础设施 ════════════ -->
+        <div class="shared-layer" style="margin-top:32px;">
+            <div class="section-label">⬡ 共享基础设施</div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
+                <div>
+                    <div style="font-size:12px; font-weight:600; color:#a5b4fc; margin-bottom:8px;">数据库工具 (db_tools)</div>
+                    <div class="shared-chips">
+                        <span class="chip">character_tools</span>
+                        <span class="chip">scene_tools</span>
+                        <span class="chip">shot_tools</span>
+                        <span class="chip">prop_tools</span>
+                        <span class="chip">style_tools</span>
+                        <span class="chip">asset_tools</span>
+                        <span class="chip highlight">skills 动态加载</span>
+                    </div>
+                </div>
+                <div>
+                    <div style="font-size:12px; font-weight:600; color:#a5b4fc; margin-bottom:8px;">共享模型 (shared_models)</div>
+                    <div class="shared-chips">
+                        <span class="chip">CharacterInfo</span>
+                        <span class="chip">StyleAnchorInfo</span>
+                        <span class="chip">ExtractedScene</span>
+                        <span class="chip">ExtractedShot</span>
+                        <span class="chip">PropInfo</span>
+                        <span class="chip">Enums</span>
+                    </div>
+                </div>
+                <div>
+                    <div style="font-size:12px; font-weight:600; color:#a5b4fc; margin-bottom:8px;">核心服务 (core + services)</div>
+                    <div class="shared-chips">
+                        <span class="chip">LLM Config</span>
+                        <span class="chip">Streaming</span>
+                        <span class="chip highlight">SQLAlchemy ORM</span>
+                        <span class="chip">LangGraph Checkpointer</span>
+                        <span class="chip">Session History</span>
+                        <span class="chip">Media Service</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════ 技术栈 ════════════ -->
+        <div class="tech-footer">
+            <h3>技术栈</h3>
+            <div class="tech-tags">
+                <span class="tech-tag">LangChain</span>
+                <span class="tech-tag">LangGraph</span>
+                <span class="tech-tag">FastAPI</span>
+                <span class="tech-tag">SQLAlchemy</span>
+                <span class="tech-tag">Electron</span>
+                <span class="tech-tag">SSE</span>
+                <span class="tech-tag">Seedance</span>
+                <span class="tech-tag">Sora2</span>
+                <span class="tech-tag">Minimax TTS</span>
+                <span class="tech-tag">SQLite</span>
+            </div>
+        </div>
+
+        <!-- ════════════ 图例 ════════════ -->
+        <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:#22d3ee;"></div>入口/API</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#8b5cf6;"></div>剧本/编排</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;"></div>信息提取</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#4ade80;"></div>风格/分析</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#fbbf24;"></div>实体/资产</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#f472b6;"></div>场景/视频</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#f87171;"></div>分镜</div>
+        </div>
+
+    </div>
+</body>
+</html>
