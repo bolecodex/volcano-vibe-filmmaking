@@ -22,7 +22,7 @@
     ],
     "extraResources": [
       {
-        "from": "resources/python_dist/ai-movie-backend",
+        "from": "resources/python_dist",
         "to": "ai-movie-backend",
         "filter": [
           "**/*"

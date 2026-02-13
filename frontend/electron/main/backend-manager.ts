@@ -102,7 +102,7 @@ export class BackendManager {
       }
 
       // 其次检查 resources/python_dist 中的打包后端 (preview 模式)
-      const packagedExecPath = join(frontendRoot, 'resources', 'python_dist', 'ai-movie-backend', executableName);
+      const packagedExecPath = join(frontendRoot, 'resources', 'python_dist', executableName);
       console.log('[BackendManager] 检查打包后端:', packagedExecPath);
 
       if (existsSync(packagedExecPath)) {
