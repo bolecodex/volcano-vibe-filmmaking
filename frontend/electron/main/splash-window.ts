@@ -226,7 +226,7 @@ export class SplashWindow {
       <img class="logo" src="data:image/png;base64,${logoBase64}" alt="Logo" />
     </div>
     <div class="content">
-      <div class="tagline">速推AI，让你拥有无限可能</div>
+      <div class="tagline">火山剧工坊，让你拥有无限可能</div>
       <div class="loader-container">
         <div class="loader">
           <div class="loader-bar"></div>

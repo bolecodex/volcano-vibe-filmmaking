@@ -234,7 +234,7 @@ class ExtractedItem:
             origin=data.get("origin", ""),
             history=data.get("history", ""),
             aliases=data.get("aliases", []),
-            owner_name=data.get("owner_name"),
+            owner_name=data.get("owner_name") or data.get("owner"),
             owner_character_id=data.get("owner_character_id"),
             text_references=data.get("text_references", []),
             appearance_count=data.get("appearance_count", 0),
@@ -285,6 +285,7 @@ class ExtractionState:
     style_prompt: str = ""
     negative_prompt: str = ""
     style_name: str = ""
+    style_description: str = ""  # 详细风格描述，用于 prompt 的"风格"字段
     
     # 提取结果
     characters: List[ExtractedCharacter] = field(default_factory=list)
@@ -357,6 +358,12 @@ class ExtractionResult:
             "characters": [c.to_dict() for c in self.characters],
             "items": [i.to_dict() for i in self.items],
             "relationships": [r.to_dict() for r in self.relationships],
+            # 顶层统计字段（编排器和 SSE 事件使用）
+            "characters_count": self.characters_count,
+            "items_count": self.items_count,
+            "saved_characters": self.saved_characters,
+            "saved_items": self.saved_items,
+            # 保留 statistics 嵌套结构（向后兼容）
             "statistics": {
                 "characters_count": self.characters_count,
                 "items_count": self.items_count,

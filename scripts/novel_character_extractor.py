@@ -293,7 +293,7 @@ class NovelCharacterExtractor:
                 self._log(f"✅ 使用 OpenAI 模型: {model}")
             elif doubao_key:
                 base_url = os.environ.get("DOUBAO_BASE_URL", "https://ark.cn-beijing.volces.com/api/v3")
-                model = os.environ.get("DOUBAO_MODEL", "doubao-seed-1-8-251215")
+                model = os.environ.get("DOUBAO_MODEL", "doubao-seed-1-8-251228")
                 
                 self.llm = ChatOpenAI(
                     model=model,

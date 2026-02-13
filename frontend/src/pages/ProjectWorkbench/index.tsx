@@ -245,6 +245,25 @@ export default function ProjectWorkbenchPage() {
   const hasStartedAnalysis = useRef(false);
   const tokenBufferRef = useRef<string>('');  // 用于累积 token 输出
 
+  // ========== 加载历史日志 ==========
+  const loadHistoryLogs = useCallback(async (pid: string) => {
+    try {
+      const response = await api.getProjectLogs(pid);
+      if (response.success && response.data?.logs?.length) {
+        const historyLogs: LogItem[] = response.data.logs.map((log, idx) => ({
+          id: `history-${idx}`,
+          message: log.message,
+          level: log.level || 'info',
+          timestamp: log.timestamp ? new Date(log.timestamp) : new Date(),
+        }));
+        setLogs(historyLogs);
+        logIdCounter.current = historyLogs.length;
+      }
+    } catch (err) {
+      console.error('[LOGS] Failed to load history logs:', err);
+    }
+  }, []);
+
   // ========== 添加日志 ==========
   const addLog = useCallback((message: string, level: string = 'info') => {
     const newLog: LogItem = {
@@ -260,7 +279,13 @@ export default function ProjectWorkbenchPage() {
   const clearLogs = useCallback(() => {
     setLogs([]);
     logIdCounter.current = 0;
-  }, []);
+    // 同步清空后端持久化的日志
+    if (projectId) {
+      api.clearProjectLogs(projectId).catch((err) => {
+        console.error('[LOGS] Failed to clear logs from backend:', err);
+      });
+    }
+  }, [projectId]);
 
   // ========== 更新 Tab 状态 ==========
   const updateTabStatus = useCallback((tab: TabType, status: TabStatus) => {
@@ -677,7 +702,7 @@ export default function ProjectWorkbenchPage() {
         });
       },
 
-      onComplete: (result) => {
+      onComplete: async (result) => {
 
         setIsLiveMode(false);
         setIsCompleted(true);
@@ -696,13 +721,50 @@ export default function ProjectWorkbenchPage() {
         if (pid) {
           setAnalysisId(pid);
           // 并行加载所有数据确保界面完整更新
-          loadProjectInfo(pid);
-          loadStyleData(pid);
-          loadEntities(pid);
+          await Promise.all([
+            loadProjectInfo(pid),
+            loadStyleData(pid),
+            loadEntities(pid),
+          ]);
           lastLoadedIdRef.current = pid;
         }
 
         addLog('✅ 分析完成!', 'success');
+
+        // 自动生成所有角色、道具、场景图片
+        if (pid) {
+          addLog('🎨 开始自动生成角色、道具、场景图片...', 'info');
+          try {
+            const [charResult, propResult, sceneResult] = await Promise.all([
+              api.batchGenerateCharacterImages(pid, { pending_only: true }).catch(err => {
+                console.error('角色图片批量生成提交失败:', err);
+                return null;
+              }),
+              api.batchGeneratePropImages(pid, { pending_only: true }).catch(err => {
+                console.error('道具图片批量生成提交失败:', err);
+                return null;
+              }),
+              api.batchGenerateSceneImages(pid, { batch_type: 'main_pending' }).catch(err => {
+                console.error('场景图片批量生成提交失败:', err);
+                return null;
+              }),
+            ]);
+
+            const charCount = charResult?.total || 0;
+            const propCount = propResult?.total || 0;
+            const sceneCount = sceneResult?.total || 0;
+            const totalTasks = charCount + propCount + sceneCount;
+
+            if (totalTasks > 0) {
+              addLog(`🖼️ 已提交 ${totalTasks} 个图片生成任务（角色: ${charCount}, 道具: ${propCount}, 场景: ${sceneCount}）`, 'info');
+            } else {
+              addLog('ℹ️ 所有实体已有图片，无需生成', 'info');
+            }
+          } catch (err) {
+            console.error('自动生成图片失败:', err);
+            addLog('⚠️ 自动生成图片提交失败，可手动在各 Tab 中批量生成', 'warning');
+          }
+        }
       },
 
       onError: (err) => {
@@ -746,12 +808,13 @@ export default function ProjectWorkbenchPage() {
           } catch (e) {
           }
 
-          // 并行加载项目数据
+          // 并行加载项目数据（包括历史日志）
           setAnalysisId(projectId);
           await Promise.all([
             loadProjectInfo(projectId),
             loadStyleData(projectId),
             loadEntities(projectId),
+            loadHistoryLogs(projectId),
           ]);
           lastLoadedIdRef.current = projectId;
         }
@@ -770,7 +833,7 @@ export default function ProjectWorkbenchPage() {
         eventSourceRef.current.close();
       }
     };
-  }, [projectId, loadProjectInfo, loadStyleData, loadEntities]);
+  }, [projectId, loadProjectInfo, loadStyleData, loadEntities, loadHistoryLogs]);
 
   // ========== 自动分析逻辑 ==========
   // 检查 URL 参数 autoAnalyze=true 时自动启动分析
@@ -1445,9 +1508,9 @@ export default function ProjectWorkbenchPage() {
         </AnimatePresence>
       </main>
 
-      {/* 底部日志面板 - 只在 Agent 运行时显示 */}
+      {/* 底部日志面板 - Agent 运行时或有历史日志时显示 */}
       <AnimatePresence>
-        {isLiveMode && (
+        {(isLiveMode || logs.length > 0) && (
           <LogPanel
             logs={logs}
             isExpanded={isLogPanelExpanded}

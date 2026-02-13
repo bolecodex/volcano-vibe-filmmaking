@@ -125,10 +125,11 @@ class MediaGenerationService:
             
             # 确定 view_type（从 extra_params 获取或根据实体类型使用默认值）
             # 注意：character 列表 API 查询的是 view_type='front'，所以角色默认需要用 'front'
+            # 注意：scene/shot 的主图在整个系统中统一使用 view_type='wide'，必须保持一致
             default_view_type_map = {
                 "character": "front",
-                "scene": "main",
-                "shot": "main",
+                "scene": "wide",
+                "shot": "wide",
                 "prop": "front",
             }
             default_view_type = default_view_type_map.get(request.entity_type, "default")

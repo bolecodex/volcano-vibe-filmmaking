@@ -966,6 +966,22 @@ class DownloadWorker:
                 static_url = path_service.path_to_static_url(task.local_path) if task.local_path else None
                 thumbnail_url = path_service.path_to_static_url(task.thumbnail_path) if task.thumbnail_path else None
                 
+                # 确定 view_type：角度图用 "angle_*"，主图从 ProjectAsset 获取
+                dl_view_type = None
+                if task.camera_angle_id:
+                    dl_view_type = f"angle_{task.camera_angle_id}"
+                elif task.asset_id:
+                    try:
+                        from backend.db_tools.base_tools import get_db_session as _get_dl_session
+                        from backend.models.project_db import ProjectAsset as PA
+                        _dl_session = _get_dl_session()
+                        _dl_asset = _dl_session.query(PA).filter(PA.id == task.asset_id).first()
+                        if _dl_asset:
+                            dl_view_type = _dl_asset.view_type
+                        _dl_session.close()
+                    except Exception:
+                        pass
+                
                 broadcast_sync(
                     "asset:generated",
                     {
@@ -977,6 +993,7 @@ class DownloadWorker:
                         "image_path": task.local_path if asset_type == "image" else None,
                         "video_url": static_url if asset_type == "video" else None,
                         "video_path": task.local_path if asset_type == "video" else None,
+                        "view_type": dl_view_type,
                         "thumbnail_url": thumbnail_url,
                         "thumbnail_small": path_service.path_to_static_url(task.thumbnail_small) if task.thumbnail_small else None,
                     },

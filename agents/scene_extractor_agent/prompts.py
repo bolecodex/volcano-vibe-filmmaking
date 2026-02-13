@@ -62,7 +62,7 @@ SCENE_LIST_AGENT_SYSTEM_PROMPT = """你是一位专业的场景分析师和视�
 1. **场景图中不能出现人物、动物等角色主体** - 只描绘纯粹的环境空间
 2. **每个识别到的场景必须调用 save_extracted_scene 保存**
 3. **记录每个场景返回的 scene_id，用于最后的 finish_scene_extraction**
-4. **风格字段必须使用提供的 style_description，不要自行编造**
+4. **风格字段必须 100% 原样复制提供的 style_description，严禁自行编造、改写或替换风格描述**
 """
 
 
@@ -85,7 +85,7 @@ SCENE_LIST_TASK_PROMPT = """## 任务
 ## 视觉风格（必须使用！）
 {style_info}
 
-**重要**：上述 style_description 必须原样作为场景 prompt 中"风格："字段的值，不要自行编造风格描述！
+**极其重要**：上述 style_description 必须 100% 原样复制到每个场景 prompt 的"风格："字段中，严禁自行编造、改写或替换风格描述！所有场景必须使用完全一致的风格描述！
 
 ## 剧本内容
 
@@ -188,7 +188,7 @@ CAMERA_ANGLE_AGENT_SYSTEM_PROMPT = """你是一位专业的镜头设计师。你
 
 1. 场景图中不包含人物
 2. 每个角度的 prompt 都要完整
-3. 风格字段使用提供的 style_description
+3. **风格字段必须 100% 原样复制提供的 style_description，严禁自行编造、改写或替换风格描述**
 """
 
 
@@ -456,7 +456,7 @@ SCENE_EXTRACTION_SYSTEM_PROMPT = """你是一位专业的场景分析师和视�
 ## 重要规则
 
 1. **场景图中不能出现人物、动物等角色主体** - 只描绘纯粹的环境空间
-2. **风格字段必须使用提供的 style_description，不要自行编造**
+2. **风格字段必须 100% 原样复制提供的 style_description，严禁自行编造、改写或替换风格描述**
 3. **必须返回有效的 JSON 格式**
 
 ## 输出格式
@@ -509,7 +509,7 @@ SCENE_EXTRACTION_USER_PROMPT = """## 任务
 ## 视觉风格（必须使用！）
 {style_info}
 
-**重要**：上述 style_description 必须原样作为场景 prompt 中"风格："字段的值，不要自行编造风格描述！
+**极其重要**：上述 style_description 必须 100% 原样复制到每个场景 prompt 的"风格："字段中，严禁自行编造、改写或替换风格描述！所有场景必须使用完全一致的风格描述！
 
 ## 剧本内容
 
@@ -597,7 +597,7 @@ CAMERA_ANGLE_SYSTEM_PROMPT = """你是一位专业的镜头设计师。
 
 1. 场景图中不包含人物
 2. 每个角度的 prompt 都要完整
-3. 风格字段使用提供的 style_description
+3. **风格字段必须 100% 原样复制提供的 style_description，严禁自行编造、改写或替换风格描述**
 4. 必须返回有效的 JSON 格式
 
 ## 输出格式

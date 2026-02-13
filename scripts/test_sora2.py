@@ -54,7 +54,7 @@ def test_sora2_t2v():
     """测试文生视频"""
     
     # 配置
-    API_URL = "https://api.sora2.pub/v1/videos"
+    API_URL = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
     
     # 尝试多个可能的 API Key 环境变量
     api_key = None

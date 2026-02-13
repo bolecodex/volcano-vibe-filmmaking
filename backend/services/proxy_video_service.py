@@ -27,18 +27,35 @@ from concurrent.futures import ThreadPoolExecutor
 # （processors/__init__.py 导入了 image_processor 需要 PIL）
 import subprocess
 import json
+import os
+import shutil
 from pathlib import Path
+
+
+def _get_bin(name: str = "ffmpeg") -> str:
+    """获取 ffmpeg/ffprobe 可执行文件路径"""
+    ffmpeg_dir = os.environ.get("FFMPEG_DIR")
+    if ffmpeg_dir:
+        candidate = os.path.join(ffmpeg_dir, name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return shutil.which(name) or name
+
 
 def check_ffmpeg() -> bool:
     """检查 FFmpeg 是否已安装"""
-    import shutil
+    ffmpeg_dir = os.environ.get("FFMPEG_DIR")
+    if ffmpeg_dir:
+        candidate = os.path.join(ffmpeg_dir, "ffmpeg")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return True
     return shutil.which("ffmpeg") is not None
 
 def get_video_info(input_path: str) -> dict:
     """获取视频信息"""
     try:
         cmd = [
-            "ffprobe",
+            _get_bin("ffprobe"),
             "-v", "quiet",
             "-print_format", "json",
             "-show_format",
@@ -71,7 +88,7 @@ def get_video_info(input_path: str) -> dict:
 
 def run_ffmpeg(args: list, timeout: int = 600):
     """执行 FFmpeg 命令"""
-    cmd = ["ffmpeg", "-y"] + args
+    cmd = [_get_bin("ffmpeg"), "-y"] + args
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     if result.returncode != 0:
         raise RuntimeError(f"FFmpeg 失败: {result.stderr}")

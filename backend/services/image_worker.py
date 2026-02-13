@@ -415,10 +415,10 @@ class ImageWorker:
                 else:
                     logger.debug(f"🔍 [DEBUG] 角度图条件不满足: camera_angle_id={camera_angle_id}, entity_type={entity_type}")
                 
-                # ⭐ 如果是场景主图(wide)生成成功，自动触发多角度图片生成
+                # ⭐ 如果是场景主图(wide/main)生成成功，自动触发多角度图片生成
                 view_type = input_params.get("view_type", "wide")
                 task_subtype = task.get("task_subtype", "txt2img")
-                if entity_type == "scene" and view_type == "wide" and task_subtype == "txt2img":
+                if entity_type == "scene" and view_type in ("wide", "main") and task_subtype == "txt2img":
                     self._auto_generate_scene_angles(
                         project_id=project_id,
                         scene_id=entity_id,
@@ -457,7 +457,7 @@ class ImageWorker:
                         "asset_id": asset_id,
                         "image_url": result.get("urls", [None])[0],
                         "image_path": result.get("files", [None])[0] if result.get("files") else None,
-                        "view_type": input_params.get("view_type", "main"),
+                        "view_type": input_params.get("view_type", "wide"),
                         "generation_mode": task.get("task_subtype", "txt2img"),
                         "is_redraw": input_params.get("is_redraw", False),
                     },

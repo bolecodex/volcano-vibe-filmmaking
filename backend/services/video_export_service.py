@@ -68,9 +68,22 @@ class ExportTask:
 # ============================================================================
 
 
+def _get_ffmpeg_bin() -> Optional[str]:
+    """获取 FFmpeg 可执行文件路径"""
+    # 优先从 FFMPEG_DIR 环境变量查找（打包环境）
+    ffmpeg_dir = os.environ.get("FFMPEG_DIR")
+    if ffmpeg_dir:
+        candidate = os.path.join(ffmpeg_dir, "ffmpeg")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    # 从系统 PATH 查找
+    result = shutil.which("ffmpeg")
+    return result
+
+
 def _check_ffmpeg() -> bool:
     """检查 FFmpeg 是否可用"""
-    return shutil.which("ffmpeg") is not None
+    return _get_ffmpeg_bin() is not None
 
 
 def _run_ffmpeg(args: List[str], desc: str = "") -> bool:
@@ -80,7 +93,8 @@ def _run_ffmpeg(args: List[str], desc: str = "") -> bool:
     Returns:
         是否成功
     """
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"] + args
+    ffmpeg_bin = _get_ffmpeg_bin() or "ffmpeg"
+    cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"] + args
     logger.info(f"[导出] FFmpeg {desc}: {' '.join(cmd[:10])}...")
     
     try:

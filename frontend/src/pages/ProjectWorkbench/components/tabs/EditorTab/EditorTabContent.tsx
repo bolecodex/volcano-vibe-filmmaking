@@ -168,6 +168,7 @@ function EditorTabContentInner({
   const {
     clips,
     selectedClipId,
+    selectedClipIds,
     canUndo,
     canRedo,
     isLoading: isDraftLoading,
@@ -176,9 +177,12 @@ function EditorTabContentInner({
     loadDraft,
     resetDraft,
     selectClip,
+    toggleClipSelection,
+    selectClipRange,
+    selectAllClips,
     addClip,
     addLocalFile,
-    removeSelectedClip,
+    removeSelectedClips,
     splitClip,
     undo,
     redo,
@@ -325,11 +329,45 @@ function EditorTabContentInner({
   
   // ========== 拖拽处理 ==========
   
-  const handleDropAsset = useCallback((data: any, insertIndex?: number) => {
+  // 通过 Video 元素探测视频真实时长
+  const probeVideoDuration = useCallback((url: string): Promise<number | null> => {
+    return new Promise((resolve) => {
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      const timeout = setTimeout(() => {
+        video.remove();
+        resolve(null);
+      }, 5000);
+      video.onloadedmetadata = () => {
+        clearTimeout(timeout);
+        const dur = video.duration;
+        video.remove();
+        resolve(dur && isFinite(dur) ? dur : null);
+      };
+      video.onerror = () => {
+        clearTimeout(timeout);
+        video.remove();
+        resolve(null);
+      };
+      video.src = url;
+    });
+  }, []);
+
+  const handleDropAsset = useCallback(async (data: any, insertIndex?: number) => {
     let assetData: ImportAssetData;
     
     if (data.shot) {
       const { shot, type } = data;
+      let duration = shot.defaultDuration;
+      
+      // 视频素材：如果没有真实时长或使用了默认值，尝试探测
+      if (type === 'video' && shot.videoUrl) {
+        const probedDuration = await probeVideoDuration(shot.videoUrl);
+        if (probedDuration) {
+          duration = probedDuration;
+        }
+      }
+      
       assetData = {
         assetId: `${shot.shotId}-${type}`,
         assetType: type,
@@ -339,9 +377,19 @@ function EditorTabContentInner({
         shotId: shot.shotId,
         sceneId: shot.sceneId,
         shotNumber: shot.shotNumber,
-        duration: shot.defaultDuration,
+        duration,
       };
     } else {
+      let duration = data.duration;
+      
+      // 视频素材：如果没有真实时长，尝试探测
+      if (data.assetType === 'video' && data.sourceUrl && !duration) {
+        const probedDuration = await probeVideoDuration(data.sourceUrl);
+        if (probedDuration) {
+          duration = probedDuration;
+        }
+      }
+      
       assetData = {
         assetId: data.assetId,
         assetType: data.assetType,
@@ -351,14 +399,14 @@ function EditorTabContentInner({
         shotId: data.shotId,
         sceneId: data.sceneId,
         shotNumber: data.shotNumber,
-        duration: data.duration,
+        duration,
         hasAudio: data.hasAudio,
       };
     }
 
     addClip(assetData, insertIndex);
     setPreviewMode('timeline');
-  }, [addClip]);
+  }, [addClip, probeVideoDuration]);
   
   const handleDropLocalFiles = useCallback(async (files: FileList, insertIndex?: number) => {
     const processedFiles = await processLocalFiles(files);
@@ -447,9 +495,17 @@ function EditorTabContentInner({
         }
       }
       
+      // Ctrl/Cmd+A：全选
+      if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
+        e.preventDefault();
+        selectAllClips();
+        return;
+      }
+      
+      // Delete/Backspace：删除所有选中片段
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        removeSelectedClip();
+        removeSelectedClips();
       }
       
       if (e.key === ' ') {
@@ -464,7 +520,7 @@ function EditorTabContentInner({
     
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [undo, redo, removeSelectedClip, isPlaying, handlePlay, handlePause]);
+  }, [undo, redo, removeSelectedClips, selectAllClips, isPlaying, handlePlay, handlePause]);
   
   // ========== 渲染 ==========
   
@@ -640,16 +696,20 @@ function EditorTabContentInner({
           currentTime={millisecondsToMicroseconds(currentTimeMs)}
           isPlaying={isPlaying}
           selectedClipId={selectedClipId}
+          selectedClipIds={selectedClipIds}
           canUndo={canUndo}
           canRedo={canRedo}
           onClipSelect={handleClipSelect}
+          onToggleClipSelection={toggleClipSelection}
+          onRangeSelectClip={selectClipRange}
+          onSelectAllClips={selectAllClips}
           onSeek={(timeMicros) => {
             const timeMs = microsecondsToMilliseconds(timeMicros);
             seek(timeMs);
           }}
           onPlay={handlePlay}
           onPause={handlePause}
-          onDeleteClip={removeSelectedClip}
+          onDeleteClip={removeSelectedClips}
           onUndo={undo}
           onRedo={redo}
           onDropAsset={handleDropAsset}

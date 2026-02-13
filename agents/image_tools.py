@@ -45,7 +45,7 @@ except ImportError:
 # FAL API 配置 - 可通过环境变量覆盖
 FAL_API_URL = os.environ.get(
     "FAL_API_URL", 
-    "https://api.sora2.pub/v1/va/sync/predictions"
+    "https://ark.cn-beijing.volces.com/api/v3/images/generations"
 )
 FAL_API_KEY = os.environ.get("FAL_API_KEY", "")
 

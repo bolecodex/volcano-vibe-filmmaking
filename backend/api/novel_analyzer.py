@@ -19,6 +19,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from agents.novel_analyzer import NovelAnalyzerOrchestrator
+from backend.api.project_logs import save_log_to_db
 
 router = APIRouter()
 
@@ -44,31 +45,55 @@ def _run_analysis_in_thread(project_id: str, save_to_db: bool, event_queue: queu
     
     这个函数会在单独的线程中执行，不会阻塞主事件循环。
     所有事件通过 event_queue 传递给异步生成器。
+    日志同时持久化到数据库，支持下次进入项目时恢复查看。
     """
+    # 清除该项目的旧日志（新一轮分析开始时）
     try:
-        # 直接使用 run 方法而不是 run_stream
-        # run_stream 内部有嵌套线程，会导致问题
+        from backend.db_tools.base_tools import get_db_session
+        from backend.models.project_db import ProjectLog
+        session = get_db_session()
+        session.query(ProjectLog).filter(ProjectLog.project_id == project_id).delete()
+        session.commit()
+        session.close()
+    except Exception as e:
+        print(f"[ProjectLog] Failed to clear old logs: {e}")
+
+    def _log_and_save(msg, level="info"):
+        """推送日志事件并持久化到数据库"""
+        event_queue.put({
+            "type": "log",
+            "data": {"message": msg}
+        })
+        save_log_to_db(project_id, msg, level)
+
+    def _phase_start_and_save(phase, msg):
+        """推送阶段开始事件并持久化"""
+        event_queue.put({
+            "type": "phase_start",
+            "data": {"phase": phase, "message": msg}
+        })
+        save_log_to_db(project_id, f"开始阶段: {phase} - {msg}", "info")
+
+    def _progress_and_save(phase, msg, prog):
+        """推送进度事件并持久化"""
+        event_queue.put({
+            "type": "progress",
+            "data": {"phase": phase, "message": msg, "progress": prog}
+        })
+        save_log_to_db(project_id, f"[{phase}] {msg} ({prog}%)", "info")
+
+    try:
         orchestrator = NovelAnalyzerOrchestrator(
             verbose=False,
             streaming=True,
             save_to_db=save_to_db,
-            # 设置回调函数，将事件推送到队列
-            on_progress=lambda phase, msg, prog: event_queue.put({
-                "type": "progress",
-                "data": {"phase": phase, "message": msg, "progress": prog}
-            }),
-            on_phase_start=lambda phase, msg: event_queue.put({
-                "type": "phase_start",
-                "data": {"phase": phase, "message": msg}
-            }),
+            on_progress=_progress_and_save,
+            on_phase_start=_phase_start_and_save,
             on_phase_complete=lambda phase, result: event_queue.put({
                 "type": "phase_complete",
                 "data": {"phase": phase, "result": result}
             }),
-            on_log=lambda msg: event_queue.put({
-                "type": "log",
-                "data": {"message": msg}
-            }),
+            on_log=_log_and_save,
             on_token=lambda token: event_queue.put({
                 "type": "token",
                 "data": {"token": token}
@@ -82,11 +107,12 @@ def _run_analysis_in_thread(project_id: str, save_to_db: bool, event_queue: queu
         # 运行分析（同步方法，在线程中执行不会阻塞事件循环）
         result = orchestrator.run(project_id)
         
-        # 推送完成事件
+        # 推送完成事件并保存完成日志
         event_queue.put({
             "type": "complete",
             "data": result
         })
+        save_log_to_db(project_id, "✅ 分析完成!", "success")
 
     except Exception as e:
         import traceback
@@ -95,6 +121,7 @@ def _run_analysis_in_thread(project_id: str, save_to_db: bool, event_queue: queu
             "type": "error",
             "data": {"error": str(e)}
         })
+        save_log_to_db(project_id, f"❌ 错误: {str(e)}", "error")
     finally:
         event_queue.put(_STREAM_END)
 

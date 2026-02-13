@@ -392,7 +392,7 @@ MODEL_CONTEXT_LIMITS: Dict[str, int] = {
     "gpt-4": 8192,
     "gpt-3.5-turbo": 16385,
     # 豆包模型
-    "doubao-seed-1-8-251215": 128000,
+    "doubao-seed-1-8-251228": 128000,
     "doubao": 128000,
 }
 

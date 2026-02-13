@@ -397,7 +397,7 @@ def get_videos_url() -> str:
 
 def get_llm_model() -> str:
     """获取当前 LLM 模型"""
-    return get_setting('llm_model', 'doubao-seed-1-8-251215')
+    return get_setting('llm_model', 'doubao-seed-1-8-251228')
 
 
 def get_llm_temperature() -> float:
@@ -413,7 +413,7 @@ def get_llm_max_tokens() -> int:
 def get_llm_available_models() -> List[str]:
     """获取可用 LLM 模型列表（仅火山引擎方舟模型）"""
     return get_setting('llm_available_models', [
-        'doubao-seed-1-8-251215'
+        'doubao-seed-1-8-251228'
     ])
 
 

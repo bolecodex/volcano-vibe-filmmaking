@@ -99,6 +99,7 @@ def create_asset(
         now = now_datetime()
         
         # 查找当前版本的 asset（用于版本号递增和 parent_id 链接）
+        # 兼容 'wide' 和 'main' 作为场景/分镜主图（历史数据可能使用不同值）
         prev_query = session.query(ProjectAsset).filter(
             ProjectAsset.project_id == db_id,
             ProjectAsset.owner_type == owner_type,
@@ -107,7 +108,10 @@ def create_asset(
             ProjectAsset.is_current == True
         )
         if view_type:
-            prev_query = prev_query.filter(ProjectAsset.view_type == view_type)
+            if view_type in ("wide", "main"):
+                prev_query = prev_query.filter(ProjectAsset.view_type.in_(["wide", "main"]))
+            else:
+                prev_query = prev_query.filter(ProjectAsset.view_type == view_type)
         prev_asset = prev_query.first()
         
         # 计算新版本号和父版本 ID

@@ -1705,6 +1705,41 @@ class EditorDraft(ProjectBase):
 
 
 # ============================================================================
+#                              项目日志层 (1张表)
+# ============================================================================
+
+class ProjectLog(ProjectBase):
+    """
+    项目日志持久化表
+    
+    存储项目分析过程中的日志，支持退出后再进入时恢复查看。
+    每条日志记录包含消息内容、级别和时间戳。
+    """
+    __tablename__ = 'project_logs'
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(String(64), nullable=False, index=True, comment='项目 UUID')
+    message = Column(Text, nullable=False, comment='日志消息内容')
+    level = Column(String(20), default='info', comment='日志级别: info/warning/error/success/token')
+    created_at = Column(DateTime, default=datetime.utcnow, comment='创建时间')
+    
+    # 索引
+    __table_args__ = (
+        Index('idx_project_logs_project_created', 'project_id', 'created_at'),
+    )
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """转换为字典"""
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "message": self.message,
+            "level": self.level,
+            "timestamp": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+# ============================================================================
 #                              数据库管理器
 # ============================================================================
 
@@ -2020,7 +2055,7 @@ class ProjectDatabase:
         },
         {
             'key': 'api_base_url',
-            'value': 'https://api.sora2.pub/v1',
+            'value': 'https://ark.cn-beijing.volces.com/api/v3',
             'value_type': 'string',
             'category': 'api',
             'label': 'API 基础地址',
@@ -2031,7 +2066,7 @@ class ProjectDatabase:
         # LLM 配置
         {
             'key': 'llm_model',
-            'value': 'doubao-seed-1-8-251215',
+            'value': 'doubao-seed-1-8-251228',
             'value_type': 'string',
             'category': 'llm',
             'label': '当前 LLM 模型',
@@ -2061,7 +2096,7 @@ class ProjectDatabase:
         },
         {
             'key': 'llm_available_models',
-            'value': '["gpt-5-nano", "gpt-5-mini", "claude-sonnet-4-5-20250929", "doubao-seed-1-8-251215"]',
+            'value': '["gpt-5-nano", "gpt-5-mini", "claude-sonnet-4-5-20250929", "doubao-seed-1-8-251228"]',
             'value_type': 'json',
             'category': 'llm',
             'label': '可用模型列表',

@@ -171,11 +171,12 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
     if session:
         try:
             # 查询最新的已完成主图（不管 is_current，这样重绘期间也能显示旧图）
+            # 兼容 'wide' 和 'main' 两种 view_type（历史数据可能使用 'main'）
             asset = session.query(ProjectAsset).filter(
                 ProjectAsset.owner_type == 'scene',
                 ProjectAsset.owner_id == scene.id,
                 ProjectAsset.asset_type == 'image',
-                ProjectAsset.view_type == 'wide',
+                ProjectAsset.view_type.in_(['wide', 'main']),
                 ProjectAsset.status == 'completed'
             ).order_by(ProjectAsset.updated_at.desc()).first()
             
@@ -230,11 +231,12 @@ def scene_to_response(scene: Scene, session=None) -> SceneResponse:
                 image_status = "completed"
             elif not image_url:
                 # 检查是否有正在生成或等待中的主图
+                # 兼容 'wide' 和 'main' 两种 view_type
                 pending_or_generating = session.query(ProjectAsset).filter(
                     ProjectAsset.owner_type == 'scene',
                     ProjectAsset.owner_id == scene.id,
                     ProjectAsset.asset_type == 'image',
-                    ProjectAsset.view_type == 'wide',
+                    ProjectAsset.view_type.in_(['wide', 'main']),
                     ProjectAsset.status.in_(['pending', 'generating'])
                 ).first()
                 
@@ -1136,11 +1138,12 @@ async def publish_scene_to_public(
         
         # 查询场景的当前图片
         preview_image_path = None
+        # 兼容 'wide' 和 'main' 两种 view_type
         asset = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'scene',
             ProjectAsset.owner_id == scene_id,
             ProjectAsset.asset_type == 'image',
-            ProjectAsset.view_type == 'wide',
+            ProjectAsset.view_type.in_(['wide', 'main']),
             ProjectAsset.status == 'completed'
         ).order_by(ProjectAsset.updated_at.desc()).first()
         

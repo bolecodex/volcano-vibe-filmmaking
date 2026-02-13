@@ -519,7 +519,14 @@ class NovelAnalyzerOrchestrator:
             if entity_result.get("success"):
                 self._parse_entity_result(entity_result)
                 self.state.phase_status["phase3"] = "completed"
-                self._log("[OK] Phase 3 完成")
+                
+                # 检查是否真的提取到了实体
+                char_count = entity_result.get("characters_count", 0)
+                item_count = entity_result.get("items_count", 0)
+                if char_count == 0 and item_count == 0:
+                    self._log("⚠️ Phase 3 完成但未提取到任何角色或道具，可能是 LLM 返回格式异常")
+                else:
+                    self._log("[OK] Phase 3 完成")
                 self._emit_progress("phase3", "实体提取完成", 65)
                 
                 # 推送 Phase 3 结果
@@ -1053,11 +1060,16 @@ class NovelAnalyzerOrchestrator:
                 
                 collected_content = []
                 result = None
+                line_buffer = ""
+                # 用于追踪镜头角度进度
+                total_scenes_detected = 0
+                camera_angles_completed = 0
                 
                 # 使用流式生成器
                 gen = extract_scenes_from_project_stream(
                     project_id=project_id,
                     model=model_name,
+                    max_concurrent=10,
                     batch_mode=True,
                     verbose=False,  # 流式模式下禁用内部日志
                 )
@@ -1072,6 +1084,28 @@ class NovelAnalyzerOrchestrator:
                             # 触发 token 回调
                             if self.on_token:
                                 self.on_token(chunk)
+                            
+                            # 解析进度里程碑，发送日志和进度事件
+                            line_buffer += chunk
+                            while "\n" in line_buffer:
+                                line, line_buffer = line_buffer.split("\n", 1)
+                                line_stripped = line.strip()
+                                if not line_stripped:
+                                    continue
+                                
+                                detected = self._detect_scene_extraction_progress(
+                                    line_stripped,
+                                    total_scenes_detected,
+                                    camera_angles_completed,
+                                )
+                                if detected:
+                                    total_scenes_detected = detected.get(
+                                        "total_scenes", total_scenes_detected
+                                    )
+                                    camera_angles_completed = detected.get(
+                                        "camera_angles_completed", camera_angles_completed
+                                    )
+                                    
                         elif isinstance(chunk, dict):
                             # 某些实现可能 yield 结果字典
                             result = chunk
@@ -1105,9 +1139,16 @@ class NovelAnalyzerOrchestrator:
             else:
                 from agents.scene_extractor_agent import extract_scenes_from_project
                 
+                self._log("   📋 加载项目上下文...")
+                self._broadcast_progress("phase4", "加载项目上下文", 69)
+                
+                self._log("   🔍 从剧本提取场景列表...")
+                self._broadcast_progress("phase4", "正在从剧本提取场景列表 (LLM 调用中)...", 70)
+                
                 result = extract_scenes_from_project(
                     project_id=project_id,
                     model=model_name,
+                    max_concurrent=10,
                     verbose=self.verbose,
                 )
                 
@@ -1127,6 +1168,127 @@ class NovelAnalyzerOrchestrator:
             import traceback
             traceback.print_exc()
             return {"success": False, "error": str(e)}
+    
+    def _detect_scene_extraction_progress(
+        self,
+        line: str,
+        total_scenes: int,
+        camera_angles_completed: int,
+    ) -> Optional[Dict[str, int]]:
+        """
+        从场景提取的流式输出中检测进度里程碑并发送日志/进度事件。
+        
+        Phase 4 的进度范围是 68% ~ 78%，在此范围内细分：
+        - 68%: 开始
+        - 69%: 加载上下文
+        - 70%: Stage 1 - LLM 提取场景列表
+        - 72%: 场景列表提取完成，保存到数据库
+        - 73%: Stage 2 - 开始生成镜头角度
+        - 73~77%: 各场景镜头角度逐步完成
+        - 77%: 保存镜头角度到数据库
+        
+        Args:
+            line: 当前行内容（已 strip）
+            total_scenes: 当前已检测到的总场景数
+            camera_angles_completed: 已完成镜头角度的场景数
+            
+        Returns:
+            更新后的追踪数据，或 None（如果不是里程碑）
+        """
+        import re
+        
+        result = {
+            "total_scenes": total_scenes,
+            "camera_angles_completed": camera_angles_completed,
+        }
+        
+        # 加载项目上下文
+        if "加载项目上下文" in line:
+            self._log("   📋 加载项目上下文...")
+            self._broadcast_progress("phase4", "加载项目上下文", 69)
+            return result
+        
+        # 角色/道具数量信息
+        if line.startswith("角色:") or line.startswith("道具:"):
+            self._log(f"   {line}")
+            return result
+        
+        # Stage 1: 提取场景列表
+        if "Stage 1" in line or "提取场景列表" in line:
+            self._log("   🔍 Stage 1: 从剧本提取场景列表 (LLM 调用中)...")
+            self._broadcast_progress("phase4", "正在从剧本提取场景列表 (LLM 调用中)...", 70)
+            return result
+        
+        # 识别到场景数量
+        match_scenes = re.search(r"识别到\s*(\d+)\s*个场景", line)
+        if match_scenes:
+            count = int(match_scenes.group(1))
+            result["total_scenes"] = count
+            self._log(f"   📊 识别到 {count} 个场景")
+            self._broadcast_progress("phase4", f"识别到 {count} 个场景", 71)
+            return result
+        
+        # 场景列表项 "- 场景 X: Name"
+        if line.startswith("- 场景") or line.startswith("场景"):
+            match_scene_item = re.match(r"-?\s*场景\s*(\d+)\s*[:：]\s*(.+)", line)
+            if match_scene_item:
+                scene_num = match_scene_item.group(1)
+                scene_name = match_scene_item.group(2).strip()
+                self._log(f"   📌 场景 {scene_num}: {scene_name}")
+                return result
+        
+        # 保存场景到数据库
+        if "保存场景到数据库" in line or ("已保存" in line and "个场景" in line):
+            self._log(f"   💾 {line}")
+            self._broadcast_progress("phase4", "保存场景到数据库", 72)
+            return result
+        
+        # Stage 2: 开始生成镜头角度
+        if "Stage 2" in line or "开始为每个场景生成镜头角度" in line:
+            self._log("   📷 Stage 2: 开始为每个场景生成镜头角度...")
+            self._broadcast_progress("phase4", "开始为每个场景生成镜头角度...", 73)
+            return result
+        
+        # Stage 2: 镜头角度生成（每个场景完成时）
+        match_camera = re.search(r"场景\s*(\d+)\s*[:：]\s*(\d+)\s*个镜头角度", line)
+        if match_camera:
+            scene_num = match_camera.group(1)
+            angles_count = match_camera.group(2)
+            result["camera_angles_completed"] = camera_angles_completed + 1
+            completed = result["camera_angles_completed"]
+            
+            # 计算镜头角度阶段的进度 (73% ~ 77%)
+            if total_scenes > 0:
+                angle_progress = 73 + int((completed / total_scenes) * 4)
+                angle_progress = min(angle_progress, 77)
+            else:
+                angle_progress = 75
+            
+            self._log(f"   📷 场景 {scene_num} 镜头角度完成: {angles_count} 个 ({completed}/{total_scenes})")
+            self._broadcast_progress(
+                "phase4",
+                f"生成镜头角度: 场景 {scene_num} 完成 ({completed}/{total_scenes})",
+                angle_progress,
+            )
+            return result
+        
+        # 场景处理失败
+        if "❌" in line and "场景" in line:
+            self._log(f"   ⚠️ {line}")
+            return result
+        
+        # 保存镜头角度到数据库
+        if "保存镜头角度" in line:
+            self._log("   💾 保存镜头角度到数据库...")
+            self._broadcast_progress("phase4", "保存镜头角度到数据库", 77)
+            return result
+        
+        # 提取完成
+        if "提取完成" in line:
+            self._log(f"   ✅ {line}")
+            return result
+        
+        return None
     
     def _run_shot_agent(self, project_id: str) -> Dict[str, Any]:
         """
@@ -1155,7 +1317,7 @@ class NovelAnalyzerOrchestrator:
                 for event in extract_shots_parallel_stream(
                     project_id=project_id,
                     llm=llm,
-                    max_concurrent=5,
+                    max_concurrent=10,
                     max_shots_per_scene=30,
                     generate_prompts=True,
                     save_to_db=self.save_to_db,
@@ -1220,7 +1382,7 @@ class NovelAnalyzerOrchestrator:
                 result = extract_shots_parallel(
                     project_id=project_id,
                     llm=llm,
-                    max_concurrent=5,
+                    max_concurrent=10,
                     max_shots_per_scene=30,
                     generate_prompts=True,
                     save_to_db=self.save_to_db,

@@ -197,6 +197,9 @@ const AssetCard = ({
   // 视频没有缩略图时，需要提取帧
   const needsFrameExtraction = isVideo && !processedThumbnailUrl && !extractedFrame;
 
+  // 视频真实时长（通过 Video 元素探测）
+  const [probedDuration, setProbedDuration] = useState<number | null>(null);
+  
   // 视频帧提取（使用 Canvas，与轨道渲染方式统一）
   useEffect(() => {
     if (!needsFrameExtraction || !processedUrl || frameExtractionRef.current) return;
@@ -213,6 +216,27 @@ const AssetCard = ({
     });
   }, [needsFrameExtraction, processedUrl]);
 
+  // 视频时长探测：如果没有预设时长，通过加载 metadata 获取真实时长
+  useEffect(() => {
+    if (!isVideo || !processedUrl || item.duration) return;
+    
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    const timeout = setTimeout(() => { video.remove(); }, 8000);
+    video.onloadedmetadata = () => {
+      clearTimeout(timeout);
+      if (video.duration && isFinite(video.duration)) {
+        setProbedDuration(video.duration);
+      }
+      video.remove();
+    };
+    video.onerror = () => { clearTimeout(timeout); video.remove(); };
+    video.src = processedUrl;
+  }, [isVideo, processedUrl, item.duration]);
+
+  // 最终使用的时长：预设 > 探测 > 默认5秒
+  const effectiveDuration = item.duration || probedDuration || 5;
+
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData('application/json', JSON.stringify({
       shot: {
@@ -223,7 +247,7 @@ const AssetCard = ({
         imageUrl: item.type === 'image' ? processedUrl : processedThumbnailUrl,
         videoUrl: item.type === 'video' ? processedUrl : null,
         filePath: item.filePath,
-        defaultDuration: item.duration || 5,
+        defaultDuration: effectiveDuration,
       },
       type: item.type,
     }));
@@ -294,7 +318,7 @@ const AssetCard = ({
       <div className="absolute top-0.5 right-0.5 px-1 py-0.5 rounded bg-black/60 backdrop-blur-sm">
         {isVideo ? (
           <span className="text-[8px] text-white/90 font-medium">
-            {item.duration ? `${item.duration.toFixed(1)}s` : '视频'}
+            {effectiveDuration ? `${effectiveDuration.toFixed(1)}s` : '视频'}
           </span>
         ) : (
           <ImageIcon size={8} className="text-white/70" />

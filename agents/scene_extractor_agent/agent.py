@@ -327,6 +327,10 @@ class SceneExtractorAgent:
                         saved_count = len([s for s in scenes if s.db_scene_id])
                         yield f"   已保存 {saved_count} 个场景\n\n"
                     
+                    elif node_name == "dispatch_workers":
+                        # 分发节点完成，Stage 2 开始
+                        yield "📷 Stage 2: 开始为每个场景生成镜头角度...\n"
+                    
                     elif node_name == "camera_angle_worker":
                         results = node_output.get("camera_angle_results", [])
                         errors = node_output.get("errors", [])

@@ -1,15 +1,15 @@
 {
   "name": "ai-movie",
   "version": "1.0.7",
-  "description": "速推AI - 一键生成短剧的AI创作引擎",
-  "productName": "速推AI",
+  "description": "火山剧工坊 - 一键生成短剧的AI创作引擎",
+  "productName": "火山剧工坊",
   "author": {
     "name": "Sutui",
     "email": "dev@sutui.com"
   },
   "build": {
-    "appId": "com.sutui.aimovie",
-    "productName": "速推AI",
+    "appId": "com.volcano.workshop",
+    "productName": "火山剧工坊",
     "artifactName": "${productName}-${os}-${arch}.${ext}",
     "directories": {
       "buildResources": "build",
@@ -44,7 +44,7 @@
       }
     ],
     "mac": {
-      "identity": "yi liu (3DP337K4T3)",
+      "identity": null,
       "category": "public.app-category.productivity",
       "icon": "build/icon.icns",
       "hardenedRuntime": true,
@@ -95,7 +95,7 @@
       "installerIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "速推AI"
+      "shortcutName": "火山剧工坊"
     },
     "linux": {
       "target": [

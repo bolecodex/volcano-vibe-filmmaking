@@ -2010,7 +2010,7 @@ class MediaWorker:
                             "asset_type": task_type,  # image 或 video
                             "image_url": result.get("urls", [None])[0] if result.get("urls") else None,
                             "image_path": result.get("files", [None])[0] if result.get("files") else None,
-                            "view_type": input_params.get("view_type", "main"),
+                            "view_type": input_params.get("view_type", "wide"),
                             "generation_mode": task.get("task_subtype", "txt2img"),
                         },
                         project_id=task.get("project_id")

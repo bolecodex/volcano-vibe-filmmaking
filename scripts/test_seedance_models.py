@@ -9,8 +9,8 @@ import time
 
 # API 配置
 API_KEY = "sk-Fe3qOH3gEemPlUYkA84uxEAYVdMgtFYdicRjIQq1lRBc0Bti"
-QUEUE_URL = "https://api.sora2.pub/v1/va/queue/predictions"
-STATUS_URL = "https://api.sora2.pub/v1/va/predictions"
+QUEUE_URL = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
+STATUS_URL = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
 
 # 测试图片 URL
 TEST_IMAGE_URL = "https://storage.googleapis.com/falserverless/example_inputs/cat.jpg"

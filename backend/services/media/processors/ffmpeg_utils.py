@@ -14,6 +14,7 @@ FFmpeg 工具封装
 
 import subprocess
 import json
+import os
 import shutil
 from typing import Optional, Dict, Any, List
 from pathlib import Path
@@ -23,28 +24,58 @@ logger = logging.getLogger(__name__)
 
 
 # ============================================================================
+#                              FFmpeg 路径解析
+# ============================================================================
+
+
+def get_ffmpeg_bin(name: str = "ffmpeg") -> Optional[str]:
+    """
+    获取 FFmpeg/ffprobe 可执行文件的完整路径。
+    
+    查找优先级:
+    1. FFMPEG_DIR 环境变量指定的目录
+    2. 系统 PATH (shutil.which)
+    
+    Args:
+        name: 可执行文件名，如 "ffmpeg" 或 "ffprobe"
+    
+    Returns:
+        可执行文件完整路径，未找到返回 None
+    """
+    # 1. 优先从 FFMPEG_DIR 环境变量查找（打包环境）
+    ffmpeg_dir = os.environ.get("FFMPEG_DIR")
+    if ffmpeg_dir:
+        candidate = os.path.join(ffmpeg_dir, name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    
+    # 2. 从系统 PATH 查找
+    return shutil.which(name)
+
+
+# ============================================================================
 #                              FFmpeg 检测
 # ============================================================================
 
 
 def check_ffmpeg() -> bool:
     """
-    检查 FFmpeg 是否已安装
+    检查 FFmpeg 是否可用
     
     Returns:
         bool: FFmpeg 是否可用
     """
-    return shutil.which("ffmpeg") is not None
+    return get_ffmpeg_bin("ffmpeg") is not None
 
 
 def check_ffprobe() -> bool:
     """
-    检查 ffprobe 是否已安装
+    检查 ffprobe 是否可用
     
     Returns:
         bool: ffprobe 是否可用
     """
-    return shutil.which("ffprobe") is not None
+    return get_ffmpeg_bin("ffprobe") is not None
 
 
 def get_ffmpeg_version() -> Optional[str]:
@@ -54,12 +85,13 @@ def get_ffmpeg_version() -> Optional[str]:
     Returns:
         版本号字符串，如果未安装返回 None
     """
-    if not check_ffmpeg():
+    ffmpeg_bin = get_ffmpeg_bin("ffmpeg")
+    if not ffmpeg_bin:
         return None
     
     try:
         result = subprocess.run(
-            ["ffmpeg", "-version"],
+            [ffmpeg_bin, "-version"],
             capture_output=True,
             text=True,
             timeout=10
@@ -112,7 +144,8 @@ def get_media_info(input_path: str) -> Optional[Dict[str, Any]]:
         print(info["format"]["duration"])  # 时长
         print(info["streams"][0]["width"])  # 宽度
     """
-    if not check_ffprobe():
+    ffprobe_bin = get_ffmpeg_bin("ffprobe")
+    if not ffprobe_bin:
         logger.error("ffprobe 未安装")
         return None
     
@@ -122,7 +155,7 @@ def get_media_info(input_path: str) -> Optional[Dict[str, Any]]:
     
     try:
         cmd = [
-            "ffprobe",
+            ffprobe_bin,
             "-v", "quiet",
             "-print_format", "json",
             "-show_format",
@@ -296,7 +329,8 @@ def run_ffmpeg(
     """
     ensure_ffmpeg()
     
-    cmd = ["ffmpeg", "-y"] + args  # -y 覆盖已存在文件
+    ffmpeg_bin = get_ffmpeg_bin("ffmpeg")
+    cmd = [ffmpeg_bin, "-y"] + args  # -y 覆盖已存在文件
     
     logger.debug(f"执行 FFmpeg: {' '.join(cmd)}")
     

@@ -37,6 +37,7 @@ import {
   DeleteClipCommand,
   MoveClipCommand,
   ResizeClipCommand,
+  BatchCommand,
 } from '../undo/commands';
 
 // ============================================================================
@@ -104,7 +105,8 @@ interface JianyingDraftContextValue {
   // 草稿数据
   draftView: SimplifiedDraftView | null;
   clips: TimelineClip[];
-  selectedClipId: string | null;
+  selectedClipId: string | null;          // 主选中（最后选中的），向后兼容
+  selectedClipIds: string[];              // 所有选中的片段 ID 列表
   
   // 加载状态
   isLoading: boolean;
@@ -129,6 +131,7 @@ interface JianyingDraftContextValue {
   addLocalFile: (fileData: LocalFileData, insertIndex?: number) => void;
   removeClip: (clipId: string) => void;
   removeSelectedClip: () => void;
+  removeSelectedClips: () => void;         // 批量删除所有选中的片段
   moveClip: (clipId: string, newIndex: number) => void;
   updateClipDuration: (clipId: string, duration: number) => void;
   splitClip: (clipId: string, splitTime: number) => void;  // 在指定时间点分割片段
@@ -139,7 +142,11 @@ interface JianyingDraftContextValue {
   initializeFromAssets: (assets: ImportAssetData[]) => void;
   
   // 选择操作
-  selectClip: (clipId: string | null) => void;
+  selectClip: (clipId: string | null) => void;             // 单选（清除其它选择）
+  toggleClipSelection: (clipId: string) => void;           // 切换选中状态（Ctrl/Cmd+点击）
+  selectClipRange: (clipId: string) => void;               // 范围选择（Shift+点击）
+  selectAllClips: () => void;                               // 全选（Ctrl/Cmd+A）
+  clearSelection: () => void;                               // 清除所有选择
   
   // 历史操作
   undo: () => void;
@@ -232,7 +239,10 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   // 草稿数据
   const [draftView, setDraftView] = useState<SimplifiedDraftView | null>(null);
   const [clips, setClips] = useState<TimelineClip[]>([]);
-  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [selectedClipIds, setSelectedClipIds] = useState<string[]>([]);
+  
+  // 主选中项（最后选中的），向后兼容
+  const selectedClipId = selectedClipIds.length > 0 ? selectedClipIds[selectedClipIds.length - 1] : null;
   
   // 加载状态
   const [isLoading, setIsLoading] = useState(false);
@@ -249,6 +259,8 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   
   // Refs 用于保持最新值（供 Command 使用）
   const clipsRef = useRef(clips);
+  const selectedClipIdsRef = useRef(selectedClipIds);
+  // 保持 selectedClipIdRef 兼容旧逻辑
   const selectedClipIdRef = useRef(selectedClipId);
   
   // 更新 refs
@@ -257,8 +269,9 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   }, [clips]);
   
   useEffect(() => {
-    selectedClipIdRef.current = selectedClipId;
-  }, [selectedClipId]);
+    selectedClipIdsRef.current = selectedClipIds;
+    selectedClipIdRef.current = selectedClipIds.length > 0 ? selectedClipIds[selectedClipIds.length - 1] : null;
+  }, [selectedClipIds]);
   
   // 撤销管理器实例
   const undoManagerRef = useRef<UndoManager | null>(null);
@@ -292,9 +305,9 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
       },
       () => selectedClipIdRef.current,
       (id) => {
-        // 同步更新 ref
+        // 同步更新 ref（兼容旧接口，单选）
         selectedClipIdRef.current = id;
-        setSelectedClipId(id);
+        setSelectedClipIds(id ? [id] : []);
       },
     );
   }, []);
@@ -510,9 +523,7 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     // 使用 Command Pattern 删除素材
     if (!stateManagerRef.current || !backendSyncRef.current || !undoManagerRef.current) {
       console.warn('[JianyingDraft] 撤销系统未初始化，使用回退方案');
-      if (selectedClipId === clipId) {
-        setSelectedClipId(null);
-      }
+      setSelectedClipIds(prev => prev.filter(id => id !== clipId));
       setClips(prev => {
         const newClips = prev.filter(c => c.id !== clipId);
         return recalculateStartTimes(newClips);
@@ -527,13 +538,57 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     );
     
     await undoManagerRef.current.execute(command);
-  }, [selectedClipId]);
+    // 从选中列表中移除
+    setSelectedClipIds(prev => prev.filter(id => id !== clipId));
+  }, []);
 
   const removeSelectedClip = useCallback(() => {
     if (selectedClipId) {
       removeClip(selectedClipId);
     }
   }, [selectedClipId, removeClip]);
+
+  // 批量删除所有选中片段
+  const removeSelectedClips = useCallback(async () => {
+    const idsToDelete = selectedClipIdsRef.current;
+    if (idsToDelete.length === 0) return;
+    
+    // 单个选中时走原有逻辑
+    if (idsToDelete.length === 1) {
+      removeClip(idsToDelete[0]);
+      return;
+    }
+    
+    // 多个选中时使用 BatchCommand
+    if (!stateManagerRef.current || !backendSyncRef.current || !undoManagerRef.current) {
+      console.warn('[JianyingDraft] 撤销系统未初始化，使用回退方案');
+      setSelectedClipIds([]);
+      setClips(prev => {
+        const idSet = new Set(idsToDelete);
+        const newClips = prev.filter(c => !idSet.has(c.id));
+        return recalculateStartTimes(newClips);
+      });
+      return;
+    }
+    
+    const deleteCommands = idsToDelete.map(clipId => 
+      new DeleteClipCommand(
+        clipId,
+        stateManagerRef.current!,
+        backendSyncRef.current!,
+      )
+    );
+    
+    const batchCommand = new BatchCommand(
+      deleteCommands,
+      `批量删除 ${idsToDelete.length} 个片段`,
+      stateManagerRef.current,
+      backendSyncRef.current,
+    );
+    
+    await undoManagerRef.current.execute(batchCommand);
+    setSelectedClipIds([]);
+  }, [removeClip]);
 
   const moveClip = useCallback(async (clipId: string, newIndex: number) => {
     // 使用 Command Pattern 移动素材
@@ -650,7 +705,7 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     
     // 清空所有片段
     setClips([]);
-    setSelectedClipId(null);
+    setSelectedClipIds([]);
     
     // 同步到后端
     if (backendSyncRef.current) {
@@ -662,8 +717,65 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
   //                              选择操作
   // ========================================================================
 
+  // 单选：清除其它选择，只选中指定片段
   const selectClip = useCallback((clipId: string | null) => {
-    setSelectedClipId(clipId);
+    setSelectedClipIds(clipId ? [clipId] : []);
+  }, []);
+
+  // 切换选中状态（Ctrl/Cmd+点击）
+  const toggleClipSelection = useCallback((clipId: string) => {
+    setSelectedClipIds(prev => {
+      if (prev.includes(clipId)) {
+        return prev.filter(id => id !== clipId);
+      } else {
+        return [...prev, clipId];
+      }
+    });
+  }, []);
+
+  // 范围选择（Shift+点击）：从最后选中的到目标，选中之间所有片段
+  const selectClipRange = useCallback((clipId: string) => {
+    const currentClips = clipsRef.current;
+    const lastSelectedId = selectedClipIdsRef.current.length > 0 
+      ? selectedClipIdsRef.current[selectedClipIdsRef.current.length - 1] 
+      : null;
+    
+    if (!lastSelectedId) {
+      // 没有已选中的，直接单选
+      setSelectedClipIds([clipId]);
+      return;
+    }
+    
+    const lastIndex = currentClips.findIndex(c => c.id === lastSelectedId);
+    const targetIndex = currentClips.findIndex(c => c.id === clipId);
+    
+    if (lastIndex === -1 || targetIndex === -1) {
+      setSelectedClipIds([clipId]);
+      return;
+    }
+    
+    const startIdx = Math.min(lastIndex, targetIndex);
+    const endIdx = Math.max(lastIndex, targetIndex);
+    
+    // 选中范围内所有片段
+    const rangeIds = currentClips.slice(startIdx, endIdx + 1).map(c => c.id);
+    
+    // 合并已有选择和范围选择（去重）
+    setSelectedClipIds(prev => {
+      const merged = new Set([...prev, ...rangeIds]);
+      return Array.from(merged);
+    });
+  }, []);
+
+  // 全选
+  const selectAllClips = useCallback(() => {
+    const allIds = clipsRef.current.map(c => c.id);
+    setSelectedClipIds(allIds);
+  }, []);
+
+  // 清除所有选择
+  const clearSelection = useCallback(() => {
+    setSelectedClipIds([]);
   }, []);
 
   // ========================================================================
@@ -754,6 +866,7 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     draftView,
     clips,
     selectedClipId,
+    selectedClipIds,
     isLoading,
     isSaving,
     isExporting,
@@ -770,6 +883,7 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     addLocalFile,
     removeClip,
     removeSelectedClip,
+    removeSelectedClips,
     moveClip,
     updateClipDuration,
     splitClip,
@@ -777,6 +891,10 @@ export function JianyingDraftProvider({ children }: JianyingDraftProviderProps) 
     clearAllClips,
     initializeFromAssets,
     selectClip,
+    toggleClipSelection,
+    selectClipRange,
+    selectAllClips,
+    clearSelection,
     undo,
     redo,
     exportToJianying,

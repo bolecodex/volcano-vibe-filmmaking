@@ -57,9 +57,13 @@ interface TimelinePanelProps {
   currentTime: number;        // 微秒
   isPlaying: boolean;
   selectedClipId: string | null;
+  selectedClipIds?: string[];             // 多选：所有选中的片段 ID
   canUndo: boolean;
   canRedo: boolean;
   onClipSelect?: (clipId: string | null) => void;
+  onToggleClipSelection?: (clipId: string) => void;    // Ctrl/Cmd+点击
+  onRangeSelectClip?: (clipId: string) => void;        // Shift+点击
+  onSelectAllClips?: () => void;                        // Ctrl/Cmd+A
   onSeek: (time: number) => void;  // 微秒
   onPlay: () => void;
   onPause: () => void;
@@ -385,7 +389,7 @@ interface ClipItemProps {
   isFirst: boolean;
   isLast: boolean;
   nextClipStartTime: number | null;  // 下一个片段的开始时间（用于防止重叠）
-  onClick: () => void;
+  onClick: (e: React.MouseEvent) => void;
   onDoubleClick: () => void;
 }
 
@@ -457,10 +461,10 @@ const ClipItem = React.memo(function ClipItem({
   const totalClipHeight = INFO_HEIGHT + FRAME_HEIGHT + INFO_HEIGHT;
   const topOffset = (TRACK_HEIGHT - totalClipHeight) / 2;
   
-  // 使用 useCallback 稳定事件处理函数
+  // 使用 useCallback 稳定事件处理函数（传递事件对象以支持修饰键检测）
   const handleClick = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
-    onClick();
+    onClick(e);
   }, [onClick]);
   
   const handleDoubleClick = useCallback((e: React.MouseEvent) => {
@@ -626,6 +630,7 @@ const Toolbar: React.FC<{
   maxZoom: number;
   pixelsPerSecond: number;
   hasSelection: boolean;
+  selectionCount: number;
   canUndo: boolean;
   canRedo: boolean;
   onSplit: () => void;
@@ -641,6 +646,7 @@ const Toolbar: React.FC<{
   maxZoom,
   pixelsPerSecond,
   hasSelection,
+  selectionCount,
   canUndo,
   canRedo,
   onSplit,
@@ -743,6 +749,24 @@ const Toolbar: React.FC<{
         >
           <Scissors size={14} className="text-white/30" />
         </button>
+        
+        <div className="w-px h-4 bg-white/10 mx-1" />
+        
+        <button
+          onClick={onDelete}
+          disabled={!hasSelection}
+          className="p-1.5 rounded hover:bg-red-500/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors group"
+          title={selectionCount > 1 ? `删除选中的 ${selectionCount} 个片段 (Delete)` : '删除选中片段 (Delete)'}
+        >
+          <Trash2 size={14} className={hasSelection ? "text-red-400 group-hover:text-red-300" : "text-white/30"} />
+        </button>
+        
+        {/* 多选计数提示 */}
+        {selectionCount > 1 && (
+          <span className="text-[10px] text-cyan-400 font-medium ml-0.5">
+            已选 {selectionCount}
+          </span>
+        )}
       </div>
       
       {/* 右侧：缩放控件 */}
@@ -895,9 +919,13 @@ export default function TimelinePanel({
   currentTime,
   isPlaying,
   selectedClipId,
+  selectedClipIds: selectedClipIdsProp,
   canUndo,
   canRedo,
   onClipSelect,
+  onToggleClipSelection,
+  onRangeSelectClip,
+  onSelectAllClips,
   onSeek,
   onPlay,
   onPause,
@@ -909,6 +937,11 @@ export default function TimelinePanel({
   onTrackAreaClick,
   onSplit,
 }: TimelinePanelProps) {
+  // 兼容：如果没有传入 selectedClipIds，则从 selectedClipId 推导
+  const selectedClipIds = selectedClipIdsProp ?? (selectedClipId ? [selectedClipId] : []);
+  const selectedClipIdSet = useMemo(() => new Set(selectedClipIds), [selectedClipIds]);
+  const hasSelection = selectedClipIds.length > 0;
+  const multiSelectionCount = selectedClipIds.length;
   // 本地状态
   const [zoom, setZoom] = useState(1);
   const [scrollX, setScrollX] = useState(0);
@@ -1027,10 +1060,24 @@ export default function TimelinePanel({
     setScrollX(Math.max(0, Math.min(x, maxScrollX)));
   }, [maxScrollX]);
   
-  // 片段选择
+  // 片段选择（单选）
   const selectClip = useCallback((clipId: string | null) => {
     onClipSelect?.(clipId);
   }, [onClipSelect]);
+
+  // 片段点击处理（支持多选修饰键）
+  const handleClipClick = useCallback((clipId: string, e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      // Ctrl/Cmd+点击：切换选中状态
+      onToggleClipSelection?.(clipId);
+    } else if (e.shiftKey) {
+      // Shift+点击：范围选择
+      onRangeSelectClip?.(clipId);
+    } else {
+      // 普通点击：单选
+      selectClip(clipId);
+    }
+  }, [selectClip, onToggleClipSelection, onRangeSelectClip]);
   
   // 点击轨道（参考剪映：点击时暂停并跳转到点击位置，切换到轨道播放模式）
   const handleTrackClick = useCallback((e: React.MouseEvent) => {
@@ -1042,6 +1089,7 @@ export default function TimelinePanel({
     // 先暂停播放，再跳转到点击位置
     onPause();
     onSeek(clampedTime);
+    // 点击空白区域清除所有选择
     selectClip(null);
     
     // 通知父组件切换到轨道播放模式
@@ -1215,10 +1263,17 @@ export default function TimelinePanel({
         return;
       }
       
-      // Delete/Backspace：删除选中素材
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedClipId) {
+      // Delete/Backspace：删除所有选中素材
+      if ((e.key === 'Delete' || e.key === 'Backspace') && hasSelection) {
         e.preventDefault();
         onDeleteClip?.();
+        return;
+      }
+      
+      // Ctrl/Cmd+A：全选
+      if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+        e.preventDefault();
+        onSelectAllClips?.();
         return;
       }
       
@@ -1239,7 +1294,7 @@ export default function TimelinePanel({
     
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedClipId, isPlaying, onPlay, onPause, onDeleteClip, onUndo, onRedo]);
+  }, [hasSelection, isPlaying, onPlay, onPause, onDeleteClip, onUndo, onRedo, onSelectAllClips]);
   
   const isEmpty = clips.length === 0;
   
@@ -1263,7 +1318,8 @@ export default function TimelinePanel({
         minZoom={minZoom}
         maxZoom={MAX_ZOOM}
         pixelsPerSecond={pixelsPerSecond}
-        hasSelection={selectedClipId !== null}
+        hasSelection={hasSelection}
+        selectionCount={multiSelectionCount}
         canUndo={canUndo}
         canRedo={canRedo}
         onSplit={() => {
@@ -1347,11 +1403,11 @@ export default function TimelinePanel({
                   index={index}
                   pixelsPerSecond={pixelsPerSecond}
                   scrollX={scrollX}
-                  isSelected={clip.id === selectedClipId}
+                  isSelected={selectedClipIdSet.has(clip.id)}
                   isFirst={index === 0}
                   isLast={index === clips.length - 1}
                   nextClipStartTime={index < clips.length - 1 ? clips[index + 1].startTime : null}
-                  onClick={() => selectClip(clip.id)}
+                  onClick={(e) => handleClipClick(clip.id, e)}
                   onDoubleClick={() => onSeek(clip.startTime)}
                 />
               ))}

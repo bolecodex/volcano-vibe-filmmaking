@@ -64,7 +64,7 @@ function createMainWindow(): void {
     minHeight: 700,
     show: false, // 先隐藏，等后端就绪后再显示
     autoHideMenuBar: true,
-    title: 'AI影视',
+    title: '火山剧工坊',
     icon: getIconPath(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -288,7 +288,7 @@ app.whenReady().then(async () => {
   });
 
   // 设置应用名称
-  app.setName('AI影视');
+  app.setName('火山剧工坊');
 
   // 设置自定义菜单
   const template: Electron.MenuItemConstructorOptions[] = [

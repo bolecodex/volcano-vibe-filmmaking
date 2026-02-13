@@ -88,25 +88,26 @@ export class BackendManager {
       console.log('[BackendManager] frontendRoot:', frontendRoot);
       console.log('[BackendManager] projectRoot:', projectRoot);
 
-      // 优先检查 resources/python_dist 中是否有打包好的后端 (用于 preview 模式)
+      // 开发模式优先使用 .venv（可加载 .env 和最新代码）
+      const pythonPath = isWindows
+        ? join(projectRoot, '.venv', 'Scripts', 'python.exe')
+        : join(projectRoot, '.venv', 'bin', 'python');
+
+      if (existsSync(pythonPath)) {
+        console.log('[BackendManager] 使用 .venv 开发环境');
+        return {
+          command: pythonPath,
+          args: [join(projectRoot, 'backend', 'server.py')]
+        };
+      }
+
+      // 其次检查 resources/python_dist 中的打包后端 (preview 模式)
       const packagedExecPath = join(frontendRoot, 'resources', 'python_dist', 'ai-movie-backend', executableName);
       console.log('[BackendManager] 检查打包后端:', packagedExecPath);
 
       if (existsSync(packagedExecPath)) {
         console.log('[BackendManager] 使用打包后端 (preview 模式)');
         return { command: packagedExecPath, args: [] };
-      }
-
-      // 其次检查 .venv 是否存在
-      const pythonPath = isWindows
-        ? join(projectRoot, '.venv', 'Scripts', 'python.exe')
-        : join(projectRoot, '.venv', 'bin', 'python');
-
-      if (existsSync(pythonPath)) {
-        return {
-          command: pythonPath,
-          args: [join(projectRoot, 'backend', 'server.py')]
-        };
       }
 
       // 最后使用系统 Python

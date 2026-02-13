@@ -524,7 +524,7 @@ export default function SettingsModal({ onClose, initialTab = 'llm', onTabChange
                           </button>
                         </div>
                         <a
-                          href="https://api.sora2.pub/"
+                          href="https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey"
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex items-center gap-1.5 px-3 py-2 bg-[#2a2a2e] border border-white/[0.08] rounded-md 

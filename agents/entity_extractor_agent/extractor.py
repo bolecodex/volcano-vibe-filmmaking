@@ -123,6 +123,7 @@ class EntityExtractor:
         style_prompt: str = "",
         negative_prompt: str = "",
         style_name: str = "",
+        style_description: str = "",
     ):
         """
         设置风格
@@ -131,16 +132,26 @@ class EntityExtractor:
             style_prompt: 风格提示词
             negative_prompt: 负向提示词
             style_name: 风格名称
+            style_description: 详细风格描述（用于 prompt 的"风格"字段）
         """
         self.state.style_prompt = style_prompt
         self.state.negative_prompt = negative_prompt
         self.state.style_name = style_name
+        self.state.style_description = style_description
     
     def _get_style_context(self) -> str:
-        """获取风格上下文"""
-        if self.state.style_prompt:
-            context = f"风格: {self.state.style_name or '自定义风格'}\n"
-            context += f"提示词: {self.state.style_prompt}\n"
+        """获取风格上下文（与场景提取保持一致的格式）"""
+        if self.state.style_prompt or self.state.style_description:
+            context = f"风格名称: {self.state.style_name or '自定义风格'}\n"
+            
+            # 优先使用 style_description，与场景提取保持一致
+            if self.state.style_description:
+                context += f"style_description: {self.state.style_description}\n"
+            elif self.state.style_name:
+                context += f"style_description: {self.state.style_name}\n"
+            
+            if self.state.style_prompt:
+                context += f"提示词: {self.state.style_prompt}\n"
             if self.state.negative_prompt:
                 context += f"负向提示词: {self.state.negative_prompt}\n"
             return context

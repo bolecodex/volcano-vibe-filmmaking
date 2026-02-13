@@ -22,7 +22,7 @@ load_dotenv()
 
 # ============ 配置 ============
 
-API_URL = "https://api.sora2.pub/v1/videos"
+API_URL = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
 
 # 5 个测试提示词
 TEST_PROMPTS = [

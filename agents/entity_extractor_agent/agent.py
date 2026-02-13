@@ -535,7 +535,7 @@ class EntityExtractorAgent:
     
     def _create_agent(self):
         """创建 Agent（延迟初始化）"""
-        if self._agent is not None:
+        if self._agent is not None or self._agent_type is not None:
             return
         
         self._log(f"\n[TOOL] 创建 Agent (模式: {self.mode})...")
@@ -544,18 +544,22 @@ class EntityExtractorAgent:
             try:
                 self._agent, self._agent_type = create_deep_agent(self.llm)
                 self._log(f"   [OK] 使用 create_deep_agent (复杂多步骤任务)")
+                return
             except ImportError:
                 self._log(f"   [WARN]️ deepagents 不可用，回退到 simple 模式")
-                self._agent, self._agent_type = create_simple_agent(self.llm)
-        else:
+        
+        if self.mode in ("simple", "deep"):
             try:
                 self._agent, self._agent_type = create_simple_agent(self.llm)
                 self._log(f"   [OK] 使用 create_agent (快速批量提取)")
+                return
             except ImportError as e:
                 self._log(f"   [WARN]️ create_agent 不可用: {e}")
-                # 回退到直接 LLM 调用
-                self._agent = None
-                self._agent_type = "direct"
+        
+        # 回退到直接 LLM 调用（最可靠的模式）
+        self._agent = None
+        self._agent_type = "direct"
+        self._log(f"   [OK] 使用直接 LLM 调用模式（direct）")
     
     def _resolve_project_id(self) -> Optional[int]:
         """解析项目 UUID 为数据库 ID"""
@@ -728,66 +732,16 @@ class EntityExtractorAgent:
                 style_context=style_context,
             )
             
-            # 执行 Agent
-            if self._agent and self._agent_type in ("simple", "deep"):
-                self._log(f"   [SSE] 使用 {self._agent_type} Agent 执行提取...")
-                
-                input_messages = {"messages": [("user", task_prompt)]}
-                
-                if self.streaming:
-                    # 流式输出模式
-                    response_text = ""
-                    self._log(f"   🌊 启用流式输出...")
-                    
-                    for message_chunk, metadata in self._agent.stream(
-                        input_messages,
-                        stream_mode="messages",
-                    ):
-                        # message_chunk 是 AIMessageChunk 对象
-                        if hasattr(message_chunk, "content") and message_chunk.content:
-                            response_text += message_chunk.content
-                            # 调用 token 回调
-                            if self.on_token:
-                                self.on_token(message_chunk.content)
-                else:
-                    # 非流式模式
-                    result = self._agent.invoke(input_messages)
-                    
-                    # 解析 Agent 返回的结果
-                    if "messages" in result:
-                        last_message = result["messages"][-1]
-                        if hasattr(last_message, "content"):
-                            response_text = last_message.content
-                        else:
-                            response_text = str(last_message)
-                    else:
-                        response_text = str(result)
-                
-                # 解析 JSON 结果
-                self._parse_extraction_result(response_text)
-            else:
-                # 直接 LLM 调用（回退模式）
-                self._log(f"   [SSE] 使用直接 LLM 调用...")
-                from langchain_core.messages import HumanMessage, SystemMessage
-                
-                messages = [
-                    SystemMessage(content=SYSTEM_PROMPT),
-                    HumanMessage(content=task_prompt),
-                ]
-                
-                if self.streaming:
-                    # 流式输出
-                    response_text = ""
-                    for chunk in self.llm.stream(messages):
-                        if hasattr(chunk, "content") and chunk.content:
-                            response_text += chunk.content
-                            if self.on_token:
-                                self.on_token(chunk.content)
-                else:
-                    response = self.llm.invoke(messages)
-                    response_text = response.content
-                
-                self._parse_extraction_result(response_text)
+            # 执行 LLM 调用并获取响应
+            response_text = self._invoke_llm(task_prompt)
+            
+            # 解析 JSON 结果
+            parse_success = self._parse_extraction_result(response_text)
+            
+            # 如果第一次解析失败，使用更简洁的 prompt 重试
+            if not parse_success or (len(_agent_state['characters']) == 0 and len(_agent_state['items']) == 0):
+                self._log(f"\n   🔄 首次提取未获取到结果，使用简化 prompt 重试...")
+                self._retry_with_simple_prompt(content, style_context)
             
             self._log(f"   [OK] 提取到 {len(_agent_state['characters'])} 个角色")
             self._log(f"   [OK] 提取到 {len(_agent_state['items'])} 个道具")
@@ -832,36 +786,215 @@ class EntityExtractorAgent:
             traceback.print_exc()
             return {"success": False, "error": str(e)}
     
-    def _parse_extraction_result(self, response_text: str):
-        """解析 LLM 返回的提取结果"""
-        # 尝试提取 JSON
+    def _invoke_llm(self, task_prompt: str) -> str:
+        """统一的 LLM 调用方法"""
+        response_text = ""
+        
+        if self._agent and self._agent_type in ("simple", "deep"):
+            self._log(f"   [SSE] 使用 {self._agent_type} Agent 执行提取...")
+            
+            input_messages = {"messages": [("user", task_prompt)]}
+            
+            if self.streaming:
+                self._log(f"   🌊 启用流式输出...")
+                for message_chunk, metadata in self._agent.stream(
+                    input_messages,
+                    stream_mode="messages",
+                ):
+                    if hasattr(message_chunk, "content") and message_chunk.content:
+                        response_text += message_chunk.content
+                        if self.on_token:
+                            self.on_token(message_chunk.content)
+            else:
+                result = self._agent.invoke(input_messages)
+                if "messages" in result:
+                    last_message = result["messages"][-1]
+                    if hasattr(last_message, "content"):
+                        response_text = last_message.content
+                    else:
+                        response_text = str(last_message)
+                else:
+                    response_text = str(result)
+        else:
+            # 直接 LLM 调用（回退模式）
+            self._log(f"   [SSE] 使用直接 LLM 调用...")
+            from langchain_core.messages import HumanMessage, SystemMessage
+            
+            messages = [
+                SystemMessage(content=SYSTEM_PROMPT),
+                HumanMessage(content=task_prompt),
+            ]
+            
+            if self.streaming:
+                for chunk in self.llm.stream(messages):
+                    if hasattr(chunk, "content") and chunk.content:
+                        response_text += chunk.content
+                        if self.on_token:
+                            self.on_token(chunk.content)
+            else:
+                response = self.llm.invoke(messages)
+                response_text = response.content
+        
+        return response_text
+
+    def _retry_with_simple_prompt(self, content: str, style_context: str):
+        """使用简化的 prompt 重试提取"""
+        # 使用更短更聚焦的 prompt，要求 LLM 只输出 JSON
+        simple_prompt = f"""请分析以下小说内容，提取角色和道具信息。只输出 JSON，不要有其他文字。
+
+## 小说内容（前8000字）
+{content[:8000]}
+
+## 输出要求
+严格输出以下 JSON 格式（只输出 JSON，不要 markdown 代码块标记）：
+
+{{
+    "characters": [
+        {{
+            "name": "角色名",
+            "gender": "男/女/未知",
+            "age": "年龄描述",
+            "role_type": "protagonist/supporting/minor",
+            "personality": "性格",
+            "appearance": "外貌",
+            "background": "背景",
+            "abilities": "能力",
+            "prompt": "风格：写实风格\\n形象：角色名；外貌描述\\n视图：白底全身设定图"
+        }}
+    ],
+    "items": [
+        {{
+            "name": "道具名",
+            "category": "weapon/equipment/artifact/tool/other",
+            "significance": "key/important/normal",
+            "description": "描述",
+            "abilities": "能力",
+            "owner": "持有者",
+            "prompt": "风格：写实风格\\n道具：道具名；外观描述\\n视图：白底单品设定图"
+        }}
+    ],
+    "relationships": []
+}}
+
+注意：至少提取3个角色和2个道具。请直接输出 JSON。"""
+        
+        self._log(f"   [RETRY] 使用简化 prompt (内容截取前8000字)...")
+        
+        try:
+            from langchain_core.messages import HumanMessage, SystemMessage
+            
+            messages = [
+                SystemMessage(content="你是一个小说分析助手，擅长提取角色和道具。请只输出 JSON 格式的结果。"),
+                HumanMessage(content=simple_prompt),
+            ]
+            
+            if self.streaming:
+                response_text = ""
+                for chunk in self.llm.stream(messages):
+                    if hasattr(chunk, "content") and chunk.content:
+                        response_text += chunk.content
+                        if self.on_token:
+                            self.on_token(chunk.content)
+            else:
+                response = self.llm.invoke(messages)
+                response_text = response.content
+            
+            # 解析重试结果
+            retry_success = self._parse_extraction_result(response_text)
+            if retry_success and (len(_agent_state['characters']) > 0 or len(_agent_state['items']) > 0):
+                self._log(f"   [RETRY] ✅ 重试成功!")
+            else:
+                self._log(f"   [RETRY] ⚠️ 重试后仍未提取到实体")
+                self._log(f"   [RETRY] 响应前300字符: {response_text[:300]}")
+        except Exception as e:
+            self._log(f"   [RETRY] ❌ 重试失败: {e}")
+
+    def _parse_extraction_result(self, response_text: str) -> bool:
+        """
+        解析 LLM 返回的提取结果
+        
+        Returns:
+            bool: 解析是否成功
+        """
+        if not response_text or not response_text.strip():
+            self._log("   ⚠️ LLM 返回了空响应，无法解析")
+            return False
+        
+        self._log(f"   [DEBUG] LLM 响应长度: {len(response_text)} 字符")
+        
+        # 尝试多种方式提取 JSON
+        json_str = None
+        
+        # 方式1: ```json ... ``` 代码块
         json_match = re.search(r'```json\s*(.*?)\s*```', response_text, re.DOTALL)
         if json_match:
             json_str = json_match.group(1)
-        else:
-            # 尝试直接找 JSON 对象
-            json_match = re.search(r'\{[\s\S]*\}', response_text)
+            self._log(f"   [DEBUG] 从 ```json 代码块提取 JSON ({len(json_str)} 字符)")
+        
+        # 方式2: ``` ... ``` 代码块（无语言标记）
+        if not json_str:
+            json_match = re.search(r'```\s*(\{[\s\S]*?\})\s*```', response_text, re.DOTALL)
             if json_match:
-                json_str = json_match.group(0)
-            else:
-                return
+                json_str = json_match.group(1)
+                self._log(f"   [DEBUG] 从 ``` 代码块提取 JSON ({len(json_str)} 字符)")
+        
+        # 方式3: 直接寻找最外层 JSON 对象（贪婪匹配最大的 {}）
+        if not json_str:
+            # 找到第一个 { 的位置
+            first_brace = response_text.find('{')
+            if first_brace >= 0:
+                # 从第一个 { 开始，找到匹配的 }
+                depth = 0
+                last_brace = -1
+                for i in range(first_brace, len(response_text)):
+                    if response_text[i] == '{':
+                        depth += 1
+                    elif response_text[i] == '}':
+                        depth -= 1
+                        if depth == 0:
+                            last_brace = i
+                            # 不要 break，继续寻找可能存在的更大的 JSON（最后一个完整匹配）
+                
+                if last_brace > first_brace:
+                    json_str = response_text[first_brace:last_brace + 1]
+                    self._log(f"   [DEBUG] 从原始文本提取 JSON ({len(json_str)} 字符)")
+        
+        if not json_str:
+            self._log(f"   ⚠️ 无法从 LLM 响应中提取 JSON")
+            self._log(f"   [DEBUG] 响应前500字符: {response_text[:500]}")
+            return False
         
         try:
-            # 清理 JSON
+            # 清理 JSON（移除注释和尾逗号）
             json_str = re.sub(r'//.*$', '', json_str, flags=re.MULTILINE)
             json_str = re.sub(r',\s*([}\]])', r'\1', json_str)
             
             data = json.loads(json_str)
             
+            # 验证数据结构
+            if not isinstance(data, dict):
+                self._log(f"   ⚠️ JSON 顶层不是对象: {type(data)}")
+                return False
+            
             # 解析角色
-            for char_data in data.get("characters", []):
-                char = ExtractedCharacter.from_dict(char_data)
-                _agent_state["characters"].append(char)
+            characters_data = data.get("characters", [])
+            for char_data in characters_data:
+                try:
+                    char = ExtractedCharacter.from_dict(char_data)
+                    if char.name:  # 确保角色有名字
+                        _agent_state["characters"].append(char)
+                except Exception as e:
+                    self._log(f"   ⚠️ 解析角色失败: {e}, 数据: {str(char_data)[:200]}")
             
             # 解析道具
-            for item_data in data.get("items", []):
-                item = ExtractedItem.from_dict(item_data)
-                _agent_state["items"].append(item)
+            items_data = data.get("items", [])
+            for item_data in items_data:
+                try:
+                    item = ExtractedItem.from_dict(item_data)
+                    if item.name:  # 确保道具有名字
+                        _agent_state["items"].append(item)
+                except Exception as e:
+                    self._log(f"   ⚠️ 解析道具失败: {e}, 数据: {str(item_data)[:200]}")
             
             # 解析关联关系
             for rel_data in data.get("relationships", []):
@@ -883,9 +1016,17 @@ class EntityExtractorAgent:
                     for item in _agent_state["items"]:
                         if item.name == item_name and not item.owner_name:
                             item.owner_name = char_name
+            
+            self._log(f"   [DEBUG] JSON 解析成功: {len(_agent_state['characters'])} 角色, {len(_agent_state['items'])} 道具")
+            return True
                             
-        except json.JSONDecodeError:
-            pass
+        except json.JSONDecodeError as e:
+            self._log(f"   ⚠️ JSON 解析失败: {e}")
+            self._log(f"   [DEBUG] 待解析 JSON 前500字符: {json_str[:500]}")
+            return False
+        except Exception as e:
+            self._log(f"   ⚠️ 解析过程异常: {e}")
+            return False
     
     def _save_to_database_internal(self) -> Dict[str, Any]:
         """保存到数据库（内部方法）"""
@@ -1181,7 +1322,12 @@ class EntityExtractorAgent:
                     yield {"mode": "token", "content": chunk.content}
         
         # 解析结果
-        self._parse_extraction_result(response_text)
+        parse_success = self._parse_extraction_result(response_text)
+        
+        # 如果第一次解析失败，重试
+        if not parse_success or (len(_agent_state['characters']) == 0 and len(_agent_state['items']) == 0):
+            self._log(f"\n   🔄 首次提取未获取到结果，使用简化 prompt 重试...")
+            self._retry_with_simple_prompt(content, style_context)
         
         self._log(f"\n   [OK] 提取到 {len(_agent_state['characters'])} 个角色")
         self._log(f"   [OK] 提取到 {len(_agent_state['items'])} 个道具")

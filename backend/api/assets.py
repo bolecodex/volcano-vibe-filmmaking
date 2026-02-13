@@ -67,6 +67,25 @@ router = APIRouter()
 
 
 # ============================================================================
+#                              工具函数
+# ============================================================================
+
+def _get_best_image_url(asset) -> Optional[str]:
+    """
+    获取资产的最佳可用图片 URL。
+    
+    优先使用本地文件路径（不会过期），其次使用远程 URL（TOS 签名 URL 可能过期）。
+    provider 层的 _process_image_urls() 已支持将本地路径自动转换为 base64 data URL。
+    """
+    import os
+    # 优先使用本地文件（不会过期）
+    if asset.file_path and os.path.isfile(asset.file_path):
+        return asset.file_path
+    # 回退到远程 URL
+    return asset.file_url
+
+
+# ============================================================================
 #                              请求/响应模型
 # ============================================================================
 
@@ -496,16 +515,17 @@ def _create_scene_batch_with_angles(
         
         for scene in scenes:
             # 检查场景是否有已完成的主图
+            # 兼容 'wide'、'default'、'main' 三种 view_type
             main_asset = session.query(ProjectAsset).filter(
                 ProjectAsset.owner_type == "scene",
                 ProjectAsset.owner_id == scene.id,
                 ProjectAsset.asset_type == "image",
-                ProjectAsset.view_type.in_(["wide", "default"]),
+                ProjectAsset.view_type.in_(["wide", "default", "main"]),
                 ProjectAsset.status == "completed",
             ).order_by(ProjectAsset.updated_at.desc()).first()
             
             has_main_image = main_asset is not None
-            main_image_url = main_asset.file_url or main_asset.file_path if main_asset else None
+            main_image_url = _get_best_image_url(main_asset) if main_asset else None
             
             # 获取该场景的所有角度
             camera_angles = session.query(SceneCameraAngle).filter(
@@ -853,8 +873,12 @@ def _get_entity_image_history(
         
         # 对于视频类型，不需要再按 view_type 过滤（因为已经用它来判断类型了）
         # 对于图片类型，如果指定了 view_type，则按 view_type 过滤
+        # 兼容 'wide' 和 'main' 作为场景/分镜主图的 view_type（历史数据可能不一致）
         if view_type and view_type != "video":
-            query = query.filter(ProjectAsset.view_type == view_type)
+            if view_type in ("wide", "main"):
+                query = query.filter(ProjectAsset.view_type.in_(["wide", "main"]))
+            else:
+                query = query.filter(ProjectAsset.view_type == view_type)
         if status:
             query = query.filter(ProjectAsset.status == status)
         
@@ -1154,13 +1178,22 @@ async def upload_asset(
                 ProjectAsset.asset_type == asset_type,
             ).update({"is_current": False})
         
+        # 根据实体类型确定 view_type（与系统其他部分保持一致）
+        _upload_view_type_map = {
+            "character": "front",
+            "scene": "wide",
+            "shot": "wide",
+            "prop": "front",
+        }
+        upload_view_type = _upload_view_type_map.get(entity_type, "main") if asset_type == "image" else "video"
+        
         new_asset = ProjectAsset(
             id=asset_id,
             owner_type=entity_type,
             owner_id=entity_id,
             asset_type=asset_type,
             asset_category="uploaded",  # 标记为上传的素材
-            view_type="main" if asset_type == "image" else "video",
+            view_type=upload_view_type,
             status="completed",
             is_current=set_as_current,
             file_path=str(target_path),
@@ -1291,13 +1324,22 @@ async def add_local_asset(
                 ProjectAsset.asset_type == asset_type,
             ).update({"is_current": False})
         
+        # 根据实体类型确定 view_type（与系统其他部分保持一致）
+        _local_view_type_map = {
+            "character": "front",
+            "scene": "wide",
+            "shot": "wide",
+            "prop": "front",
+        }
+        local_view_type = _local_view_type_map.get(entity_type, "main") if asset_type == "image" else "video"
+        
         new_asset = ProjectAsset(
             id=asset_id,
             owner_type=entity_type,
             owner_id=entity_id,
             asset_type=asset_type,
             asset_category="uploaded",
-            view_type="main" if asset_type == "image" else "video",
+            view_type=local_view_type,
             status="completed",
             is_current=request.set_as_current,
             file_path=str(target_path),
@@ -1370,13 +1412,18 @@ async def set_current_image(
             raise HTTPException(status_code=400, detail=f"只能将已完成的图片设为当前版本")
         
         # 将同实体、同视角的其他素材设为非当前
+        # 兼容 'wide' 和 'main' 作为同一类型的主图
+        compatible_view_types = [target_asset.view_type]
+        if target_asset.view_type in ("wide", "main"):
+            compatible_view_types = ["wide", "main"]
+        
         session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == entity_type,
             ProjectAsset.owner_id == entity_id,
             ProjectAsset.asset_type == "image",
-            ProjectAsset.view_type == target_asset.view_type,
+            ProjectAsset.view_type.in_(compatible_view_types),
             ProjectAsset.id != request.asset_id,
-        ).update({"is_current": False})
+        ).update({"is_current": False}, synchronize_session='fetch')
         
         # 设置目标为当前版本
         target_asset.is_current = True
@@ -1934,23 +1981,23 @@ async def generate_scene_angle_images(
         if not scene:
             raise HTTPException(status_code=404, detail=f"场景 {scene_id} 不存在")
         
-        # 获取场景主图
+        # 获取场景主图（兼容 'wide' 和 'main' 两种 view_type）
         main_asset = session.query(ProjectAsset).filter(
             ProjectAsset.owner_type == 'scene',
             ProjectAsset.owner_id == scene_id,
             ProjectAsset.asset_type == 'image',
-            ProjectAsset.view_type == 'wide',
+            ProjectAsset.view_type.in_(['wide', 'main']),
             ProjectAsset.status == 'completed',
             ProjectAsset.is_current == True
         ).order_by(ProjectAsset.updated_at.desc()).first()
         
-        if not main_asset or not main_asset.file_url:
+        main_image_url = _get_best_image_url(main_asset) if main_asset else None
+        if not main_asset or not main_image_url:
             raise HTTPException(
                 status_code=400, 
                 detail="场景没有主图，请先生成场景图片"
             )
         
-        main_image_url = main_asset.file_url
         main_prompt = main_asset.prompt_used or scene.prompt or ""
         
         # 创建多角度生成任务
@@ -2067,13 +2114,13 @@ async def generate_single_angle_image(
             ProjectAsset.is_current == True
         ).order_by(ProjectAsset.updated_at.desc()).first()
         
-        if not main_asset or not main_asset.file_url:
+        main_image_url = _get_best_image_url(main_asset) if main_asset else None
+        if not main_asset or not main_image_url:
             raise HTTPException(
                 status_code=400, 
                 detail="场景没有主图，请先生成场景主图"
             )
         
-        main_image_url = main_asset.file_url
         
         # 使用角度的 prompt（优先）或基于主图 prompt 构建
         angle_prompt = angle.prompt or scene.prompt or ""

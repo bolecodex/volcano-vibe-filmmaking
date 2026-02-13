@@ -1973,7 +1973,13 @@ async def ai_assist_generate(request: AIAssistRequest):
         base_url = get_api_base_url()
         model = get_llm_model()
 
-        async with httpx.AsyncClient(timeout=30) as client:
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.info(f"[AI Assist] model={model}, base_url={base_url}, input_len={len(request.user_input)}")
+
+        # 使用较长的超时时间，LLM 生成可能需要较长时间
+        timeout = httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.post(
                 f"{base_url}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
@@ -1998,6 +2004,13 @@ async def ai_assist_generate(request: AIAssistRequest):
             content = content.rsplit("```", 1)[0]
         content = content.strip()
 
+        # 有些模型返回带 reasoning_content 的格式，需要额外处理
+        if not content and "reasoning_content" in str(result):
+            # 尝试从 reasoning_content 中提取
+            msg = result.get("choices", [{}])[0].get("message", {})
+            content = msg.get("content", "") or ""
+            content = content.strip()
+
         parsed = json.loads(content)
 
         return {
@@ -2010,8 +2023,20 @@ async def ai_assist_generate(request: AIAssistRequest):
             "message": "AI 返回的内容无法解析为 JSON，请重试",
             "raw": content if 'content' in dir() else "",
         }
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="AI 生成超时，请缩短输入内容或稍后重试")
+    except httpx.HTTPStatusError as e:
+        detail = f"AI 服务返回错误 (HTTP {e.response.status_code})"
+        try:
+            err_body = e.response.json()
+            if "error" in err_body:
+                detail += f": {err_body['error'].get('message', '')}"
+        except Exception:
+            pass
+        raise HTTPException(status_code=502, detail=detail)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"AI 辅助生成失败: {str(e)}")
+        err_msg = str(e) or repr(e)
+        raise HTTPException(status_code=500, detail=f"AI 辅助生成失败: {err_msg}")
 
 
 # ============ 风格模板管理 API ============

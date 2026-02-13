@@ -7,7 +7,7 @@ LLM 模型配置模块
 - gpt-5-nano: 轻量级模型
 - gpt-5-mini: 小型模型
 - claude-sonnet-4-5-20250929: Claude Sonnet 4.5
-- doubao-seed-1-8-251215: 豆包模型
+- doubao-seed-1-8-251228: 豆包模型
 
 快速切换模型示例:
     # 使用预设切换
@@ -78,11 +78,11 @@ UNIFIED_API_KEY = ""  # 后备默认值
 
 # 默认可用模型列表（仅火山引擎方舟模型）
 _DEFAULT_AVAILABLE_MODELS: List[str] = [
-    "doubao-seed-1-8-251215",
+    "doubao-seed-1-8-251228",
 ]
 
 # 默认模型
-_DEFAULT_MODEL = "doubao-seed-1-8-251215"
+_DEFAULT_MODEL = "doubao-seed-1-8-251228"
 
 
 def _get_llm_settings_from_db():
@@ -141,7 +141,7 @@ class LLMConfig:
     - gpt-5-nano: 轻量级模型
     - gpt-5-mini: 小型模型
     - claude-sonnet-4-5-20250929: Claude Sonnet 4.5
-    - doubao-seed-1-8-251215: 豆包模型
+    - doubao-seed-1-8-251228: 豆包模型
     
     使用示例:
         # 从默认配置创建
@@ -165,7 +165,7 @@ class LLMConfig:
     
     # 默认模型配置（兼容旧代码）
     DEFAULT_MODELS = {
-        "doubao": "doubao-seed-1-8-251215",
+        "doubao": "doubao-seed-1-8-251228",
         "openai": "gpt-5-nano",
         "anthropic": "claude-sonnet-4-5-20250929",
         "custom": DEFAULT_MODEL,
@@ -464,8 +464,8 @@ MODEL_PRESETS: Dict[str, Dict[str, Any]] = {
     "sonnet": {"provider": "custom", "model": "claude-sonnet-4-5-20250929"},
     
     # 豆包模型
-    "doubao": {"provider": "custom", "model": "doubao-seed-1-8-251215"},
-    "doubao-seed": {"provider": "custom", "model": "doubao-seed-1-8-251215"},
+    "doubao": {"provider": "custom", "model": "doubao-seed-1-8-251228"},
+    "doubao-seed": {"provider": "custom", "model": "doubao-seed-1-8-251228"},
     
     # 兼容旧代码的别名
     "openai": {"provider": "custom", "model": "gpt-5-nano"},

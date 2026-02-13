@@ -4651,6 +4651,46 @@ class ApiService {
     const { data } = await this.client.get(`/export/video/${taskId}/status`);
     return data;
   }
+
+  // ========== 项目日志 ==========
+
+  /**
+   * 获取项目历史日志
+   * @param projectId 项目 UUID
+   * @param limit 返回数量限制
+   */
+  async getProjectLogs(projectId: string, limit: number = 5000): Promise<{
+    success: boolean;
+    data?: {
+      logs: Array<{
+        id: number;
+        project_id: string;
+        message: string;
+        level: string;
+        timestamp: string;
+      }>;
+      total: number;
+    };
+    error?: string;
+  }> {
+    const { data } = await this.client.get(`/projects/${projectId}/logs`, {
+      params: { limit },
+    });
+    return data;
+  }
+
+  /**
+   * 清空项目日志
+   * @param projectId 项目 UUID
+   */
+  async clearProjectLogs(projectId: string): Promise<{
+    success: boolean;
+    data?: { deleted_count: number };
+    error?: string;
+  }> {
+    const { data } = await this.client.delete(`/projects/${projectId}/logs`);
+    return data;
+  }
 }
 
 export const api = new ApiService();
