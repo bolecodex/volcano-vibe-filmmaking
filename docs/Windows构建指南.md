@@ -1,4 +1,4 @@
-# Volcano Vibe Filmmaking - Windows 构建指南
+# 火山剧工坊 - Windows 构建指南
 
 本文档说明如何在 Windows 机器上将「火山剧工坊」打包为 Windows 可执行安装程序（`.exe`）。
 
@@ -30,8 +30,8 @@
 ## 二、获取项目代码
 
 ```bash
-git clone <仓库地址> Volcano Vibe Filmmaking
-cd Volcano Vibe Filmmaking
+git clone <仓库地址> 火山剧工坊
+cd 火山剧工坊
 ```
 
 ---
@@ -137,13 +137,13 @@ cd ..
 
 | 文件 | 说明 |
 |------|------|
-| `Volcano Vibe Filmmaking-win-x64.exe` | NSIS 安装程序 |
+| `火山剧工坊-win-x64.exe` | NSIS 安装程序 |
 
 ### 安装程序特点
 - 支持自定义安装目录
 - 自动创建桌面快捷方式
 - 自动创建开始菜单快捷方式
-- 快捷方式名称：Volcano Vibe Filmmaking
+- 快捷方式名称：火山剧工坊
 
 ---
 
@@ -206,7 +206,7 @@ npm run package:win
 ## 七、项目结构（Windows 构建相关）
 
 ```
-Volcano Vibe Filmmaking/
+火山剧工坊/
 ├── backend.spec                    # PyInstaller 配置
 ├── build_win.bat                   # Windows 一键构建脚本
 ├── requirements.txt                # Python 依赖
