@@ -486,7 +486,7 @@ async def create_scene_with_image(
                 view_type="wide",
                 file_path=saved_path_str,
                 generation_mode="img2img",
-                model_id="seedream-4.5",
+                model_id="seedream-5.0",
                 prompt_used=task_prompt,
                 version=1,
                 is_current=True,
@@ -509,7 +509,7 @@ async def create_scene_with_image(
                 "input_params": json.dumps({
                     "prompt": task_prompt,
                     "reference_image": saved_path_str,
-                    "model": "seedream-4.5",
+                    "model": "seedream-5.0",
                     "size": "2K",
                     "aspect_ratio": "16:9",
                     "strength": 0.65,
@@ -1184,4 +1184,3 @@ async def publish_scene_to_public(
         raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
     finally:
         session.close()
-

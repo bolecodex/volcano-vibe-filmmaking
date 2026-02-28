@@ -175,6 +175,9 @@ export default function StoryboardTab({
 
   // 底部镜头列表滚动容器引用
   const shotsScrollContainerRef = useRef<HTMLDivElement>(null);
+  const [shotsScrollState, setShotsScrollState] = useState({ scrollLeft: 0, scrollWidth: 0, clientWidth: 0 });
+  const [isShotsScrollbarDragging, setIsShotsScrollbarDragging] = useState(false);
+  const shotsScrollbarDragRef = useRef<{ startX: number; startScrollLeft: number } | null>(null);
 
   // 记录上一次的 shot id，用于判断是否需要重新加载数据
   const prevShotIdRef = useRef<number | null>(null);
@@ -198,10 +201,10 @@ export default function StoryboardTab({
     IMAGE_SIZE: 'storyboard_global_image_size',
   };
 
-  // 图片模型列表和选择状态（从 localStorage 读取，默认 seedream-4.5）
+  // 图片模型列表和选择状态（从 localStorage 读取，默认 seedream-5.0）
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_KEYS.IMAGE_MODEL) || 'seedream-4.5';
+    return localStorage.getItem(STORAGE_KEYS.IMAGE_MODEL) || 'seedream-5.0';
   });
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [showModelDropdown, setShowModelDropdown] = useState(false);
@@ -1729,6 +1732,74 @@ export default function StoryboardTab({
     }
   }, [selectedShot]);
 
+  // 初始化分镜头滚动条状态 & 监听容器尺寸变化
+  useEffect(() => {
+    const el = shotsScrollContainerRef.current;
+    if (!el) return;
+    
+    const updateScrollState = () => {
+      setShotsScrollState({
+        scrollLeft: el.scrollLeft,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      });
+    };
+    
+    updateScrollState();
+    
+    const resizeObserver = new ResizeObserver(updateScrollState);
+    resizeObserver.observe(el);
+    
+    // 内容变化时也更新（MutationObserver 监听子节点变化）
+    const mutationObserver = new MutationObserver(updateScrollState);
+    mutationObserver.observe(el, { childList: true, subtree: true });
+    
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, [scenes]);
+
+  // 分镜头滚动条拖拽处理
+  useEffect(() => {
+    if (!isShotsScrollbarDragging) return;
+    
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!shotsScrollbarDragRef.current || !shotsScrollContainerRef.current) return;
+      
+      const el = shotsScrollContainerRef.current;
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      if (maxScroll <= 0) return;
+      
+      const trackWidth = el.clientWidth - 16; // padding
+      const thumbWidth = Math.max(40, (el.clientWidth / el.scrollWidth) * trackWidth);
+      const availableTrack = trackWidth - thumbWidth;
+      
+      const deltaX = e.clientX - shotsScrollbarDragRef.current.startX;
+      const scrollDelta = (deltaX / availableTrack) * maxScroll;
+      const newScrollLeft = Math.max(0, Math.min(shotsScrollbarDragRef.current.startScrollLeft + scrollDelta, maxScroll));
+      
+      el.scrollLeft = newScrollLeft;
+      setShotsScrollState({
+        scrollLeft: newScrollLeft,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      });
+    };
+    
+    const handleMouseUp = () => {
+      setIsShotsScrollbarDragging(false);
+      shotsScrollbarDragRef.current = null;
+    };
+    
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isShotsScrollbarDragging]);
 
   // 导航镜头
   const navigateShot = (direction: 'prev' | 'next') => {
@@ -4992,7 +5063,7 @@ export default function StoryboardTab({
       </div>
 
       {/* 底部：分镜头列表 */}
-      <div className="h-[120px] border-t border-white/[0.06] bg-[#0a0a0c] flex-shrink-0">
+      <div className="h-[130px] border-t border-white/[0.06] bg-[#0a0a0c] flex-shrink-0">
         <div className="h-full flex flex-col">
           {/* 标题栏 */}
           <div className="px-4 py-2 flex items-center justify-between border-b border-white/[0.04]">
@@ -5005,7 +5076,21 @@ export default function StoryboardTab({
           </div>
 
           {/* 镜头滚动列表 */}
-          <div ref={shotsScrollContainerRef} className="flex-1 overflow-x-auto hide-scrollbar">
+          <div
+            ref={shotsScrollContainerRef}
+            className="flex-1 overflow-x-auto hide-scrollbar"
+            onScroll={() => {
+              // 触发滚动条更新（通过强制 re-render）
+              if (shotsScrollContainerRef.current) {
+                const el = shotsScrollContainerRef.current;
+                setShotsScrollState({
+                  scrollLeft: el.scrollLeft,
+                  scrollWidth: el.scrollWidth,
+                  clientWidth: el.clientWidth,
+                });
+              }
+            }}
+          >
             <div className="h-full flex items-center gap-2 px-4 py-2">
               {scenes.map((scene, sceneIdx) => {
                 const isCurrentScene = selectedShot?.scene.scene_id === scene.scene_id;
@@ -5200,6 +5285,51 @@ export default function StoryboardTab({
               })}
             </div>
           </div>
+
+          {/* 水平滚动条 */}
+          {(() => {
+            const { scrollLeft, scrollWidth, clientWidth } = shotsScrollState;
+            const maxScroll = scrollWidth - clientWidth;
+            if (maxScroll <= 0) return null;
+            
+            const trackWidth = clientWidth - 16;
+            const thumbWidth = Math.max(40, (clientWidth / scrollWidth) * trackWidth);
+            const availableTrack = trackWidth - thumbWidth;
+            const thumbPosition = maxScroll > 0 ? (scrollLeft / maxScroll) * availableTrack : 0;
+            
+            return (
+              <div
+                className="h-2.5 bg-[#08080a] flex-shrink-0 relative cursor-pointer"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const clickX = e.clientX - rect.left - 8;
+                  const targetCenter = clickX - thumbWidth / 2;
+                  const ratio = targetCenter / availableTrack;
+                  const newScroll = Math.max(0, Math.min(ratio * maxScroll, maxScroll));
+                  if (shotsScrollContainerRef.current) {
+                    shotsScrollContainerRef.current.scrollTo({ left: newScroll, behavior: 'smooth' });
+                  }
+                }}
+              >
+                <div className="absolute inset-x-2 top-1 h-1 bg-white/[0.04] rounded-full" />
+                <div
+                  className={`absolute top-1 h-1 rounded-full transition-colors ${
+                    isShotsScrollbarDragging ? 'bg-violet-400/80' : 'bg-white/15 hover:bg-white/25'
+                  }`}
+                  style={{ width: thumbWidth, left: thumbPosition + 8 }}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setIsShotsScrollbarDragging(true);
+                    shotsScrollbarDragRef.current = {
+                      startX: e.clientX,
+                      startScrollLeft: scrollLeft,
+                    };
+                  }}
+                />
+              </div>
+            );
+          })()}
         </div>
       </div>
 

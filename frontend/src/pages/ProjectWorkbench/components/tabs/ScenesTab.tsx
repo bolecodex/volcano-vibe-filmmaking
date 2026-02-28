@@ -467,7 +467,7 @@ export default function ScenesTab({
         // 使用统一媒体生成接口（异步模式）
         const response = await api.generateMedia({
           prompt: scenePrompt || 'Scene background, high quality, detailed, cinematic lighting',
-          model: 'seedream-4.5',
+        model: 'seedream-5.0',
           mode: 't2i',
           aspect_ratio: '16:9',
           size: '2K',
@@ -1429,4 +1429,3 @@ export default function ScenesTab({
     </div>
   );
 }
-

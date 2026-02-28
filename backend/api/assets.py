@@ -92,7 +92,7 @@ def _get_best_image_url(asset) -> Optional[str]:
 class ImageGenerateRequest(BaseModel):
     """单个图片生成请求基类"""
     prompt: str = Field(..., description="生成提示词")
-    model: str = Field("seedream-4.5", description="模型: seedream-4.5 或 seedream-4.0")
+    model: str = Field("seedream-5.0", description="模型: seedream-5.0, seedream-4.5 或 seedream-4.0")
     size: str = Field("2K", description="尺寸: 2K 或 4K")
     aspect_ratio: str = Field("", description="宽高比: 1:1, 16:9, 9:16, 4:3, 3:4 等（留空使用默认值）")
     sync: bool = Field(False, description="是否同步执行（直接返回结果，不走队列）")
@@ -127,7 +127,7 @@ class ShotImageRequest(ImageGenerateRequest):
 
 class BatchImageRequest(BaseModel):
     """批量图片生成请求基类"""
-    model: str = Field("seedream-4.5", description="模型")
+    model: str = Field("seedream-5.0", description="模型")
     size: str = Field("2K", description="尺寸")
     aspect_ratio: str = Field("", description="宽高比（留空使用默认值）")
     priority: int = Field(5, ge=1, le=10, description="优先级")
@@ -1888,7 +1888,7 @@ class SceneAngleImagesResponse(BaseModel):
 
 class GenerateAngleRequest(BaseModel):
     """生成多角度图片请求"""
-    model: str = Field("seedream-4.5", description="模型")
+    model: str = Field("seedream-5.0", description="模型")
     size: str = Field("2K", description="尺寸")
     aspect_ratio: str = Field("16:9", description="宽高比")
     strength: float = Field(0.6, ge=0.1, le=1.0, description="img2img 强度，越高变化越大")
@@ -2063,7 +2063,7 @@ async def generate_scene_angle_images(
 
 class GenerateSingleAngleRequest(BaseModel):
     """单个角度图片生成请求"""
-    model: str = "seedream-4.5"
+    model: str = "seedream-5.0"
     size: str = "2K"
     aspect_ratio: str = "16:9"
     strength: float = 0.4  # 参考图权重（0-1，越小越接近原图）

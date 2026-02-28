@@ -66,6 +66,7 @@ frontend/out/
 frontend/dist/
 frontend/.turbo/
 frontend/resources/
+frontend/.electron_user_data/
 
 # Test media files
 test_videos/
@@ -75,6 +76,8 @@ test-xiaoshuo/
 # Logs
 *.log
 logs/
+stdout.txt
+stderr.txt
 
 # Temporary files
 *.tmp

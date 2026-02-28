@@ -95,7 +95,7 @@
       "installerIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "火山剧工坊"
+      "shortcutName": "Volcano Vibe Filmmaking"
     },
     "linux": {
       "target": [

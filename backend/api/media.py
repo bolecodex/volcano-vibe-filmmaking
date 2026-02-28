@@ -62,7 +62,7 @@ class UnifiedGenerateRequest(BaseModel):
     """
     # === 必填参数 ===
     prompt: str = Field(..., description="生成提示词")
-    model: str = Field("seedream-4.5", description="模型 ID (seedream-4.5, seedream-4.0, fal-flux-pro 等)")
+    model: str = Field("seedream-5.0", description="模型 ID (seedream-5.0, seedream-4.5, seedream-4.0, fal-flux-pro 等)")
     
     # === 生成模式 ===
     mode: str = Field(
@@ -256,7 +256,7 @@ async def unified_generate(request: UnifiedGenerateRequest):
     ```json
     {
         "prompt": "一只可爱的猫咪在阳光下打盹",
-        "model": "seedream-4.5",
+        "model": "seedream-5.0",
         "mode": "t2i",
         "aspect_ratio": "1:1",
         "size": "2K",
@@ -339,8 +339,8 @@ async def list_models(
         "success": true,
         "models": [
             {
-                "model_id": "seedream-4.5",
-                "model_name": "SeedDream 4.5",
+                "model_id": "seedream-5.0",
+                "model_name": "SeedDream 5.0",
                 "provider_id": "jimeng",
                 "media_type": "image",
                 "quality_tier": "premium"

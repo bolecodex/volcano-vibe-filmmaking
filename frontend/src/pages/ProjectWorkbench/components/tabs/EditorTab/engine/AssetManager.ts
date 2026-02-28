@@ -17,9 +17,9 @@ import { TimelineClip } from './TimelineController';
 
 // ========== 常量 ==========
 const THUMBNAIL_CACHE_SIZE = 100;
-const PROXY_CACHE_SIZE = 20;
+const PROXY_CACHE_SIZE = 30;
 const SOURCE_CACHE_SIZE = 10;
-const LOAD_TIMEOUT_MS = 10000;
+const LOAD_TIMEOUT_MS = 15000;
 
 // ========== 类型 ==========
 
@@ -557,20 +557,17 @@ export class AssetManager {
   
   /**
    * 构建代理视频 URL
+   * 
+   * 直接使用 sourceUrl（/api/files/serve），因为该端点支持 Range 请求（HTTP 206），
+   * 浏览器可以高效缓冲和 seek。而 /api/proxy/video 不支持 Range 请求，
+   * 会导致视频播放时频繁出现"缓冲中"卡顿。
    */
   private buildProxyUrl(clip: TimelineClip): string {
     if (clip.assetType !== 'video') return '';
     if (!clip.sourceUrl) return '';
     
-    // 从 sourceUrl 提取本地路径
-    // 格式：/api/files/serve?path=xxx
-    const match = clip.sourceUrl.match(/path=([^&]+)/);
-    if (!match) return clip.sourceUrl;
-    
-    const localPath = decodeURIComponent(match[1]);
-    const resolution = this.config.proxyResolution || '480p';
-    
-    return `/api/proxy/video?path=${encodeURIComponent(localPath)}&resolution=${resolution}`;
+    // 直接使用源视频 URL（支持 Range 请求的 /api/files/serve 端点）
+    return clip.sourceUrl;
   }
   
   /**
@@ -638,7 +635,7 @@ export class AssetManager {
   }
   
   /**
-   * 异步加载代理视频
+   * 异步加载视频（直接使用源视频 URL，支持 Range 请求）
    */
   private loadProxyAsync(clipId: string): void {
     const info = this.assets.get(clipId);
@@ -664,6 +661,7 @@ export class AssetManager {
       this.proxyLoading.delete(clipId);
     };
     
+    // 使用 canplaythrough 代替 canplay，确保有足够的缓冲数据
     const onCanPlay = () => {
       cleanup();
       if (this.isDestroyed) return;
@@ -672,7 +670,7 @@ export class AssetManager {
       if (currentInfo) {
         currentInfo.proxyElement = video;
         currentInfo.proxyLoaded = true;
-        console.log('[AssetManager] 代理加载完成:', clipId);
+        console.log('[AssetManager] 视频加载完成:', clipId);
         this.onAssetReady?.(clipId, 'proxy');
       }
     };
@@ -680,10 +678,10 @@ export class AssetManager {
     const onError = () => {
       cleanup();
       video.remove();
-      console.warn('[AssetManager] 代理加载失败:', clipId);
-      // 代理失败不是致命错误，可以使用原始视频
+      console.warn('[AssetManager] 视频加载失败:', clipId);
     };
     
+    // 优先使用 canplay（更快响应），后续 canplaythrough 会再次通知
     video.addEventListener('canplay', onCanPlay, { once: true });
     video.addEventListener('error', onError, { once: true });
     

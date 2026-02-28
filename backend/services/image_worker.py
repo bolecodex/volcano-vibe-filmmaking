@@ -424,7 +424,7 @@ class ImageWorker:
                         scene_id=entity_id,
                         main_image_url=result.get("urls", [None])[0],
                         main_prompt=input_params.get("prompt", ""),
-                        model=input_params.get("model", "seedream-4.5"),
+                        model=input_params.get("model", "seedream-5.0"),
                         size=input_params.get("size", "2K"),
                         aspect_ratio=input_params.get("aspect_ratio", "16:9"),
                     )
@@ -587,7 +587,7 @@ class ImageWorker:
         
         # 提取通用参数
         prompt = input_params.get("prompt", "")
-        model = input_params.get("model", "seedream-4.5")
+        model = input_params.get("model", "seedream-5.0")
         image_size = _normalize_size(input_params.get("size", "2K"))
         aspect_ratio = input_params.get("aspect_ratio", "1:1")
         save_path = input_params.get("save_path")
@@ -853,7 +853,7 @@ class ImageWorker:
         scene_id: int,
         main_image_url: str,
         main_prompt: str,
-        model: str = "seedream-4.5",
+        model: str = "seedream-5.0",
         size: str = "2K",
         aspect_ratio: str = "16:9",
         strength: float = 0.5,
@@ -1058,7 +1058,7 @@ class ImageWorker:
                     "file_path": absolute_path,
                     "thumbnail_path": thumbnail_path,
                     "prompt_used": input_params.get("prompt", "")[:200],
-                    "model": input_params.get("model", "seedream-4.5"),
+                    "model": input_params.get("model", "seedream-5.0"),
                     "is_primary": True,
                     "created_at": datetime.utcnow().isoformat(),
                 }
@@ -1191,7 +1191,7 @@ def stop_image_worker():
 
 def generate_image_sync(
     prompt: str,
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "1:1",
     save_path: Optional[str] = None,
@@ -1234,4 +1234,3 @@ def generate_image_sync(
         save_to_path=save_path,
         filename_prefix=filename_prefix,
     )
-

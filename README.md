@@ -1,4 +1,4 @@
-# Novel-to-Anime Studio (Volcano 分支)
+# Volcano Vibe Filmmaking
 
 将小说/网文自动转化为动漫风格视觉内容的桌面工作站。本分支已全面适配**火山引擎方舟（Ark）API**，使用豆包系列模型完成文本生成、图片生成和视频生成。
 
@@ -7,7 +7,7 @@
 | 能力 | 模型 | 说明 |
 |------|------|------|
 | 文本生成 (LLM) | `doubao-seed-1-8-251215` | 豆包大模型 1.8，用于角色提取、剧本改编、分镜生成等 |
-| 图片生成 | `doubao-seedream-4-5-251128` | Seedream 4.5，支持文生图 / 图生图 |
+| 图片生成 | `doubao-seedream-5-0-260128` | Seedream 5.0，支持文生图 / 图生图 |
 | 视频生成 | `doubao-seedance-1-5-pro-251215` | Seedance 1.5 Pro，支持文生视频 / 图生视频 |
 
 ## 快速开始
@@ -86,7 +86,7 @@ novel_split/
 
 ### 相关文档
 
-- [Seedream 4.0-4.5 教程](https://www.volcengine.com/docs/82379/1824121)
+- [Seedream 4.0-5.0 教程](https://www.volcengine.com/docs/82379/1824121)
 - [Seedance 视频生成](https://www.volcengine.com/docs/82379/1366799)
 - [方舟模型列表](https://www.volcengine.com/docs/82379/1330310)
 - [方舟模型价格](https://www.volcengine.com/docs/82379/1544106)
@@ -94,7 +94,7 @@ novel_split/
 ## 与 main 分支的主要差异
 
 1. **API 供应商**：从第三方代理切换为火山引擎方舟直连
-2. **图片生成**：Seedream 4.5，已关闭水印（`"watermark": false`）
+2. **图片生成**：Seedream 5.0，已关闭水印（`"watermark": false`）
 3. **视频生成**：Seedance 1.5 Pro，异步任务轮询
 4. **Bug 修复**：
    - 修复 media_worker 同步 API 结果丢失（跳过无效轮询）

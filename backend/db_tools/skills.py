@@ -311,7 +311,7 @@ create_prop(
 generate_character_image(
     character_id=1,
     prompt="白衣少年，手持长剑，飘逸长发",
-    model="seedream-4.5",
+    model="seedream-5.0",
     size="2K"
 )
 ```
@@ -738,4 +738,3 @@ __all__ = [
 
 # 别名
 CORE_TOOLS = _core_query_tools
-

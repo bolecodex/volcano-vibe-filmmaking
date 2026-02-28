@@ -14,6 +14,7 @@ import {
   nativeImage,
   Menu
 } from 'electron';
+import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { electronApp, is } from '@electron-toolkit/utils';
 import { BackendManager, StartupPhase } from './backend-manager';
@@ -28,6 +29,33 @@ import { getDemuxerService } from './demuxer-service';
 
 const BACKEND_PORT = 8765;
 const BACKEND_HOST = '127.0.0.1';
+
+const forcedUserDataDir = process.env['ELECTRON_USER_DATA_DIR'];
+if (forcedUserDataDir) {
+  try {
+    if (!existsSync(forcedUserDataDir)) {
+      mkdirSync(forcedUserDataDir, { recursive: true });
+    }
+    app.setPath('userData', forcedUserDataDir);
+  } catch (e) {
+    console.warn('[Main] 设置 userData 目录失败', e);
+  }
+} else if (is.dev) {
+  const devUserDataDir = join(process.cwd(), '.electron_user_data');
+  try {
+    if (!existsSync(devUserDataDir)) {
+      mkdirSync(devUserDataDir, { recursive: true });
+    }
+    app.setPath('userData', devUserDataDir);
+  } catch (e) {
+    console.warn('[Main] 设置 userData 目录失败', e);
+  }
+}
+
+if (is.dev) {
+  app.commandLine.appendSwitch('no-sandbox');
+  app.commandLine.appendSwitch('disable-setuid-sandbox');
+}
 
 // ============================================================================
 //                              全局状态
@@ -64,7 +92,7 @@ function createMainWindow(): void {
     minHeight: 700,
     show: false, // 先隐藏，等后端就绪后再显示
     autoHideMenuBar: true,
-    title: '火山剧工坊',
+    title: 'Volcano Vibe Filmmaking',
     icon: getIconPath(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

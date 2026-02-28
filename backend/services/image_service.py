@@ -115,7 +115,7 @@ class ImageGenerationService:
         entity_id: int,
         prompt: str = "",
         view_type: str = "",
-        model: str = "seedream-4.5",
+        model: str = "seedream-5.0",
         size: str = "2K",
         aspect_ratio: str = "",
         sync: bool = False,
@@ -251,7 +251,7 @@ class ImageGenerationService:
         entity_id: int,
         prompt: str = "",
         view_type: str = "",
-        model: str = "seedream-4.5",
+        model: str = "seedream-5.0",
         size: str = "2K",
         aspect_ratio: str = "",
         sync: bool = False,
@@ -370,7 +370,7 @@ class ImageGenerationService:
         entity_ids: Optional[List[int]] = None,
         pending_only: bool = True,
         view_type: str = "",
-        model: str = "seedream-4.5",
+        model: str = "seedream-5.0",
         size: str = "2K",
         aspect_ratio: str = "",
         project_id: str = "",
@@ -1141,4 +1141,3 @@ __all__ = [
     "ENTITY_CONFIG",
     "VIEW_TYPE_PROMPTS",
 ]
-

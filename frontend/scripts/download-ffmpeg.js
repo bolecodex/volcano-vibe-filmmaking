@@ -131,11 +131,19 @@ function downloadFile(url, destPath, maxRedirects = 5) {
 }
 
 /**
- * 解压 zip 文件
+ * 解压 zip 文件（跨平台）
  */
 function extractZip(archivePath, destDir) {
   log(`解压: ${archivePath}`);
-  execSync(`unzip -o "${archivePath}" -d "${destDir}"`, { stdio: 'inherit' });
+  if (process.platform === 'win32') {
+    // Windows: 使用 PowerShell 的 Expand-Archive
+    execSync(
+      `powershell -NoProfile -Command "Expand-Archive -Path '${archivePath}' -DestinationPath '${destDir}' -Force"`,
+      { stdio: 'inherit' }
+    );
+  } else {
+    execSync(`unzip -o "${archivePath}" -d "${destDir}"`, { stdio: 'inherit' });
+  }
 }
 
 /**

@@ -21,6 +21,7 @@ import {
 
 // 可用的模型选项
 const MODEL_OPTIONS = [
+  { value: 'seedream-5.0', label: '即梦 5.0', description: '最新版本，质量更高，细节更丰富' },
   { value: 'seedream-4.5', label: '即梦 4.5', description: '风格一致性强，质量更高' },
   { value: 'seedream-4.0', label: '即梦 4.0', description: '速度更快，真实感强' },
   { value: 'nano-banana', label: 'Nano Banana', description: '轻量级，速度快' },
@@ -89,7 +90,7 @@ export default function ImageGenerationModal({
   
   // 配置参数
   const [prompt, setPrompt] = useState(defaultPrompt);
-  const [model, setModel] = useState('seedream-4.5');
+  const [model, setModel] = useState('seedream-5.0');
   const [size, setSize] = useState('2K');
   const [aspectRatio, setAspectRatio] = useState('3:4');
   

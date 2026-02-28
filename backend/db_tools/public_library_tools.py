@@ -514,7 +514,7 @@ def _get_public_library_storage_path(entity_type: str, entity_id: int) -> "Path"
 def generate_public_character_preview(
     character_id: int,
     custom_prompt: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "3:4",
 ) -> str:
@@ -527,7 +527,7 @@ def generate_public_character_preview(
     Args:
         character_id: 角色 ID
         custom_prompt: 自定义提示词（可选，会覆盖角色的 prompt）
-        model: 生成模型 - seedream-4.5 / seedream-4.0
+        model: 生成模型 - seedream-5.0 / seedream-4.5 / seedream-4.0
         size: 图片尺寸 - 2K / 4K / 1K
         aspect_ratio: 宽高比 - 3:4（头像）/ 9:16（全身）/ 1:1（方形）
         
@@ -713,7 +713,7 @@ def edit_public_character_preview(
     character_id: int,
     edit_instruction: str,
     image_id: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
 ) -> str:
     """
@@ -740,7 +740,7 @@ def edit_public_character_preview(
                          - "换成微笑表情"
                          - "背景改成蓝色"
         image_id: 要编辑的图片 ID（可选，默认使用主图/最新图片）
-        model: 生成模型 - seedream-4.5 / seedream-4.0
+        model: 生成模型 - seedream-5.0 / seedream-4.5 / seedream-4.0
         size: 图片尺寸 - 2K / 4K
         
     Returns:
@@ -1137,7 +1137,7 @@ def delete_character_image(
 def generate_public_prop_preview(
     prop_id: int,
     custom_prompt: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "1:1",
 ) -> str:
@@ -1149,7 +1149,7 @@ def generate_public_prop_preview(
     Args:
         prop_id: 道具 ID
         custom_prompt: 自定义提示词（可选，覆盖道具的 prompt）
-        model: 生成模型 - seedream-4.5 / seedream-4.0
+        model: 生成模型 - seedream-5.0 / seedream-4.5 / seedream-4.0
         size: 图片尺寸 - 2K / 4K / 1K
         aspect_ratio: 宽高比 - 1:1（方形）/ 3:4 / 16:9
     """
@@ -1237,7 +1237,7 @@ def generate_public_prop_preview(
 def generate_public_scene_preview(
     scene_id: int,
     custom_prompt: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "16:9",
 ) -> str:
@@ -1249,7 +1249,7 @@ def generate_public_scene_preview(
     Args:
         scene_id: 场景 ID
         custom_prompt: 自定义提示词（可选，覆盖场景的 prompt）
-        model: 生成模型 - seedream-4.5 / seedream-4.0
+        model: 生成模型 - seedream-5.0 / seedream-4.5 / seedream-4.0
         size: 图片尺寸 - 2K / 4K / 1K
         aspect_ratio: 宽高比 - 16:9（宽屏）/ 1:1 / 3:4
     """

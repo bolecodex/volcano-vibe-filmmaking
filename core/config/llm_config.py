@@ -78,11 +78,12 @@ UNIFIED_API_KEY = ""  # 后备默认值
 
 # 默认可用模型列表（仅火山引擎方舟模型）
 _DEFAULT_AVAILABLE_MODELS: List[str] = [
+    "doubao-seed-2-0-pro-260215",
     "doubao-seed-1-8-251228",
 ]
 
 # 默认模型
-_DEFAULT_MODEL = "doubao-seed-1-8-251228"
+_DEFAULT_MODEL = "doubao-seed-2-0-pro-260215"
 
 
 def _get_llm_settings_from_db():
@@ -165,7 +166,7 @@ class LLMConfig:
     
     # 默认模型配置（兼容旧代码）
     DEFAULT_MODELS = {
-        "doubao": "doubao-seed-1-8-251228",
+        "doubao": "doubao-seed-2-0-pro-260215",
         "openai": "gpt-5-nano",
         "anthropic": "claude-sonnet-4-5-20250929",
         "custom": DEFAULT_MODEL,
@@ -464,8 +465,10 @@ MODEL_PRESETS: Dict[str, Dict[str, Any]] = {
     "sonnet": {"provider": "custom", "model": "claude-sonnet-4-5-20250929"},
     
     # 豆包模型
-    "doubao": {"provider": "custom", "model": "doubao-seed-1-8-251228"},
-    "doubao-seed": {"provider": "custom", "model": "doubao-seed-1-8-251228"},
+    "doubao": {"provider": "custom", "model": "doubao-seed-2-0-pro-260215"},
+    "doubao-seed": {"provider": "custom", "model": "doubao-seed-2-0-pro-260215"},
+    "doubao-seed-2": {"provider": "custom", "model": "doubao-seed-2-0-pro-260215"},
+    "doubao-seed-1-8": {"provider": "custom", "model": "doubao-seed-1-8-251228"},
     
     # 兼容旧代码的别名
     "openai": {"provider": "custom", "model": "gpt-5-nano"},

@@ -188,6 +188,52 @@ class EntityExtractor:
             except:
                 return None
     
+    def _enforce_style_consistency(self):
+        """
+        强制统一所有角色和道具 prompt 中的风格字段
+        
+        LLM 有时不遵守"原样复制 style_description"的指令，
+        会自行编造不同的风格描述。此方法在解析后强制替换，
+        确保所有实体与场景使用完全一致的风格。
+        """
+        # 获取正确的 style_description
+        correct_style = self.state.style_description
+        if not correct_style and self.state.style_name:
+            correct_style = self.state.style_name
+        if not correct_style:
+            return
+        
+        fixed_count = 0
+        
+        for char in self.state.characters:
+            if char.prompt:
+                original = char.prompt
+                new_prompt = re.sub(
+                    r'风格[：:]\s*[^\n]+',
+                    f'风格：{correct_style}',
+                    char.prompt,
+                    count=1
+                )
+                if new_prompt != original:
+                    char.prompt = new_prompt
+                    fixed_count += 1
+        
+        for item in self.state.items:
+            if item.prompt:
+                original = item.prompt
+                new_prompt = re.sub(
+                    r'风格[：:]\s*[^\n]+',
+                    f'风格：{correct_style}',
+                    item.prompt,
+                    count=1
+                )
+                if new_prompt != original:
+                    item.prompt = new_prompt
+                    fixed_count += 1
+        
+        if fixed_count > 0:
+            print(f"   🎨 [风格统一] 已修正 {fixed_count} 个实体的风格描述 → {correct_style[:30]}...")
+    
     @traceable(name="EntityExtractor.extract", run_type="chain")
     def extract(self) -> Dict[str, Any]:
         """
@@ -270,6 +316,9 @@ class EntityExtractor:
                             item.owner_name = character_name
             
             self.state.is_extracted = True
+            
+            # 后处理：强制统一所有 prompt 中的风格字段
+            self._enforce_style_consistency()
             
             return {
                 "success": True,

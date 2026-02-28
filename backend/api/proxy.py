@@ -10,7 +10,7 @@
 
 from typing import List, Optional
 from pathlib import Path
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.services.proxy_video_service import get_proxy_service, ProxyVideoInfo
@@ -199,9 +199,9 @@ async def clear_cache(max_age_days: int = 7) -> ApiResponse:
 
 
 @router.get("/video")
-async def get_proxy_video(path: str):
+async def get_proxy_video(path: str, request: Request = None):
     """
-    获取代理视频文件（支持流式播放）
+    获取代理视频文件（支持 Range 请求流式播放）
     
     如果代理不存在，返回原始视频
     
@@ -210,7 +210,7 @@ async def get_proxy_video(path: str):
     """
     from fastapi.responses import FileResponse, StreamingResponse
     from ..api.files import file_iterator, parse_range_header
-    from fastapi import Request
+    from fastapi import Request as FastAPIRequest
     import mimetypes
     
     try:
@@ -230,7 +230,7 @@ async def get_proxy_video(path: str):
         file_size = file_path.stat().st_size
         mime_type = "video/mp4"
         
-        # 返回带 Range 支持的响应
+        # 公共响应头
         headers = {
             "Accept-Ranges": "bytes",
             "Access-Control-Allow-Origin": "*",
@@ -238,6 +238,23 @@ async def get_proxy_video(path: str):
             "Cache-Control": "public, max-age=3600",
             "X-Proxy-Status": "ready" if is_proxy else "pending",
         }
+        
+        # 支持 Range 请求
+        range_header = request.headers.get("range") if request else None
+        
+        if range_header:
+            start, end = parse_range_header(range_header, file_size)
+            content_length = end - start + 1
+            
+            headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+            headers["Content-Length"] = str(content_length)
+            
+            return StreamingResponse(
+                file_iterator(str(file_path), start, end),
+                status_code=206,
+                media_type=mime_type,
+                headers=headers,
+            )
         
         headers["Content-Length"] = str(file_size)
         return FileResponse(

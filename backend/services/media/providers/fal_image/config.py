@@ -18,13 +18,32 @@ from typing import Dict, List, Any
 
 SEEDREAM_MODELS: List[Dict[str, Any]] = [
     {
+        "model_id": "seedream-5.0",
+        "model_name": "即梦 5.0",
+        "model_name_en": "Seedream 5.0",
+        "series": "seedream",
+        "description": "最新版本，质量更高，细节更丰富，适合动漫与艺术风格",
+        "provider": "ByteDance",
+        "is_default": True,
+        "api_type": "async",
+        "supported_modes": ["t2i", "i2i"],
+        "supported_aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"],
+        "supported_sizes": ["1920x1920", "2560x1440", "1440x2560", "2240x1680", "1680x2240"],
+        "quality_tier": "high",
+        "quality_score": 9.0,
+        "avg_time": 15,
+        "cost_per_unit": 0.02,
+        "max_images_per_request": 4,
+        "supports_seed": True,
+    },
+    {
         "model_id": "seedream-4.5",
         "model_name": "即梦 4.5",
         "model_name_en": "Seedream 4.5",
         "series": "seedream",
         "description": "风格一致性强，质量更高，适合动漫和艺术风格",
         "provider": "ByteDance",
-        "is_default": True,
+        "is_default": False,
         "api_type": "async",
         "supported_modes": ["t2i", "i2i"],
         "supported_aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"],
@@ -44,6 +63,7 @@ SEEDREAM_MODELS: List[Dict[str, Any]] = [
 
 # model_id -> 方舟 API model 参数
 ARK_MODEL_MAPPING: Dict[str, str] = {
+    "seedream-5.0": "doubao-seedream-5-0-260128",
     "seedream-4.5": "doubao-seedream-4-5-251128",
 }
 
@@ -92,7 +112,7 @@ SEEDREAM_CONFIG = FAL_IMAGE_CONFIG
 #                              默认值
 # ==============================================================================
 
-DEFAULT_MODEL = "seedream-4.5"
+DEFAULT_MODEL = "seedream-5.0"
 DEFAULT_SIZE = "1920x1920"
 DEFAULT_ASPECT_RATIO = "1:1"
 

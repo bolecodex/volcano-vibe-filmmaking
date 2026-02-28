@@ -7,13 +7,13 @@
 const STORAGE_KEY = 'image_gen_settings';
 
 export interface ImageGenSettings {
-  model: string;              // 绘图模型，如 'seedream-4.5'
+  model: string;              // 绘图模型，如 'seedream-5.0'
   size: '2K' | '4K';          // 图像分辨率
   aspectRatio?: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';  // 宽高比（可选）
 }
 
 const DEFAULT_SETTINGS: ImageGenSettings = {
-  model: 'seedream-4.5',
+  model: 'seedream-5.0',
   size: '2K',
   aspectRatio: '16:9',
 };
@@ -63,4 +63,3 @@ export function clearImageGenSettings(): void {
     console.warn('Failed to clear image gen settings from localStorage:', error);
   }
 }
-

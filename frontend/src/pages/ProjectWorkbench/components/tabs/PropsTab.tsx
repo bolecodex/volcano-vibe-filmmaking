@@ -283,7 +283,7 @@ export default function PropsTab({
       // 使用统一媒体生成接口（异步模式）
       const response = await api.generateMedia({
         prompt: propPrompt || 'Prop item, high quality, detailed, clean background',
-        model: 'seedream-4.5',
+        model: 'seedream-5.0',
         mode: 't2i',
         aspect_ratio: '1:1',
         size: '2K',
@@ -353,7 +353,7 @@ export default function PropsTab({
         try {
           const response = await api.generateMedia({
             prompt: propPrompt || 'Prop item, high quality, detailed, clean background',
-            model: 'seedream-4.5',
+            model: 'seedream-5.0',
             mode: 't2i',
             aspect_ratio: '1:1',
             size: '2K',

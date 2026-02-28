@@ -2066,7 +2066,7 @@ class ProjectDatabase:
         # LLM 配置
         {
             'key': 'llm_model',
-            'value': 'doubao-seed-1-8-251228',
+            'value': 'doubao-seed-2-0-pro-260215',
             'value_type': 'string',
             'category': 'llm',
             'label': '当前 LLM 模型',
@@ -2096,7 +2096,7 @@ class ProjectDatabase:
         },
         {
             'key': 'llm_available_models',
-            'value': '["gpt-5-nano", "gpt-5-mini", "claude-sonnet-4-5-20250929", "doubao-seed-1-8-251228"]',
+            'value': '["gpt-5-nano", "gpt-5-mini", "claude-sonnet-4-5-20250929", "doubao-seed-2-0-pro-260215", "doubao-seed-1-8-251228"]',
             'value_type': 'json',
             'category': 'llm',
             'label': '可用模型列表',
@@ -2293,4 +2293,3 @@ __all__ = [
     # 工具函数
     'generate_uuid',
 ]
-

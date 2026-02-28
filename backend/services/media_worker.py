@@ -196,7 +196,7 @@ class ImageTaskHandler(BaseTaskHandler):
         
         # 提取参数
         prompt = input_params.get("prompt", "")
-        model = input_params.get("model", "seedream-4.5")
+        model = input_params.get("model", "seedream-5.0")
         aspect_ratio = input_params.get("aspect_ratio", "1:1")
         size = input_params.get("size", "2K")
         
@@ -715,7 +715,7 @@ class ImageTaskHandler(BaseTaskHandler):
                     "file_path": absolute_path,
                     "thumbnail_path": thumbnail_path,
                     "prompt_used": input_params.get("prompt", "")[:200],
-                    "model": input_params.get("model", "seedream-4.5"),
+                    "model": input_params.get("model", "seedream-5.0"),
                     "is_primary": True,
                     "created_at": datetime.utcnow().isoformat(),
                 }
@@ -832,7 +832,7 @@ class ImageTaskHandler(BaseTaskHandler):
                     "file_path": absolute_path,
                     "thumbnail_path": thumbnail_path,
                     "prompt_used": input_params.get("prompt", "")[:200],
-                    "model": input_params.get("model", "seedream-4.5"),
+                    "model": input_params.get("model", "seedream-5.0"),
                     "is_primary": True,
                     "created_at": datetime.utcnow().isoformat(),
                 }

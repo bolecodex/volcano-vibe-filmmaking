@@ -578,7 +578,7 @@ async def create_character_with_image(
                 view_type="front",
                 file_path=saved_path_str,  # 先存原图路径
                 generation_mode="img2img",
-                model_id="seedream-4.5",
+                model_id="seedream-5.0",
                 prompt_used=task_prompt,  # 保存带引导语的完整 prompt
                 version=1,
                 is_current=True,
@@ -601,7 +601,7 @@ async def create_character_with_image(
                 "input_params": json.dumps({
                     "prompt": task_prompt,  # 使用带引导语的 prompt 提交任务
                     "image_urls": [saved_path_str],
-                    "model": "seedream-4.5",
+                    "model": "seedream-5.0",
                     "size": "2K",
                     "aspect_ratio": "3:4",
                     "save_path": str(storage_dir),
@@ -876,4 +876,3 @@ async def publish_character_to_public(
         raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
     finally:
         session.close()
-

@@ -300,7 +300,7 @@ export default function CharactersTab({
         // 使用统一媒体生成接口（异步模式）
         const response = await api.generateMedia({
           prompt: characterPrompt || 'Character portrait, high quality, detailed, anime style',
-          model: 'seedream-4.5',
+        model: 'seedream-5.0',
           mode: 't2i',
           aspect_ratio: '3:4',
           size: '2K',
@@ -378,7 +378,7 @@ export default function CharactersTab({
         try {
           const response = await api.generateMedia({
             prompt: characterPrompt || 'Character portrait, high quality, detailed, anime style',
-            model: 'seedream-4.5',
+            model: 'seedream-5.0',
             mode: 't2i',
             aspect_ratio: '3:4',
             size: '2K',
@@ -1128,4 +1128,3 @@ export default function CharactersTab({
     </div >
   );
 }
-

@@ -6,7 +6,7 @@
 同步 API：直接返回生成的图片 URL。
 
 支持的模型：
-- Seedream (即梦): doubao-seedream-4-5-251128
+- Seedream (即梦): doubao-seedream-5-0-260128 / doubao-seedream-4-5-251128
 """
 
 import os

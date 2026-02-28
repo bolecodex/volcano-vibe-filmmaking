@@ -252,7 +252,7 @@ def _generate_single(
     entity_id: int,
     prompt: str = "",
     view_type: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "",
     sync: bool = False,
@@ -358,7 +358,7 @@ def _generate_batch(
     entity_ids: Optional[List[int]] = None,
     pending_only: bool = True,
     view_type: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "",
     priority: int = 5,
@@ -510,7 +510,7 @@ def generate_character_image(
     character_id: int,
     prompt: str = "",
     view_type: str = "front",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "3:4",
     sync: bool = False,
@@ -524,7 +524,7 @@ def generate_character_image(
         character_id: 角色 ID
         prompt: 生成提示词（可选，留空则自动生成）
         view_type: 视角类型 - front(正面)/side(侧面)/back(背面)/full_body(全身)
-        model: 模型 - seedream-4.5(风格一致性强) / seedream-4.0(速度快)
+        model: 模型 - seedream-5.0(质量更高) / seedream-4.5(风格一致性强) / seedream-4.0(速度快)
         size: 尺寸 - 2K / 4K
         aspect_ratio: 宽高比 - 3:4(头像) / 9:16(全身) / 1:1(方形)
         sync: 是否同步执行（True=等待生成完成，False=异步后台生成）
@@ -559,7 +559,7 @@ def generate_scene_image(
     prompt: str = "",
     time_of_day: str = "",
     weather: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "16:9",
     sync: bool = False,
@@ -574,7 +574,7 @@ def generate_scene_image(
         prompt: 生成提示词（可选，留空则自动生成）
         time_of_day: 时间 - day/night/sunset/dawn（可选，会追加到提示词）
         weather: 天气 - sunny/rainy/cloudy/snowy（可选，会追加到提示词）
-        model: 模型 - seedream-4.5 / seedream-4.0
+        model: 模型 - seedream-5.0 / seedream-4.5 / seedream-4.0
         size: 尺寸 - 2K / 4K
         aspect_ratio: 宽高比 - 16:9(横屏) / 9:16(竖屏) / 4:3
         sync: 是否同步执行
@@ -612,7 +612,7 @@ def generate_shot_image(
     shot_id: int,
     prompt: str = "",
     camera_angle: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "16:9",
     sync: bool = False,
@@ -626,7 +626,7 @@ def generate_shot_image(
         shot_id: 分镜 ID
         prompt: 生成提示词（可选，留空则自动生成）
         camera_angle: 镜头角度（可选，会追加到提示词）
-        model: 模型 - seedream-4.5 / seedream-4.0
+        model: 模型 - seedream-5.0 / seedream-4.5 / seedream-4.0
         size: 尺寸 - 2K / 4K
         aspect_ratio: 宽高比 - 16:9(电影) / 4:3 / 1:1
         sync: 是否同步执行
@@ -661,7 +661,7 @@ def generate_prop_image(
     prop_id: int,
     prompt: str = "",
     view_type: str = "front",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "1:1",
     sync: bool = False,
@@ -675,7 +675,7 @@ def generate_prop_image(
         prop_id: 道具 ID
         prompt: 生成提示词（可选，留空则自动生成）
         view_type: 视角类型 - front(正面)/side(侧面)/detail(细节)
-        model: 模型 - seedream-4.5 / seedream-4.0
+        model: 模型 - seedream-5.0 / seedream-4.5 / seedream-4.0
         size: 尺寸 - 2K / 4K
         aspect_ratio: 宽高比 - 1:1(方形) / 4:3
         sync: 是否同步执行
@@ -818,7 +818,7 @@ def regenerate_image(
         entity_type = old_asset.owner_type
         entity_id = old_asset.owner_id
         prompt = new_prompt if new_prompt else (old_asset.prompt_used or "")
-        use_model = model if model else (old_asset.model_id or "seedream-4.5")
+        use_model = model if model else (old_asset.model_id or "seedream-5.0")
         view_type = old_asset.view_type or "front"
         
         # 获取默认宽高比
@@ -881,7 +881,7 @@ def regenerate_image(
 def batch_generate_character_images(
     character_ids: str = "",
     view_type: str = "front",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "3:4",
     pending_only: bool = True,
@@ -921,7 +921,7 @@ def batch_generate_character_images(
 @tool
 def batch_generate_scene_images(
     scene_ids: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "16:9",
     pending_only: bool = True,
@@ -959,7 +959,7 @@ def batch_generate_scene_images(
 @tool
 def batch_generate_shot_images(
     shot_ids: str = "",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "16:9",
     pending_only: bool = True,
@@ -998,7 +998,7 @@ def batch_generate_shot_images(
 def batch_generate_prop_images(
     prop_ids: str = "",
     view_type: str = "front",
-    model: str = "seedream-4.5",
+    model: str = "seedream-5.0",
     size: str = "2K",
     aspect_ratio: str = "1:1",
     pending_only: bool = True,

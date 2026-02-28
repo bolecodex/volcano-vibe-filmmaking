@@ -66,8 +66,8 @@ class BaseProvider(ABC):
             List[Dict]: 每个模型的配置信息
             [
                 {
-                    "model_id": "seedream-4.5",
-                    "model_name": "即梦 4.5",
+                    "model_id": "seedream-5.0",
+                    "model_name": "即梦 5.0",
                     "is_default": True,
                     "api_type": "sync",
                     "supported_modes": ["t2i", "i2i"],
@@ -280,4 +280,3 @@ class BaseProvider(ABC):
             model_name=config.get("model_name", model_id) if config else model_id,
             quality_tier=config.get("quality_tier", "standard") if config else "standard",
         )
-

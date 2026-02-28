@@ -521,7 +521,7 @@ class ApiService {
     const { data } = await this.client.post(
       `/assets/images/scene/${sceneId}/angle/${angleId}`,
       {
-        model: options.model || 'seedream-4.5',
+        model: options.model || 'seedream-5.0',
         size: options.size || '2K',
         aspect_ratio: options.aspect_ratio || '16:9',
         strength: options.strength || 0.4,
@@ -891,7 +891,7 @@ class ApiService {
       {
         character_id: characterId,
         prompt: request.prompt || 'Character portrait, high quality, detailed, anime style',
-        model: request.model || 'seedream-4.5',
+        model: request.model || 'seedream-5.0',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '3:4',
         view_type: request.view_type || 'front',
@@ -943,7 +943,7 @@ class ApiService {
       {
         scene_id: sceneId,
         prompt: request.prompt || 'Scene background, high quality, detailed, cinematic lighting',
-        model: request.model || 'seedream-4.5',
+        model: request.model || 'seedream-5.0',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '16:9',
         time_of_day: request.time_of_day || '',
@@ -1225,7 +1225,7 @@ class ApiService {
       {
         shot_id: shotId,
         prompt: request.prompt || 'Cinematic shot, high quality, detailed composition',
-        model: request.model || 'seedream-4.5',
+        model: request.model || 'seedream-5.0',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '16:9',
         camera_angle: request.camera_angle || '',
@@ -1355,7 +1355,7 @@ class ApiService {
         shot_ids: request.shot_ids || [],
         scene_ids: request.scene_ids || [],
         pending_only: request.pending_only ?? true,
-        model: request.model || 'seedream-4.5',
+        model: request.model || 'seedream-5.0',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '16:9',
         priority: 5,
@@ -1488,7 +1488,7 @@ class ApiService {
         character_ids: request.character_ids || [],
         pending_only: request.pending_only ?? true,
         view_type: 'front',
-        model: request.model || 'seedream-4.5',
+        model: request.model || 'seedream-5.0',
         size: request.size || '2K',
         aspect_ratio: '3:4',
         priority: 5,
@@ -1618,7 +1618,7 @@ class ApiService {
       {
         scene_ids: request.scene_ids || [],
         batch_type: request.batch_type || 'main_pending',
-        model: request.model || 'seedream-4.5',
+        model: request.model || 'seedream-5.0',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '16:9',
         priority: 5,
@@ -1746,7 +1746,7 @@ class ApiService {
       {
         prop_id: propId,
         prompt: request.prompt || 'Prop item, high quality, detailed, clean background',
-        model: request.model || 'seedream-4.5',
+        model: request.model || 'seedream-5.0',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '1:1',
         view_type: request.view_type || 'front',
@@ -1797,7 +1797,7 @@ class ApiService {
       {
         prop_ids: request.prop_ids || [],
         pending_only: request.pending_only ?? true,
-        model: request.model || 'seedream-4.5',
+        model: request.model || 'seedream-5.0',
         size: request.size || '2K',
         aspect_ratio: request.aspect_ratio || '1:1',
         priority: 5,

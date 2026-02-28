@@ -666,8 +666,8 @@ export class CanvasPlaybackEngine {
         if (isExactMode && displayClip.assetType === 'video') {
           this.assetManager.requestLoad(displayClip.id, 'proxy');
         }
-        // 只有在精确模式下播放视频时才标记 buffering
-        // 空白区域（nearest 模式）不触发 buffering
+        // 仅在播放中且是视频精确模式时才标记 buffering
+        // 暂停时不显示 buffering（用缩略图占位即可）
         this.state.isBuffering = isExactMode && 
                                   this.state.isPlaying && 
                                   displayClip.assetType === 'video';

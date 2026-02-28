@@ -14,7 +14,7 @@
     provider = FalImageProvider()
     result = provider.text_to_image(
         prompt="A beautiful sunset over the ocean",
-        model="seedream-4.5",
+        model="seedream-5.0",
         aspect_ratio="16:9"
     )
 """

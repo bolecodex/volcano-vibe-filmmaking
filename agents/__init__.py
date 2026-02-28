@@ -71,7 +71,7 @@ except ImportError:
     SceneAgent = None
     SceneExtractor = None
 
-# 图像生成工具 (即梦4.5 Seedream) - LangChain Tool 版本
+# 图像生成工具 (即梦5.0 Seedream) - LangChain Tool 版本
 try:
     from .image_tools import (
         # LangChain Tools
@@ -472,4 +472,3 @@ __all__ = [
     'SeedanceTaskRecord',
     'SeedanceTaskStatus',
 ]
-

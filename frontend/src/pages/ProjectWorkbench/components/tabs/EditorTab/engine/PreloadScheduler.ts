@@ -31,9 +31,9 @@ export const PRIORITY = {
 
 // 预加载配置
 const CONFIG = {
-  MAX_CONCURRENT: 3,           // 最大并发数
-  LOOK_AHEAD_COUNT: 5,         // 向前预加载数量
-  LOOK_BEHIND_COUNT: 2,        // 向后预加载数量
+  MAX_CONCURRENT: 5,           // 最大并发数
+  LOOK_AHEAD_COUNT: 8,         // 向前预加载数量
+  LOOK_BEHIND_COUNT: 3,        // 向后预加载数量
   PROCESS_INTERVAL_MS: 100,    // 处理间隔
 };
 

@@ -60,7 +60,7 @@ class MediaGenerationRequest(BaseModel):
     
     # === 必填参数 ===
     prompt: str = Field(..., description="生成提示词")
-    model: str = Field(..., description="模型 ID，如 'seedream-4.5'")
+    model: str = Field(..., description="模型 ID，如 'seedream-5.0'")
     
     # === 生成模式 ===
     mode: GenerationMode = Field(
@@ -173,4 +173,3 @@ class MediaGenerationResult(BaseModel):
 
     class Config:
         use_enum_values = True
-

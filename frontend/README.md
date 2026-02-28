@@ -1,4 +1,4 @@
-# Novel-to-Anime Studio 前端应用
+# Volcano Vibe Filmmaking 前端应用
 
 基于 Electron + React + TypeScript 的桌面应用前端。
 
@@ -69,4 +69,3 @@ npm run package
 1. 确保后端服务已启动（`python -m backend.server`）
 2. 开发时使用 `npm run dev` 启动，会自动连接后端
 3. 打包前需要先构建后端 Python 环境
-

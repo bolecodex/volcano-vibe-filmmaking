@@ -2,7 +2,7 @@
 🎨 图像生成工具模块 (LangChain Tool 版本)
 
 提供基于 FAL.ai 平台的 AI 图像生成能力:
-- 即梦4.5 (Seedream 4.5) - 字节跳动高质量图像生成模型
+- 即梦5.0 (Seedream 5.0) - 字节跳动高质量图像生成模型
 - 支持文生图 (text-to-image)
 - 支持图生图/图像编辑 (image-to-image)
 - 支持多种分辨率和宽高比
@@ -49,9 +49,9 @@ FAL_API_URL = os.environ.get(
 )
 FAL_API_KEY = os.environ.get("FAL_API_KEY", "")
 
-# 模型ID - Seedream 4.5 (默认)
-SEEDREAM_MODEL = "fal-ai/bytedance/seedream/v4.5/text-to-image"
-SEEDREAM_EDIT_MODEL = "fal-ai/bytedance/seedream/v4.5/edit"
+# 模型ID - Seedream 5.0 (默认)
+SEEDREAM_MODEL = "fal-ai/bytedance/seedream/v5/text-to-image"
+SEEDREAM_EDIT_MODEL = "fal-ai/bytedance/seedream/v5/edit"
 
 # 模型ID - Seedream 4.0
 SEEDREAM_4_0_MODEL = "va.fal-ai/bytedance/seedream/v4/text-to-image"
@@ -64,32 +64,48 @@ SEEDREAM_4_0_EDIT_MODEL = "va.fal-ai/bytedance/seedream/v4/edit"
 
 class ImageModel(str, Enum):
     """可用的图像生成模型"""
-    SEEDREAM_4_5 = "seedream-4.5"      # 即梦 4.5（默认，风格一致性强，质量更高）
+    SEEDREAM_5_0 = "seedream-5.0"      # 即梦 5.0（默认，质量更高）
+    SEEDREAM_4_5 = "seedream-4.5"      # 即梦 4.5（风格一致性强，质量更高）
     SEEDREAM_4_0 = "seedream-4.0"      # 即梦 4.0（速度更快，真实感强）
 
 
 # 模型ID映射表
 MODEL_TEXT_TO_IMAGE_MAP = {
+    "seedream-5.0": "fal-ai/bytedance/seedream/v5/text-to-image",
     "seedream-4.5": "fal-ai/bytedance/seedream/v4.5/text-to-image",
     "seedream-4.0": "va.fal-ai/bytedance/seedream/v4/text-to-image",
 }
 
 MODEL_EDIT_MAP = {
+    "seedream-5.0": "fal-ai/bytedance/seedream/v5/edit",
     "seedream-4.5": "fal-ai/bytedance/seedream/v4.5/edit",
     "seedream-4.0": "va.fal-ai/bytedance/seedream/v4/edit",
 }
 
 # 模型版本映射（用于记录）
 MODEL_VERSION_MAP = {
+    "seedream-5.0": "5.0",
     "seedream-4.5": "4.5",
     "seedream-4.0": "4.0",
 }
 
 # 默认模型
-DEFAULT_MODEL = "seedream-4.5"
+DEFAULT_MODEL = "seedream-5.0"
 
 # 模型详细信息（用于前端展示）
 IMAGE_MODELS_INFO = [
+    {
+        "id": "seedream-5.0",
+        "name": "即梦 5.0",
+        "name_en": "Seedream 5.0",
+        "description": "最新版本，质量更高，细节更丰富，适合动漫和艺术风格",
+        "description_en": "Latest version, higher quality, richer details, suitable for anime and artistic styles",
+        "provider": "ByteDance",
+        "is_default": True,
+        "supports": ["text-to-image", "image-to-image"],
+        "max_resolution": "4K",
+        "speed": "medium",
+    },
     {
         "id": "seedream-4.5",
         "name": "即梦 4.5",
@@ -97,7 +113,7 @@ IMAGE_MODELS_INFO = [
         "description": "风格一致性强，质量更高，适合动漫和艺术风格",
         "description_en": "Strong style consistency, higher quality, suitable for anime and artistic styles",
         "provider": "ByteDance",
-        "is_default": True,
+        "is_default": False,
         "supports": ["text-to-image", "image-to-image"],
         "max_resolution": "4K",
         "speed": "medium",
@@ -132,7 +148,7 @@ def get_model_id(model: str, mode: str = "text-to-image") -> str:
     根据模型名称和模式获取实际的模型 ID
     
     Args:
-        model: 模型名称 (seedream-4.5, seedream-4.0)
+        model: 模型名称 (seedream-5.0, seedream-4.5, seedream-4.0)
         mode: 模式 (text-to-image, edit)
     
     Returns:
@@ -367,7 +383,7 @@ def _generate_image_core(
         filename_prefix: 文件名前缀
         api_url: 自定义 API 地址
         api_key: 自定义 API Key
-        model: 模型名称 (seedream-4.5, seedream-4.0)，默认 seedream-4.5
+        model: 模型名称 (seedream-5.0, seedream-4.5, seedream-4.0)，默认 seedream-5.0
     
     Returns:
         生成结果字典

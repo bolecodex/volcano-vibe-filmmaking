@@ -562,7 +562,7 @@ class SetPrimaryImageRequest(BaseModel):
 class GenerateCharacterImageRequest(BaseModel):
     """生成角色图片请求"""
     custom_prompt: Optional[str] = None
-    model: str = "seedream-4.5"
+    model: str = "seedream-5.0"
     size: str = "2K"
     aspect_ratio: str = "3:4"
 
@@ -571,7 +571,7 @@ class EditCharacterImageRequest(BaseModel):
     """改图请求（图生图）"""
     source_image_id: str = Field(..., description="源图片 ID")
     edit_prompt: str = Field(..., description="编辑提示词，描述你想要的修改")
-    model: str = Field("seedream-4.5", description="模型")
+    model: str = Field("seedream-5.0", description="模型")
     size: str = Field("2K", description="尺寸")
     aspect_ratio: str = Field("3:4", description="宽高比")
     strength: float = Field(0.6, ge=0.1, le=1.0, description="修改强度 0.1-1.0，越大变化越大")
@@ -1146,7 +1146,7 @@ async def delete_public_prop(prop_id: int):
 class GeneratePropImageRequest(BaseModel):
     """生成道具图片请求"""
     custom_prompt: Optional[str] = None
-    model: str = "seedream-4.5"
+    model: str = "seedream-5.0"
     size: str = "2K"
     aspect_ratio: str = "1:1"
 
@@ -1528,7 +1528,7 @@ async def delete_public_scene(scene_id: int):
 class GenerateSceneImageRequest(BaseModel):
     """生成场景图片请求"""
     custom_prompt: Optional[str] = None
-    model: str = "seedream-4.5"
+    model: str = "seedream-5.0"
     size: str = "2K"
     aspect_ratio: str = "16:9"
 
@@ -2276,7 +2276,7 @@ async def generate_style_preview(request: GenerateStylePreviewRequest):
         result = await asyncio.to_thread(
             generate_image_sync,
             prompt=full_prompt,
-            model="seedream-4.5",
+            model="seedream-5.0",
             size="1K",
             aspect_ratio="1:1",
         )

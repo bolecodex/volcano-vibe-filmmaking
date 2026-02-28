@@ -1018,6 +1018,10 @@ class EntityExtractorAgent:
                             item.owner_name = char_name
             
             self._log(f"   [DEBUG] JSON 解析成功: {len(_agent_state['characters'])} 角色, {len(_agent_state['items'])} 道具")
+            
+            # ====== 后处理：强制统一所有 prompt 中的风格字段 ======
+            self._enforce_style_consistency()
+            
             return True
                             
         except json.JSONDecodeError as e:
@@ -1027,6 +1031,65 @@ class EntityExtractorAgent:
         except Exception as e:
             self._log(f"   ⚠️ 解析过程异常: {e}")
             return False
+    
+    def _enforce_style_consistency(self):
+        """
+        强制统一所有角色和道具 prompt 中的风格字段
+        
+        LLM 有时不遵守"原样复制 style_description"的指令，
+        会自行编造不同的风格描述。此方法在解析后强制替换，
+        确保所有实体与场景使用完全一致的风格。
+        """
+        # 从 style_context 中提取正确的 style_description
+        style_context = _agent_state.get("style_context", "")
+        if not style_context:
+            return
+        
+        # 解析 style_description 字段
+        correct_style = ""
+        for line in style_context.split("\n"):
+            if line.startswith("style_description:"):
+                correct_style = line.replace("style_description:", "").strip()
+                break
+        
+        if not correct_style:
+            return
+        
+        fixed_count = 0
+        
+        # 修复角色 prompt
+        for char in _agent_state.get("characters", []):
+            if char.prompt:
+                original = char.prompt
+                # 替换 "风格：xxx" 行（匹配到换行或字符串末尾）
+                new_prompt = re.sub(
+                    r'风格[：:]\s*[^\n]+',
+                    f'风格：{correct_style}',
+                    char.prompt,
+                    count=1
+                )
+                if new_prompt != original:
+                    char.prompt = new_prompt
+                    fixed_count += 1
+        
+        # 修复道具 prompt
+        for item in _agent_state.get("items", []):
+            if item.prompt:
+                original = item.prompt
+                new_prompt = re.sub(
+                    r'风格[：:]\s*[^\n]+',
+                    f'风格：{correct_style}',
+                    item.prompt,
+                    count=1
+                )
+                if new_prompt != original:
+                    item.prompt = new_prompt
+                    fixed_count += 1
+        
+        if fixed_count > 0:
+            self._log(f"   🎨 [风格统一] 已修正 {fixed_count} 个实体的风格描述 → {correct_style[:30]}...")
+        else:
+            self._log(f"   🎨 [风格统一] 所有实体风格已一致")
     
     def _save_to_database_internal(self) -> Dict[str, Any]:
         """保存到数据库（内部方法）"""
