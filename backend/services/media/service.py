@@ -242,6 +242,18 @@ class MediaGenerationService:
             if request.input_images:
                 input_params["input_images"] = request.input_images
             
+            # Seedance 2.0 多模态参考参数
+            if request.reference_videos:
+                input_params["reference_videos"] = request.reference_videos
+            if request.reference_audios:
+                input_params["reference_audios"] = request.reference_audios
+            if request.reference_images:
+                input_params["reference_images"] = request.reference_images
+            if request.web_search:
+                input_params["web_search"] = True
+            if request.watermark:
+                input_params["watermark"] = True
+            
             # 视频参数（Veo 不需要 duration 和 resolution）
             if task_type == "video":
                 if is_veo:

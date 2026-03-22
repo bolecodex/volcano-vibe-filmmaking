@@ -85,6 +85,14 @@ class UnifiedGenerateRequest(BaseModel):
     end_frame: Optional[str] = Field(None, description="尾帧图片路径或 URL (首尾帧模式，如 Seedance)")
     strength: float = Field(default=0.6, ge=0.0, le=1.0, description="img2img 强度 (0-1, 越高变化越大)")
     
+    # === Seedance 2.0 多模态参考 ===
+    reference_images: List[str] = Field(default_factory=list, description="参考图片 URL (多模态参考，最多 9 张)")
+    reference_videos: List[str] = Field(default_factory=list, description="参考视频 URL (最多 3 个，总时长 ≤15s)")
+    reference_audios: List[str] = Field(default_factory=list, description="参考音频 URL (最多 3 个，总时长 ≤15s)")
+    web_search: bool = Field(default=False, description="启用联网搜索增强 (Seedance 2.0 文生视频)")
+    watermark: bool = Field(default=False, description="是否添加水印")
+    generate_audio: bool = Field(default=True, description="是否生成有声视频 (Seedance 2.0)")
+    
     # === 关联信息（可选）===
     project_id: Optional[str] = Field(None, description="项目 ID")
     entity_type: Optional[str] = Field(None, description="实体类型 (character/scene/shot/prop)")
@@ -289,6 +297,21 @@ async def unified_generate(request: UnifiedGenerateRequest):
     else:
         logger.debug(f"📍 无尾帧参数 (end_frame={request.end_frame})")
     
+    # ⭐ Seedance 2.0 多模态参考参数
+    if request.reference_images:
+        extra_params["reference_images"] = request.reference_images
+    if request.reference_videos:
+        extra_params["reference_videos"] = request.reference_videos
+    if request.reference_audios:
+        extra_params["reference_audios"] = request.reference_audios
+    if request.web_search:
+        extra_params["web_search"] = True
+    if request.watermark:
+        extra_params["watermark"] = True
+    
+    # generate_audio 直接传到 extra_params（Seedance 2.0 使用）
+    extra_params["generate_audio"] = request.generate_audio
+    
     media_request = MediaGenerationRequest(
         prompt=request.prompt,
         model=request.model,
@@ -299,6 +322,12 @@ async def unified_generate(request: UnifiedGenerateRequest):
         size=request.size,
         duration=request.duration,
         resolution=request.resolution,
+        generate_audio=request.generate_audio,
+        reference_videos=request.reference_videos,
+        reference_images=request.reference_images,
+        reference_audios=request.reference_audios,
+        web_search=request.web_search,
+        watermark=request.watermark,
         execution_mode=ExecutionMode.SYNC if request.sync else ExecutionMode.QUEUE,
         wait_for_result=request.wait_for_result,
         project_id=request.project_id,

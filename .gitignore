@@ -89,3 +89,5 @@ stderr.txt
 
 # Shared cache
 .shared/
+
+docs/

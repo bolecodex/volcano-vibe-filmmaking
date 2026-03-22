@@ -22,10 +22,9 @@ export default function StatusBar() {
         )}
       </div>
       
-      {/* 中间: 版权信息 */}
+      {/* 中间: 状态指示 */}
       <div className="text-xs text-gray-600 flex items-center gap-2">
         <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500/60 animate-pulse" />
-        <span>© 2025 深圳市速推智创科技有限公司·版权所有</span>
       </div>
       
       {/* 右侧: 占位保持对称 */}

@@ -3329,6 +3329,13 @@ class ApiService {
     input_images?: string[];
     end_frame?: string;  // 尾帧图片路径（首尾帧模式）
     strength?: number;
+    // Seedance 2.0 多模态参考
+    reference_images?: string[];   // 参考图片 (最多 9 张)
+    reference_videos?: string[];   // 参考视频 (最多 3 个)
+    reference_audios?: string[];   // 参考音频 (最多 3 段)
+    web_search?: boolean;          // 联网搜索增强
+    watermark?: boolean;           // 水印
+    generate_audio?: boolean;      // 有声视频
     project_id?: string;
     entity_type?: 'character' | 'scene' | 'shot' | 'prop';
     entity_id?: number;
@@ -3396,6 +3403,25 @@ class ApiService {
       // ⭐ 尾帧参数（首尾帧模式：Seedance, Veo3.1）
       if (request.end_frame) {
         requestBody.end_frame = request.end_frame;
+      }
+      // ⭐ Seedance 2.0 多模态参考
+      if (request.reference_images?.length) {
+        requestBody.reference_images = request.reference_images;
+      }
+      if (request.reference_videos?.length) {
+        requestBody.reference_videos = request.reference_videos;
+      }
+      if (request.reference_audios?.length) {
+        requestBody.reference_audios = request.reference_audios;
+      }
+      if (request.web_search) {
+        requestBody.web_search = true;
+      }
+      if (request.watermark !== undefined) {
+        requestBody.watermark = request.watermark;
+      }
+      if (request.generate_audio !== undefined) {
+        requestBody.generate_audio = request.generate_audio;
       }
     }
 

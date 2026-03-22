@@ -88,6 +88,11 @@ interface ModelInfo {
   // 参考图数量（R2V 模式）
   min_reference_images?: number;
   max_reference_images?: number;
+  // Seedance 2.0 多模态
+  max_ref_images?: number;
+  max_ref_videos?: number;
+  max_ref_audios?: number;
+  supported_features?: string[];
 }
 
 // 视频素材类型
@@ -199,6 +204,7 @@ export default function StoryboardTab({
     GENERATE_AUDIO: 'storyboard_global_generate_audio',
     IMAGE_ASPECT_RATIO: 'storyboard_global_image_aspect_ratio',
     IMAGE_SIZE: 'storyboard_global_image_size',
+    WEB_SEARCH: 'storyboard_global_web_search',
   };
 
   // 图片模型列表和选择状态（从 localStorage 读取，默认 seedream-5.0）
@@ -210,10 +216,10 @@ export default function StoryboardTab({
   const [showModelDropdown, setShowModelDropdown] = useState(false);
   const modelDropdownRef = useRef<HTMLDivElement>(null);
 
-  // 视频模型列表和选择状态（从 localStorage 读取，默认 sora2）
+  // 视频模型列表和选择状态（从 localStorage 读取，默认 seedance-2.0）
   const [videoModels, setVideoModels] = useState<ModelInfo[]>([]);
   const [selectedVideoModel, setSelectedVideoModel] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_KEYS.VIDEO_MODEL) || 'sora2';
+    return localStorage.getItem(STORAGE_KEYS.VIDEO_MODEL) || 'seedance-2.0';
   });
   const [isLoadingVideoModels, setIsLoadingVideoModels] = useState(false);
   const [showVideoModelDropdown, setShowVideoModelDropdown] = useState(false);
@@ -238,6 +244,12 @@ export default function StoryboardTab({
   });
   const [videoQuality, setVideoQuality] = useState<string>(() => {
     return localStorage.getItem(STORAGE_KEYS.VIDEO_QUALITY) || 'sd';
+  });
+
+  // Seedance 2.0 专用参数
+  const [webSearch, setWebSearch] = useState<boolean>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.WEB_SEARCH);
+    return saved === 'true';
   });
 
   // 视频生成状态
@@ -450,6 +462,10 @@ export default function StoryboardTab({
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.GENERATE_AUDIO, String(generateAudio));
   }, [generateAudio]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.WEB_SEARCH, String(webSearch));
+  }, [webSearch]);
 
   // ========== 加载图片模型列表 ==========
   useEffect(() => {
@@ -1875,6 +1891,8 @@ export default function StoryboardTab({
             const videoPrompt = shot.video_prompt || shot.image_prompt || shot.composition || '';
             const inputImage = shot.image_path || shot.image_url || null;
 
+            const isBatchSeedance2 = selectedVideoModel === 'seedance-2.0';
+
             const response = await api.generateMedia({
               prompt: videoPrompt || 'Cinematic video, smooth camera movement, high quality',
               model: selectedVideoModel,
@@ -1883,6 +1901,8 @@ export default function StoryboardTab({
               duration: videoDuration,
               resolution: videoResolution,
               input_image: inputImage || undefined,
+              generate_audio: generateAudio,
+              web_search: isBatchSeedance2 ? webSearch : undefined,
               project_id: analysisId,
               entity_type: 'shot',
               entity_id: shot.id,
@@ -2489,6 +2509,8 @@ export default function StoryboardTab({
         endFrameInputImage,
       });
       
+      const isSeedance2 = effectiveVideoModel === 'seedance-2.0';
+
       const response = await api.generateMedia({
         prompt: videoPrompt || 'Cinematic video, smooth camera movement, high quality',
         model: effectiveVideoModel,
@@ -2497,15 +2519,16 @@ export default function StoryboardTab({
         duration: effectiveDuration,
         resolution: effectiveResolution,
         input_image: useI2V ? inputImage : undefined,
-        end_frame: endFrameInputImage,  // ⭐ 尾帧图片
+        end_frame: endFrameInputImage,
+        generate_audio: generateAudio,
+        web_search: isSeedance2 ? webSearch : undefined,
         project_id: analysisId,
         entity_type: 'shot',
         entity_id: shotId,
-        sync: false,  // 异步模式
+        sync: false,
         priority: 5,
         extra_params: {
           generate_audio: generateAudio,
-          // Sora2 专用参数
           ...(isSora2 && {
             orientation: effectiveOrientation,
             duration: effectiveDuration,
@@ -2966,7 +2989,9 @@ export default function StoryboardTab({
                     orientation: videoOrientation,
                     quality: videoQuality,
                     generateAudio: generateAudio,
-                  });
+                    webSearch: webSearch,
+                    aspectRatio: undefined,
+                  } as any);
                 }
                 setShowTopVideoSettings(!showTopVideoSettings);
                 setShowTopImageSettings(false);
@@ -3017,13 +3042,27 @@ export default function StoryboardTab({
                     </>
                   );
                 } else {
-                  // 其他模型: 显示时长和分辨率
+                  const isSeedance2 = selectedVideoModel === 'seedance-2.0';
                   return (
                     <>
                       <span className="text-white/20">|</span>
-                      <span className="text-fuchsia-400/80 font-mono text-[10px]">{videoDuration}s</span>
+                      <span className="text-fuchsia-400/80 font-mono text-[10px]">
+                        {videoDuration === '-1' ? '智能' : `${videoDuration}s`}
+                      </span>
                       <span className="text-white/20">|</span>
                       <span className="text-emerald-400/80 font-mono text-[10px]">{videoResolution}</span>
+                      {isSeedance2 && generateAudio && (
+                        <>
+                          <span className="text-white/20">|</span>
+                          <span className="text-amber-400/80 text-[9px]">有声</span>
+                        </>
+                      )}
+                      {isSeedance2 && webSearch && (
+                        <>
+                          <span className="text-white/20">|</span>
+                          <span className="text-cyan-400/80 text-[9px]">搜索</span>
+                        </>
+                      )}
                     </>
                   );
                 }
@@ -3245,6 +3284,10 @@ export default function StoryboardTab({
                       );
                     }
 
+                    const isSeedance2 = currentTempModel === 'seedance-2.0';
+                    const seedanceFeatures = currentVideoModel?.supported_features || [];
+                    const aspectRatios = currentVideoModel?.supported_aspect_ratios || ['16:9', '9:16', '1:1'];
+
                     return (
                       <div className="p-3 space-y-3 border-b border-white/[0.06]">
                         {/* 时长 - 只有配置了 supported_durations 才显示 */}
@@ -3252,9 +3295,8 @@ export default function StoryboardTab({
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] text-white/40">时长</span>
                             <div className="flex gap-1 flex-wrap justify-end">
-                              {/* 如果时长选项较多，智能筛选显示关键时长 */}
-                              {(durations.length > 5
-                                ? durations.filter((d: string) => ['4', '5', '6', '8', '10', '12'].includes(d))
+                              {(durations.length > 6
+                                ? durations.filter((d: string) => ['-1', '4', '5', '8', '10', '12', '15'].includes(d))
                                 : durations
                               ).map((d: string) => (
                                 <button
@@ -3265,7 +3307,28 @@ export default function StoryboardTab({
                                     : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
                                     }`}
                                 >
-                                  {d}s
+                                  {d === '-1' ? '智能' : `${d}s`}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {/* 宽高比 - Seedance 2.0 支持更多比例 */}
+                        {isSeedance2 && aspectRatios.length > 0 && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-white/40">比例</span>
+                            <div className="flex gap-1 flex-wrap justify-end">
+                              {aspectRatios.filter((r: string) => r !== 'adaptive').map((r: string) => (
+                                <button
+                                  key={r}
+                                  onClick={() => setTempVideoSettings(prev => prev ? { ...prev, aspectRatio: r } : null)}
+                                  className={`px-2 py-1 text-[10px] rounded transition-all cursor-pointer ${
+                                    (tempVideoSettings as any)?.aspectRatio === r
+                                      ? 'bg-fuchsia-500/30 text-fuchsia-300 border border-fuchsia-500/40'
+                                      : 'bg-white/[0.04] text-white/50 border border-transparent hover:bg-white/[0.08]'
+                                  }`}
+                                >
+                                  {r}
                                 </button>
                               ))}
                             </div>
@@ -3289,10 +3352,10 @@ export default function StoryboardTab({
                             ))}
                           </div>
                         </div>
-                        {/* 音频开关 */}
-                        {supportsAudio && (
+                        {/* 有声视频开关 - Seedance 2.0 默认支持 */}
+                        {(supportsAudio || isSeedance2) && (
                           <div className="flex items-center justify-between">
-                            <span className="text-[10px] text-white/40">生成音效</span>
+                            <span className="text-[10px] text-white/40">有声视频</span>
                             <button
                               onClick={() => setTempVideoSettings(prev => prev ? { ...prev, generateAudio: !prev.generateAudio } : null)}
                               className={`relative w-9 h-5 rounded-full transition-all cursor-pointer ${tempVideoSettings?.generateAudio ? 'bg-fuchsia-500/50' : 'bg-white/10'
@@ -3303,6 +3366,39 @@ export default function StoryboardTab({
                                 className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm"
                               />
                             </button>
+                          </div>
+                        )}
+                        {/* 联网搜索 - Seedance 2.0 独有 */}
+                        {isSeedance2 && seedanceFeatures.includes('web_search') && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-white/40">联网搜索</span>
+                            <button
+                              onClick={() => setTempVideoSettings(prev => prev ? { ...prev, webSearch: !(prev as any).webSearch } : null)}
+                              className={`relative w-9 h-5 rounded-full transition-all cursor-pointer ${(tempVideoSettings as any)?.webSearch ? 'bg-cyan-500/50' : 'bg-white/10'
+                                }`}
+                            >
+                              <motion.div
+                                animate={{ x: (tempVideoSettings as any)?.webSearch ? 18 : 2 }}
+                                className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm"
+                              />
+                            </button>
+                          </div>
+                        )}
+                        {/* Seedance 2.0 功能标签 */}
+                        {isSeedance2 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {seedanceFeatures.includes('multi_ref') && (
+                              <span className="px-1.5 py-0.5 text-[9px] bg-purple-500/15 text-purple-300 rounded border border-purple-500/20">多模态参考</span>
+                            )}
+                            {seedanceFeatures.includes('video_edit') && (
+                              <span className="px-1.5 py-0.5 text-[9px] bg-blue-500/15 text-blue-300 rounded border border-blue-500/20">视频编辑</span>
+                            )}
+                            {seedanceFeatures.includes('video_extend') && (
+                              <span className="px-1.5 py-0.5 text-[9px] bg-green-500/15 text-green-300 rounded border border-green-500/20">视频延长</span>
+                            )}
+                            {seedanceFeatures.includes('audio_gen') && (
+                              <span className="px-1.5 py-0.5 text-[9px] bg-amber-500/15 text-amber-300 rounded border border-amber-500/20">有声视频</span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -3329,6 +3425,9 @@ export default function StoryboardTab({
                           setVideoOrientation(tempVideoSettings.orientation);
                           setVideoQuality(tempVideoSettings.quality);
                           setGenerateAudio(tempVideoSettings.generateAudio);
+                          if ((tempVideoSettings as any).webSearch !== undefined) {
+                            setWebSearch((tempVideoSettings as any).webSearch);
+                          }
                         }
                         setTempVideoSettings(null);
                         setShowTopVideoSettings(false);

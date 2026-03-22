@@ -81,6 +81,13 @@ class MediaGenerationRequest(BaseModel):
     resolution: str = Field(default="720p", description="分辨率")
     generate_audio: bool = Field(default=True, description="是否生成音频")
     
+    # === Seedance 2.0 多模态参考 ===
+    reference_videos: List[str] = Field(default_factory=list, description="参考视频 URL 列表")
+    reference_audios: List[str] = Field(default_factory=list, description="参考音频 URL 列表")
+    reference_images: List[str] = Field(default_factory=list, description="参考图片 URL 列表 (多模态参考模式)")
+    web_search: bool = Field(default=False, description="是否启用联网搜索增强 (Seedance 2.0)")
+    watermark: bool = Field(default=False, description="是否添加水印")
+    
     # === 执行模式 ===
     execution_mode: ExecutionMode = Field(
         default=ExecutionMode.QUEUE,
